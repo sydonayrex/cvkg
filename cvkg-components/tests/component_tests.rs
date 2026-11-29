@@ -99,11 +99,16 @@ fn docking_workspace_and_virtual_list_render_live_content() {
     assert!(!renderer.commands.is_empty(), "docking workspace must draw");
 
     let mut list_renderer = MockRenderer::new();
-    let list = VirtualList::new((0..100).collect::<Vec<i32>>(), 24.0, |item: &i32, _| {
+    let list = VirtualList::new((0..10_000).collect::<Vec<i32>>(), 24.0, |item: &i32, _| {
         Text::new(format!("item {item}"))
     });
     list.render(&mut list_renderer, Rect::new(0.0, 0.0, 200.0, 200.0));
     assert!(!list_renderer.commands.is_empty(), "virtual list must draw");
+    assert!(
+        list_renderer.commands.len() < 100,
+        "virtual list drew {} commands for 10,000 rows",
+        list_renderer.commands.len()
+    );
 }
 
 #[test]

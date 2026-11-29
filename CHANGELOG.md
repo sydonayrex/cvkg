@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.6 - 2026-11-22
+
+Patch release. Completes the last verification gaps in plan tasks 9 and 10.
+
+- Added `cvkg-render-gpu/tests/filter_primitive_tests.rs` with `feMerge` and
+  `feDropShadow` contract tests.
+- Strengthened the docking/virtual-list test to 10,000 rows with a bounded draw
+  count.
+- No Rust API changed.
+
 ## v0.4.5 - 2026-11-22
 
 Patch release. Removes the WebKit/iPhone CI proxy.

@@ -80,3 +80,9 @@ all pins to `0.4.4` together.
 `v0.4.5` is a patch correction to `v0.4.4`. It removes the WebKit/iPhone CI
 proxy without changing Rust APIs. The `v0.4.4` tag is immutable; move all pins
 to `0.4.5` together.
+
+## v0.4.6
+
+`v0.4.6` is a patch correction to `v0.4.5`. It adds missing tests for plan
+tasks 9 and 10 without changing Rust APIs. The `v0.4.5` tag is immutable; move
+all pins to `0.4.6` together.
