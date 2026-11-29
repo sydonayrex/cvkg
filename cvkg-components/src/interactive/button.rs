@@ -7,6 +7,9 @@ use cvkg_core::{
     Style, View,
 };
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_BUTTON_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Button with action callback, variant styling, size options, and disabled state.
 ///
@@ -18,6 +21,7 @@ use std::sync::Arc;
 /// - Reduced motion: respects `is_reduced_motion()` for press animation
 #[derive(Clone)]
 pub struct Button {
+    pub(crate) instance_id: u64,
     pub(crate) label: String,
     pub(crate) on_click: Arc<dyn Fn() + Send + Sync>,
     pub(crate) variant: ButtonVariant,
@@ -48,6 +52,7 @@ impl Button {
     pub fn new(label: impl Into<String>, on_click: impl Fn() + Send + Sync + 'static) -> Self {
         let label_str = label.into();
         Self {
+            instance_id: NEXT_BUTTON_ID.fetch_add(1, Ordering::Relaxed),
             label: label_str.clone(),
             on_click: Arc::new(on_click),
             variant: ButtonVariant::Default,
@@ -62,6 +67,11 @@ impl Button {
                 .with_label(label_str),
             world: WorldSpaceConfig::default(),
         }
+    }
+
+    /// Stable identity used for VDOM state keys.
+    pub fn state_key(&self) -> u64 {
+        self.instance_id
     }
 
     /// Set the button variant.
@@ -378,6 +388,7 @@ impl View for Button {
         let id_hash = {
             use std::hash::{Hash, Hasher};
             let mut s = std::collections::hash_map::DefaultHasher::new();
+            self.instance_id.hash(&mut s);
             self.label.hash(&mut s);
             s.finish()
         };
@@ -385,6 +396,7 @@ impl View for Button {
         let hover_hash = {
             use std::hash::{Hash, Hasher};
             let mut s = std::collections::hash_map::DefaultHasher::new();
+            self.instance_id.hash(&mut s);
             self.label.hash(&mut s);
             "hover".hash(&mut s);
             s.finish()
@@ -393,6 +405,7 @@ impl View for Button {
         let focus_hash = {
             use std::hash::{Hash, Hasher};
             let mut s = std::collections::hash_map::DefaultHasher::new();
+            self.instance_id.hash(&mut s);
             self.label.hash(&mut s);
             "focus".hash(&mut s);
             s.finish()
@@ -603,7 +616,10 @@ impl View for Button {
                 final_rect.y + 1.0,
                 final_rect.x + final_rect.width - corner_radius,
                 final_rect.y + 1.0,
-                theme::with_alpha(theme::steel_highlight(), if self.disabled { 0.10 } else { 0.45 }),
+                theme::with_alpha(
+                    theme::steel_highlight(),
+                    if self.disabled { 0.10 } else { 0.45 },
+                ),
                 1.0,
             );
             // Bottom anvil shadow
@@ -793,6 +809,7 @@ impl cvkg_core::layout::LayoutView for Button {
 
 #[derive(Clone)]
 pub struct Toggle {
+    pub(crate) instance_id: u64,
     pub(crate) label: String,
     pub(crate) is_on: bool,
     pub(crate) on_change: std::sync::Arc<dyn Fn(bool) + Send + Sync>,
@@ -811,6 +828,7 @@ impl Toggle {
     ) -> Self {
         let label_str = label.into();
         Self {
+            instance_id: NEXT_BUTTON_ID.fetch_add(1, Ordering::Relaxed),
             label: label_str.clone(),
             is_on,
             on_change: std::sync::Arc::new(on_change),
@@ -842,6 +860,7 @@ impl View for Toggle {
         let id_hash = {
             use std::hash::{Hash, Hasher};
             let mut s = std::collections::hash_map::DefaultHasher::new();
+            self.instance_id.hash(&mut s);
             self.label.hash(&mut s);
             "toggle".hash(&mut s);
             s.finish()
@@ -850,6 +869,7 @@ impl View for Toggle {
         let focus_hash = {
             use std::hash::{Hash, Hasher};
             let mut s = std::collections::hash_map::DefaultHasher::new();
+            self.instance_id.hash(&mut s);
             self.label.hash(&mut s);
             "toggle_focus".hash(&mut s);
             s.finish()

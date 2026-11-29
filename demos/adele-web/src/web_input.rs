@@ -14,9 +14,7 @@
 
 use std::cell::RefCell;
 
-use crate::a11y_tree::{
-    A11yTree, NodeId, SEARCH_FIELD_ID, demo_tree,
-};
+use crate::a11y_tree::{A11yTree, NodeId, SEARCH_FIELD_ID, demo_tree};
 
 /// Shortcut table: authored once, matched with platform-normalized modifiers.
 ///
@@ -449,7 +447,7 @@ pub fn input_state_json_js() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::a11y_tree::{ROOT_ID, SIDEBAR_ID, SEARCH_PANEL_ID, TECH_FILTER_ID};
+    use crate::a11y_tree::{ROOT_ID, SEARCH_PANEL_ID, SIDEBAR_ID, TECH_FILTER_ID};
 
     #[test]
     fn proxy_text_updates_canvas_state() {
@@ -552,7 +550,10 @@ mod tests {
         apply_action("prev_region", &mut state, &mut tree);
         assert_eq!(tree.focused(), Some(SEARCH_FIELD_ID));
         apply_action("clear_text", &mut state, &mut tree);
-        assert_eq!(tree.get(SEARCH_FIELD_ID).and_then(|n| n.value.as_deref()), Some(""));
+        assert_eq!(
+            tree.get(SEARCH_FIELD_ID).and_then(|n| n.value.as_deref()),
+            Some("")
+        );
     }
 
     #[test]

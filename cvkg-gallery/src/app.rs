@@ -94,13 +94,20 @@ impl View for GalleryApp {
     }
 
     fn key_shortcuts(&self) -> Vec<KeyShortcut> {
-        vec![KeyShortcut::new("i", "Toggle accessibility element inspector").with_ctrl()]
+        vec![
+            KeyShortcut::new("i", "Toggle accessibility element inspector").with_ctrl(),
+            KeyShortcut::new("k", "Open command palette").with_ctrl(),
+        ]
     }
 
     fn on_key_event(&self, key: &str, modifiers: KeyModifiers) -> bool {
         if modifiers.ctrl && key.eq_ignore_ascii_case("i") {
             let mut state = self.state.lock();
             state.inspector_visible = !state.inspector_visible;
+            true
+        } else if modifiers.ctrl && key.eq_ignore_ascii_case("k") {
+            let mut state = self.state.lock();
+            state.spotlight_open = !state.spotlight_open;
             true
         } else {
             false

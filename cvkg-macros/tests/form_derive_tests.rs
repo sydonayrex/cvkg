@@ -13,6 +13,23 @@ struct Signup {
     password: String,
 }
 
+#[derive(Form)]
+struct UnicodeName {
+    #[form(label = "Name", min_len = 2)]
+    name: String,
+}
+
+#[test]
+fn min_len_counts_characters_not_bytes() {
+    let short = UnicodeName { name: "é".into() };
+    assert!(!short.validate_form().is_empty());
+
+    let valid = UnicodeName {
+        name: "éé".into()
+    };
+    assert!(valid.validate_form().is_empty());
+}
+
 #[test]
 fn derive_generates_field_descriptors() {
     let fields = Signup::form_fields();

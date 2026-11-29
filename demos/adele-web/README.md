@@ -6,7 +6,7 @@ Web design system explorer built on CVKG with WebGPU/WASM.
 
 Intended to demonstrate CVKG component rendering in a browser via WebGPU (design system explorer / matrix comparison layout).
 
-**Current state (verified 2026-11-21 in Chromium 158 on an RTX 4070):** the crate compiles to wasm, `index.html` loads the module, and `#[wasm_bindgen(start)] main()` installs the panic hook/logger, runs the P1-4 capability probe, then paints a frame with the real **WebGPU** renderer (`GpuRenderer::forge_headless` → `ImageData` blit), falling back to the software renderer if WebGPU fails. The shipped page produced zero console errors and a full stylized frame (panels, accent bars, bloom/glow). This is a single static frame — no glyphs, input, hit-testing or frame loop yet. The WebGPU-specific bugs found and fixed during verification are listed in `docs/platform/webkit-compatibility.md` §7. Do not read this as a complete CVKG web GUI.
+**Current state (verified 2026-11-21 in Chromium 158 on an RTX 4070):** the crate compiles to wasm, `index.html` loads the module, and `#[wasm_bindgen(start)] main()` installs the panic hook/logger, runs the P1-4 capability probe, then paints a frame with the real **WebGPU** renderer (`GpuRenderer::forge_headless` → `ImageData` blit), falling back to the software renderer if WebGPU fails. The shipped page produced zero console errors and a full stylized frame (panels, accent bars, bloom/glow). Input, hit testing, a small accessibility tree and a repaint loop were added later — see the sections below. The WebGPU-specific bugs found and fixed during verification are listed in `docs/platform/webkit-compatibility.md` §7. Do not read this as a complete CVKG web GUI.
 
 ## Boundaries
 
@@ -104,23 +104,27 @@ subset of those interactions onto real, offscreen DOM nodes.
   error, so host `cargo check` still works.
 - No `unsafe` code, and no `panic!`/`unwrap()`/`expect()` in the bridge's
   runtime paths.
-- `src/lib.rs` keeps existing demo behavior intact. It only adds `mod
-  a11y_bridge;` and a wasm-only `init_a11y_bridge_spike(canvas_id)` export that
-  creates the bridge, mirrors two example nodes, logs `AccessEvent`s through
-  the existing `log` facade and keeps the bridge alive in a `thread_local`.
+- `src/lib.rs` keeps existing demo behavior intact. It adds `mod
+  a11y_bridge;` / `mod a11y_tree;` and a wasm-only
+  `init_a11y_bridge_spike(canvas_id)` export that creates the bridge, mirrors
+  the shared tree plus the small example VDom, logs `AccessEvent`s through the
+  existing `log` facade and keeps the bridge alive in a `thread_local`.
 
 ### What is NOT implemented (be honest)
 
-- **No real accessibility tree.** The mirror is a flat `Vec` with optional
-  one-level DOM nesting. There is no geometry, hit testing, z-order, clipped
-  bounds, or mapping from canvas draw calls to nodes. Only the two example
-  nodes are mirrored by the init hook.
+- **No scene-graph-derived accessibility tree.** The shared tree is small and
+  hand-authored to match the demo's painted panels. It is not built from CVKG
+  draw calls, and has no z-order, clipped bounds, or dynamic node creation.
+  Geometry is used only for this tree's own hit testing and DOM mirroring.
 - **No caret positioning.** The IME proxy is a fixed offscreen textarea, not a
   caret-anchored input. Candidate windows and composition underlines will not
   appear at the canvas text position.
-- **No focus traversal.** `set_focus` calls DOM `.focus()` on a mirrored node;
-  there is no tab-order algorithm, roving tabindex, or canvas-side focus ring.
-  Tab is reported as an `AccessEvent`, not handled.
+- **No roving tabindex or canvas-side focus ring.** The tree has a deterministic
+  tab order and DOM `.focus()` is mirrored, but the canvas does not paint a
+  focus indicator and the mirrored nodes all keep `tabindex="0"`. In a real
+  browser, keystrokes are still captured by the canvas listener; the synthetic
+  DOM smoke test dispatches them there directly. A production implementation
+  would attach the key handler to the focused offscreen node as well.
 - **No ARIA state/property coverage** beyond `role`, `aria-label` and the live
   region: no `aria-pressed`, `aria-expanded`, `aria-checked`, `aria-valuenow`,
   `aria-describedby`, no live-region deduplication.
@@ -132,8 +136,12 @@ subset of those interactions onto real, offscreen DOM nodes.
   `TextChanged`; the consumer must de-duplicate or reset the proxy.
 - **`remove_node` does not reparent descendants.** Children keep their old DOM
   location; callers must remove children first.
-- **No automated tests, no VoiceOver run, no conformance claim.** The manual
-  matrix below is still outstanding. The spike is now invoked automatically at startup, but it remains a proof of concept, not a complete accessibility layer.
+- **No VoiceOver run, no conformance claim.** There are automated Rust unit
+  tests for the tree and a Chromium DOM smoke test (`tests/dom_smoke.mjs`, 44
+  checks covering the nine-node tree, deepest-hit clicks, focus traversal and
+  DOM focus sync), but no real screen-reader pass. The manual matrix below is
+  still outstanding; this remains a proof of concept, not a complete
+  accessibility layer.
 - Pointer/touch/wheel normalization and fallback UX are explicitly out of
   scope (they belong to P1-4/P1-5 in the plan).
 
@@ -186,22 +194,14 @@ point for manual testing.
 
 - `rustup target list --installed` **does** include `wasm32-unknown-unknown` on
   this machine.
-- `cargo check -p adele-web-demo` (host) **passed** when this spike was first
-  added. A later rerun failed in an unrelated crate,
-  `cvkg-render-gpu/src/material.rs` (`E0061` at
-  `build_builtins_wgsl(&mut |...| ...)`) while other agents were actively
-  editing that file. That failure is not caused by this spike and was left
-  untouched per file-ownership rules.
-- `cargo check --target wasm32-unknown-unknown -p adele-web-demo` **does not
-  complete**: it fails in `cvkg-render-gpu` because the `PassNode: Send + Sync`
-  bound conflicts with wgpu's Web-backend types (`ContextWgpuCore` is not
-  `Sync`). This is a pre-existing problem outside this spike's scope.
-- To verify the bridge itself, `a11y_bridge.rs` plus the `lib.rs` integration
-  snippet were compiled standalone against the repo's **locked** dependency
-  versions (`web-sys 0.3.103`, `wasm-bindgen 0.2.126`,
-  `wasm-bindgen-futures 0.4.76`) for **both** the host and
-  `wasm32-unknown-unknown` targets — both checks pass cleanly. This does
-  **not** prove the whole demo builds for wasm.
+- `cargo check -p adele-web-demo --target wasm32-unknown-unknown` **passes**
+  (upstream `cvkg-render-gpu` issues were fixed by their owners).
+- `cargo test -p adele-web-demo --lib` **passes** (16 tests, including the new
+  tree model tests).
+- `wasm-pack build --target web --release demos/adele-web` **passes** and the
+  generated `pkg/` is what the Chromium smoke test loads.
+- Earlier host/wasm failures in `cvkg-render-gpu` were pre-existing and are no
+  longer present.
 - `Cargo.toml` was changed only to add the web-sys features the bridge needs
   (`Document`, `Element`, `HtmlElement`, `Node`, `HtmlTextAreaElement`,
   `EventTarget`, `Event`, `KeyboardEvent`, `CompositionEvent`, `Navigator`,
@@ -209,14 +209,14 @@ point for manual testing.
 
 ### Follow-up work (not in this spike)
 
-1. Fix the upstream `cvkg-render-gpu` wasm `Send + Sync` failure so the whole
-   demo can actually be built and manually tested in a browser.
+1. ~~Fix the upstream `cvkg-render-gpu` wasm `Send + Sync` failure~~ — resolved;
+   `cargo check --target wasm32-unknown-unknown` and `wasm-pack build` now pass.
 2. Run the Safari/WebKit + VoiceOver manual matrix and record results.
-3. Replace the flat `Vec` with a real accessibility tree fed by render/scene
-   data, including geometry for caret and hit testing.
+3. Replace the hand-authored tree with nodes fed by render/scene data (real
+   z-order, clipping, caret geometry).
 4. Add automated coverage for `AccessEvent` semantics and error paths.
-5. Define ARIA state mapping, focus traversal and clipboard fallbacks as part
-   of P1-4/P1-5, and only then consider production use.
+5. Define ARIA state mapping, roving tabindex/canvas focus ring and clipboard
+   fallbacks before considering production use.
 
 ---
 

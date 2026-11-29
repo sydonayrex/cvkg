@@ -18,6 +18,15 @@ pub enum LimitError {
     },
     #[error("input nests deeper than {limit} levels")]
     TooDeep { limit: usize },
+    #[error("unknown count kind: {0}")]
+    InvalidKind(&'static str),
+}
+
+/// Which budget a declared item count is checked against.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CountKind {
+    Nodes,
+    Attributes,
 }
 
 /// Budgets for one untrusted input.
@@ -52,16 +61,20 @@ impl Limits {
         }
     }
 
-    pub fn checked_slice<'a>(self, data: &'a [u8]) -> Result<&'a [u8], LimitError> {
+    pub fn checked_slice(self, data: &[u8]) -> Result<&[u8], LimitError> {
         self.checked_len(data.len())?;
         Ok(data)
     }
 
-    pub fn checked_count(self, count: usize, what: &'static str) -> Result<(), LimitError> {
-        let limit = if what == "attributes" {
-            self.max_attributes
-        } else {
-            self.max_nodes
+    pub fn checked_count_kind(
+        self,
+        count: usize,
+        kind: CountKind,
+        what: &'static str,
+    ) -> Result<(), LimitError> {
+        let limit = match kind {
+            CountKind::Attributes => self.max_attributes,
+            CountKind::Nodes => self.max_nodes,
         };
         if count > limit {
             Err(LimitError::TooManyItems {
@@ -72,6 +85,15 @@ impl Limits {
         } else {
             Ok(())
         }
+    }
+
+    pub fn checked_count(self, count: usize, what: &'static str) -> Result<(), LimitError> {
+        let kind = match what {
+            "nodes" => CountKind::Nodes,
+            "attributes" => CountKind::Attributes,
+            _ => return Err(LimitError::InvalidKind(what)),
+        };
+        self.checked_count_kind(count, kind, what)
     }
 
     pub fn checked_depth(self, depth: usize) -> Result<(), LimitError> {

@@ -337,10 +337,7 @@ impl A11yBridge {
     /// value as text content so assistive technology can read it directly.
     /// Returns an error (never panics) on a failed DOM operation or if the
     /// node's parent has not been mirrored yet.
-    pub fn upsert_tree_node(
-        &mut self,
-        node: &crate::a11y_tree::TreeNode,
-    ) -> Result<(), JsValue> {
+    pub fn upsert_tree_node(&mut self, node: &crate::a11y_tree::TreeNode) -> Result<(), JsValue> {
         let rect = node.rect;
         self.upsert_node(
             node.id,
@@ -657,10 +654,7 @@ impl A11yBridge {
     }
 
     /// No-op on non-wasm targets; returns an `Unsupported` error.
-    pub fn upsert_tree_node(
-        &mut self,
-        _node: &crate::a11y_tree::TreeNode,
-    ) -> Result<(), JsValue> {
+    pub fn upsert_tree_node(&mut self, _node: &crate::a11y_tree::TreeNode) -> Result<(), JsValue> {
         Err(unsupported())
     }
 

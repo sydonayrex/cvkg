@@ -545,6 +545,13 @@ fn test_qrcode_rendering() {
 }
 
 #[test]
+fn same_label_buttons_get_distinct_state_keys() {
+    let first = cvkg_components::Button::new("Save", || {});
+    let second = cvkg_components::Button::new("Save", || {});
+    assert_ne!(first.state_key(), second.state_key());
+}
+
+#[test]
 fn button_exposes_forced_interaction_states() {
     let button = cvkg_components::Button::new("State", || {})
         .hovered(true)

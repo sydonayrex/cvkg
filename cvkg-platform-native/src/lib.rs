@@ -15,3 +15,16 @@ impl Platform for NativePlatform {
         false
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::NativePlatform;
+    use cvkg_platform_core::Platform;
+
+    #[test]
+    fn native_platform_reports_identity() {
+        let platform = NativePlatform;
+        assert_eq!(platform.name(), "native");
+        assert!(!platform.is_headless());
+    }
+}

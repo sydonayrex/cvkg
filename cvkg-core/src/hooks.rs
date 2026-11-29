@@ -1,10 +1,9 @@
 // =============================================================================
-// COLOR MODULE -- Standalone semantic colors type
+// HOOKS MODULE -- Local component state with automatic re-render
 // =============================================================================
 //
-// This module provides `SemanticColors`, a self-contained color palette that
-// components can use without depending on `cvkg-themes`. The `use_theme()`
-// function returns the current `SemanticColors` from thread-local storage.
+// This module provides `use_state`/`use_state_hash`, which return a
+// `(getter, setter)` pair backed by the system state map.
 
 use crate::{load_system_state, update_system_state};
 

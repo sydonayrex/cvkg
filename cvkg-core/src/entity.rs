@@ -42,6 +42,9 @@ struct Slot<T> {
 }
 
 /// An arena of typed entities.
+///
+/// Indices are not currently recycled; removing a value invalidates its
+/// generation while keeping observers attached to the slot.
 pub struct EntityArena<T: Clone + Send + Sync + 'static> {
     slots: Vec<Slot<T>>,
 }
@@ -71,13 +74,17 @@ impl<T: Clone + Send + Sync + 'static> EntityArena<T> {
         self.slot(entity).and_then(|slot| slot.value.clone())
     }
 
+    /// Whether the handle still refers to a live value.
+    pub fn is_valid(&self, entity: Entity<T>) -> bool {
+        self.slot(entity).is_some_and(|slot| slot.value.is_some())
+    }
+
     pub fn update<F: FnOnce(&mut T)>(&mut self, entity: Entity<T>, update: F) {
-        if let Some(slot) = self.slots.get_mut(entity.index) {
-            if slot.generation == entity.generation {
-                if let Some(value) = slot.value.as_mut() {
-                    update(value);
-                }
-            }
+        if let Some(slot) = self.slots.get_mut(entity.index)
+            && slot.generation == entity.generation
+            && let Some(value) = slot.value.as_mut()
+        {
+            update(value);
         }
     }
 
@@ -86,10 +93,10 @@ impl<T: Clone + Send + Sync + 'static> EntityArena<T> {
     where
         F: Fn(&T) + Send + Sync + 'static,
     {
-        if let Some(slot) = self.slots.get_mut(entity.index) {
-            if slot.generation == entity.generation {
-                slot.observers.push(Arc::new(observer));
-            }
+        if let Some(slot) = self.slots.get_mut(entity.index)
+            && slot.generation == entity.generation
+        {
+            slot.observers.push(Arc::new(observer));
         }
     }
 
@@ -108,11 +115,11 @@ impl<T: Clone + Send + Sync + 'static> EntityArena<T> {
 
     /// Invalidate the handle and drop the value, keeping observers intact.
     pub fn remove(&mut self, entity: Entity<T>) {
-        if let Some(slot) = self.slots.get_mut(entity.index) {
-            if slot.generation == entity.generation {
-                slot.value = None;
-                slot.generation += 1;
-            }
+        if let Some(slot) = self.slots.get_mut(entity.index)
+            && slot.generation == entity.generation
+        {
+            slot.value = None;
+            slot.generation += 1;
         }
     }
 

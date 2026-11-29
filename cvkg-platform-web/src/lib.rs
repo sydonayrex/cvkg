@@ -17,3 +17,16 @@ impl Platform for WebPlatform {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::WebPlatform;
+    use cvkg_platform_core::Platform;
+
+    #[test]
+    fn web_platform_reports_identity() {
+        let platform = WebPlatform;
+        assert_eq!(platform.name(), "web");
+        assert!(platform.is_headless());
+    }
+}

@@ -105,7 +105,7 @@ pub fn derive_form(input: TokenStream) -> TokenStream {
             }
             if min_len > 0 {
                 validations.push(quote! {
-                    if self.#ident.len() < #min_len {
+                    if self.#ident.chars().count() < #min_len {
                         errors.push(format!("{} must be at least {} characters", #error_name, #min_len));
                     }
                 });

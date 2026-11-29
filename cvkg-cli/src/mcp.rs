@@ -11,8 +11,17 @@ use crate::component_registry::ComponentRegistry;
 
 /// Handle one line-delimited MCP request.
 pub fn handle_request(line: &str) -> Result<String, String> {
-    let request: Value =
-        serde_json::from_str(line).map_err(|error| format!("invalid JSON-RPC request: {error}"))?;
+    let request: Value = match serde_json::from_str(line) {
+        Ok(request) => request,
+        Err(_) => {
+            return Ok(json!({
+                "jsonrpc": "2.0",
+                "id": Value::Null,
+                "error": { "code": -32700, "message": "Parse error" },
+            })
+            .to_string());
+        }
+    };
     let id = request.get("id").cloned().unwrap_or(Value::Null);
     let method = request.get("method").and_then(Value::as_str).unwrap_or("");
 

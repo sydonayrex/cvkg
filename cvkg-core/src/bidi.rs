@@ -3,20 +3,15 @@
 use crate::Rect;
 
 /// Base direction for a block of text.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum BidiDirection {
     /// Left-to-right (default).
+    #[default]
     Ltr,
     /// Right-to-left.
     Rtl,
     /// Infer direction from the first strong character.
     Auto,
-}
-
-impl Default for BidiDirection {
-    fn default() -> Self {
-        Self::Ltr
-    }
 }
 
 impl BidiDirection {

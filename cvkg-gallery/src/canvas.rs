@@ -2,10 +2,6 @@
 
 use crate::inspector::{InspectorOverlay, inspect_view};
 use crate::state::{GalleryState, Registry};
-use cvkg_components::interactive::hrungnirsegmented::{
-    HrungnirSegmented as SegmentedControl, SegmentedStyle,
-};
-use cvkg_components::{Button, Divider, HStack, Progress, Select, Text, Toggle, VStack};
 use cvkg_core::{AnyView, Rect, Renderer, Size, SizeProposal, View};
 use std::sync::Arc;
 
@@ -81,10 +77,12 @@ impl View for GalleryCanvas {
             }
 
             // Center the showcase in the canvas
+            let available_width = rect.width * 0.8;
+            let preview_width = frame_state.viewport.width().min(available_width);
             let showcase_size = showcase.intrinsic_size(
                 renderer,
                 cvkg_core::SizeProposal {
-                    width: Some(rect.width * 0.8),
+                    width: Some(preview_width),
                     height: Some(rect.height * 0.8),
                 },
             );
@@ -339,8 +337,6 @@ impl View for CanvasToolbar {
                     }
                 });
         viewport_segmented.render(renderer, viewport_rect);
-        x += viewport_rect.width + spacing;
-
         // Spotlight hint
         renderer.draw_text_raw(
             "Cmd+K to search",
@@ -711,11 +707,6 @@ impl View for SelectShowcase {
             [0.2, 0.2, 0.2, 1.0],
         );
 
-        let options = vec![
-            "Option 1".to_string(),
-            "Option 2".to_string(),
-            "Option 3".to_string(),
-        ];
         let select = cvkg_components::Select::new("Choose an option")
             .option("Option 1", 0)
             .option("Option 2", 1)

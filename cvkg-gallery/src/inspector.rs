@@ -1,8 +1,9 @@
 //! Accessibility element inspector for the gallery.
 //!
 //! The inspector flattens the companion states published by a view into a list
-//! of role, label, and rect rows. It reads the same data the VDOM uses, so the
-//! overlay cannot drift from the accessibility tree.
+//! of role and label rows. Companion states do not carry per-node geometry,
+//! so the displayed rect is the inspected container's rect, not each child's
+//! world rect.
 
 use cvkg_core::{A11yCompanion, AnyView, Rect, Renderer, View};
 

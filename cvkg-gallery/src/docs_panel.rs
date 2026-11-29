@@ -6,7 +6,6 @@ use cvkg_components::{
 };
 use cvkg_core::{Rect, Renderer, Size, SizeProposal, View};
 
-
 /// API Documentation panel — shows props table, usage examples, and copy buttons.
 #[derive(Clone)]
 pub struct DocsPanel {
@@ -77,11 +76,8 @@ impl View for DocsPanel {
             );
             y += 28.0;
 
-            // Description — generated from registry metadata, with the curated detail below.
-            let description = match crate::generated_docs::summary(meta.name) {
-                Some(summary) => format!("{summary}\n{}", meta.description),
-                None => meta.description.to_string(),
-            };
+            // Description — generated summary includes the curated detail.
+            let description = crate::generated_docs::summary(meta.name).unwrap_or(meta.description);
             renderer.draw_text_raw(&description, rect.x + pad, y, 13.0, [0.4, 0.4, 0.4, 1.0]);
             y += 24.0;
 
@@ -495,7 +491,7 @@ impl DocsPanel {
 let btn = Button::new("Click Me", || {
     println!("Clicked!");
 })
-.variant(ButtonVariant::Primary)
+.variant(ButtonVariant::Default)
 .disabled(false);"#
             }
             "Input" => {

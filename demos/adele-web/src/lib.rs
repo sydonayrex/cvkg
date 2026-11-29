@@ -200,14 +200,29 @@ static RENDER_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 #[cfg(target_arch = "wasm32")]
 static RENDER_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Canvas backing size follows its CSS box so pointer coordinates match
+/// rendered geometry (the demo ships a 1024x768 canvas).
+#[cfg(target_arch = "wasm32")]
+fn canvas_css_size() -> (u32, u32) {
+    let canvas = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id("cvkg-canvas"))
+        .and_then(|element| element.dyn_into::<web_sys::HtmlCanvasElement>().ok());
+    canvas
+        .map(|canvas| (canvas.client_width() as u32, canvas.client_height() as u32))
+        .filter(|(width, height)| *width > 0 && *height > 0)
+        .unwrap_or((800, 600))
+}
+
 /// Paint one frame, preferring WebGPU and falling back to software.
 #[cfg(target_arch = "wasm32")]
 async fn render_frame_once() {
-    match web_render::render_gpu_once("cvkg-canvas", 800, 600).await {
+    let (width, height) = canvas_css_size();
+    match web_render::render_gpu_once("cvkg-canvas", width, height).await {
         Ok(()) => log::info!("[web-render] WebGPU frame blitted to canvas"),
         Err(error) => {
             log::warn!("[web-render] WebGPU path failed, using software fallback: {error:?}");
-            match web_render::render_once("cvkg-canvas", 800, 600).await {
+            match web_render::render_once("cvkg-canvas", width, height).await {
                 Ok(()) => log::info!("[web-render] software frame blitted to canvas"),
                 Err(error) => log::error!("[web-render] fallback failed: {error}"),
             }

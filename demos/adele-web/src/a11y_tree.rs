@@ -220,9 +220,9 @@ impl A11yTree {
     /// self-parents and cycles are treated as `None` so the tree can never
     /// become malformed through this API.
     pub fn upsert(&mut self, node: TreeNode) {
-        let safe_parent = node.parent.filter(|parent| {
-            *parent != node.id && !self.would_cycle(node.id, *parent)
-        });
+        let safe_parent = node
+            .parent
+            .filter(|parent| *parent != node.id && !self.would_cycle(node.id, *parent));
         let node = TreeNode {
             parent: safe_parent,
             ..node
@@ -583,7 +583,8 @@ mod tests {
         assert_eq!(tree.region_index(HEADING_ID), None);
         assert!(tree.set_value(SEARCH_FIELD_ID, Some("hi".to_string())));
         assert_eq!(
-            tree.get(SEARCH_FIELD_ID).and_then(|node| node.value.as_deref()),
+            tree.get(SEARCH_FIELD_ID)
+                .and_then(|node| node.value.as_deref()),
             Some("hi")
         );
         // Removing a parent reparents its children; a focused child stays
@@ -591,7 +592,10 @@ mod tests {
         assert!(tree.set_focus(Some(SEARCH_FIELD_ID)));
         let removed = tree.remove(SEARCH_PANEL_ID);
         assert!(removed.is_some());
-        assert_eq!(tree.get(SEARCH_FIELD_ID).and_then(|node| node.parent), Some(ROOT_ID));
+        assert_eq!(
+            tree.get(SEARCH_FIELD_ID).and_then(|node| node.parent),
+            Some(ROOT_ID)
+        );
         assert_eq!(tree.focused(), Some(SEARCH_FIELD_ID));
         // Removing the focused node itself does clear focus.
         tree.remove(SEARCH_FIELD_ID);

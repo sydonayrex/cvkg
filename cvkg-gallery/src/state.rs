@@ -1,14 +1,10 @@
 //! Gallery application state — shared across sidebar, canvas, toolbar, and commands.
 
-use cvkg_components::chrome::NiflheimSidebar;
-use cvkg_components::{
-    Button, Dialog, HStack, Input, MimirSpotlight, Select, Slider, Text, Toggle, VStack,
-};
-use cvkg_core::{AnyView, Color, Entity, EntityArena, Layout, Rect, Size, View};
+use cvkg_core::{AnyView, Entity, EntityArena, Layout};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use urlencoding;
 
 /// Component metadata for the registry and sidebar.
@@ -165,6 +161,7 @@ pub struct GalleryStateHandle {
 pub struct GalleryStateGuard {
     handle: GalleryStateHandle,
     state: GalleryState,
+    dirty: bool,
 }
 
 impl Deref for GalleryStateGuard {
@@ -177,14 +174,17 @@ impl Deref for GalleryStateGuard {
 
 impl DerefMut for GalleryStateGuard {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        self.dirty = true;
         &mut self.state
     }
 }
 
 impl Drop for GalleryStateGuard {
     fn drop(&mut self) {
-        let state = std::mem::take(&mut self.state);
-        self.handle.update(|slot| *slot = state);
+        if self.dirty {
+            let state = std::mem::take(&mut self.state);
+            self.handle.update(|slot| *slot = state);
+        }
     }
 }
 
@@ -200,13 +200,19 @@ impl GalleryStateHandle {
 
     /// Read a snapshot without holding a guard.
     pub fn read(&self) -> GalleryState {
-        let inner = self.inner.read().expect("gallery state lock poisoned");
+        let inner = self
+            .inner
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         inner.0.get(inner.1).unwrap_or_default()
     }
 
     /// Mutate the entity in place.
     pub fn update(&self, f: impl FnOnce(&mut GalleryState)) {
-        let mut inner = self.inner.write().expect("gallery state lock poisoned");
+        let mut inner = self
+            .inner
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let entity = inner.1;
         inner.0.update(entity, f);
     }
@@ -216,6 +222,7 @@ impl GalleryStateHandle {
         GalleryStateGuard {
             handle: self.clone(),
             state: self.read(),
+            dirty: false,
         }
     }
 }
@@ -301,14 +308,14 @@ impl GalleryState {
         if let Some(bg) = self.persisted_canvas_bg {
             self.canvas_bg = bg;
         }
-        if let Some(w) = self.persisted_sidebar_width {
+        if self.persisted_sidebar_width.is_some() {
             // Sidebar width restoration handled in sidebar render
         }
         self.expanded_categories = self.persisted_expanded_categories.clone();
-        if let Some(json) = &self.persisted_docking_layout {
-            if let Ok(layout) = Layout::from_json(json) {
-                self.docking_layout = layout;
-            }
+        if let Some(json) = &self.persisted_docking_layout
+            && let Ok(layout) = Layout::from_json(json)
+        {
+            self.docking_layout = layout;
         }
     }
 
@@ -329,7 +336,7 @@ impl GalleryState {
             params.push(format!("comp={}", urlencoding::encode(comp)));
         }
         params.push(format!("theme={:?}", self.theme));
-        params.push(format!("scale={}", self.scale.factor()));
+        params.push(format!("scale={}", self.scale as u32));
         params.push(format!("bg={:?}", self.canvas_bg));
         params.join("&")
     }

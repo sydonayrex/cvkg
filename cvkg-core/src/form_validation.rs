@@ -78,7 +78,7 @@ impl ValidationRule {
                 Err(_) => Err(ValidationError::new(field_name, "must be a number")),
             },
             ValidationRule::OneOf(options) => {
-                if !options.contains(&value.to_string()) {
+                if !options.iter().any(|option| option == value) {
                     Err(ValidationError::new(
                         field_name,
                         &format!("must be one of: {}", options.join(", ")),

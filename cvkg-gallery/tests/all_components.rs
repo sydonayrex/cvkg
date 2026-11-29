@@ -8,6 +8,30 @@ use cvkg_gallery::DocsPanel;
 use cvkg_gallery::state::{GalleryState, Registry};
 
 #[test]
+fn read_only_guard_does_not_clobber_concurrent_update() {
+    use cvkg_gallery::state::GalleryStateHandle;
+
+    let handle = GalleryStateHandle::new(GalleryState::default());
+    let read_only = handle.lock();
+    handle.update(|state| state.selected_component = Some("Button".into()));
+    drop(read_only);
+
+    assert_eq!(handle.read().selected_component.as_deref(), Some("Button"));
+}
+
+#[test]
+fn url_params_round_trip_scale() {
+    use cvkg_gallery::state::ViewportScale;
+
+    for scale in ViewportScale::ALL {
+        let mut state = GalleryState::default();
+        state.scale = *scale;
+        let restored = GalleryState::from_url_params(&state.to_url_params());
+        assert_eq!(restored.scale, *scale, "failed for {:?}", scale);
+    }
+}
+
+#[test]
 fn gallery_writes_go_through_the_entity_handle() {
     let handle = GalleryState::global();
     {

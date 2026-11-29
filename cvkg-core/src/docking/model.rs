@@ -3,6 +3,7 @@
 //! The model owns structure and persistence only. Bodies stay with the host
 //! through [`PanelBodyHost`], so no view type leaks into serialized state.
 
+use serde::de::Error as DeError;
 use serde::{Deserialize, Serialize};
 
 /// Split axis.
@@ -62,6 +63,36 @@ impl Node {
             Node::Split(split) => 1 + split.first.node_count() + split.second.node_count(),
         }
     }
+
+    fn validate(&self) -> Result<(), serde_json::Error> {
+        match self {
+            Node::Panel(_) => Ok(()),
+            Node::Tabs(tabs) => {
+                if !tabs.tabs.is_empty() && tabs.active >= tabs.tabs.len() {
+                    return Err(serde_json::Error::custom("tab active index out of range"));
+                }
+                Ok(())
+            }
+            Node::Floating(floating) => {
+                if ![floating.x, floating.y, floating.width, floating.height]
+                    .iter()
+                    .all(|value| value.is_finite())
+                    || floating.width < 0.0
+                    || floating.height < 0.0
+                {
+                    return Err(serde_json::Error::custom("invalid floating geometry"));
+                }
+                Ok(())
+            }
+            Node::Split(split) => {
+                if !split.ratio.is_finite() || !(0.0..=1.0).contains(&split.ratio) {
+                    return Err(serde_json::Error::custom("split ratio out of range"));
+                }
+                split.first.validate()?;
+                split.second.validate()
+            }
+        }
+    }
 }
 
 /// A serializable docking layout.
@@ -90,7 +121,9 @@ impl Layout {
     }
 
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(json)
+        let layout: Self = serde_json::from_str(json)?;
+        layout.root.validate()?;
+        Ok(layout)
     }
 }
 
