@@ -8,7 +8,12 @@ if (!engine) {
   throw new Error(`unknown browser: ${browserName}`);
 }
 
-const browser = await engine.launch();
+// Allow CI/local runs to use a preinstalled browser instead of Playwright's
+// bundled download (set PLAYWRIGHT_CHROMIUM_PATH, e.g. /usr/bin/chromium).
+const launchOptions = process.env.PLAYWRIGHT_CHROMIUM_PATH
+  ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
+  : {};
+const browser = await engine.launch(launchOptions);
 const device = deviceName
   ? { ...devices[deviceName], viewport: { width: 900, height: 700 } }
   : {};

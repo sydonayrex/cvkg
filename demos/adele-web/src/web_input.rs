@@ -1,51 +1,33 @@
 //! DOM input, hit-testing and declarative shortcuts for the canvas demo (P1-5).
 //!
 //! The web demo renders into a single `<canvas>`. This module gives it a small
-//! but real interaction model: focusable regions, pointer hit-testing, a text
-//! caret with editing commands, and shortcuts authored once with the shared
-//! `cvkg_core::KeyShortcut` API. State is exposed for browser tests and key
-//! activity is announced through the P1-3 live region.
+//! but real interaction model: a shared geometry-aware accessibility tree,
+//! focus traversal, pointer hit-testing against the deepest matching node, a
+//! text caret with editing commands, and shortcuts authored once with the
+//! shared `cvkg_core::KeyShortcut` API. State is exposed for browser tests and
+//! key activity is announced through the P1-3 live region.
 //!
-//! It is intentionally small: a fixed region table (no geometry-aware tree),
-//! a single editable region, and no rendered caret yet.
+//! The old fixed three-region table is gone: [`crate::a11y_tree::A11yTree`] is
+//! now the single source of truth for geometry, hit testing and focus. The
+//! tree is intentionally small and hand-authored (it mirrors the panels the
+//! demo paints); it is **not** derived from a scene graph.
 
 use std::cell::RefCell;
 
-/// A focusable canvas region with a fixed rectangle (canvas-local pixels).
-#[derive(Debug, Clone, Copy)]
-pub struct Region {
-    /// Stable id used in announcements and tests.
-    pub id: u64,
-    /// Human-readable accessible name.
-    pub name: &'static str,
-    /// Region bounds in the 800×600 demo frame.
-    pub rect: (f32, f32, f32, f32),
-}
-
-/// Regions matching the panels painted by `web_render`.
-pub const REGIONS: [Region; 3] = [
-    Region {
-        id: 1,
-        name: "Sidebar",
-        rect: (24.0, 24.0, 220.0, 552.0),
-    },
-    Region {
-        id: 2,
-        name: "Search field",
-        rect: (268.0, 24.0, 508.0, 150.0),
-    },
-    Region {
-        id: 3,
-        name: "Detail panel",
-        rect: (268.0, 190.0, 508.0, 150.0),
-    },
-];
+use crate::a11y_tree::{
+    A11yTree, NodeId, SEARCH_FIELD_ID, demo_tree,
+};
 
 /// Shortcut table: authored once, matched with platform-normalized modifiers.
-const SHORTCUTS: [(&str, &str); 3] = [
+///
+/// `Shift+Tab` is listed explicitly because the shared matcher compares all
+/// modifiers exactly, so a bare `Tab` binding would not fire on reverse
+/// traversal.
+const SHORTCUTS: [(&str, &str); 4] = [
     ("Ctrl+K", "focus_search"),
     ("Escape", "clear_text"),
     ("Tab", "next_region"),
+    ("Shift+Tab", "prev_region"),
 ];
 
 /// Observable input state for tests and debugging.
@@ -61,8 +43,13 @@ pub struct InputState {
     pub last_shortcut: String,
     /// Last pointer position in canvas-local pixels.
     pub pointer: (f32, f32),
-    /// Index into [`REGIONS`] for the focused region.
+    /// Index of the legacy region subtree (0 sidebar, 1 search, 2 detail)
+    /// containing the focused node. Kept for existing consumers and tests.
     pub focused_region: usize,
+    /// Id of the focused accessibility node, or `0` when none is focused.
+    pub focused_node: NodeId,
+    /// Accessible name of the focused node.
+    pub focused_label: String,
     /// Text buffer of the editable region.
     pub text: String,
     /// Caret position as a byte index into `text`.
@@ -73,6 +60,9 @@ pub struct InputState {
 
 thread_local! {
     static INPUT_STATE: RefCell<InputState> = RefCell::new(InputState::default());
+    /// The shared accessibility tree. Pure Rust, so it exists on the host too
+    /// and the same hit/focus logic is exercised by `cargo test`.
+    static A11Y_TREE: RefCell<A11yTree> = const { RefCell::new(A11yTree::new()) };
 }
 
 fn modifier_label(mods: &cvkg_core::KeyModifiers) -> String {
@@ -96,12 +86,44 @@ fn modifier_label(mods: &cvkg_core::KeyModifiers) -> String {
     }
 }
 
-/// Hit-test a canvas-local point against [`REGIONS`].
-pub fn hit_test(x: f32, y: f32) -> Option<usize> {
-    REGIONS.iter().position(|r| {
-        let (rx, ry, rw, rh) = r.rect;
-        x >= rx && x <= rx + rw && y >= ry && y <= ry + rh
+/// Ensure the shared tree exists, then run `f` with exclusive access.
+///
+/// The first call seeds the demo tree from the current text buffer; later
+/// calls preserve focus and text edits. Unknown ids never panic here — all
+/// tree methods return `Option`/`bool`.
+fn with_tree<R>(f: impl FnOnce(&mut A11yTree) -> R) -> R {
+    A11Y_TREE.with(|slot| {
+        let mut tree = slot.borrow_mut();
+        if tree.is_empty() {
+            *tree = demo_tree(&current_state().text);
+        }
+        f(&mut tree)
     })
+}
+
+/// Snapshot of the shared accessibility tree.
+///
+/// Used by the DOM bridge to mirror every node, and by tests to inspect the
+/// model without touching thread-local state directly.
+pub fn tree_snapshot() -> A11yTree {
+    with_tree(|tree| tree.clone())
+}
+
+/// Hit-test a canvas-local point and return the deepest matching node id.
+///
+/// Ties are resolved by smaller area and then document order, matching
+/// [`A11yTree::hit_test`]. Returns `None` outside every node.
+pub fn hit_test_node(x: f32, y: f32) -> Option<NodeId> {
+    with_tree(|tree| tree.hit_test(x, y))
+}
+
+/// Hit-test a canvas-local point and return its legacy region index.
+///
+/// Retained for existing consumers: the deepest node is resolved through the
+/// tree, then mapped to the sidebar/search/detail subtree it belongs to.
+/// Returns `None` for points outside every region (including the root node).
+pub fn hit_test(x: f32, y: f32) -> Option<usize> {
+    with_tree(|tree| tree.hit_test(x, y).and_then(|id| tree.region_index(id)))
 }
 
 #[cfg(test)]
@@ -124,19 +146,46 @@ pub fn match_shortcut(key: &str, mods: &cvkg_core::KeyModifiers) -> Option<&'sta
     })
 }
 
-fn apply_action(action: &str, state: &mut InputState) {
+/// Copy the focused node's identity and region into the observable state.
+fn reflect_focus(state: &mut InputState, tree: &A11yTree, id: NodeId) {
+    state.focused_node = id;
+    if let Some(node) = tree.get(id) {
+        state.focused_label = node.label.clone();
+        if let Some(region) = tree.region_index(id) {
+            state.focused_region = region;
+        }
+    }
+}
+
+/// Keep the search field's text value in the tree in sync with the buffer.
+fn reflect_text(tree: &mut A11yTree, state: &InputState) {
+    tree.set_value(SEARCH_FIELD_ID, Some(state.text.clone()));
+}
+
+fn apply_action(action: &str, state: &mut InputState, tree: &mut A11yTree) {
     state.last_action = action.to_string();
     match action {
         "focus_search" => {
+            if tree.set_focus(Some(SEARCH_FIELD_ID)) {
+                reflect_focus(state, tree, SEARCH_FIELD_ID);
+            }
             state.focused_region = 1;
             state.caret = state.text.len();
         }
         "clear_text" => {
             state.text.clear();
             state.caret = 0;
+            reflect_text(tree, state);
         }
         "next_region" => {
-            state.focused_region = (state.focused_region + 1) % REGIONS.len();
+            if let Some(id) = tree.focus_next() {
+                reflect_focus(state, tree, id);
+            }
+        }
+        "prev_region" => {
+            if let Some(id) = tree.focus_prev() {
+                reflect_focus(state, tree, id);
+            }
         }
         _ => {}
     }
@@ -252,7 +301,11 @@ pub fn install_input_handlers(canvas_id: &str) -> Result<(), wasm_bindgen::JsVal
                 action.is_some()
             });
 
-            let announcement = INPUT_STATE.with(|slot| {
+            // Work on a snapshot so the shared tree is never borrowed while
+            // INPUT_STATE is mutably borrowed (a re-entrant event would then
+            // panic). The snapshot is written back before any bridge sync.
+            let mut tree = tree_snapshot();
+            let (announcement, focus_announcement) = INPUT_STATE.with(|slot| {
                 let mut state = slot.borrow_mut();
                 state.last_key = key.clone();
                 state.modifiers = modifier_label(&mods);
@@ -262,17 +315,32 @@ pub fn install_input_handlers(canvas_id: &str) -> Result<(), wasm_bindgen::JsVal
                     String::new()
                 };
                 if let Some(action) = &action {
-                    apply_action(action, &mut state);
-                } else if state.focused_region == 1 {
+                    apply_action(action, &mut state, &mut tree);
+                } else if tree.focused() == Some(SEARCH_FIELD_ID) {
                     edit_text(&key, &mut state);
+                    reflect_text(&mut tree, &state);
                 } else {
                     state.last_action = "ignored".to_string();
                 }
-                format!("{} {}", state.last_action, state.text)
+                let focus_note = if matches!(
+                    action.as_deref(),
+                    Some("focus_search" | "next_region" | "prev_region")
+                ) && !state.focused_label.is_empty()
+                {
+                    Some(format!("Focused {}", state.focused_label))
+                } else {
+                    None
+                };
+                (format!("{} {}", state.last_action, state.text), focus_note)
             });
+            A11Y_TREE.with(|slot| *slot.borrow_mut() = tree);
             log::info!("[web-input] keydown key={key} action={announcement}");
             let _ = crate::announce_to_a11y(&announcement);
+            if let Some(note) = focus_announcement {
+                let _ = crate::announce_to_a11y(&note);
+            }
             crate::sync_a11y_vdom();
+            crate::sync_a11y_tree();
             crate::schedule_render();
             if key == "Tab" || key == "Escape" {
                 return;
@@ -285,19 +353,33 @@ pub fn install_input_handlers(canvas_id: &str) -> Result<(), wasm_bindgen::JsVal
     let pointer =
         Closure::<dyn FnMut(web_sys::MouseEvent)>::new(move |event: web_sys::MouseEvent| {
             let (x, y) = (event.offset_x() as f32, event.offset_y() as f32);
-            let region = hit_test(x, y);
-            let announcement = INPUT_STATE.with(|slot| {
+            let mut tree = tree_snapshot();
+            let hit = tree.hit_test(x, y);
+            let (announcement, focused) = INPUT_STATE.with(|slot| {
                 let mut state = slot.borrow_mut();
                 state.pointer = (x, y);
-                if let Some(index) = region {
-                    state.focused_region = index;
-                    REGIONS[index].name.to_string()
-                } else {
-                    "Canvas".to_string()
+                match hit.and_then(|id| tree.focus_target(id)) {
+                    Some(id) => {
+                        tree.set_focus(Some(id));
+                        reflect_focus(&mut state, &tree, id);
+                        let label = state.focused_label.clone();
+                        (format!("Focused {label}"), Some(id))
+                    }
+                    None => ("Focused Canvas".to_string(), None),
                 }
             });
-            let _ = crate::announce_to_a11y(&format!("Focused {announcement}"));
+            if focused.is_none() {
+                let _ = tree.set_focus(None);
+                INPUT_STATE.with(|slot| {
+                    let mut state = slot.borrow_mut();
+                    state.focused_node = 0;
+                    state.focused_label.clear();
+                });
+            }
+            A11Y_TREE.with(|slot| *slot.borrow_mut() = tree);
+            let _ = crate::announce_to_a11y(&announcement);
             crate::sync_a11y_vdom();
+            crate::sync_a11y_tree();
             crate::schedule_render();
         });
     canvas.add_event_listener_with_callback("pointerdown", pointer.as_ref().unchecked_ref())?;
@@ -313,14 +395,17 @@ pub fn install_input_handlers(_canvas_id: &str) -> Result<(), String> {
 }
 
 /// Apply text committed through the offscreen DOM text proxy. Keeps the
-/// canvas text buffer (and therefore the rendered caret/text) in sync with
-/// IME and assistive-technology input.
+/// canvas text buffer and the shared tree value in sync with IME and
+/// assistive-technology input.
 pub fn apply_proxy_text(value: &str) {
     INPUT_STATE.with(|slot| {
         let mut state = slot.borrow_mut();
         state.text = value.to_string();
         state.caret = value.chars().count();
         state.last_action = "proxy_input".to_string();
+    });
+    with_tree(|tree| {
+        tree.set_value(SEARCH_FIELD_ID, Some(value.to_string()));
     });
 }
 
@@ -333,7 +418,7 @@ impl InputState {
     /// Serialize to a small JSON object for browser tests.
     pub fn to_json(&self) -> String {
         format!(
-            "{{\"focused\":{},\"last_key\":\"{}\",\"modifiers\":\"{}\",\"last_shortcut\":\"{}\",\"pointer\":[{},{}],\"focused_region\":{},\"text\":\"{}\",\"caret\":{},\"last_action\":\"{}\"}}",
+            "{{\"focused\":{},\"last_key\":\"{}\",\"modifiers\":\"{}\",\"last_shortcut\":\"{}\",\"pointer\":[{},{}],\"focused_region\":{},\"focused_node\":{},\"focused_label\":\"{}\",\"text\":\"{}\",\"caret\":{},\"last_action\":\"{}\"}}",
             self.focused,
             escape(&self.last_key),
             escape(&self.modifiers),
@@ -341,6 +426,8 @@ impl InputState {
             self.pointer.0,
             self.pointer.1,
             self.focused_region,
+            self.focused_node,
+            escape(&self.focused_label),
             escape(&self.text),
             self.caret,
             escape(&self.last_action),
@@ -362,6 +449,7 @@ pub fn input_state_json_js() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::a11y_tree::{ROOT_ID, SIDEBAR_ID, SEARCH_PANEL_ID, TECH_FILTER_ID};
 
     #[test]
     fn proxy_text_updates_canvas_state() {
@@ -370,6 +458,12 @@ mod tests {
         assert_eq!(state.text, "hello");
         assert_eq!(state.caret, 5);
         assert_eq!(state.last_action, "proxy_input");
+        assert_eq!(
+            tree_snapshot()
+                .get(SEARCH_FIELD_ID)
+                .and_then(|node| node.value.as_deref()),
+            Some("hello")
+        );
     }
 
     #[test]
@@ -388,6 +482,8 @@ mod tests {
         let json = input_state_json();
         assert!(json.starts_with('{') && json.ends_with('}'));
         assert!(json.contains("\"caret\""));
+        assert!(json.contains("\"focused_node\""));
+        assert!(json.contains("\"focused_label\""));
     }
 
     #[test]
@@ -399,6 +495,15 @@ mod tests {
     }
 
     #[test]
+    fn hit_test_node_resolves_deepest_target() {
+        assert_eq!(hit_test_node(100.0, 100.0), Some(SIDEBAR_ID));
+        assert_eq!(hit_test_node(100.0, 160.0), Some(TECH_FILTER_ID));
+        assert_eq!(hit_test_node(400.0, 100.0), Some(SEARCH_FIELD_ID));
+        assert_eq!(hit_test_node(400.0, 165.0), Some(SEARCH_PANEL_ID));
+        assert_eq!(hit_test_node(790.0, 590.0), Some(ROOT_ID));
+    }
+
+    #[test]
     fn declarative_shortcuts_match_native_and_web_modifiers() {
         let ctrl = cvkg_core::KeyModifiers {
             ctrl: true,
@@ -406,6 +511,10 @@ mod tests {
         };
         let meta = cvkg_core::KeyModifiers {
             meta: true,
+            ..Default::default()
+        };
+        let shift = cvkg_core::KeyModifiers {
+            shift: true,
             ..Default::default()
         };
         assert_eq!(match_shortcut("k", &ctrl), Some("focus_search"));
@@ -422,6 +531,28 @@ mod tests {
             match_shortcut("a", &cvkg_core::KeyModifiers::default()),
             None
         );
+        assert_eq!(
+            match_shortcut("Tab", &cvkg_core::KeyModifiers::default()),
+            Some("next_region")
+        );
+        assert_eq!(match_shortcut("Tab", &shift), Some("prev_region"));
+    }
+
+    #[test]
+    fn actions_move_tree_focus_in_document_order() {
+        let mut state = InputState::default();
+        let mut tree = demo_tree("");
+        apply_action("focus_search", &mut state, &mut tree);
+        assert_eq!(tree.focused(), Some(SEARCH_FIELD_ID));
+        assert_eq!(state.focused_region, 1);
+        assert_eq!(state.focused_label, "Search field");
+        apply_action("next_region", &mut state, &mut tree);
+        assert_eq!(tree.focused(), Some(crate::a11y_tree::DETAIL_PANEL_ID));
+        assert_eq!(state.focused_region, 2);
+        apply_action("prev_region", &mut state, &mut tree);
+        assert_eq!(tree.focused(), Some(SEARCH_FIELD_ID));
+        apply_action("clear_text", &mut state, &mut tree);
+        assert_eq!(tree.get(SEARCH_FIELD_ID).and_then(|n| n.value.as_deref()), Some(""));
     }
 
     #[test]

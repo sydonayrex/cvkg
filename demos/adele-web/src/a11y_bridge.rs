@@ -4,10 +4,12 @@
 //! whole demo into a single `<canvas>`, which means assistive technology, IME
 //! composition, keyboard focus and the clipboard have nothing in the DOM to
 //! attach to. This module bridges a *small* subset of that interaction surface
-//! onto real, offscreen DOM nodes. It deliberately does **not** attempt a
-//! complete accessibility tree, layout-based hit testing, or a virtualised
-//! caret. See `README.md` ("Accessibility / text bridge spike (P1-3)") for the
-//! honest list of what works and what does not.
+//! onto real, offscreen DOM nodes. It mirrors the shared
+//! [`crate::a11y_tree::A11yTree`] (role, label, geometry, focusability and text
+//! value) via [`A11yBridge::mirror_tree`], but deliberately does **not** attempt
+//! a complete scene-graph-derived accessibility tree, z-order/clipping, or a
+//! virtualised caret. See `README.md` ("Accessibility / text bridge spike
+//! (P1-3)") for the honest list of what works and what does not.
 //!
 //! Design constraints honoured here:
 //!
@@ -327,6 +329,59 @@ impl A11yBridge {
         Ok(())
     }
 
+    /// Mirror one node of the shared [`crate::a11y_tree::A11yTree`].
+    ///
+    /// Additive wrapper around [`A11yBridge::upsert_node`] that also exposes
+    /// the node's `focusable` flag as `tabindex` (`0` or `-1`) and its optional
+    /// text value as `data-cvkg-value`. Textbox leaves additionally receive the
+    /// value as text content so assistive technology can read it directly.
+    /// Returns an error (never panics) on a failed DOM operation or if the
+    /// node's parent has not been mirrored yet.
+    pub fn upsert_tree_node(
+        &mut self,
+        node: &crate::a11y_tree::TreeNode,
+    ) -> Result<(), JsValue> {
+        let rect = node.rect;
+        self.upsert_node(
+            node.id,
+            node.parent,
+            node.role.as_str(),
+            &node.label,
+            (rect.x, rect.y, rect.width, rect.height),
+        )?;
+        let index = self
+            .nodes
+            .iter()
+            .position(|mirrored| mirrored.id == node.id)
+            .ok_or_else(|| JsValue::from_str("mirrored node missing after upsert"))?;
+        let element = self.nodes[index].element.clone();
+        element.set_attribute("tabindex", if node.focusable { "0" } else { "-1" })?;
+        element.set_attribute("data-cvkg-focusable", &node.focusable.to_string())?;
+        element.set_attribute("data-cvkg-role", node.role.as_str())?;
+        let value = node.value.clone().unwrap_or_default();
+        element.set_attribute("data-cvkg-value", &value)?;
+        if node.role == crate::a11y_tree::Role::Textbox {
+            element.set_text_content(Some(&value));
+        }
+        Ok(())
+    }
+
+    /// Mirror every node of a shared [`crate::a11y_tree::A11yTree`] into the
+    /// offscreen DOM and move DOM focus to the tree's focused node.
+    ///
+    /// The tree's document order is preserved by the order of `upsert_node`
+    /// calls, and `set_focus` runs last so the focused element is settled
+    /// before callers inspect `document.activeElement`. This method never
+    /// removes nodes: callers that shrink the tree can use
+    /// [`A11yBridge::remove_node`] explicitly. Returns the first DOM error,
+    /// if any, without panicking.
+    pub fn mirror_tree(&mut self, tree: &crate::a11y_tree::A11yTree) -> Result<(), JsValue> {
+        for node in tree.nodes() {
+            self.upsert_tree_node(node)?;
+        }
+        self.set_focus(tree.focused())
+    }
+
     /// Remove a previously mirrored node and its DOM element.
     ///
     /// Returns an error if `id` is unknown. Descendants are **not** reparented
@@ -598,6 +653,19 @@ impl A11yBridge {
 
     /// No-op on non-wasm targets; returns an `Unsupported` error.
     pub fn mirror_vdom(&mut self, _vdom: &cvkg_vdom::VDom) -> Result<(), JsValue> {
+        Err(unsupported())
+    }
+
+    /// No-op on non-wasm targets; returns an `Unsupported` error.
+    pub fn upsert_tree_node(
+        &mut self,
+        _node: &crate::a11y_tree::TreeNode,
+    ) -> Result<(), JsValue> {
+        Err(unsupported())
+    }
+
+    /// No-op on non-wasm targets; returns an `Unsupported` error.
+    pub fn mirror_tree(&mut self, _tree: &crate::a11y_tree::A11yTree) -> Result<(), JsValue> {
         Err(unsupported())
     }
 

@@ -15,6 +15,8 @@ use wasm_bindgen::prelude::*;
 
 /// P1-3 spike: offscreen DOM accessibility / text bridge for the canvas demo.
 pub mod a11y_bridge;
+/// Small geometry-aware accessibility tree shared by input and bridge (P1-5).
+pub mod a11y_tree;
 /// P1-4: runtime browser capability probe and graceful fallback notice.
 pub mod capability_probe;
 mod data;
@@ -112,9 +114,34 @@ pub(crate) fn sync_a11y_vdom() {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn sync_a11y_vdom() {}
 
+/// Mirror the full shared accessibility tree into the DOM bridge and keep DOM
+/// focus in sync with the tree's focused node.
+///
+/// Called after every input event so the offscreen tree exposed to assistive
+/// technology always matches the canvas-side focus model. DOM failures are
+/// logged, never panicked on.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn sync_a11y_tree() {
+    A11Y_SPIKE.with(|cell| {
+        if let Some(bridge) = cell.borrow_mut().as_mut() {
+            let tree = crate::web_input::tree_snapshot();
+            if let Err(error) = bridge.mirror_tree(&tree) {
+                web_sys::console::error_1(&wasm_bindgen::JsValue::from_str(&format!(
+                    "[a11y] mirror_tree failed: {error:?}"
+                )));
+            }
+        }
+    });
+}
+
+/// Native stub: there is no DOM accessibility tree outside the browser.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn sync_a11y_tree() {}
+
 /// P1-3 spike: create the DOM accessibility/text bridge for the canvas with
-/// the given element `id`, mirror two example nodes, and forward text-proxy
-/// events to the browser console via the existing `log` facade.
+/// the given element `id`, mirror the full shared accessibility tree plus the
+/// small example VDom, and forward text-proxy events to the browser console
+/// via the existing `log` facade.
 ///
 /// Returns an error (never panics) if the canvas is missing or a DOM operation
 /// fails. This function is additive: calling it does not change any existing
@@ -129,29 +156,17 @@ pub fn init_a11y_bridge_spike(canvas_id: &str) -> Result<(), JsValue> {
             let caret = crate::web_input::current_state().caret;
             let _ = crate::announce_to_a11y(&format!("Text changed: {text} (caret {caret})"));
             crate::sync_a11y_vdom();
+            crate::sync_a11y_tree();
             crate::schedule_render();
         } else {
             log::info!("[a11y-spike] {:?}", event);
         }
     })?;
-    bridge.upsert_node(
-        1,
-        None,
-        "heading",
-        "ADELE design systems explorer",
-        (24.0, 0.0, 752.0, 24.0),
-    )?;
-    bridge.upsert_node(
-        2,
-        Some(1),
-        "textbox",
-        "Search systems",
-        crate::web_input::REGIONS[1].rect,
-    )?;
-    for region in &crate::web_input::REGIONS {
-        let id = 10 + region.id as u64;
-        bridge.upsert_node(id, Some(1), "button", region.name, region.rect)?;
-    }
+    // Mirror the full shared accessibility tree, not a fixed region table:
+    // every node carries role/label/geometry, focusability and text value, and
+    // DOM focus follows the tree's focused node.
+    let tree = crate::web_input::tree_snapshot();
+    bridge.mirror_tree(&tree)?;
     let vdom = a11y_demo_vdom();
     if let Err(error) = bridge.mirror_vdom(&vdom) {
         web_sys::console::error_1(&wasm_bindgen::JsValue::from_str(&format!(

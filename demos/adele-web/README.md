@@ -47,15 +47,21 @@ wasm-pack build --target web
 
 Verified in Chromium 158: dispatching `focus`, `keydown` and `pointerdown`
 events updates the snapshot, and `Key ArrowDown` appears in the live region.
-Hit-testing and a single editable field are also implemented: pointer events
-are mapped against three fixed regions, `Ctrl+K` focuses the search field,
-`Escape` clears it and `Tab` advances the focused region; character keys,
-Backspace/Delete, arrows, Home/End edit a text buffer with a byte-index caret.
+Hit-testing and a single editable field are also implemented: `src/a11y_tree.rs`
+holds a small ordered tree of nine labelled nodes (root, heading, sidebar with
+two filter buttons, search panel with a nested textbox, detail panel with an
+action button), each with canvas-space geometry, a focusable flag and an
+optional text value. Pointer events resolve the **deepest** matching node and
+focus its nearest focusable ancestor; `Ctrl+K` focuses the search field,
+`Escape` clears it, `Tab`/`Shift+Tab` walk focusable nodes in tree order (with
+wrapping), and character keys, Backspace/Delete, arrows, Home/End edit a text
+buffer with a byte-index caret. The old fixed three-region table is gone.
 Verified in Chromium: `Ctrl+K` → search, typing `ab` → caret 2, `ArrowLeft` →
-caret 1, inserting `X` → `axb`. The field background, buffered text blocks and caret are now drawn into each
-frame, and repaints are coalesced so rapid key events cannot leave the canvas
-half-updated. Verified visually in Chromium. Regions are still a fixed table,
-not a geometry-aware tree.
+caret 1, inserting `X` → `axb`, `Tab`/`Shift+Tab` move DOM focus between
+mirrored nodes. The field background, buffered text blocks and caret are now
+drawn into each frame, and repaints are coalesced so rapid key events cannot
+leave the canvas half-updated. The tree is hand-authored for the demo; it is
+**not** derived from a scene graph.
 
 ## Accessibility / text bridge spike (P1-3)
 
@@ -85,8 +91,13 @@ subset of those interactions onto real, offscreen DOM nodes.
   tree.
 - A `Vec`-backed set of mirrored canvas nodes with `role`, `aria-label` and
   `tabindex="0"`. `upsert_node` accepts an optional parent id that nests the
-  DOM element under another mirrored element — a gesture at a tree, not a real
-  one.
+  DOM element under another mirrored element.
+- `mirror_tree` / `upsert_tree_node` mirror **every** node of the shared
+  [`A11yTree`](src/a11y_tree.rs) (document order, parent, role, label, geometry,
+  focusability and text value) into the DOM and call `set_focus` so DOM focus
+  follows the tree's focused node. `Tab`/`Shift+Tab` move focus through the
+  tree's focusable nodes in document order; pointer-down focuses the deepest
+  hit node (or its nearest focusable ancestor) and announces it.
 - Clipboard read/write through `navigator.clipboard`, with failures returned
   as descriptive `JsValue` errors.
 - A non-wasm fallback with the same API that returns a clear `Unsupported`
