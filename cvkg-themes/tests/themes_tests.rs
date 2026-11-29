@@ -195,3 +195,54 @@ fn semantic_colors_convert_to_core_and_back() {
     let b = [restored.primary, restored.surface, restored.text];
     assert_eq!(a, b);
 }
+
+/// D6: both state-color models must produce identical shared states.
+#[test]
+fn core_and_themes_state_derivations_agree() {
+    let bases = [
+        (0.20_f32, 0.40_f32, 0.80_f32),
+        (0.95, 0.60, 0.10),
+        (0.50, 0.50, 0.50),
+        (0.05, 0.90, 0.30),
+    ];
+
+    for (r, g, b) in bases {
+        // Feed both paths the same sRGB base: the OKLCH round-trip is an input
+        // conversion, not part of the state derivation being compared.
+        let oklch = cvkg_themes::OklchColor::from_rgb(r, g, b);
+        let base = oklch.to_rgba();
+        let core = cvkg_core::color::InteractiveColorStates::from_color(base);
+        let themed = cvkg_themes::StateColors::from_base(oklch);
+
+        assert_eq!(core.default, themed.default, "default state at {r},{g},{b}");
+        assert_eq!(core.hover, themed.hover, "hover state at {r},{g},{b}");
+        assert_eq!(core.active, themed.active, "active state at {r},{g},{b}");
+        assert_eq!(core.focus, themed.focus, "focus state at {r},{g},{b}");
+        assert_eq!(core.disabled, themed.disabled, "disabled state at {r},{g},{b}");
+        assert_eq!(core.focus_ring, themed.focus_ring, "focus ring at {r},{g},{b}");
+        assert_eq!(core.disabled.a, cvkg_core::color::DISABLED_STATE_ALPHA);
+        assert_eq!(core.focus_ring.a, cvkg_core::color::FOCUS_RING_ALPHA);
+    }
+}
+
+/// D10: the generation-time density must reach the core theme slot.
+#[test]
+fn density_converts_into_core_theme_context() {
+    let theme = cvkg_themes::ThemeBuilder::dark()
+        .with_density(cvkg_themes::Density::Spacious)
+        .build();
+    let core_density = cvkg_core::theme::Density::from(theme.density);
+
+    cvkg_core::theme::clear_current_theme();
+    cvkg_core::theme::set_theme_context_with_density(
+        cvkg_core::ThemeContext::dark(),
+        core_density,
+    );
+    assert_eq!(cvkg_core::theme::use_density(), core_density);
+    assert_eq!(cvkg_core::theme::use_density_multiplier(), theme.density.multiplier());
+
+    let round_trip = cvkg_themes::Density::from(core_density);
+    assert_eq!(round_trip, theme.density);
+    cvkg_core::theme::clear_current_theme();
+    assert_eq!(cvkg_core::theme::use_density(), cvkg_core::theme::Density::Default);
+}

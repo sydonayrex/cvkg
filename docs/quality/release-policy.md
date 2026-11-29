@@ -15,7 +15,19 @@ CVKG releases one version for the whole workspace. Application consumers pin one
 
 ## Compatibility
 
-Patch releases keep public signatures, feature defaults, supported targets, minimum Rust version, and documented behavior stable. Minor releases may require consumer action and must include migration notes. The Stability tiers in `docs/quality/api-stability.md` define which surfaces promise compatibility.
+Patch releases keep public signatures, feature defaults, supported targets, minimum Rust version, and documented behavior stable. Minor releases may require consumer action and must include migration notes. The Stability tiers in `docs/quality/api-stability.md` define which surfaces promise compatibility, and `scripts/api_contract.json` is their machine-readable mirror.
+
+The contract is enforced, not descriptive: `python3 scripts/check_api_contract.py` runs in the `ci` job before compilation and fails when a workspace member is unclassified, the docs and manifest disagree, a Stable symbol is missing, a new `#[deprecated]` lacks `since` / `note` / `remove in X.Y.Z`, or a breaking change has no matching `CHANGELOG.md` section.
+
+- A **breaking change** is any removal, rename, signature change, or field
+  removal on a Stable symbol, or a removal on a Framework/Platform crate.
+- Every breaking change needs an entry in the `breaking_changes` ledger in
+  `scripts/api_contract.json` and a release note in the version that ships it.
+- A deprecation must advertise a removal version at least one minor release
+  after its `since` version; patch releases never remove a public item.
+- Changing a tier, a Stable symbol, or a deprecation entry requires updating
+  both `docs/quality/api-stability.md` and `scripts/api_contract.json` in the
+  same commit.
 
 ## Consumer contract
 
@@ -24,9 +36,11 @@ Use the same tag or commit for every CVKG dependency in one dependency graph. Mi
 ## Release steps
 
 1. Run `python3 scripts/check_version_pins.py`.
-2. Run `cargo check --workspace --all-targets` and `cargo test --workspace --tests --lib`.
-3. Update `CHANGELOG.md` and `docs/quality/api-stability.md` if a tier changes.
-4. Tag the reviewed commit and push the tag.
+2. Run `python3 scripts/check_api_contract.py`.
+3. Run `cargo check --workspace --all-targets` and `cargo test --workspace --tests --lib`.
+4. Update `CHANGELOG.md`, `docs/quality/api-stability.md`, and
+   `scripts/api_contract.json` if a tier, Stable symbol, or deprecation changes.
+5. Tag the reviewed commit and push the tag.
 
 ## v0.4.0
 

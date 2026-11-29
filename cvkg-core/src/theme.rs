@@ -10,15 +10,49 @@
 // on cvkg-themes from cvkg-core. The colors are cloned into thread-local storage.
 
 use crate::SemanticColors;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+
+/// Layout density for spacing and radius resolution.
+///
+/// This is the core-side counterpart of `cvkg_themes::Density`. It lives in
+/// `cvkg-core` so components can read it without depending on the theme
+/// generation crate; `cvkg_themes` provides a `From` conversion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Density {
+    /// Compact: 0.75x spacing/radius.
+    Compact,
+    /// Default: 1.0x spacing/radius (safe fallback).
+    #[default]
+    Default,
+    /// Spacious: 1.25x spacing/radius.
+    Spacious,
+}
+
+impl Density {
+    /// Return the multiplier applied to spacing and radius values.
+    pub fn multiplier(self) -> f32 {
+        match self {
+            Density::Compact => 0.75,
+            Density::Default => 1.0,
+            Density::Spacious => 1.25,
+        }
+    }
+}
 
 thread_local! {
     /// Thread-local theme context for the current frame.
     static THEME_CONTEXT: RefCell<Option<ThemeContext>> = const { RefCell::new(None) };
+    /// Thread-local layout density for the current frame. Kept alongside the
+    /// context so adding it does not break downstream `ThemeContext` literals.
+    static THEME_DENSITY: Cell<Density> = const { Cell::new(Density::Default) };
 }
 
 /// Theme context available to components during render.
-/// Includes both semantic colors and visual effect flags.
+///
+/// Includes both semantic colors and visual effect flags. Layout density is
+/// tracked alongside this context in the thread-local theme slot (see
+/// [`use_density`]) so that adding density never breaks downstream struct
+/// literals that construct `ThemeContext` directly.
 #[derive(Debug, Clone)]
 pub struct ThemeContext {
     /// Semantic colors for the current theme.
@@ -47,7 +81,29 @@ impl ThemeContext {
 
     /// Build a `ThemeContext` from a GPU `ColorTheme`, mapping its WGSL-uniform
     /// fields to the closest semantic equivalents for CPU-side `theme::*()` helpers.
+    ///
+    /// # State-color fallback
+    ///
+    /// The 176-byte GPU uniform has no error/warning/success slots (adding any
+    /// would break its WGSL layout). This constructor therefore reads those
+    /// three roles from the canonical dark palette in [`SemanticColors::dark`]
+    /// instead of embedding literal RGBA values. Callers that have a resolved
+    /// theme palette should prefer [`Self::from_color_theme_with_palette`] so
+    /// state colors match the actual palette in use.
     pub fn from_color_theme(ct: &crate::ColorTheme) -> Self {
+        Self::from_color_theme_with_palette(ct, &SemanticColors::dark())
+    }
+
+    /// Build a `ThemeContext` from a GPU `ColorTheme` with an explicit palette
+    /// supplying the semantic roles the uniform cannot carry.
+    ///
+    /// Primary, secondary, accent, background, surface, text and text_dim are
+    /// still read from the GPU palette, which remains authoritative for the
+    /// shader. `error`, `warning` and `success` are copied from `palette`, so
+    /// they come from a real theme palette (for example
+    /// `cvkg_themes::Theme::colors` converted into `SemanticColors`) rather
+    /// than hardcoded literals.
+    pub fn from_color_theme_with_palette(ct: &crate::ColorTheme, palette: &SemanticColors) -> Self {
         fn to_color(a: [f32; 4]) -> crate::Color {
             crate::Color::new(a[0], a[1], a[2], a[3])
         }
@@ -59,9 +115,9 @@ impl ThemeContext {
                 accent: to_color(ct.shatter_neon),
                 background: to_color(ct.background_deep),
                 surface: to_color(ct.glass_base),
-                error: crate::Color::new(1.0, 0.2, 0.2, 1.0),
-                warning: crate::Color::new(1.0, 0.8, 0.0, 1.0),
-                success: crate::Color::new(0.0, 1.0, 0.5, 1.0),
+                error: palette.error,
+                warning: palette.warning,
+                success: palette.success,
                 text: to_color(ct.rune_glow),
                 text_dim: {
                     let c = to_color(ct.rune_glow);
@@ -94,10 +150,14 @@ pub fn set_theme_context(ctx: ThemeContext) {
 }
 
 /// Clear the current theme. Called after each frame.
+///
+/// Density is reset to [`Density::Default`] as well, so a compact frame can
+/// never leak into the next one when no explicit density is installed.
 pub fn clear_current_theme() {
     THEME_CONTEXT.with(|cell| {
         *cell.borrow_mut() = None;
     });
+    THEME_DENSITY.with(|cell| cell.set(Density::Default));
 }
 
 /// Access the current semantic colors from within a component's `render()` method.
@@ -140,4 +200,92 @@ pub fn glassmorphism_enabled() -> bool {
             .map(|ctx| ctx.glassmorphism_enabled)
             .unwrap_or(true) // default: glassmorphism on (dark theme)
     })
+}
+
+/// Install a layout density for the current thread alongside the theme.
+///
+/// Use this when the source `cvkg_themes::Theme` has a non-default density.
+/// The density is independent of colors and glassmorphism, so existing
+/// `set_current_theme` / `set_theme_context` callers keep a safe
+/// [`Density::Default`] behavior without any signature change.
+pub fn set_current_density(density: Density) {
+    THEME_DENSITY.with(|cell| cell.set(density));
+}
+
+/// Install both a theme context and its layout density in one call.
+///
+/// Components can then read colors with [`use_theme_context`] and density with
+/// [`use_density`] for the same frame.
+pub fn set_theme_context_with_density(ctx: ThemeContext, density: Density) {
+    set_theme_context(ctx);
+    set_current_density(density);
+}
+
+/// Return the layout density active on the current thread.
+///
+/// Falls back to [`Density::Default`] when no density was installed. This is
+/// the read-side helper for components that need to scale spacing/radius.
+pub fn use_density() -> Density {
+    THEME_DENSITY.with(|cell| cell.get())
+}
+
+/// Return the numeric multiplier for the active layout density.
+///
+/// Equivalent to `use_density().multiplier()`; provided as a convenience for
+/// spacing and radius calculations in render paths.
+pub fn use_density_multiplier() -> f32 {
+    use_density().multiplier()
+}
+
+#[cfg(test)]
+mod theme_context_tests {
+    use super::*;
+
+    #[test]
+    fn color_theme_fallback_uses_canonical_dark_state_palette() {
+        let ctx = ThemeContext::from_color_theme(&crate::ColorTheme::asgard());
+        let dark = SemanticColors::dark();
+        assert_eq!(ctx.colors.error, dark.error);
+        assert_eq!(ctx.colors.warning, dark.warning);
+        assert_eq!(ctx.colors.success, dark.success);
+    }
+
+    #[test]
+    fn color_theme_palette_override_supplies_state_colors() {
+        let uniform = crate::ColorTheme::asgard();
+        let mut palette = SemanticColors::light();
+        palette.error = crate::Color::new(0.11, 0.22, 0.33, 1.0);
+        palette.warning = crate::Color::new(0.44, 0.55, 0.66, 1.0);
+        palette.success = crate::Color::new(0.77, 0.88, 0.99, 1.0);
+
+        let ctx = ThemeContext::from_color_theme_with_palette(&uniform, &palette);
+        assert_eq!(ctx.colors.error, palette.error);
+        assert_eq!(ctx.colors.warning, palette.warning);
+        assert_eq!(ctx.colors.success, palette.success);
+        // GPU roles remain authoritative for the shader-facing colors.
+        assert_eq!(
+            ctx.colors.primary,
+            crate::Color::new(
+                uniform.primary_neon[0],
+                uniform.primary_neon[1],
+                uniform.primary_neon[2],
+                uniform.primary_neon[3],
+            )
+        );
+    }
+
+    #[test]
+    fn density_defaults_to_default_and_is_scoped_per_thread() {
+        clear_current_theme();
+        assert_eq!(use_density(), Density::Default);
+        assert_eq!(use_density_multiplier(), 1.0);
+
+        set_theme_context_with_density(ThemeContext::dark(), Density::Compact);
+        assert_eq!(use_density(), Density::Compact);
+        assert_eq!(use_density_multiplier(), 0.75);
+        assert_eq!(use_theme_context().colors.primary, SemanticColors::dark().primary);
+
+        clear_current_theme();
+        assert_eq!(use_density(), Density::Default);
+    }
 }

@@ -1,42 +1,116 @@
 # Public API stability and versioning policy
 
-Release mechanics live in `docs/quality/release-policy.md`.
+Release mechanics live in `docs/quality/release-policy.md`. The machine-readable
+mirror of this page is `scripts/api_contract.json`, enforced by
+`scripts/check_api_contract.py` in the manual `ci` workflow. Both files are
+authoritative: the checker fails when they disagree.
 
-Status: adopted for the 0.3.x line (2026-11-22). Extended to the 0.4.x line for the v0.4.0 release. Applies to every crate in the workspace.
+Status: adopted for the 0.3.x line (2026-11-22), extended to 0.4.x for `v0.4.0`.
+Applies to **every** workspace member (46 packages, including the three demos).
+This page is a contract, not guidance: a statement here is binding only if the
+checker verifies it, and the checker verifies everything below.
 
 ## Version scheme
 
-- All `cvkg-*` crates in this workspace share one version from
-  `[workspace.package] version` in the root `Cargo.toml`.
-- Path dependencies between workspace crates must use that *same* version.
-  A path dep pinned to an older version resolves to the older published crate
-  when the `path` key is stripped at publish time, so a mismatch is a release
-  bug even though local `cargo check` accepts it. The 0.3.4 → 0.3.5 skew was
-  corrected on 2026-11-22 in the root manifest and every crate manifest.
-- Bump the whole workspace together. Do not bump a single crate in isolation.
+- All `cvkg-*` crates share one version from `[workspace.package] version` in the
+  root `Cargo.toml`. The checker reads that value and requires:
+  - every path dependency on a workspace crate to be pinned to it (the
+    `check_version_pins.py` rule — a stale pin resolves to the stale published
+    crate once `path` is stripped);
+  - every member's `[package] version` to be either `version.workspace = true`
+    or the same literal value;
+  - `CHANGELOG.md` to contain a release section for the current version.
+- Bump the whole workspace together. Never bump a single crate in isolation.
+- Because the workspace is pre-1.0, **minor** versions are the compatibility
+  boundary; patch versions are corrections only.
 
-## Stability tiers
+## Stability contract
 
-| Tier | Crates / surfaces | Contract |
-|---|---|---|
-| **Core** | `cvkg-core` types and traits: `View`, `Renderer`, `Event`, `Rect`, `Size`, layout enums, `AriaProperties`, `KeyShortcut` | Semver-stable within 0.3.x. Additive changes only; no field removal, no signature change, no new required trait method without a default body. |
-| **Framework** | `cvkg-vdom`, `cvkg-layout`, `cvkg-anim`, `cvkg-scene`, `cvkg-components`, `cvkg-themes` | Additive within 0.3.x. Behavior changes (layout offsets, ARIA state, theme token values) require a release-note entry and a regression test. |
-| **Rendering / platform** | `cvkg-render-gpu`, `cvkg-render-native`, `cvkg-render-software`, `cvkg-inputs`, `cvkg-webkit-server`, `cvkg-cli` | Functionality may be gated by feature or target, but public signatures follow Framework rules. Target-specific stubs must return a descriptive error rather than silently doing nothing. |
-| **Experimental** | `cvkg-gallery`, `cvkg-game-hud`, `cvkg-certification`, `cvkg-flow`, `cvkg-physics`, `cvkg-accessibility`, `cvkg-reflect`, `cvkg-telemetry`, and anything marked `#[doc(hidden)]` or behind an off-by-default feature | No compatibility guarantee; APIs may be removed or rewired between patch releases. |
+The `Contract key` column below is parsed by `scripts/check_api_contract.py` and
+must match `scripts/api_contract.json` exactly. A crate may appear in exactly
+one tier. Adding a workspace member without classifying it fails CI.
 
-`cvkg-macros` is part of the tier of the item it generates.
+| Contract key | Tier | Crates / surfaces | Semver guarantee |
+|---|---|---|---|
+| `stable` | Core | `cvkg-core` | No breaking change in a patch **or minor** release. Additive changes only. No field removal, no signature change, no new required trait method without a default body. |
+| `framework` | Framework | `cvkg`, `cvkg-vdom`, `cvkg-scene`, `cvkg-layout`, `cvkg-anim`, `cvkg-components`, `cvkg-themes`, `cvkg-macros`, `cvkg-compositor`, `cvkg-svg-serialize`, `cvkg-svg-filters`, `cvkg-gltf`, `cvkg-render-3d-hierarchy`, `cvkg-spatial`, `cvkg-materials`, `cvkg-scheduler`, `cvkg-test`, `cvkg-hooks`, `cvkg-blocks`, `cvkg-charts`, `cvkg-stl`, `cvkg-icons`, `cvkg-runic-text` | Additive within a minor release. Behavior changes (layout offsets, ARIA state, theme token values) require a release-note entry and a regression test. Removals require a deprecation cycle. |
+| `platform` | Rendering / platform | `cvkg-render-gpu`, `cvkg-render-native`, `cvkg-render-software`, `cvkg-render-3d`, `cvkg-inputs`, `cvkg-webkit-server`, `cvkg-cli`, `cvkg-platform-core`, `cvkg-platform-native`, `cvkg-platform-web`, `cvkg-export-raster` | Public signatures follow Framework rules. Functionality may be feature/target-gated; target-specific stubs must return a descriptive error, never silently succeed. |
+| `experimental` | Experimental | `cvkg-gallery`, `cvkg-game-hud`, `cvkg-certification`, `cvkg-flow`, `cvkg-physics`, `cvkg-accessibility`, `cvkg-reflect`, `cvkg-telemetry`, `adele-web-demo`, `niflheim-wasi-demo`, `berserker` | No compatibility guarantee. APIs may be removed or rewired in any release, including patches. |
 
-## Deprecation process
+Rules that remove ambiguity:
 
+- **Default tier.** A new workspace member is Framework unless it is explicitly
+  listed in `stable`, `platform`, or `experimental` above. Demos and
+  application binaries are always Experimental.
+- **Generated items.** `cvkg-macros` inherits the tier of the item it generates;
+  its crate-level Framework classification is only for manifest coverage.
+- **Hidden items.** Anything `#[doc(hidden)]` or behind an off-by-default
+  feature is Experimental regardless of its crate's tier.
+- **Deprecation state.** A deprecated item is not Stable even if its crate is:
+  callers must treat it as removed at the advertised removal version.
 
-1. Add `#[deprecated(since = "x.y.z", note = "replacement or removal plan")]` and
-   keep the old behavior for at least one minor release.
-2. Update the crate docs and the migration note in `docs/quality/fix-plan-status-*.md`.
-3. Migrate all in-tree callers in the same change; no new callers of a deprecated
-   item. `cargo clippy --workspace --all-targets` must stay free of
-   `deprecated` warnings from in-tree code.
-4. Removal is allowed only in a version that is not a patch of the last release
-   advertising the item.
+### Stable symbol set
+
+These are the named `cvkg-core` items that carry the hard no-breaking-change
+guarantee. The block below is parsed by the checker and must match
+`stable_symbols` in `scripts/api_contract.json`; each entry must still resolve
+to `pub <kind> <name>` under `cvkg-core/src`. Removing or renaming one is a
+breaking change and requires a `breaking_changes` ledger entry plus a
+`CHANGELOG.md` note in the releasing version.
+
+<!-- stable-symbols:start -->
+# format: <kind> <name>
+trait View
+trait Renderer
+enum Event
+struct Rect
+struct Size
+struct AriaProperties
+struct KeyShortcut
+enum SdfShape
+<!-- stable-symbols:end -->
+
+The checker verifies presence and kind. It does not parse full signatures:
+field/signature changes to these items are caught by code review and the
+`cargo check` / `cargo test` gates, and must be declared in the ledger when
+breaking.
+
+## Deprecation policy
+
+1. Add `#[deprecated(since = "A.B.C", note = "... remove in X.Y.Z ...")]`.
+   All three parts are mandatory for a new deprecation: `since` must be a valid
+   version not newer than the workspace version; `note` must be non-empty and
+   must name the removal version as `remove in X.Y.Z`.
+2. **Minimum notice:** `X.Y` must be strictly greater than `A.B` — at least one
+   minor release boundary must pass between deprecation and removal. Patch
+   releases never remove a public item.
+3. Keep the old behavior for that whole notice period. Migrate all in-tree
+   callers in the same change; no new callers of a deprecated item.
+   `cargo clippy --workspace --all-targets -- -D warnings` must stay clean.
+4. Update this page and the migration note in
+   `docs/quality/fix-plan-status-*.md`. Removal requires updating both the
+   stable symbol block (if applicable) and the `breaking_changes` ledger in
+   `scripts/api_contract.json`, with a matching `CHANGELOG.md` section.
+
+The checker scans every workspace `.rs` file under `src/`. A `#[deprecated]`
+missing any required part fails with `file:line`. Five pre-existing
+deprecations in `cvkg-components` lack `since` and a removal version; they are
+grandfathered by exact `path` + `note` in `api_contract.json` and listed as
+follow-up work. The grandfather list may only shrink: fixing an entry makes the
+checker print `RESOLVED`, and it must then be deleted from the manifest. Any
+*new* non-conforming deprecation fails immediately.
+
+## Breaking-change ledger
+
+`scripts/api_contract.json` has a `breaking_changes` list. Each entry requires
+`version`, `surface`, `change`, `action` (`changed` or `removed`), `rationale`,
+and `changelog_keyword`. The checker requires the named release section to
+exist in `CHANGELOG.md` and to contain the keyword, so a breaking change cannot
+be shipped without a release note. An item both listed as a Stable symbol and
+declared `removed` is a contract contradiction and fails the check.
+
+An undocumented removal of a Stable symbol fails at the earlier presence check
+because the symbol disappears from source while remaining in the contract.
 
 ## Behavior that is not API
 

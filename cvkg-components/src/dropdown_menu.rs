@@ -179,7 +179,7 @@ impl<T: View> View for DropdownMenu<T> {
                     divider_y,
                     panel_rect.x + panel_rect.width - 8.0,
                     divider_y,
-                    [0.2, 0.2, 0.25, 0.6],
+                    theme::menu_divider(),
                     1.0,
                 );
                 current_y += divider_height;

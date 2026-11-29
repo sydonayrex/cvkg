@@ -450,6 +450,32 @@ impl Density {
     }
 }
 
+/// Bridge the generation-time density into the core theme context.
+///
+/// Callers that build a `ThemeContext` from a `Theme` can pass
+/// `cvkg_core::theme::Density::from(theme.density)` to
+/// `cvkg_core::theme::set_theme_context_with_density` so components read the
+/// same density the theme was generated with.
+impl From<Density> for cvkg_core::theme::Density {
+    fn from(value: Density) -> Self {
+        match value {
+            Density::Compact => cvkg_core::theme::Density::Compact,
+            Density::Default => cvkg_core::theme::Density::Default,
+            Density::Spacious => cvkg_core::theme::Density::Spacious,
+        }
+    }
+}
+
+impl From<cvkg_core::theme::Density> for Density {
+    fn from(value: cvkg_core::theme::Density) -> Self {
+        match value {
+            cvkg_core::theme::Density::Compact => Density::Compact,
+            cvkg_core::theme::Density::Default => Density::Default,
+            cvkg_core::theme::Density::Spacious => Density::Spacious,
+        }
+    }
+}
+
 /// Accessibility override flags for theme generation
 #[derive(Debug, Clone, Default)]
 pub struct AccessibilityOverrides {
@@ -1275,38 +1301,24 @@ pub struct StateColors {
 impl StateColors {
     /// Auto-synthesizes a complete set of interactive state colors from a single base color.
     ///
-    /// The derivation follows these rules in OKLCH space:
+    /// The six shared states (default, hover, active, focus, disabled,
+    /// focus ring) now come from the canonical shared derivation
+    /// `cvkg_core::color::derive_interactive_states`, which applies these
+    /// rules in OKLCH space:
     /// - **Hover**: Lightness +0.08, Chroma +0.02
     /// - **Active**: Lightness -0.10, Chroma +0.04
     /// - **Focus**: Same as default (focus ring provides the visual cue)
-    /// - **Disabled**: Lightness shifted toward 0.5, Chroma *0.1, Alpha *0.38
-    /// - **Focus ring**: Lightness +0.15, Chroma +0.05, Alpha 0.7
+    /// - **Disabled**: Lightness shifted toward mid-gray, Chroma *0.1, alpha 0.38
+    /// - **Focus ring**: Lightness +0.15, Chroma +0.05, alpha 0.7
+    ///
+    /// This crate still owns the extra generation-time variants:
     /// - **Text**: Computed to meet APCA Lc >= 60 against the default background
     /// - **Text on hover/active**: Adjusted for contrast against respective backgrounds
+    /// - **Error/success**: Fixed OKLCH values matching the theme semantic palette
     pub fn from_base(base: OklchColor) -> Self {
-        let base_rgba = base.to_rgba();
-
-        // Hover: lighter and slightly more saturated
-        let hover = base.lighten(0.08).saturate(0.02).to_rgba();
-
-        // Active: darker and more saturated
-        let active = base.darken(0.10).saturate(0.04).to_rgba();
-
-        // Focus: same as default
-        let focus = base_rgba;
-
-        // Disabled: desaturated, shifted toward mid-gray, reduced opacity
-        let disabled = OklchColor::new(
-            base.l * 0.3 + 0.35, // Push toward mid-gray
-            base.c * 0.1,        // Drastically reduce chroma
-            base.h,
-            0.38, // Reduced opacity
-        )
-        .to_rgba();
-
-        // Focus ring: lighter, more saturated, semi-transparent
-        let focus_ring = base.lighten(0.15).saturate(0.05);
-        let focus_ring = OklchColor::new(focus_ring.l, focus_ring.c, focus_ring.h, 0.7).to_rgba();
+        // Single source of truth: the core derivation produces the shared
+        // states, so core and themes can no longer drift on lightness or alpha.
+        let shared = cvkg_core::color::derive_interactive_states(base.to_rgba());
 
         // Text: compute a color with sufficient APCA contrast against default bg
         let text = Self::compute_contrasting_text(base, base);
@@ -1320,18 +1332,17 @@ impl StateColors {
         let text_on_active = Self::compute_contrasting_text(active_base, active_base);
 
         Self {
-            default: base_rgba,
-            hover,
-            active,
-            focus,
-            disabled,
-            focus_ring,
+            default: shared.default,
+            hover: shared.hover,
+            active: shared.active,
+            focus: shared.focus,
+            disabled: shared.disabled,
+            focus_ring: shared.focus_ring,
             text,
             text_on_hover,
             text_on_active,
-            // Semantic error/success: derive from the base hue but with
-            // fixed lightness/chroma that matches the theme's semantic palette.
-            // These are derived from the base color's hue for consistency.
+            // Semantic error/success: fixed lightness/chroma that matches the
+            // theme's semantic palette, independent of the base hue.
             error: OklchColor::new(0.65, 0.15, 25.0, 1.0).to_rgba(),
             success: OklchColor::new(0.75, 0.12, 145.0, 1.0).to_rgba(),
         }
@@ -1344,8 +1355,8 @@ impl StateColors {
 
     /// Returns the color for a given interactive state.
     ///
-    /// For `Error` and `Success`, returns the theme's semantic error/success colors
-    /// derived from the base color's hue, ensuring consistency with the active theme.
+    /// For `Error` and `Success`, returns the theme's fixed semantic
+    /// error/success colors (shared by all presets), not variants of the base hue.
     pub fn color_for(&self, state: InteractiveState) -> Color {
         match state {
             InteractiveState::Default => self.default,

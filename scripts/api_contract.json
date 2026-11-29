@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "description": "Machine-readable mirror of docs/quality/api-stability.md. Both files must agree; scripts/check_api_contract.py enforces parity and the rest of the public API contract.",
+  "tiers": {
+    "stable": [
+      "cvkg-core"
+    ],
+    "framework": [
+      "cvkg",
+      "cvkg-vdom",
+      "cvkg-scene",
+      "cvkg-layout",
+      "cvkg-anim",
+      "cvkg-components",
+      "cvkg-themes",
+      "cvkg-macros",
+      "cvkg-compositor",
+      "cvkg-svg-serialize",
+      "cvkg-svg-filters",
+      "cvkg-gltf",
+      "cvkg-render-3d-hierarchy",
+      "cvkg-spatial",
+      "cvkg-materials",
+      "cvkg-scheduler",
+      "cvkg-test",
+      "cvkg-hooks",
+      "cvkg-blocks",
+      "cvkg-charts",
+      "cvkg-stl",
+      "cvkg-icons",
+      "cvkg-runic-text"
+    ],
+    "platform": [
+      "cvkg-render-gpu",
+      "cvkg-render-native",
+      "cvkg-render-software",
+      "cvkg-render-3d",
+      "cvkg-inputs",
+      "cvkg-webkit-server",
+      "cvkg-cli",
+      "cvkg-platform-core",
+      "cvkg-platform-native",
+      "cvkg-platform-web",
+      "cvkg-export-raster"
+    ],
+    "experimental": [
+      "cvkg-gallery",
+      "cvkg-game-hud",
+      "cvkg-certification",
+      "cvkg-flow",
+      "cvkg-physics",
+      "cvkg-accessibility",
+      "cvkg-reflect",
+      "cvkg-telemetry",
+      "adele-web-demo",
+      "niflheim-wasi-demo",
+      "berserker"
+    ]
+  },
+  "stable_symbols": [
+    { "kind": "trait", "name": "View", "crate": "cvkg-core" },
+    { "kind": "trait", "name": "Renderer", "crate": "cvkg-core" },
+    { "kind": "enum", "name": "Event", "crate": "cvkg-core" },
+    { "kind": "struct", "name": "Rect", "crate": "cvkg-core" },
+    { "kind": "struct", "name": "Size", "crate": "cvkg-core" },
+    { "kind": "struct", "name": "AriaProperties", "crate": "cvkg-core" },
+    { "kind": "struct", "name": "KeyShortcut", "crate": "cvkg-core" },
+    { "kind": "enum", "name": "SdfShape", "crate": "cvkg-core" }
+  ],
+  "deprecation": {
+    "min_notice_minors": 1,
+    "removal_version_note": "remove in X.Y.Z",
+    "legacy": [
+      {
+        "path": "cvkg-components/src/lib.rs",
+        "since": "0.2.0",
+        "note": "use `theme::focus_ring()` instead"
+      },
+      {
+        "path": "cvkg-components/src/lib.rs",
+        "note": "Use `Launcher` instead"
+      },
+      {
+        "path": "cvkg-components/src/advanced_forms.rs",
+        "note": "Use datepicker::DatePicker instead"
+      },
+      {
+        "path": "cvkg-components/src/advanced_forms.rs",
+        "note": "Use combobox::Combobox instead"
+      },
+      {
+        "path": "cvkg-components/src/virtual_table.rs",
+        "note": "Use data_grid::SortOrder instead"
+      }
+    ]
+  },
+  "breaking_changes": [],
+  "changelog": "CHANGELOG.md"
+}

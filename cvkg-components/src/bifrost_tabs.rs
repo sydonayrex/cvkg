@@ -140,12 +140,12 @@ impl View for BifrostTabs {
         renderer.fill_rounded_rect(
             rect,
             RADIUS_LG,
-            [0.10, 0.05, 0.15, 0.95], // ceramic black / dark metal
+            theme::surface_ceramic_black(), // ceramic black / dark metal
         );
         renderer.stroke_rounded_rect(
             rect,
             RADIUS_LG,
-            [0.70, 0.50, 0.90, 0.60], // bright purple border
+            theme::border_bifrost_purple(), // bright purple border
             1.5,
         );
 
@@ -174,9 +174,9 @@ impl View for BifrostTabs {
             let font_size = 14.0;
 
             let text_color = if i == self.selected_index {
-                [0.0, 0.0, 0.0, alpha] // black — visible against bloom-lit tab
+                theme::with_alpha(theme::tab_label_selected(), alpha) // black on bloom-lit tab
             } else {
-                [1.0, 1.0, 1.0, alpha]
+                theme::with_alpha(theme::tab_label_unselected(), alpha)
             };
 
             let (tw, _th) = renderer.measure_text(option, font_size);
@@ -203,7 +203,7 @@ impl View for BifrostTabs {
                     close_x + 6.0,
                     close_y + 4.0,
                     14.0,
-                    [0.8, 0.4, 0.4, alpha],
+                    theme::with_alpha(theme::tab_close_glyph(), alpha),
                 );
 
                 // Close button hit target
@@ -230,7 +230,7 @@ impl View for BifrostTabs {
 
         // 4. Glass effect drawn LAST so it doesn't wash out text
         if crate::theme::glassmorphism_enabled() {
-            renderer.gungnir(indicator_rect, [0.8, 0.4, 1.0, 0.9], 15.0, 0.9);
+            renderer.gungnir(indicator_rect, theme::glass_bifrost_glow(), 15.0, 0.9);
         }
 
         // Single Interaction Handler for all tabs

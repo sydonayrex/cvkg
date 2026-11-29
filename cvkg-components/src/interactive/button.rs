@@ -135,7 +135,7 @@ impl Button {
 
     fn resolve_semantic(token: SemanticColor) -> [f32; 4] {
         match token {
-            SemanticColor::Muted => [0.05, 0.045, 0.05, 1.0],
+            SemanticColor::Muted => theme::surface_iron_muted(),
             SemanticColor::Primary => theme::accent(),
             SemanticColor::Secondary => theme::surface(),
             SemanticColor::Border => theme::border(),
@@ -154,26 +154,26 @@ impl Button {
                 .semantic_style()
                 .resolve_disabled_background()
                 .map(Self::resolve_semantic)
-                .unwrap_or([0.05, 0.045, 0.05, 1.0]);
+                .unwrap_or(theme::surface_iron_muted());
         }
         match self.variant {
             ButtonVariant::Default => {
                 if is_pressed {
-                    [0.20, 0.17, 0.13, 1.0] // heated iron — pressed
+                    theme::surface_iron_pressed() // heated iron — pressed
                 } else if is_hovered {
-                    [0.14, 0.12, 0.10, 1.0] // warm iron — hovered
+                    theme::surface_iron_hovered() // warm iron — hovered
                 } else {
-                    [0.08, 0.07, 0.06, 1.0] // cold dark iron — resting
+                    theme::surface_iron_resting() // cold dark iron — resting
                 }
             }
             ButtonVariant::Destructive => theme::error_color(),
             ButtonVariant::Secondary => {
                 if is_pressed {
-                    [0.20, 0.17, 0.13, 1.0]
+                    theme::surface_iron_pressed()
                 } else if is_hovered {
-                    [0.14, 0.12, 0.10, 1.0]
+                    theme::surface_iron_hovered()
                 } else {
-                    [0.07, 0.06, 0.06, 1.0] // slightly cooler iron
+                    theme::surface_iron_resting_cool() // slightly cooler iron
                 }
             }
             ButtonVariant::Ghost => {
@@ -241,11 +241,11 @@ impl Button {
         match self.variant {
             ButtonVariant::Default => {
                 if is_pressed {
-                    ([0.80, 0.72, 0.55, 1.0], 2.0) // brighter steel under press
+                    (theme::steel_highlight(), 2.0) // brighter steel under press
                 } else if is_hovered {
-                    ([0.68, 0.60, 0.46, 1.0], 1.5)
+                    (theme::border_steel_hovered(), 1.5)
                 } else {
-                    ([0.45, 0.40, 0.32, 1.0], 1.0) // warm iron rim
+                    (theme::border_iron_rim(), 1.0) // warm iron rim
                 }
             }
             ButtonVariant::Destructive => {
@@ -309,11 +309,11 @@ impl Button {
     /// Compute the text color based on variant and state.
     fn text_color(&self, is_hovered: bool) -> [f32; 4] {
         if self.disabled {
-            return [1.0, 0.0, 0.85, 1.0]; // neon magenta — clear "disabled" signal
+            return theme::text_neon_disabled(); // neon magenta — clear "disabled" signal
         }
         match self.variant {
-            ButtonVariant::Default | ButtonVariant::Destructive => [0.0, 1.0, 0.95, 1.0], // neon cyan on dark iron
-            ButtonVariant::Secondary => [0.0, 0.90, 0.88, 0.90], // slightly dimmer cyan
+            ButtonVariant::Default | ButtonVariant::Destructive => theme::focus_neon(), // cyan on iron
+            ButtonVariant::Secondary => theme::text_neon_dim(), // slightly dimmer cyan
             ButtonVariant::Ghost => {
                 if is_hovered {
                     theme::text()
@@ -603,7 +603,7 @@ impl View for Button {
                 final_rect.y + 1.0,
                 final_rect.x + final_rect.width - corner_radius,
                 final_rect.y + 1.0,
-                [0.80, 0.72, 0.55, if self.disabled { 0.10 } else { 0.45 }],
+                theme::with_alpha(theme::steel_highlight(), if self.disabled { 0.10 } else { 0.45 }),
                 1.0,
             );
             // Bottom anvil shadow
@@ -612,7 +612,7 @@ impl View for Button {
                 final_rect.y + final_rect.height - 1.5,
                 final_rect.x + final_rect.width - corner_radius,
                 final_rect.y + final_rect.height - 1.5,
-                [0.01, 0.01, 0.02, 0.60],
+                theme::bevel_anvil_shadow(),
                 1.0,
             );
         }

@@ -313,7 +313,7 @@ where
                 let bg = if is_selected {
                     theme::with_alpha(theme::accent(), 0.4)
                 } else if is_bulk_selected {
-                    [0.0, 0.6, 0.6, 0.2]
+                    theme::table_row_bulk_selected()
                 } else if idx % 2 == 0 {
                     theme::input_bg()
                 } else {

@@ -416,7 +416,7 @@ impl View for ConfirmationDialog {
             confirm_rect.x + (80.0 - ftw) / 2.0,
             confirm_rect.y + (44.0 - fth) / 2.0,
             12.0,
-            [1.0, 1.0, 1.0, 1.0],
+            theme::dialog_confirm_text(),
         );
         renderer.pop_vnode();
         // ── Keyboard handler: Escape to cancel, Enter/Space to confirm ──

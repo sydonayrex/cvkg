@@ -47,6 +47,9 @@ jobs:
     - name: Verify release pins
       run: python3 scripts/check_version_pins.py
 
+    - name: Verify public API contract
+      run: python3 scripts/check_api_contract.py
+
     - name: cargo check --workspace
       run: cargo check --workspace
 

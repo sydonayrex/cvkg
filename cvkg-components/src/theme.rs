@@ -563,6 +563,167 @@ pub fn hazard_orange() -> [f32; 4] {
     [1.0, 0.2, 0.0, 1.0]
 }
 
+// =============================================================================
+// CYBERPUNK VIKING STYLISTIC TOKENS (D9)
+// =============================================================================
+//
+// The default CVKG look deliberately uses forged-iron surfaces and neon
+// magenta/cyan accents. These are *stylistic* defaults rather than semantic
+// roles: every number below is pinned to the literal that existed before
+// token consolidation, so replacing a component's inline array with one of
+// these helpers leaves rendering byte-for-byte unchanged.
+//
+// They live in this module so a component never hardcodes a raw `[f32; 4]`
+// (see the module contract at the top of this file). Themes should still be
+// able to override them: `color(&str)` currently falls back to `surface` for
+// unknown keys, so routing these through that resolver would change the
+// picture. Giving each role one named helper instead creates a single seam
+// that can later read a typed override from `ThemeContext` without touching
+// any component render path.
+
+/// Muted forged iron — disabled button surfaces and the semantic-muted
+/// fallback. Pinned literal: `[0.05, 0.045, 0.05, 1.0]`.
+#[inline]
+pub fn surface_iron_muted() -> [f32; 4] {
+    [0.05, 0.045, 0.05, 1.0]
+}
+
+/// Heated iron — pressed button surface. Pinned literal: `[0.20, 0.17, 0.13, 1.0]`.
+#[inline]
+pub fn surface_iron_pressed() -> [f32; 4] {
+    [0.20, 0.17, 0.13, 1.0]
+}
+
+/// Warm iron — hovered button surface. Pinned literal: `[0.14, 0.12, 0.10, 1.0]`.
+#[inline]
+pub fn surface_iron_hovered() -> [f32; 4] {
+    [0.14, 0.12, 0.10, 1.0]
+}
+
+/// Cold dark iron — resting default button surface.
+/// Pinned literal: `[0.08, 0.07, 0.06, 1.0]`.
+#[inline]
+pub fn surface_iron_resting() -> [f32; 4] {
+    [0.08, 0.07, 0.06, 1.0]
+}
+
+/// Slightly cooler iron — resting secondary button surface.
+/// Pinned literal: `[0.07, 0.06, 0.06, 1.0]`.
+#[inline]
+pub fn surface_iron_resting_cool() -> [f32; 4] {
+    [0.07, 0.06, 0.06, 1.0]
+}
+
+/// Bright forged steel — pressed button border and top bevel catch-light.
+/// Pinned literal: `[0.80, 0.72, 0.55, 1.0]`; call sites needing a
+/// translucent bevel override only the alpha via [`with_alpha`].
+#[inline]
+pub fn steel_highlight() -> [f32; 4] {
+    [0.80, 0.72, 0.55, 1.0]
+}
+
+/// Mid steel — hovered button border. Pinned literal: `[0.68, 0.60, 0.46, 1.0]`.
+#[inline]
+pub fn border_steel_hovered() -> [f32; 4] {
+    [0.68, 0.60, 0.46, 1.0]
+}
+
+/// Warm iron rim — resting default button border.
+/// Pinned literal: `[0.45, 0.40, 0.32, 1.0]`.
+#[inline]
+pub fn border_iron_rim() -> [f32; 4] {
+    [0.45, 0.40, 0.32, 1.0]
+}
+
+/// Neon magenta — disabled button label ("disabled" signal).
+/// Pinned literal: `[1.0, 0.0, 0.85, 1.0]`.
+#[inline]
+pub fn text_neon_disabled() -> [f32; 4] {
+    [1.0, 0.0, 0.85, 1.0]
+}
+
+/// Neon cyan — label on dark iron and the focus accent.
+/// Pinned literal: `[0.0, 1.0, 0.95, 1.0]`.
+#[inline]
+pub fn focus_neon() -> [f32; 4] {
+    [0.0, 1.0, 0.95, 1.0]
+}
+
+/// Dimmer cyan — secondary button label.
+/// Pinned literal: `[0.0, 0.90, 0.88, 0.90]`.
+#[inline]
+pub fn text_neon_dim() -> [f32; 4] {
+    [0.0, 0.90, 0.88, 0.90]
+}
+
+/// Near-black anvil shadow under beveled buttons.
+/// Pinned literal: `[0.01, 0.01, 0.02, 0.60]`.
+#[inline]
+pub fn bevel_anvil_shadow() -> [f32; 4] {
+    [0.01, 0.01, 0.02, 0.60]
+}
+
+/// Ceramic-black / dark-metal tab strip surface.
+/// Pinned literal: `[0.10, 0.05, 0.15, 0.95]`.
+#[inline]
+pub fn surface_ceramic_black() -> [f32; 4] {
+    [0.10, 0.05, 0.15, 0.95]
+}
+
+/// Bright purple border around the tab strip.
+/// Pinned literal: `[0.70, 0.50, 0.90, 0.60]`.
+#[inline]
+pub fn border_bifrost_purple() -> [f32; 4] {
+    [0.70, 0.50, 0.90, 0.60]
+}
+
+/// Bifrost glass glow tint. Pinned literal: `[0.8, 0.4, 1.0, 0.9]`.
+#[inline]
+pub fn glass_bifrost_glow() -> [f32; 4] {
+    [0.8, 0.4, 1.0, 0.9]
+}
+
+/// Black tab label on the bloom-lit selected tab (alpha supplied by caller).
+/// Pinned base: `[0.0, 0.0, 0.0, 1.0]`.
+#[inline]
+pub fn tab_label_selected() -> [f32; 4] {
+    [0.0, 0.0, 0.0, 1.0]
+}
+
+/// White tab label on an unselected tab (alpha supplied by caller).
+/// Pinned base: `[1.0, 1.0, 1.0, 1.0]`.
+#[inline]
+pub fn tab_label_unselected() -> [f32; 4] {
+    [1.0, 1.0, 1.0, 1.0]
+}
+
+/// Muted red close glyph on a tab (alpha supplied by caller).
+/// Pinned base: `[0.8, 0.4, 0.4, 1.0]`.
+#[inline]
+pub fn tab_close_glyph() -> [f32; 4] {
+    [0.8, 0.4, 0.4, 1.0]
+}
+
+/// Teal bulk-selection tint for table rows.
+/// Pinned literal: `[0.0, 0.6, 0.6, 0.2]`.
+#[inline]
+pub fn table_row_bulk_selected() -> [f32; 4] {
+    [0.0, 0.6, 0.6, 0.2]
+}
+
+/// White label on the destructive confirmation button.
+/// Pinned literal: `[1.0, 1.0, 1.0, 1.0]`.
+#[inline]
+pub fn dialog_confirm_text() -> [f32; 4] {
+    [1.0, 1.0, 1.0, 1.0]
+}
+
+/// Slate divider in a dropdown menu. Pinned literal: `[0.2, 0.2, 0.25, 0.6]`.
+#[inline]
+pub fn menu_divider() -> [f32; 4] {
+    [0.2, 0.2, 0.25, 0.6]
+}
+
 // === Workflow / Agent status tokens ===
 
 /// Running/active status color (uses accent).
@@ -769,5 +930,33 @@ mod token_tests {
         assert_ne!(color("code_bg"), color("surface"));
         assert_ne!(color("info"), color("accent"));
         assert_ne!(color("focus_ring"), color("active"));
+    }
+
+    /// D9: the Cyberpunk Viking stylistic tokens replace literals that were
+    /// inline in themed components. Pin every value so a future refactor
+    /// cannot silently change the forged-iron / neon rendering.
+    #[test]
+    fn cyberpunk_viking_stylistic_tokens_are_pinned() {
+        assert_eq!(surface_iron_muted(), [0.05, 0.045, 0.05, 1.0]);
+        assert_eq!(surface_iron_pressed(), [0.20, 0.17, 0.13, 1.0]);
+        assert_eq!(surface_iron_hovered(), [0.14, 0.12, 0.10, 1.0]);
+        assert_eq!(surface_iron_resting(), [0.08, 0.07, 0.06, 1.0]);
+        assert_eq!(surface_iron_resting_cool(), [0.07, 0.06, 0.06, 1.0]);
+        assert_eq!(steel_highlight(), [0.80, 0.72, 0.55, 1.0]);
+        assert_eq!(border_steel_hovered(), [0.68, 0.60, 0.46, 1.0]);
+        assert_eq!(border_iron_rim(), [0.45, 0.40, 0.32, 1.0]);
+        assert_eq!(text_neon_disabled(), [1.0, 0.0, 0.85, 1.0]);
+        assert_eq!(focus_neon(), [0.0, 1.0, 0.95, 1.0]);
+        assert_eq!(text_neon_dim(), [0.0, 0.90, 0.88, 0.90]);
+        assert_eq!(bevel_anvil_shadow(), [0.01, 0.01, 0.02, 0.60]);
+        assert_eq!(surface_ceramic_black(), [0.10, 0.05, 0.15, 0.95]);
+        assert_eq!(border_bifrost_purple(), [0.70, 0.50, 0.90, 0.60]);
+        assert_eq!(glass_bifrost_glow(), [0.8, 0.4, 1.0, 0.9]);
+        assert_eq!(tab_label_selected(), [0.0, 0.0, 0.0, 1.0]);
+        assert_eq!(tab_label_unselected(), [1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(tab_close_glyph(), [0.8, 0.4, 0.4, 1.0]);
+        assert_eq!(table_row_bulk_selected(), [0.0, 0.6, 0.6, 0.2]);
+        assert_eq!(dialog_confirm_text(), [1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(menu_divider(), [0.2, 0.2, 0.25, 0.6]);
     }
 }
