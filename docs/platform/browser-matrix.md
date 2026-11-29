@@ -1,6 +1,10 @@
 # Browser verification
 
-Native Safari and iOS verification is out of scope for this repository.
+Native Safari and iOS verification is **out of scope for this repository** — a
+deliberate scope decision, not an open defect. This host has no Apple browser or
+iOS simulator; the closest available engine is WebKitGTK/WPE (verified below).
+Any Safari/iOS support claim requires a separate run on Apple hardware, recorded
+in this matrix with browser/OS versions and screenshots before the claim is made.
 
 | Engine | Where | Status |
 |---|---|---|

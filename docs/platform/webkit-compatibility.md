@@ -2,7 +2,7 @@
 
 **Status:** addresses fix-plan task **P1-4** (WebKit/Safari compatibility matrix & fallback UX). Documents the runtime capability probe and fallback implemented for that task, plus what remains unverified. **Date:** 2026-11-21.
 
-**Evidence basis:** static review of cited files plus **one real-browser run** on Chromium 158 / Linux / NVIDIA RTX 4070 (see §7). **No Safari, WebKitGTK, or iOS device run was performed.** Nothing in this document should be read as a tested WebKit compatibility claim. Items marked *Gap*, *Untested*, or *Not yet implemented* do not work today.
+**Evidence basis:** static review of cited files plus real-browser runs on **Chromium 158 / Linux / NVIDIA RTX 4070 (§7)** and **WebKitGTK 2.54.3 / WPE (§8)**. **No Safari or iOS device run was performed** — Apple browsers are explicitly out of scope on this host. WebKitGTK is a WebKit engine but is not Safari; do not read its results as Safari/iOS compatibility. Items marked *Gap*, *Untested*, or *Not yet implemented* do not work today.
 
 ---
 
@@ -45,7 +45,7 @@ Results are a plain-data `BrowserCapabilities { webgpu, webgl2, is_webkit_like }
 | Safari 18 / 17 | Untested | Untested | Untested | Untested | **Untested** |
 | Safari 16 and older | Untested / likely unavailable | Untested | Untested | Untested | **Untested** |
 | iOS Safari | Untested | Untested | Untested | Untested | **Untested** |
-| WebKitGTK | Untested | Untested | Untested | Untested | **Untested** |
+| WebKitGTK 2.54.3 / WPE 2.55.0 | No (`navigator.gpu` absent) | Yes | Yes | Verified (§8) | Software fallback verified, DOM a11y + input verified |
 
 `cvkg-core/src/render_tier.rs:4-11` defines `Tier1GPU`/`Tier2GPU`/`Tier3Fallback`; the capability probe returns a `RecommendedTier` but **no renderer path is selected from it yet**. Do not treat tier selection as implemented.
 
@@ -125,7 +125,9 @@ Conclusion: the DOM fallback element and the plain-data probe work in a real bro
 
 Screenshots: `/tmp/opencode/probe.png`, `/tmp/opencode/probe-nogpu.png` (session-local, not committed).
 
-**This is not WebKit/Safari verification.** No Apple browser or WebKit engine was available; every WebKit cell in §3 remains *Untested*.
+This verifies the **WebKitGTK/WPE engine**, not Safari or iOS. No Apple browser
+or simulator is available on this host; the Safari/iOS rows in §3 remain
+*Untested* by deliberate scope decision (see `docs/platform/browser-matrix.md`).
 
 ## 8. WebKitGTK verification (2026-11-21, real engine)
 
