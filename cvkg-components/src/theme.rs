@@ -7,7 +7,7 @@
 //! Token keys map to `SemanticColors` fields:
 //!   - "background" → colors.background
 //!   - "surface" → colors.surface
-//!   - "surface_elevated", "surface_overlay" → colors.surface
+//!   - "surface_elevated"/"surface_overlay"/"code_bg" → derived from surface
 //!   - "primary", "secondary", "accent" → respective fields
 //!   - "text", "text_dim" → respective fields
 //!   - "error", "warning", "success" → respective fields
@@ -15,14 +15,39 @@
 
 use cvkg_core::{Color, use_theme};
 
+/// Scale RGB channels with clamping, preserving alpha.
+#[inline]
+fn scale(c: &Color, factor: f32) -> Color {
+    Color::new(
+        (c.r * factor).min(1.0),
+        (c.g * factor).min(1.0),
+        (c.b * factor).min(1.0),
+        c.a,
+    )
+}
+
+/// Blend two colors: `a * (1 - t) + b * t`, preserving `a`'s alpha.
+#[inline]
+fn mix(a: &Color, b: &Color, t: f32) -> Color {
+    Color::new(
+        a.r * (1.0 - t) + b.r * t,
+        a.g * (1.0 - t) + b.g * t,
+        a.b * (1.0 - t) + b.b * t,
+        a.a,
+    )
+}
+
 #[inline]
 fn color_from_theme(key: &str) -> [f32; 4] {
     let colors = use_theme();
     let c = match key {
         "background" => colors.background,
         "surface" => colors.surface,
-        "surface_elevated" => colors.surface,
-        "surface_overlay" => colors.surface,
+        // D7: these roles used to collapse onto plain `surface`, making
+        // elevation indistinguishable from base surfaces. Derive them with
+        // stable multipliers so each role has its own value.
+        "surface_elevated" => scale(&colors.surface, 1.15),
+        "surface_overlay" => scale(&colors.surface, 1.28),
         "primary" => colors.primary,
         "secondary" => colors.secondary,
         "accent" => colors.accent,
@@ -35,7 +60,7 @@ fn color_from_theme(key: &str) -> [f32; 4] {
         "error" => colors.error,
         "warning" => colors.warning,
         "success" => colors.success,
-        "info" => colors.accent,
+        "info" => mix(&colors.accent, &colors.text, 0.15),
         "border" => {
             let s = colors.surface;
             Color::new(s.r * 0.6, s.g * 0.6, s.b * 0.6, s.a)
@@ -57,7 +82,7 @@ fn color_from_theme(key: &str) -> [f32; 4] {
             let a = colors.accent;
             Color::new(a.r * 0.5, a.g * 0.5, a.b * 0.5, a.a)
         }
-        "active" => colors.accent,
+        "active" => scale(&colors.accent, 1.1),
         "disabled" => {
             let s = colors.surface;
             Color::new(s.r * 0.3, s.g * 0.3, s.b * 0.3, s.a)
@@ -66,12 +91,12 @@ fn color_from_theme(key: &str) -> [f32; 4] {
             let t = colors.text;
             Color::new(t.r * 0.4, t.g * 0.4, t.b * 0.4, t.a)
         }
-        "focus_ring" => colors.accent,
+        "focus_ring" => scale(&colors.accent, 1.25),
         "shadow" => {
             let b = colors.background;
             Color::new(b.r * 0.0, b.g * 0.0, b.b * 0.0, 0.3)
         }
-        "code_bg" => colors.surface,
+        "code_bg" => scale(&colors.surface, 0.82),
         _ => colors.surface,
     };
     [c.r, c.g, c.b, c.a]
@@ -719,5 +744,30 @@ impl<V: cvkg_core::View> cvkg_core::View for Themed<V> {
         renderer.push_theme(self.theme);
         self.content.render(renderer, rect);
         renderer.pop_theme();
+    }
+}
+
+#[cfg(test)]
+mod token_tests {
+    use super::*;
+    use cvkg_core::{SemanticColors, ThemeContext, set_theme_context};
+
+    #[test]
+    fn semantic_surface_roles_are_distinct() {
+        let colors = SemanticColors {
+            surface: Color::new(0.2, 0.2, 0.2, 1.0),
+            accent: Color::new(0.4, 0.2, 0.8, 1.0),
+            text: Color::new(0.9, 0.9, 0.9, 1.0),
+            ..SemanticColors::dark()
+        };
+        set_theme_context(ThemeContext {
+            colors,
+            glassmorphism_enabled: false,
+        });
+        assert_ne!(color("surface_elevated"), color("surface"));
+        assert_ne!(color("surface_overlay"), color("surface_elevated"));
+        assert_ne!(color("code_bg"), color("surface"));
+        assert_ne!(color("info"), color("accent"));
+        assert_ne!(color("focus_ring"), color("active"));
     }
 }

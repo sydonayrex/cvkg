@@ -303,6 +303,44 @@ pub struct SemanticColors {
     pub text_dim: Color,
 }
 
+// D1: the two SemanticColors structs have identical roles but no conversion,
+// so theme generation and component consumption drift apart. Both directions
+// are implemented here (this crate owns one of the types, keeping the orphan
+// rule satisfied) and preserve every role verbatim.
+impl From<SemanticColors> for cvkg_core::SemanticColors {
+    fn from(value: SemanticColors) -> Self {
+        Self {
+            primary: value.primary,
+            secondary: value.secondary,
+            accent: value.accent,
+            background: value.background,
+            surface: value.surface,
+            error: value.error,
+            warning: value.warning,
+            success: value.success,
+            text: value.text,
+            text_dim: value.text_dim,
+        }
+    }
+}
+
+impl From<cvkg_core::SemanticColors> for SemanticColors {
+    fn from(value: cvkg_core::SemanticColors) -> Self {
+        Self {
+            primary: value.primary,
+            secondary: value.secondary,
+            accent: value.accent,
+            background: value.background,
+            surface: value.surface,
+            error: value.error,
+            warning: value.warning,
+            success: value.success,
+            text: value.text,
+            text_dim: value.text_dim,
+        }
+    }
+}
+
 // =============================================================================
 // APCA CONTRAST
 // =============================================================================

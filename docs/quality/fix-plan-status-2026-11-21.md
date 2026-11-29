@@ -385,3 +385,16 @@ Chrome DevTools Protocol driver was used instead (outside the repo, in
      `cvkg-test/Cargo.toml`.
   4. `journey_multi_backend` is fully green (3/3) after the serialization fix.
 
+
+## Continuation 2026-11-29 — token consolidation (large item)
+
+- **D1 resolved:** bidirectional `From` conversions between
+  `cvkg_themes::SemanticColors` and `cvkg_core::SemanticColors`, with a
+  round-trip test (`semantic_colors_convert_to_core_and_back`).
+- **D7 resolved:** `cvkg-components/src/theme.rs` now derives distinct values
+  for `surface_elevated`, `surface_overlay`, `code_bg`, `info`, `active` and
+  `focus_ring` instead of collapsing them onto `surface`/`accent`; regression
+  test `semantic_surface_roles_are_distinct`.
+- Still open from the consolidation proposal: D2 (GPU→semantic bridge state
+  colors), D6 (two state-color models), D9 (literal RGBA in themed components),
+  D10 (Density defined but unconsumed).

@@ -185,3 +185,13 @@ fn smoke_test_theme_values_are_sensible() {
     assert!(theme.typography.hero > 0.0);
     assert!(theme.spacing.xl > theme.spacing.xs);
 }
+
+#[test]
+fn semantic_colors_convert_to_core_and_back() {
+    let themed = cvkg_themes::Theme::dark().colors;
+    let core: cvkg_core::SemanticColors = themed.clone().into();
+    let restored: cvkg_themes::SemanticColors = core.into();
+    let a = [themed.primary, themed.surface, themed.text];
+    let b = [restored.primary, restored.surface, restored.text];
+    assert_eq!(a, b);
+}
