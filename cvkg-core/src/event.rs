@@ -120,6 +120,17 @@ pub enum Event {
     Paste(String),
     /// Input Method Editor event (e.g. CJK character composition)
     Ime(String),
+    /// Input Method Editor pre-edit (in-progress composition) update.
+    ///
+    /// Emitted repeatedly while an IME composes text, before the final
+    /// [`Event::Ime`] commit. `text` is the current composition string
+    /// (empty when the composition was cancelled); `cursor` is an optional
+    /// `(byte_offset, byte_len)` pair marking the active segment, which
+    /// components may render underlined.
+    ImePreedit {
+        text: String,
+        cursor: Option<(usize, usize)>,
+    },
     /// Touch began at the given position.
     TouchStart {
         x: f32,
@@ -261,6 +272,7 @@ impl Event {
             Self::Cut => "cut",
             Self::Paste(_) => "paste",
             Self::Ime(_) => "ime",
+            Self::ImePreedit { .. } => "imepreedit",
             Self::TouchStart { .. } => "touchstart",
             Self::TouchMove { .. } => "touchmove",
             Self::TouchEnd { .. } => "touchend",

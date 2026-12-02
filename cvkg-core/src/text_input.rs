@@ -28,6 +28,9 @@ pub struct TextInputState {
     pub focused: bool,
     /// Whether the caret is currently visible (for blinking).
     pub caret_visible: bool,
+    /// In-progress IME composition text (pre-edit). `None` when no
+    /// composition is active. Committed text lives in [`Self::text`].
+    pub preedit: Option<String>,
     /// Last edit timestamp for undo coalescing.
     pub last_edit_time: f32,
 }
@@ -43,6 +46,7 @@ impl TextInputState {
             selection_anchor: None,
             focused: false,
             caret_visible: true,
+            preedit: None,
             last_edit_time: 0.0,
         }
     }

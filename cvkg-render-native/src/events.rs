@@ -44,11 +44,16 @@ pub fn convert_keyboard_event(
 }
 
 /// Converts a winit IME event into a CVKG event.
+///
+/// `Preedit` carries in-progress composition text and is forwarded as
+/// [`cvkg_core::Event::ImePreedit`] so components can render it inline.
+/// `Enabled`/`Disabled` only toggle IME session state and have no
+/// component-visible payload, so they map to `None`.
 pub fn convert_ime_event(event: Ime) -> Option<cvkg_core::Event> {
-    if let Ime::Commit(string) = event {
-        Some(cvkg_core::Event::Ime(string))
-    } else {
-        None
+    match event {
+        Ime::Commit(string) => Some(cvkg_core::Event::Ime(string)),
+        Ime::Preedit(text, cursor) => Some(cvkg_core::Event::ImePreedit { text, cursor }),
+        Ime::Enabled | Ime::Disabled => None,
     }
 }
 

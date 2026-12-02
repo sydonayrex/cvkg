@@ -334,8 +334,29 @@ impl View for Input {
             text_color,
         );
 
-        // Render cursor (blinking)
-        if text_state.focused && !is_disabled {
+        // IME pre-edit: render the in-progress composition after the
+        // committed text, underlined so it is visually distinct. The caret
+        // is suppressed while composing.
+        let preedit_active = text_state.preedit.as_deref().is_some_and(|p| !p.is_empty());
+        if let Some(preedit) = text_state.preedit.as_deref().filter(|p| !p.is_empty()) {
+            let text_y = rect.y + (rect.height - FONT_BASE) / 2.0;
+            let base_w = renderer.measure_text(&self.text, FONT_BASE).0;
+            let preedit_x = text_rect.x + base_w;
+            renderer.draw_text_raw(preedit, preedit_x, text_y, FONT_BASE, theme::text());
+            let preedit_w = renderer.measure_text(preedit, FONT_BASE).0;
+            let underline_y = text_y + FONT_BASE + 1.0;
+            renderer.draw_line(
+                preedit_x,
+                underline_y,
+                preedit_x + preedit_w,
+                underline_y,
+                theme::accent(),
+                1.0,
+            );
+        }
+
+        // Render cursor (blinking), suppressed during IME composition.
+        if text_state.focused && !is_disabled && !preedit_active {
             let cursor_x_offset = self.text_offset_for_pos(renderer, text_state.cursor_pos);
             let cursor_x = text_rect.x + cursor_x_offset;
             let cursor_y = rect.y + (rect.height - 16.0) / 2.0;
@@ -523,6 +544,8 @@ impl View for Input {
                             };
                             let mut text_state = old_text_state.clone();
                             text_state.insert(&composition);
+                            // A commit ends any active composition.
+                            text_state.preedit = None;
                             let new_text = text_state.text.clone();
                             let new_text_state = text_state.clone();
                             let on_change_clone1 = on_change.clone();
@@ -568,6 +591,34 @@ impl View for Input {
                                 ns
                             });
                             (on_change)(new_text);
+                        }
+                    }),
+                );
+            }
+
+            // IME pre-edit handler -- show the in-progress composition
+            // inline. Pre-edit text is not committed, so it must not fire
+            // `on_change` or push an undo entry.
+            {
+                let state_id = self.state_id;
+                renderer.register_handler(
+                    "imepreedit",
+                    Arc::new(move |event| {
+                        if let cvkg_core::Event::ImePreedit { text, .. } = event {
+                            let sys = cvkg_core::load_system_state();
+                            let mut text_state = if let Some(arc) =
+                                sys.get_component_state::<cvkg_core::TextInputState>(state_id)
+                            {
+                                arc.read().ok().map(|g| g.clone()).unwrap_or_default()
+                            } else {
+                                cvkg_core::TextInputState::new("")
+                            };
+                            text_state.preedit = if text.is_empty() { None } else { Some(text) };
+                            cvkg_core::update_system_state(move |s| {
+                                let mut ns = s.clone();
+                                ns.set_component_state(state_id, text_state.clone());
+                                ns
+                            });
                         }
                     }),
                 );
