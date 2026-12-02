@@ -86,4 +86,82 @@ mod smoke_tests {
         engine.end_frame();
         assert!(!engine.needs_reflatten());
     }
+
+    fn layer_with_one_draw(id: LayerId, material: Material) -> Layer {
+        Layer {
+            id,
+            material,
+            draw_list: vec![DrawCommand {
+                texture_id: None,
+                scissor_rect: None,
+                index_start: 0,
+                index_count: 3,
+                instance_id: 0,
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn damage_info_reports_and_clears_dirty_layers() {
+        let mut engine = CompositorEngine::new();
+
+        // Creating a layer is a structural change: it is reported as dirty
+        // and forces a full rebuild.
+        engine.create_layer(Layer {
+            id: LayerId(7),
+            ..Default::default()
+        });
+        assert_eq!(engine.damage_info().dirty_layers, vec![LayerId(7)]);
+        assert!(engine.damage_info().full_rebuild_needed);
+
+        // Flattening consumes the damage for the frame.
+        let _ = engine.flatten_and_route();
+        assert!(engine.damage_info().dirty_layers.is_empty());
+        assert!(!engine.damage_info().full_rebuild_needed);
+
+        // A content change marks the layer dirty but is NOT structural, so it
+        // must not force a full rebuild.
+        engine.mark_dirty(LayerId(7));
+        assert_eq!(engine.damage_info().dirty_layers, vec![LayerId(7)]);
+        assert!(!engine.damage_info().full_rebuild_needed);
+
+        let _ = engine.flatten_and_route();
+        assert!(engine.damage_info().dirty_layers.is_empty());
+    }
+
+    #[test]
+    fn mark_dirty_unknown_layer_is_ignored() {
+        let mut engine = CompositorEngine::new();
+        engine.mark_dirty(LayerId(999));
+        assert!(engine.damage_info().dirty_layers.is_empty());
+        assert!(!engine.damage_info().full_rebuild_needed);
+    }
+
+    #[test]
+    fn flatten_routes_draw_commands_by_material() {
+        let mut engine = CompositorEngine::new();
+        engine.create_layer(layer_with_one_draw(LayerId(1), Material::Opaque));
+        engine.create_layer(layer_with_one_draw(
+            LayerId(2),
+            Material::Glass {
+                blur_radius: 8.0,
+                depth_index: 0,
+            },
+        ));
+        engine.create_layer(layer_with_one_draw(LayerId(3), Material::Overlay));
+        engine.set_roots(vec![LayerId(1), LayerId(2), LayerId(3)]);
+
+        let buckets = engine.flatten_and_route();
+
+        let source_of = |commands: &[RenderCommand]| -> Option<LayerId> {
+            match commands {
+                [RenderCommand::Draw(routed)] => Some(routed.source_layer),
+                _ => None,
+            }
+        };
+        assert_eq!(source_of(&buckets.scene_commands), Some(LayerId(1)));
+        assert_eq!(source_of(&buckets.glass_commands), Some(LayerId(2)));
+        assert_eq!(source_of(&buckets.overlay_commands), Some(LayerId(3)));
+    }
 }

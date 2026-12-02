@@ -1737,3 +1737,70 @@ pub fn run() {
     let prewarm_assets = bg_image_data.map(|data| vec![("background".to_string(), data)]);
     cvkg::native::NativeRenderer::run(BerserkerFireView::new(1280.0, 720.0), prewarm_assets);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn triangle_point_interpolates_and_wraps() {
+        let pts = [[0.0, 0.0], [10.0, 0.0], [0.0, 10.0], [0.0, 0.0]];
+
+        assert_eq!(get_triangle_point(&pts, 0.0), [0.0, 0.0]);
+        assert_eq!(get_triangle_point(&pts, 1.0), [10.0, 0.0]);
+        assert_eq!(get_triangle_point(&pts, 2.0), [0.0, 10.0]);
+        assert_eq!(get_triangle_point(&pts, 1.5), [5.0, 5.0]);
+        // Negative parameters wrap into the closed loop.
+        assert_eq!(get_triangle_point(&pts, -1.0), [0.0, 10.0]);
+    }
+
+    #[test]
+    fn lcg_is_deterministic_and_bounded() {
+        let mut a = Lcg::new(1234);
+        let mut b = Lcg::new(1234);
+        for _ in 0..64 {
+            let va = a.next_f32();
+            let vb = b.next_f32();
+            assert_eq!(va, vb);
+            assert!((0.0..1.0).contains(&va));
+        }
+
+        // A different seed diverges.
+        let mut c = Lcg::new(1235);
+        assert_ne!(a.next_f32(), c.next_f32());
+    }
+
+    #[test]
+    fn fluid_grid_step_stays_finite() {
+        let mut grid = FluidGrid::new();
+        let center = (FLUID_GRID_SIZE / 2) + (FLUID_GRID_SIZE / 2) * FLUID_GRID_SIZE;
+        grid.u_prev[center] = 5.0;
+        grid.v_prev[center] = -2.0;
+        grid.d_prev[center] = 1.0;
+
+        for _ in 0..16 {
+            grid.step(0.016, 0.0001, 0.0001);
+        }
+
+        assert!(grid.u.iter().all(|v| v.is_finite()));
+        assert!(grid.v.iter().all(|v| v.is_finite()));
+        assert!(grid.d.iter().all(|v| v.is_finite()));
+
+        let (vel_x, vel_y) = {
+            let v = grid.get_velocity(64.0, 64.0, 128.0, 128.0);
+            (v[0], v[1])
+        };
+        assert!(vel_x.is_finite() && vel_y.is_finite());
+    }
+
+    #[test]
+    fn rk4_spring_converges_toward_target() {
+        let (mut x, mut y, mut vx, mut vy) = (0.0, 0.0, 0.0, 0.0);
+        for _ in 0..600 {
+            step_rk4(&mut x, &mut y, &mut vx, &mut vy, 100.0, 50.0, 0.01);
+        }
+        assert!(x.is_finite() && y.is_finite());
+        assert!((x - 100.0).abs() < 1.0, "x={x} did not settle near target");
+        assert!((y - 50.0).abs() < 1.0, "y={y} did not settle near target");
+    }
+}
