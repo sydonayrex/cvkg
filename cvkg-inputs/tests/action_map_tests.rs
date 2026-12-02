@@ -140,7 +140,10 @@ fn test_chord_binding_does_not_trigger_with_one_button() {
         button: 0,
         pressure: 1.0,
     });
-    assert!(events.is_empty(), "chord should not trigger with one button");
+    assert!(
+        events.is_empty(),
+        "chord should not trigger with one button"
+    );
 }
 
 #[test]
@@ -177,7 +180,11 @@ fn test_chord_binding_fires_when_both_buttons_held() {
         },
         &state,
     );
-    assert_eq!(events, vec!["combo"], "chord should fire when both buttons held");
+    assert_eq!(
+        events,
+        vec!["combo"],
+        "chord should fire when both buttons held"
+    );
 }
 
 #[test]

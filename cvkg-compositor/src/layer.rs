@@ -376,12 +376,7 @@ impl LayerTree {
         self.layer_at_point_recursive(&self.roots, x, y)
     }
 
-    fn layer_at_point_recursive(
-        &self,
-        children: &[LayerId],
-        x: f32,
-        y: f32,
-    ) -> Option<LayerId> {
+    fn layer_at_point_recursive(&self, children: &[LayerId], x: f32, y: f32) -> Option<LayerId> {
         // Search back-to-front so the last hit (visually on top) wins.
         for &child_id in children.iter().rev() {
             if let Some(layer) = self.layers.get(&child_id) {
@@ -435,10 +430,7 @@ impl LayerTree {
         for layer in self.layers.values() {
             for &child_id in &layer.children {
                 if child_id == layer.id {
-                    errors.push(format!(
-                        "layer {} is its own child",
-                        layer.id.0
-                    ));
+                    errors.push(format!("layer {} is its own child", layer.id.0));
                 }
                 if !self.layers.contains_key(&child_id) {
                     errors.push(format!(
@@ -462,7 +454,10 @@ impl LayerTree {
         }
         for &id in self.layers.keys() {
             if !reachable.contains(&id) {
-                errors.push(format!("layer {} is orphaned (not reachable from any root)", id.0));
+                errors.push(format!(
+                    "layer {} is orphaned (not reachable from any root)",
+                    id.0
+                ));
             }
         }
 
@@ -498,7 +493,10 @@ impl LayerTree {
         let mat = match &layer.material {
             Material::Opaque => "Opaque".into(),
             Material::Overlay => "Overlay".into(),
-            Material::Glass { blur_radius, depth_index } => {
+            Material::Glass {
+                blur_radius,
+                depth_index,
+            } => {
                 format!("Glass(blur={}, depth={})", blur_radius, depth_index)
             }
             other => format!("{:?}", other),

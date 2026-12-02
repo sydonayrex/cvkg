@@ -61,7 +61,11 @@ impl KvasirNode for CompositeNode {
             &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: crate::texture_binding(&vec![&scene_view; ctx.renderer.capability_tier.texture_array_count as usize]),
+                    resource: crate::texture_binding(&vec![
+                        &scene_view;
+                        ctx.renderer.capability_tier.texture_array_count
+                            as usize
+                    ]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -78,7 +82,12 @@ impl KvasirNode for CompositeNode {
                 view: target_view,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }),
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: 0.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    }),
                     store: wgpu::StoreOp::Store,
                 },
                 depth_slice: None,
@@ -109,6 +118,9 @@ impl KvasirNode for CompositeNode {
         p.set_bind_group(3, &ctx.renderer.gradient_bind_group, &[]);
         // GI bindings were folded into gradient_bind_group at @group(3) bindings 2,3.
         p.draw(0..3, 0..1);
-        tracing::trace!("[Composite] drew fullscreen triangle (has_bloom={})", self.has_bloom);
+        tracing::trace!(
+            "[Composite] drew fullscreen triangle (has_bloom={})",
+            self.has_bloom
+        );
     }
 }

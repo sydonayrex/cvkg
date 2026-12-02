@@ -17,8 +17,8 @@
 //! let paste_btn = PasteButton::new(|text| { println!("Pasted: {}", text); });
 //! ```
 
-use crate::theme;
 use crate::integration::{CompanionBundle, WorldSpaceConfig};
+use crate::theme;
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
 use cvkg_core::{Event, Never, Rect, Renderer, Size, View};
 use std::sync::Arc;

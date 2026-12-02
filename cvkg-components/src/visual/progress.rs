@@ -49,7 +49,10 @@ impl SkollProgress {
             animated: true,
             companions: CompanionBundle::focusable()
                 .with_role("progressbar")
-                .with_label(format!("Progress {}%", (value.clamp(0.0, 1.0) * 100.0) as u32)),
+                .with_label(format!(
+                    "Progress {}%",
+                    (value.clamp(0.0, 1.0) * 100.0) as u32
+                )),
             world: WorldSpaceConfig::default(),
         }
     }

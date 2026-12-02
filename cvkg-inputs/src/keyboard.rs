@@ -42,19 +42,20 @@ impl KeyboardState {
     /// state is derived on demand from `pressed`. This keeps `apply_event`'s
     /// state-mutation pure with respect to the public API surface.
     pub fn modifiers(&self) -> cvkg_core::KeyModifiers {
-        let shift = self.pressed.iter().any(|k| k == "Shift" || k == "ShiftLeft" || k == "ShiftRight");
-        let ctrl = self.pressed.iter().any(|k| {
-            k == "Control" || k == "ControlLeft" || k == "ControlRight"
-        });
-        let alt = self.pressed.iter().any(|k| {
-            k == "Alt" || k == "AltLeft" || k == "AltRight"
-        });
+        let shift = self
+            .pressed
+            .iter()
+            .any(|k| k == "Shift" || k == "ShiftLeft" || k == "ShiftRight");
+        let ctrl = self
+            .pressed
+            .iter()
+            .any(|k| k == "Control" || k == "ControlLeft" || k == "ControlRight");
+        let alt = self
+            .pressed
+            .iter()
+            .any(|k| k == "Alt" || k == "AltLeft" || k == "AltRight");
         let meta = self.pressed.iter().any(|k| {
-            k == "Meta"
-                || k == "MetaLeft"
-                || k == "MetaRight"
-                || k == "OSLeft"
-                || k == "OSRight"
+            k == "Meta" || k == "MetaLeft" || k == "MetaRight" || k == "OSLeft" || k == "OSRight"
         });
         cvkg_core::KeyModifiers {
             shift,

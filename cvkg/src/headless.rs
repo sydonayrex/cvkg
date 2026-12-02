@@ -60,7 +60,9 @@ impl CvkgHeadless {
 
     /// Build a headless instance with theme override.
     pub fn with_theme(view: impl View + 'static, viewport: Rect, theme: impl Into<String>) -> Self {
-        let options = HeadlessOptions { theme: Some(theme.into()) };
+        let options = HeadlessOptions {
+            theme: Some(theme.into()),
+        };
         Self::with_options(view, viewport, options)
     }
 
@@ -169,14 +171,15 @@ impl CvkgHeadless {
             self.viewport.height as u32
         );
         if let Some(root) = self.vdom.root
-            && let Some(node) = self.vdom.nodes.get(&root) {
-                let attr = escape_attr(&node.component_type);
-                let _ = writeln!(
-                    s,
-                    "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"gray\" data-comp=\"{}\"/>",
-                    node.layout.x, node.layout.y, node.layout.width, node.layout.height, attr
-                );
-            }
+            && let Some(node) = self.vdom.nodes.get(&root)
+        {
+            let attr = escape_attr(&node.component_type);
+            let _ = writeln!(
+                s,
+                "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"gray\" data-comp=\"{}\"/>",
+                node.layout.x, node.layout.y, node.layout.width, node.layout.height, attr
+            );
+        }
         s.push_str("</svg>\n");
         s
     }

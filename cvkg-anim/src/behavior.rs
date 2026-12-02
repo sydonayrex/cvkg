@@ -478,9 +478,7 @@ impl CrowdSimulation {
                 // tangent-line condition holds, project onto the cut-off
                 // circle directly. Otherwise project onto the shadow (the
                 // extra constraint for scaled-up velocities).
-                if dot < 0.0
-                    && dot * dot > combined_radius_sq * v_to_center_sq.max(1e-12)
-                {
+                if dot < 0.0 && dot * dot > combined_radius_sq * v_to_center_sq.max(1e-12) {
                     let raw_normal = v_to_center.normalize_or_zero();
                     vo_point = raw_normal * cutoff_radius + cutoff_center;
                     vo_normal = if raw_normal.length_squared() > 1e-12 {
@@ -494,11 +492,7 @@ impl CrowdSimulation {
                     let tangent_leg = (dist_sq - combined_radius_sq).sqrt().max(1e-4);
                     // Side of the rel_vel w.r.t. the rel_pos.
                     let det = rel_pos.x * v_to_center.y - rel_pos.y * v_to_center.x;
-                    let side = if det == 0.0 {
-                        1.0
-                    } else {
-                        det.signum()
-                    };
+                    let side = if det == 0.0 { 1.0 } else { det.signum() };
                     // shadow_dir = (rel_pos*tangent_leg*side - rel_pos.perp()*combined_radius)
                     // (relative to rel-pos: 90 deg rotated components x,y)
                     let shadow_dir = Vec2::new(
@@ -513,8 +507,7 @@ impl CrowdSimulation {
                     };
                     vo_normal = shadow_unit.perp();
                     vo_point = rel_vel.project_onto_normalized(shadow_unit);
-                    inside_vo =
-                        (rel_vel.x * shadow_unit.y - rel_vel.y * shadow_unit.x) >= 0.0;
+                    inside_vo = (rel_vel.x * shadow_unit.y - rel_vel.y * shadow_unit.x) >= 0.0;
                 }
 
                 // avoidance adjustment in relative-velocity space, then
@@ -623,9 +616,7 @@ impl CrowdSimulation {
 
         if constraints.is_empty() {
             *pref_vel
-        } else if let Some(solution) =
-            solve_orca_2d(&constraints, radius, *pref_vel)
-        {
+        } else if let Some(solution) = solve_orca_2d(&constraints, radius, *pref_vel) {
             solution
         } else {
             // Infeasible: relax to the least-penetrating point.
@@ -673,20 +664,14 @@ fn solve_orca_2d(lines: &[Line], radius: f32, pref: Vec2) -> Option<Vec2> {
 /// Best `point` along `line` (and within radius disk), given prior
 /// constraints that should already be satisfied by `current_best`. We use
 /// `pref` to derive the optimal point along the line (closest to `pref`).
-fn solve_orca_along_line(
-    line: &Line,
-    radius: f32,
-    prior: &[Line],
-    pref: Vec2,
-) -> Option<Vec2> {
+fn solve_orca_along_line(line: &Line, radius: f32, prior: &[Line], pref: Vec2) -> Option<Vec2> {
     // Intersect `line` with the radius disk. The standard RVO2 derivation
     // (line as origin + t*direction), gives:
     //   a = line.direction; c = line.point
     //   t^2 + 2 (-a·c) t + (c·c - radius^2) = 0
     // analogous for `best = c + t*direction` with `|best|^2 = radius^2`.
     let line_dot_product = line.point.dot(line.direction);
-    let disc = line_dot_product * line_dot_product + radius * radius
-        - line.point.dot(line.point);
+    let disc = line_dot_product * line_dot_product + radius * radius - line.point.dot(line.point);
     if disc < 0.0 {
         return None;
     }
@@ -695,8 +680,7 @@ fn solve_orca_along_line(
     let mut t_right = -line_dot_product + sq;
     for p in prior {
         let direction_determinant = det(line.direction, p.direction);
-        let numerator =
-            det(p.direction, line.point - p.point);
+        let numerator = det(p.direction, line.point - p.point);
         if direction_determinant.abs() <= 0.00001 {
             if numerator < 0.0 {
                 return None;
@@ -729,9 +713,7 @@ fn solve_orca_partial(lines: &[Line], radius: f32, pref: Vec2) -> Vec2 {
     for (i, line) in lines.iter().enumerate() {
         // Infeasible if det(direction, best - point) < 0 (CCW convention).
         if det(line.direction, best - line.point) < 0.0 {
-            if let Some(new_best) =
-                solve_orca_along_line(line, radius, &lines[..i], pref)
-            {
+            if let Some(new_best) = solve_orca_along_line(line, radius, &lines[..i], pref) {
                 best = new_best;
             } else {
                 return best;
@@ -766,12 +748,9 @@ fn solve_orca_3d(lines: &[Line], partial: Vec2) -> Vec2 {
                     direction: dir,
                 });
             } else {
-                let intersection_t = det(
-                    prior.direction,
-                    line.point - prior.point,
-                ) / intersection_det;
-                let intersection_point =
-                    line.point + intersection_t * line.direction;
+                let intersection_t =
+                    det(prior.direction, line.point - prior.point) / intersection_det;
+                let intersection_point = line.point + intersection_t * line.direction;
                 let dir = (prior.direction - line.direction).normalize_or_zero();
                 new_constraints.push(Line {
                     point: intersection_point,
@@ -779,12 +758,10 @@ fn solve_orca_3d(lines: &[Line], partial: Vec2) -> Vec2 {
                 });
             }
         }
-        if let Some(solution_row) =
-            solve_orca_2d(&new_constraints, f32::MAX, line.direction.perp())
+        if let Some(solution_row) = solve_orca_2d(&new_constraints, f32::MAX, line.direction.perp())
         {
             best = solution_row;
-            deepest_penetration =
-                det(line.direction, line.point - best);
+            deepest_penetration = det(line.direction, line.point - best);
         }
     }
     best

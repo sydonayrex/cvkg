@@ -30,7 +30,9 @@ async fn test_journey_web_backend_stub() {
 async fn test_journey_native_backend_initialization() {
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
-        eprintln!("[gpu-guard] skipping test_journey_native_backend_initialization: no adapter within 5s");
+        eprintln!(
+            "[gpu-guard] skipping test_journey_native_backend_initialization: no adapter within 5s"
+        );
         return;
     }
     let result = tokio::time::timeout(

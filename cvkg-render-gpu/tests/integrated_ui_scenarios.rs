@@ -570,7 +570,9 @@ fn test_standard_ui_word_processor() {
 fn test_standard_ui_presentation_software() {
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
-        eprintln!("[gpu-guard] skipping test_standard_ui_presentation_software: no adapter within 5s");
+        eprintln!(
+            "[gpu-guard] skipping test_standard_ui_presentation_software: no adapter within 5s"
+        );
         return;
     }
     let width = 512;
@@ -1678,7 +1680,9 @@ fn test_creative_ui_web_design() {
 fn test_creative_ui_3d_material_painter() {
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
-        eprintln!("[gpu-guard] skipping test_creative_ui_3d_material_painter: no adapter within 5s");
+        eprintln!(
+            "[gpu-guard] skipping test_creative_ui_3d_material_painter: no adapter within 5s"
+        );
         return;
     }
     let width = 512;

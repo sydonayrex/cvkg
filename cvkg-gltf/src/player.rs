@@ -265,12 +265,7 @@ fn animation_duration(anim: &Animation3D) -> f32 {
 }
 
 /// Sample all channels of an animation at time `t`, blending with `weight`.
-fn sample_animation(
-    anim: &Animation3D,
-    t: f32,
-    weight: f32,
-    transforms: &mut [NodeTransform],
-) {
+fn sample_animation(anim: &Animation3D, t: f32, weight: f32, transforms: &mut [NodeTransform]) {
     for channel in &anim.channels {
         if channel.keyframes.is_empty() {
             continue;
@@ -299,8 +294,7 @@ fn sample_animation(
             AnimationProperty::Scale => {
                 if let Some(v) = value {
                     let sampled = Vec3::new(v[0], v[1], v[2]);
-                    transforms[node_idx].scale =
-                        transforms[node_idx].scale.lerp(sampled, weight);
+                    transforms[node_idx].scale = transforms[node_idx].scale.lerp(sampled, weight);
                 }
             }
             AnimationProperty::MorphWeights => {

@@ -1,5 +1,5 @@
-use crate::theme;
 use crate::integration::{CompanionBundle, WorldSpaceConfig};
+use crate::theme;
 use crate::{FONT_BASE, RADIUS_LG, RADIUS_MD, RADIUS_XL, draw_focus_ring};
 use cvkg_core::{Event, Never, Rect, Renderer, View};
 use std::sync::Arc;
@@ -492,9 +492,9 @@ impl<V: View> View for GeriDialog<V> {
             };
             let is_focused = focused_action == Some(i);
             let bg = theme::with_alpha(theme::surface_elevated(), opacity);
-            
+
             renderer.push_vnode(action_rect, "DialogAction");
-            
+
             renderer.fill_rounded_rect(action_rect, RADIUS_MD, bg);
             renderer.stroke_rounded_rect(
                 action_rect,
@@ -520,7 +520,7 @@ impl<V: View> View for GeriDialog<V> {
                     (on_click)();
                 }),
             );
-            
+
             renderer.pop_vnode();
         }
 
@@ -585,7 +585,7 @@ impl<V: View> View for GeriDialog<V> {
                 }
             }),
         );
-        
+
         renderer.pop_focus_trap(trap_ret);
         renderer.pop_vnode(); // pop DialogBackdrop
         // End 3D world-space redirection if it was begun above.

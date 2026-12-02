@@ -8,9 +8,7 @@ use axum::{
 use std::sync::Arc;
 use tower::ServiceExt;
 
-use cvkg_webkit_server::router::{
-    AppState, Config, create_router,
-};
+use cvkg_webkit_server::router::{AppState, Config, create_router};
 
 fn setup_test_state() -> Arc<AppState> {
     let config = Config {
@@ -43,12 +41,7 @@ async fn test_path_validation_middleware_traversal() {
     for path in test_paths {
         let response = app
             .clone()
-            .oneshot(
-                Request::builder()
-                    .uri(path)
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+            .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
             .await
             .unwrap();
 
@@ -142,8 +135,9 @@ async fn test_html_sanitization() {
     let token = state.auth_token.clone();
     let app = create_router(state.clone(), None);
 
-    let malicious_payload = "<div>Safe content</div><script>alert('xss')</script><img src='a.jpg' onload='alert(1)'>";
-    
+    let malicious_payload =
+        "<div>Safe content</div><script>alert('xss')</script><img src='a.jpg' onload='alert(1)'>";
+
     let response = app
         .oneshot(
             Request::builder()
@@ -161,10 +155,16 @@ async fn test_html_sanitization() {
     // Verify stored snapshot is sanitized
     let snapshot_guard = state.last_vdom_snapshot.load();
     let stored = snapshot_guard.as_ref().as_ref().unwrap();
-    
+
     assert!(!stored.contains("<script>"), "Should strip script tags");
-    assert!(!stored.contains("onload="), "Should strip inline event handlers");
-    assert!(stored.contains("<div>Safe content</div>"), "Should keep safe elements");
+    assert!(
+        !stored.contains("onload="),
+        "Should strip inline event handlers"
+    );
+    assert!(
+        stored.contains("<div>Safe content</div>"),
+        "Should keep safe elements"
+    );
 }
 
 /// Security: Test that HTML snapshot endpoint rejects payload > 256KB (L9)

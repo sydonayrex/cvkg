@@ -273,9 +273,7 @@ fn write_skinned_anim_glb(path: &std::path::Path) {
     let json_padded = pad4(json_bytes);
     let bin_padded = pad4(bin);
 
-    let total_len: u32 = 12 
-        + 8 + json_padded.len() as u32 
-        + 8 + bin_padded.len() as u32;
+    let total_len: u32 = 12 + 8 + json_padded.len() as u32 + 8 + bin_padded.len() as u32;
 
     let mut glb = Vec::with_capacity(total_len as usize);
     glb.extend_from_slice(b"glTF");
@@ -300,7 +298,7 @@ fn test_load_glb_with_skins_and_animations() {
     write_skinned_anim_glb(&tmp);
 
     let scene = load_gltf(&tmp).expect("Should load skinned glTF asset");
-    
+
     // Check nodes skin link
     assert!(!scene.nodes.is_empty());
     let node = &scene.nodes[0];
@@ -312,7 +310,10 @@ fn test_load_glb_with_skins_and_animations() {
     assert_eq!(anim.name, "Walk");
     assert_eq!(anim.channels.len(), 1);
     assert_eq!(anim.channels[0].target_node, 0);
-    assert_eq!(anim.channels[0].property, cvkg_gltf::AnimationProperty::Translation);
+    assert_eq!(
+        anim.channels[0].property,
+        cvkg_gltf::AnimationProperty::Translation
+    );
     assert_eq!(anim.channels[0].keyframes, vec![0.0, 1.0]);
 
     // Check parsed skin
@@ -349,7 +350,10 @@ fn reload_preserves_scene_integrity() {
     assert_eq!(scene.meshes[0].mesh.vertices[1], [9.0, 0.0, 0.0]);
     assert!(scene.nodes[0].mesh_index.is_some());
     let mi = scene.nodes[0].mesh_index.unwrap();
-    assert!(mi < scene.meshes.len(), "mesh_index must stay valid after reload");
+    assert!(
+        mi < scene.meshes.len(),
+        "mesh_index must stay valid after reload"
+    );
 
     std::fs::remove_file(&tmp_a).ok();
     std::fs::remove_file(&tmp_b).ok();

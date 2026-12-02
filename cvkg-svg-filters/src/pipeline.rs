@@ -111,15 +111,9 @@ impl FilterEngine {
         }
 
         match kind {
-            usvg::filter::Kind::GaussianBlur(gb) => {
-                self.apply_gaussian_blur(input!(0), w, h, gb)
-            }
-            usvg::filter::Kind::ColorMatrix(cm) => {
-                self.apply_color_matrix(input!(0), w, h, cm)
-            }
-            usvg::filter::Kind::Blend(blend) => {
-                self.apply_blend(input!(0), input!(1), w, h, blend)
-            }
+            usvg::filter::Kind::GaussianBlur(gb) => self.apply_gaussian_blur(input!(0), w, h, gb),
+            usvg::filter::Kind::ColorMatrix(cm) => self.apply_color_matrix(input!(0), w, h, cm),
+            usvg::filter::Kind::Blend(blend) => self.apply_blend(input!(0), input!(1), w, h, blend),
             usvg::filter::Kind::Composite(comp) => {
                 self.apply_composite(input!(0), input!(1), w, h, comp)
             }
@@ -1177,7 +1171,12 @@ mod component_transfer_tests {
 
     #[test]
     fn all_identity_channels_are_supported() {
-        let result = ensure_uniform_transfer_function(&Tf::Identity, &Tf::Identity, &Tf::Identity, &Tf::Identity);
+        let result = ensure_uniform_transfer_function(
+            &Tf::Identity,
+            &Tf::Identity,
+            &Tf::Identity,
+            &Tf::Identity,
+        );
         assert!(result.is_ok(), "got {result:?}");
     }
 

@@ -1,7 +1,7 @@
 use cvkg_core::{AssetHotReloadListener, AssetServer};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct FlagListener(Arc<AtomicBool>);
 

@@ -113,11 +113,7 @@ impl ResourceRegistry {
         id
     }
 
-    pub fn allocate_image(
-        &self,
-        device: &wgpu::Device,
-        desc: &ResourceDescriptor,
-    ) -> ResourceId {
+    pub fn allocate_image(&self, device: &wgpu::Device, desc: &ResourceDescriptor) -> ResourceId {
         let id = ResourceId(self.next_id.get());
         self.next_id.set(self.next_id.get() + 1);
 

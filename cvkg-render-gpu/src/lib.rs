@@ -215,18 +215,16 @@ pub fn gpu_adapter_available(timeout: std::time::Duration) -> bool {
             display: None,
             memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
         });
-        let adapter = futures::executor::block_on(instance.request_adapter(
-            &wgpu::RequestAdapterOptions {
+        let adapter =
+            futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::LowPower,
                 compatible_surface: None,
                 force_fallback_adapter: true,
-            },
-        ));
+            }));
         let _ = tx.send(adapter.ok().is_some());
     });
     rx.recv_timeout(timeout).unwrap_or(false)
 }
-
 
 // P1-35: SVG filter graph integration (moved to filter/ module)
 pub use types::{SvgAnimation, SvgModel};

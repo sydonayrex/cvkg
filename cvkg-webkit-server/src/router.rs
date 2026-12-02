@@ -7,10 +7,10 @@ use axum::{
         DefaultBodyLimit, Request, State,
         ws::{WebSocket, WebSocketUpgrade},
     },
+    http::{HeaderMap, Method, StatusCode},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
-    http::{StatusCode, HeaderMap, Method},
 };
 use clap::Parser;
 use futures_util::StreamExt;
@@ -114,12 +114,13 @@ impl AppState {
                 token
             }
         };
-        
+
         let js_entrypoint = if let Ok(entries) = std::fs::read_dir(&config.pkg_dir) {
             let mut found = None;
             for entry in entries.flatten() {
                 if let Some(name) = entry.file_name().to_str()
-                    && name.ends_with(".js") && !name.contains("bg")
+                    && name.ends_with(".js")
+                    && !name.contains("bg")
                 {
                     found = Some(name.to_string());
                     break;
@@ -187,7 +188,8 @@ fn sanitize_html(html: &str) -> String {
 
     let re_javascript = regex::Regex::new(r#"(?i)(href|src)\s*=\s*"\s*javascript:[^"]*""#).unwrap();
     let cleaned = re_javascript.replace_all(&cleaned, "");
-    let re_javascript_single = regex::Regex::new(r#"(?i)(href|src)\s*=\s*'\s*javascript:[^']*'"#).unwrap();
+    let re_javascript_single =
+        regex::Regex::new(r#"(?i)(href|src)\s*=\s*'\s*javascript:[^']*'"#).unwrap();
     let cleaned = re_javascript_single.replace_all(&cleaned, "");
 
     cleaned.into_owned()
@@ -196,7 +198,7 @@ fn sanitize_html(html: &str) -> String {
 /// Middleware to validate path traversal sequences (M2)
 async fn path_validation_middleware(req: Request, next: Next) -> Result<Response, StatusCode> {
     let path = req.uri().path();
-    
+
     if path.contains("..") || path.contains("//") || path.contains('\\') {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -314,9 +316,16 @@ pub fn create_router(
 }
 
 /// Handler for capturing VDOM snapshots.
-pub async fn capture_snapshot(State(state): State<Arc<AppState>>, body: String) -> impl IntoResponse {
+pub async fn capture_snapshot(
+    State(state): State<Arc<AppState>>,
+    body: String,
+) -> impl IntoResponse {
     if body.len() > 256 * 1024 {
-        return (StatusCode::PAYLOAD_TOO_LARGE, "Snapshot payload exceeds 256KB limit").into_response();
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Snapshot payload exceeds 256KB limit",
+        )
+            .into_response();
     }
     let sanitized = sanitize_html(&body);
     state.last_vdom_snapshot.store(Arc::new(Some(sanitized)));
@@ -399,8 +408,7 @@ pub async fn serve_loading_screen(State(state): State<Arc<AppState>>) -> impl In
     </script>
 </body>
 </html>"#,
-        snapshot,
-        state.js_entrypoint
+        snapshot, state.js_entrypoint
     ))
 }
 
@@ -458,7 +466,7 @@ pub async fn ws_handler(
             || origin_str == "null"
             || origin_str.starts_with(&format!("http://{}", state.config.addr))
             || origin_str.starts_with(&format!("https://{}", state.config.addr));
-        
+
         if !is_allowed {
             return Err(StatusCode::FORBIDDEN);
         }
@@ -480,7 +488,7 @@ pub async fn hmr_ws_handler(
             || origin_str == "null"
             || origin_str.starts_with(&format!("http://{}", state.config.addr))
             || origin_str.starts_with(&format!("https://{}", state.config.addr));
-        
+
         if !is_allowed {
             return Err(StatusCode::FORBIDDEN);
         }
@@ -519,7 +527,7 @@ pub async fn handle_socket(mut ws: WebSocket) {
                             info!(
                                 "Runtime patch received: {:?}",
                                 std::mem::discriminant(&patch)
-                             );
+                            );
                         }
                         cvkg_cli::WsMessage::Event(event) => {
                             info!("Runtime event received: {:?}", event);

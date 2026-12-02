@@ -12,10 +12,7 @@ pub enum HierarchyError {
     /// A node references itself as its own parent.
     SelfReference(NodeId),
     /// A node references a `parent` id that does not exist in the node list.
-    ParentNotFound {
-        child: NodeId,
-        parent: NodeId,
-    },
+    ParentNotFound { child: NodeId, parent: NodeId },
     /// A cycle exists among the parent-child relationships.
     CycleDetected(Vec<NodeId>),
 }

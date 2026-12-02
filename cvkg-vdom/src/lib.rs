@@ -587,26 +587,23 @@ impl VDom {
         // preserving non-rectangular shapes (RoundedRect / Circle).
         let parent_world_x = offset_x - node.layout.x;
         let parent_world_y = offset_y - node.layout.y;
-        let world_shape = node
-            .sdf_shape
-            .as_ref()
-            .map(|s| match s {
-                cvkg_core::layout::SdfShape::Rect(r) => {
-                    cvkg_core::layout::SdfShape::Rect(r.offset(parent_world_x, parent_world_y))
+        let world_shape = node.sdf_shape.as_ref().map(|s| match s {
+            cvkg_core::layout::SdfShape::Rect(r) => {
+                cvkg_core::layout::SdfShape::Rect(r.offset(parent_world_x, parent_world_y))
+            }
+            cvkg_core::layout::SdfShape::RoundedRect { rect, radius } => {
+                cvkg_core::layout::SdfShape::RoundedRect {
+                    rect: rect.offset(parent_world_x, parent_world_y),
+                    radius: *radius,
                 }
-                cvkg_core::layout::SdfShape::RoundedRect { rect, radius } => {
-                    cvkg_core::layout::SdfShape::RoundedRect {
-                        rect: rect.offset(parent_world_x, parent_world_y),
-                        radius: *radius,
-                    }
+            }
+            cvkg_core::layout::SdfShape::Circle { center, radius } => {
+                cvkg_core::layout::SdfShape::Circle {
+                    center: [center[0] + parent_world_x, center[1] + parent_world_y],
+                    radius: *radius,
                 }
-                cvkg_core::layout::SdfShape::Circle { center, radius } => {
-                    cvkg_core::layout::SdfShape::Circle {
-                        center: [center[0] + parent_world_x, center[1] + parent_world_y],
-                        radius: *radius,
-                    }
-                }
-            });
+            }
+        });
         let world_layout = LayoutRect {
             x: offset_x,
             y: offset_y,

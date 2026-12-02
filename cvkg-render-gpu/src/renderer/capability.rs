@@ -54,31 +54,9 @@ impl GpuCapabilityTier {
             enable_ssao,
             enable_taa,
         ) = if reduced {
-            (
-                25_000,
-                37_500,
-                8_192,
-                15,
-                16,
-                2048,
-                512,
-                2,
-                false,
-                false,
-            )
+            (25_000, 37_500, 8_192, 15, 16, 2048, 512, 2, false, false)
         } else {
-            (
-                100_000,
-                150_000,
-                65_536,
-                31,
-                32,
-                4096,
-                4096,
-                4,
-                true,
-                true,
-            )
+            (100_000, 150_000, 65_536, 31, 32, 4096, 4096, 4, true, true)
         };
 
         // Intersect what we want against what the adapter actually supports.

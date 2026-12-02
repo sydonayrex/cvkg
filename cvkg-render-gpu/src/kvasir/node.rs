@@ -125,20 +125,20 @@ use crate::passes::accessibility::AccessibilityNode;
 use crate::passes::backdrop_region::BackdropRegionNode;
 use crate::passes::bloom::{BloomBlurNode, BloomExtractNode};
 use crate::passes::composite::CompositeNode;
+use crate::passes::deferred_lighting::DeferredLightingNode;
 use crate::passes::effects::{EffectCompositeNode, OffscreenGeometryNode};
+use crate::passes::gbuffer::GBufferNode;
 use crate::passes::geometry::GeometryNode;
+use crate::passes::gi::GlobalIlluminationNode;
 use crate::passes::glass::{BackdropBlurNode, BackdropCopyNode, GlassNode};
 use crate::passes::opaque3d::Opaque3dNode;
 use crate::passes::pre_world_panel::PreWorldPanelNode;
 use crate::passes::shadow::ShadowNode;
+use crate::passes::ssao::SsaoNode;
 use crate::passes::svg_filter::SvgFilterNode;
 use crate::passes::tonemap::ToneMapNode;
 use crate::passes::ui::UINode;
 use crate::passes::volumetric::VolumetricNode;
-use crate::passes::gi::GlobalIlluminationNode;
-use crate::passes::ssao::SsaoNode;
-use crate::passes::deferred_lighting::DeferredLightingNode;
-use crate::passes::gbuffer::GBufferNode;
 
 impl PassNode for GeometryNode {}
 impl PassNode for UINode {}

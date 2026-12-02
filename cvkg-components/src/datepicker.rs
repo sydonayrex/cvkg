@@ -146,7 +146,8 @@ pub struct DatePicker {
     id_hash: u64,
 }
 
-static NEXT_DATEPICKER_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0xE00_0000);
+static NEXT_DATEPICKER_ID: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0xE00_0000);
 
 impl DatePicker {
     /// Create a new DatePicker with the given change callback.
@@ -318,7 +319,7 @@ impl DatePicker {
             }),
         );
         renderer.pop_vnode(); // pop DatePickerBackdrop
-        
+
         // Push the actual calendar panel so its children (days) are hit-tested correctly
         renderer.push_vnode(pop_rect, "DatePickerCalendar");
 
@@ -328,7 +329,6 @@ impl DatePicker {
         renderer.stroke_rounded_rect(pop_rect, RADIUS_XL, [0.25, 0.25, 0.28, 1.0], 1.5);
 
         let (display_month, display_year) = self.displayed_month_state();
-
 
         // Header: month/year with navigation arrows
         let header_h = 32.0;
@@ -833,7 +833,6 @@ impl View for DatePicker {
 
         renderer.pop_vnode();
     }
-
 }
 
 impl cvkg_core::layout::LayoutView for DatePicker {

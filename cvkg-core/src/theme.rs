@@ -283,7 +283,10 @@ mod theme_context_tests {
         set_theme_context_with_density(ThemeContext::dark(), Density::Compact);
         assert_eq!(use_density(), Density::Compact);
         assert_eq!(use_density_multiplier(), 0.75);
-        assert_eq!(use_theme_context().colors.primary, SemanticColors::dark().primary);
+        assert_eq!(
+            use_theme_context().colors.primary,
+            SemanticColors::dark().primary
+        );
 
         clear_current_theme();
         assert_eq!(use_density(), Density::Default);

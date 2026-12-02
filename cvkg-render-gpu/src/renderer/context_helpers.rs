@@ -319,7 +319,8 @@ pub(crate) fn create_surface_context(
         ],
     });
 
-    let scene_views: Vec<&wgpu::TextureView> = (0..texture_array_count).map(|_| &scene_texture).collect();
+    let scene_views: Vec<&wgpu::TextureView> =
+        (0..texture_array_count).map(|_| &scene_texture).collect();
     let scene_texture_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         layout: texture_bind_group_layout,
         entries: &[
@@ -658,7 +659,8 @@ pub(crate) fn create_headless_context(
         ],
     });
 
-    let scene_views: Vec<&wgpu::TextureView> = (0..texture_array_count).map(|_| &scene_texture).collect();
+    let scene_views: Vec<&wgpu::TextureView> =
+        (0..texture_array_count).map(|_| &scene_texture).collect();
     let scene_texture_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         layout: texture_bind_group_layout,
         entries: &[

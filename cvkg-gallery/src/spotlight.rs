@@ -6,7 +6,6 @@ use crate::state::{
 use cvkg_components::MimirSpotlight;
 use cvkg_core::{Rect, Renderer, Size, SizeProposal, View};
 
-
 /// Spotlight panel that searches components and commands.
 #[derive(Clone)]
 pub struct GallerySpotlight {

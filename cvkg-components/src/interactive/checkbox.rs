@@ -241,7 +241,6 @@ impl View for Checkbox {
             }),
         );
 
-
         // Focus handlers
         let set_focused_in = set_focused.clone();
         renderer.register_handler(

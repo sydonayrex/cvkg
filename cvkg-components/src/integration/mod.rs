@@ -30,10 +30,10 @@
 //! ```
 
 use cvkg_anim::{SpringParams, SpringSolver};
+use cvkg_core::PhysicsBody;
 use cvkg_core::companion::{A11yCompanion, Companion, FocusableCompanion};
 use cvkg_core::mesh::Transform3D;
 use cvkg_core::spring::SpringParams as CoreSpringParams;
-use cvkg_core::PhysicsBody;
 use cvkg_vdom::vnode::WorldSpacePanel;
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -384,7 +384,9 @@ impl WorldSpaceConfig {
         if !self.is_enabled() {
             return;
         }
-        let panel = self.to_panel().expect("is_enabled() implies to_panel() Some");
+        let panel = self
+            .to_panel()
+            .expect("is_enabled() implies to_panel() Some");
         renderer.begin_world_space_panel_full(
             node_id,
             &panel.transform,
@@ -421,9 +423,9 @@ impl WorldSpaceConfig {
 mod vdom_integration_tests {
     use super::*;
     use crate::{Button, Text};
+    use cvkg_core::PhysicsBody;
     use cvkg_core::{Rect, Transform3D};
     use cvkg_vdom::VDom;
-    use cvkg_core::PhysicsBody;
 
     fn find_node<'a>(vdom: &'a VDom, component_type: &str) -> Option<&'a cvkg_vdom::vnode::VNode> {
         vdom.nodes
@@ -516,11 +518,8 @@ mod vdom_integration_tests {
         // physics were silently dropped. This guards that regression.
         use cvkg_core::Transform3D;
 
-        let world = WorldSpaceConfig::glass_panel(
-            Transform3D::default(),
-            (200.0, 50.0),
-        )
-        .with_physics(PhysicsBody::at(&Transform3D::default()));
+        let world = WorldSpaceConfig::glass_panel(Transform3D::default(), (200.0, 50.0))
+            .with_physics(PhysicsBody::at(&Transform3D::default()));
 
         let btn = Button::new("Orbit", || {}).world(world);
         let vdom = VDom::build(&btn, Rect::new(0.0, 0.0, 200.0, 50.0));

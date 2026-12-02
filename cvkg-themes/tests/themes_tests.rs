@@ -218,8 +218,14 @@ fn core_and_themes_state_derivations_agree() {
         assert_eq!(core.hover, themed.hover, "hover state at {r},{g},{b}");
         assert_eq!(core.active, themed.active, "active state at {r},{g},{b}");
         assert_eq!(core.focus, themed.focus, "focus state at {r},{g},{b}");
-        assert_eq!(core.disabled, themed.disabled, "disabled state at {r},{g},{b}");
-        assert_eq!(core.focus_ring, themed.focus_ring, "focus ring at {r},{g},{b}");
+        assert_eq!(
+            core.disabled, themed.disabled,
+            "disabled state at {r},{g},{b}"
+        );
+        assert_eq!(
+            core.focus_ring, themed.focus_ring,
+            "focus ring at {r},{g},{b}"
+        );
         assert_eq!(core.disabled.a, cvkg_core::color::DISABLED_STATE_ALPHA);
         assert_eq!(core.focus_ring.a, cvkg_core::color::FOCUS_RING_ALPHA);
     }
@@ -234,15 +240,18 @@ fn density_converts_into_core_theme_context() {
     let core_density = cvkg_core::theme::Density::from(theme.density);
 
     cvkg_core::theme::clear_current_theme();
-    cvkg_core::theme::set_theme_context_with_density(
-        cvkg_core::ThemeContext::dark(),
-        core_density,
-    );
+    cvkg_core::theme::set_theme_context_with_density(cvkg_core::ThemeContext::dark(), core_density);
     assert_eq!(cvkg_core::theme::use_density(), core_density);
-    assert_eq!(cvkg_core::theme::use_density_multiplier(), theme.density.multiplier());
+    assert_eq!(
+        cvkg_core::theme::use_density_multiplier(),
+        theme.density.multiplier()
+    );
 
     let round_trip = cvkg_themes::Density::from(core_density);
     assert_eq!(round_trip, theme.density);
     cvkg_core::theme::clear_current_theme();
-    assert_eq!(cvkg_core::theme::use_density(), cvkg_core::theme::Density::Default);
+    assert_eq!(
+        cvkg_core::theme::use_density(),
+        cvkg_core::theme::Density::Default
+    );
 }

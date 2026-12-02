@@ -1,5 +1,5 @@
-use crate::{ResolvedPosition, VDom};
 use crate::vnode::{NodeId, VNode};
+use crate::{ResolvedPosition, VDom};
 use serde::{Deserialize, Serialize};
 
 /// A single node in the accessibility tree, extracted from the VDOM.

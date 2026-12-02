@@ -142,16 +142,16 @@ impl View for InputOTP {
             if i < char_count as u32
                 && let Some(ch) = self.value.chars().nth(i as usize)
             {
-                    let display = if self.masked { "•" } else { &ch.to_string() };
-                    let (tw, _) = renderer.measure_text(display, FONT_LG);
-                    renderer.draw_text_raw(
-                        display,
-                        box_rect.x + (box_w - tw) / 2.0,
-                        box_rect.y + (box_h - FONT_LG) / 2.0,
-                        FONT_LG,
-                        theme::text(),
-                    );
-                }
+                let display = if self.masked { "•" } else { &ch.to_string() };
+                let (tw, _) = renderer.measure_text(display, FONT_LG);
+                renderer.draw_text_raw(
+                    display,
+                    box_rect.x + (box_w - tw) / 2.0,
+                    box_rect.y + (box_h - FONT_LG) / 2.0,
+                    FONT_LG,
+                    theme::text(),
+                );
+            }
 
             // Click handler for focus
             if !self.disabled {

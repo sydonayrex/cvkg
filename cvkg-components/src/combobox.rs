@@ -180,7 +180,6 @@ impl View for Combobox {
             }),
         );
 
-
         // ── Sync builder-API state into system state on first render ──
         {
             let state = load_system_state();

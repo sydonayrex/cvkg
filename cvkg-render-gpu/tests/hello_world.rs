@@ -704,7 +704,9 @@ fn test_glass_pipeline_is_valid() {
 fn test_memoize_replays_cached_draw_calls_on_skip() {
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
-        eprintln!("[gpu-guard] skipping test_memoize_replays_cached_draw_calls_on_skip: no adapter within 5s");
+        eprintln!(
+            "[gpu-guard] skipping test_memoize_replays_cached_draw_calls_on_skip: no adapter within 5s"
+        );
         return;
     }
     use std::sync::atomic::{AtomicUsize, Ordering};

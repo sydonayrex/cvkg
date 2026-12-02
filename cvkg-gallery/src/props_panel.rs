@@ -6,7 +6,6 @@ use cvkg_components::{
 };
 use cvkg_core::{AnyView, Rect, Renderer, Size, SizeProposal, View};
 
-
 /// Props panel showing editable properties for the selected component.
 #[derive(Clone)]
 pub struct PropsPanel {

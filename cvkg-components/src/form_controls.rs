@@ -9,8 +9,8 @@
 //!
 //! All components use cvkg theme system (theme::*) for full themability.
 
-use crate::theme;
 use crate::integration::{CompanionBundle, WorldSpaceConfig};
+use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, Size, SizeProposal, View};
 
 // ----------------------------------------------------------------------------

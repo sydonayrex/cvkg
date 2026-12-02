@@ -46,9 +46,12 @@ impl KvasirNode for VolumetricNode {
 
     fn execute(&self, ctx: &mut ExecutionContext) {
         tracing::trace!("[Volumetric] execute() CALLED - writing to scene texture");
-        
+
         // Get scene view for writing (the texture composite will sample)
-        let scene_view = match ctx.registry.get_texture_view(crate::kvasir::nodes::RES_SCENE) {
+        let scene_view = match ctx
+            .registry
+            .get_texture_view(crate::kvasir::nodes::RES_SCENE)
+        {
             Some(v) => v,
             None => {
                 tracing::error!("[GPU] Volumetric: missing scene texture view");

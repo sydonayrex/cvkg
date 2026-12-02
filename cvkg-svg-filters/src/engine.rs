@@ -568,7 +568,9 @@ impl FilterEngine {
             results.insert(node.index, result.output_view);
         }
 
-        let last_idx = graph.nodes().last()
+        let last_idx = graph
+            .nodes()
+            .last()
             .ok_or_else(|| FilterError::UnresolvedInput("empty graph".to_string()))?
             .index;
         let output_view = results

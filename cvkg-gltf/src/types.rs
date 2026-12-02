@@ -125,7 +125,6 @@ impl Scene3D {
     }
 }
 
-
 /// A single node in a flat scene tree.
 pub struct Node3D {
     /// Index of this node within `Scene3D::nodes`.

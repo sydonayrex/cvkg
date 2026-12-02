@@ -108,7 +108,11 @@ impl ActionMap {
     /// buttons currently pressed / axes currently in range / keys currently
     /// held / mouse buttons currently held). Non-chord bindings continue to
     /// fire per-event (button event with pressure > 0, axis event, etc.).
-    pub fn evaluate_with_state(&self, event: &InputEvent, state: &crate::InputState) -> Vec<String> {
+    pub fn evaluate_with_state(
+        &self,
+        event: &InputEvent,
+        state: &crate::InputState,
+    ) -> Vec<String> {
         let mut triggered = Vec::new();
         for (name, config) in &self.bindings {
             if Self::matches_event(&config.binding, event) {
@@ -187,9 +191,7 @@ impl ActionMap {
                 // callers evaluate ranges via evaluate_axis / per-event matching.
                 true
             }
-            Binding::Chord(nested) => nested
-                .iter()
-                .all(|s| Self::sub_binding_held(s, state)),
+            Binding::Chord(nested) => nested.iter().all(|s| Self::sub_binding_held(s, state)),
         }
     }
 

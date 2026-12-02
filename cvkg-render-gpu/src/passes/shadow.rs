@@ -66,7 +66,11 @@ impl ShadowAtlasConfig {
 
     /// Compute viewport for point light using dual-paraboloid (slice 0 or 1).
     /// Returns (x, y, width, height, slice) for atlas columns 2-3.
-    pub fn point_light_viewport(&self, light_idx: u32, hemisphere: u32) -> (f32, f32, f32, f32, u32) {
+    pub fn point_light_viewport(
+        &self,
+        light_idx: u32,
+        hemisphere: u32,
+    ) -> (f32, f32, f32, f32, u32) {
         let quarter = (self.size / 4) as f32;
         let col = 2.0 + (light_idx % 2) as f32 * 0.5 + hemisphere as f32 * 0.25;
         (col * quarter, 0.0, quarter, quarter * 2.0, hemisphere)
@@ -79,7 +83,10 @@ mod tests {
 
     #[test]
     fn cascade_viewport_fits_two_cascades() {
-        let config = ShadowAtlasConfig { size: 1024, padding: 0 };
+        let config = ShadowAtlasConfig {
+            size: 1024,
+            padding: 0,
+        };
         let (x, y, w, h, _) = config.cascade_viewport(0);
         assert_eq!(w, 512.0);
         assert_eq!(h, 512.0);
@@ -87,13 +94,15 @@ mod tests {
 
     #[test]
     fn point_light_viewports_dont_overlap() {
-        let config = ShadowAtlasConfig { size: 2048, padding: 0 };
+        let config = ShadowAtlasConfig {
+            size: 2048,
+            padding: 0,
+        };
         let (x1, _, w1, _, s1) = config.point_light_viewport(0, 0);
         let (x2, _, w2, _, s2) = config.point_light_viewport(0, 1);
         assert!(x1 != x2 || s1 != s2); // Different hemisphere or position
     }
 }
-
 
 /// GPU resources for a single 3D mesh instance ready for rendering.
 #[derive(Debug, Clone)]
@@ -254,7 +263,7 @@ impl KvasirNode for ShadowNode {
 
             let col = (i % 2) as f32;
             let row = (i / 2) as f32;
-            
+
             pass.set_viewport(
                 col * half_size,
                 row * half_size,

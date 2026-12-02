@@ -1,5 +1,5 @@
 use cvkg_core::KvasirId;
-use cvkg_core::{current_renderer_translation, Rect, Renderer};
+use cvkg_core::{Rect, Renderer, current_renderer_translation};
 use cvkg_vdom::VNodeRenderer;
 use cvkg_vdom::{AriaProps, LayoutRect, VDom, VDomPatch, VNode};
 use std::collections::HashMap;
@@ -32,9 +32,36 @@ fn build_three_level_tree() -> (VDom, KvasirId, KvasirId, KvasirId) {
     let row_id = KvasirId::new();
     let label_id = KvasirId::new();
 
-    let root_node = make_node(root_id, LayoutRect { x: 0.0, y: 0.0, width: 400.0, height: 300.0 }, vec![row_id]);
-    let row_node = make_node(row_id, LayoutRect { x: 10.0, y: 20.0, width: 200.0, height: 50.0 }, vec![label_id]);
-    let label_node = make_node(label_id, LayoutRect { x: 5.0, y: 5.0, width: 80.0, height: 20.0 }, vec![]);
+    let root_node = make_node(
+        root_id,
+        LayoutRect {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 300.0,
+        },
+        vec![row_id],
+    );
+    let row_node = make_node(
+        row_id,
+        LayoutRect {
+            x: 10.0,
+            y: 20.0,
+            width: 200.0,
+            height: 50.0,
+        },
+        vec![label_id],
+    );
+    let label_node = make_node(
+        label_id,
+        LayoutRect {
+            x: 5.0,
+            y: 5.0,
+            width: 80.0,
+            height: 20.0,
+        },
+        vec![],
+    );
 
     let mut vdom = VDom::new();
     vdom.root = Some(root_id);
@@ -63,7 +90,12 @@ fn move_root_changes_child_world_rect_but_not_stored_layout() {
     // Move root by (30, 40) via Update patch
     let patch = VDomPatch::Update {
         id: root_id,
-        layout: Some(LayoutRect { x: 30.0, y: 40.0, width: 400.0, height: 300.0 }),
+        layout: Some(LayoutRect {
+            x: 30.0,
+            y: 40.0,
+            width: 400.0,
+            height: 300.0,
+        }),
         props: None,
         aria_props: None,
         aria_role: None,
@@ -92,7 +124,19 @@ fn diff_returns_exactly_one_update_for_root_move() {
     let (mut old_vdom, root_id, row_id, label_id) = build_three_level_tree();
 
     // Move root by (30, 40) in the existing vdom (no new IDs)
-    old_vdom.nodes.insert(root_id, make_node(root_id, LayoutRect { x: 30.0, y: 40.0, width: 400.0, height: 300.0 }, vec![row_id]));
+    old_vdom.nodes.insert(
+        root_id,
+        make_node(
+            root_id,
+            LayoutRect {
+                x: 30.0,
+                y: 40.0,
+                width: 400.0,
+                height: 300.0,
+            },
+            vec![row_id],
+        ),
+    );
 
     // Build a fresh tree with the original layout
     let new_vdom = {
@@ -101,17 +145,61 @@ fn diff_returns_exactly_one_update_for_root_move() {
         v2.root = Some(root_id);
         v2.parents.insert(row_id, root_id);
         v2.parents.insert(label_id, row_id);
-        v2.nodes.insert(root_id, make_node(root_id, LayoutRect { x: 0.0, y: 0.0, width: 400.0, height: 300.0 }, vec![row_id]));
-        v2.nodes.insert(row_id, make_node(row_id, LayoutRect { x: 10.0, y: 20.0, width: 200.0, height: 50.0 }, vec![label_id]));
-        v2.nodes.insert(label_id, make_node(label_id, LayoutRect { x: 5.0, y: 5.0, width: 80.0, height: 20.0 }, vec![]));
+        v2.nodes.insert(
+            root_id,
+            make_node(
+                root_id,
+                LayoutRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 400.0,
+                    height: 300.0,
+                },
+                vec![row_id],
+            ),
+        );
+        v2.nodes.insert(
+            row_id,
+            make_node(
+                row_id,
+                LayoutRect {
+                    x: 10.0,
+                    y: 20.0,
+                    width: 200.0,
+                    height: 50.0,
+                },
+                vec![label_id],
+            ),
+        );
+        v2.nodes.insert(
+            label_id,
+            make_node(
+                label_id,
+                LayoutRect {
+                    x: 5.0,
+                    y: 5.0,
+                    width: 80.0,
+                    height: 20.0,
+                },
+                vec![],
+            ),
+        );
         v2
     };
 
     let patches = old_vdom.diff(&new_vdom);
 
     // Count Update patches — should be exactly 1 (root only)
-    let updates: Vec<_> = patches.iter().filter(|p| matches!(p, VDomPatch::Update { .. })).collect();
-    assert_eq!(updates.len(), 1, "expected exactly 1 Update patch for root move, got {}", updates.len());
+    let updates: Vec<_> = patches
+        .iter()
+        .filter(|p| matches!(p, VDomPatch::Update { .. }))
+        .collect();
+    assert_eq!(
+        updates.len(),
+        1,
+        "expected exactly 1 Update patch for root move, got {}",
+        updates.len()
+    );
 
     // Confirm the single update is for the root
     match updates[0] {
@@ -131,8 +219,22 @@ fn spring_animating_parent_child_tracks_without_patch() {
     let initial_label_world = vdom.world_rect(label_id).unwrap();
 
     // Create a spring with stiffness=300.0, damping=20.0 (critically damped-ish)
-    let spring = Spring::new(cvkg_core::Rect { x: 0.0, y: 0.0, width: 400.0, height: 300.0 }, 300.0, 20.0);
-    spring.target.set(cvkg_core::Rect { x: 50.0, y: 60.0, width: 400.0, height: 300.0 });
+    let spring = Spring::new(
+        cvkg_core::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 300.0,
+        },
+        300.0,
+        20.0,
+    );
+    spring.target.set(cvkg_core::Rect {
+        x: 50.0,
+        y: 60.0,
+        width: 400.0,
+        height: 300.0,
+    });
 
     // Tick a few times to advance the spring (dt=0.016 = ~60fps)
     for _ in 0..10 {
@@ -152,7 +254,11 @@ fn spring_animating_parent_child_tracks_without_patch() {
 
     // No patch was applied to the label — its stored layout is unchanged
     let label_stored = vdom.nodes.get(&label_id).unwrap().layout;
-    assert_eq!((label_stored.x, label_stored.y), (5.0, 5.0), "label's stored local offset must be unchanged");
+    assert_eq!(
+        (label_stored.x, label_stored.y),
+        (5.0, 5.0),
+        "label's stored local offset must be unchanged"
+    );
 }
 
 // ── Test 4: validate_node_sync detects drift and reports clean ──
@@ -164,13 +270,23 @@ fn validate_node_sync_detects_drift_and_reports_clean() {
     scene.root = Some(root_id);
 
     // Helper to create a scene VNode from a vdom node
-    let make_scene_node = |id: KvasirId, layout: LayoutRect, children: Vec<KvasirId>| {
-        cvkg_scene::VNode {
+    let make_scene_node =
+        |id: KvasirId, layout: LayoutRect, children: Vec<KvasirId>| cvkg_scene::VNode {
             id,
             component_type: "div".to_string(),
             children,
-            local_rect: cvkg_core::Rect { x: layout.x, y: layout.y, width: layout.width, height: layout.height },
-            world_rect: cvkg_core::Rect { x: layout.x, y: layout.y, width: layout.width, height: layout.height },
+            local_rect: cvkg_core::Rect {
+                x: layout.x,
+                y: layout.y,
+                width: layout.width,
+                height: layout.height,
+            },
+            world_rect: cvkg_core::Rect {
+                x: layout.x,
+                y: layout.y,
+                width: layout.width,
+                height: layout.height,
+            },
             is_dirty: false,
             layer_id: 0,
             z_index: 0.0,
@@ -179,16 +295,21 @@ fn validate_node_sync_detects_drift_and_reports_clean() {
             position_3d: [0.0; 3],
             rotation_3d: [0.0, 0.0, 0.0, 1.0],
             scale_3d: [1.0; 3],
-        }
-    };
+        };
 
     let root_layout = vdom.nodes.get(&root_id).unwrap().layout;
     let row_layout = vdom.nodes.get(&row_id).unwrap().layout;
     let label_layout = vdom.nodes.get(&label_id).unwrap().layout;
 
-    scene.nodes.insert(root_id, make_scene_node(root_id, root_layout, vec![row_id]));
-    scene.nodes.insert(row_id, make_scene_node(row_id, row_layout, vec![label_id]));
-    scene.nodes.insert(label_id, make_scene_node(label_id, label_layout, vec![]));
+    scene
+        .nodes
+        .insert(root_id, make_scene_node(root_id, root_layout, vec![row_id]));
+    scene
+        .nodes
+        .insert(row_id, make_scene_node(row_id, row_layout, vec![label_id]));
+    scene
+        .nodes
+        .insert(label_id, make_scene_node(label_id, label_layout, vec![]));
 
     // Should report no drift
     let result = vdom.validate_sync(&scene);

@@ -79,7 +79,12 @@ impl View for HrungnirSegmented {
             SegmentedStyle::Capsule => h / 2.0,
             _ => 8.0,
         };
-        let local_rect = cvkg_core::Rect { x: 0.0, y: 0.0, width: w, height: h };
+        let local_rect = cvkg_core::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: w,
+            height: h,
+        };
         renderer.fill_rounded_rect(local_rect, radius, theme::surface_elevated());
 
         // Sliding pill indicator — x is local (pill_x is already relative to platter origin)
@@ -136,8 +141,8 @@ mod hrungnir_tests {
 
     #[test]
     fn test_segmented_select() {
-        let seg = HrungnirSegmented::new(vec!["A".into(), "B".into(), "C".into()], 0)
-            .on_select(|idx| {
+        let seg =
+            HrungnirSegmented::new(vec!["A".into(), "B".into(), "C".into()], 0).on_select(|idx| {
                 // callback
             });
         assert_eq!(seg.selected, 0);

@@ -632,8 +632,6 @@ impl FilterEngine {
     }
 }
 
-
-
 /// Builder for constructing SVG filter render graph nodes.
 #[derive(Default)]
 pub struct SvgFilterGraphBuilder {

@@ -38,7 +38,10 @@ impl KvasirNode for SkinningNode {
             return;
         }
 
-        let total_vertices: u32 = ctx.renderer.skinning_buffer_pairs.iter()
+        let total_vertices: u32 = ctx
+            .renderer
+            .skinning_buffer_pairs
+            .iter()
             .map(|(src, _)| {
                 // Each src buffer contains SkinnedVertex records; compute size from buffer size
                 (src.size() as usize / std::mem::size_of::<crate::vertex::SkinnedVertex>()) as u32
@@ -55,12 +58,10 @@ impl KvasirNode for SkinningNode {
         let bind_group_1 = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Skinning Bind Group 1 (Joints)"),
             layout: &ctx.renderer.skinning_bgl1,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: ctx.renderer.skinning_joint_matrices.as_entire_binding(),
-                },
-            ],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: ctx.renderer.skinning_joint_matrices.as_entire_binding(),
+            }],
         });
 
         let bind_group_2 = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -79,17 +80,21 @@ impl KvasirNode for SkinningNode {
         });
 
         // 2. Begin compute pass and dispatch workgroups for each mesh
-        let mut compute_pass = ctx.encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some("Skeletal Skinning Compute Pass"),
-            timestamp_writes: None,
-        });
+        let mut compute_pass = ctx
+            .encoder
+            .begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Skeletal Skinning Compute Pass"),
+                timestamp_writes: None,
+            });
 
         compute_pass.set_pipeline(&ctx.renderer.skinning_compute_pipeline);
         compute_pass.set_bind_group(1, &bind_group_1, &[]);
         compute_pass.set_bind_group(2, &bind_group_2, &[]);
 
         for (src_buffer, dst_buffer) in ctx.renderer.skinning_buffer_pairs.iter() {
-            let vertex_count = (src_buffer.size() as usize / std::mem::size_of::<crate::vertex::SkinnedVertex>()) as u32;
+            let vertex_count = (src_buffer.size() as usize
+                / std::mem::size_of::<crate::vertex::SkinnedVertex>())
+                as u32;
             if vertex_count == 0 {
                 continue;
             }

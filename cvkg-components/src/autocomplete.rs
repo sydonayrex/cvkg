@@ -441,7 +441,6 @@ impl View for AutoComplete {
             }),
         );
 
-
         renderer.pop_vnode();
     }
 }

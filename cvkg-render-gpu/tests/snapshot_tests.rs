@@ -5,8 +5,8 @@
 mod common;
 
 use cvkg_core::{Rect, Renderer, View};
-use cvkg_render_gpu::renderer::GpuRenderer;
 use cvkg_gallery::GalleryApp;
+use cvkg_render_gpu::renderer::GpuRenderer;
 
 /// Render a solid color rect to a headless texture and read back pixels.
 fn render_solid_rect(width: u32, height: u32, color: [f32; 4]) -> Vec<u8> {
@@ -35,16 +35,24 @@ fn test_gallery_screenshot() {
     }
     let width = 1200;
     let height = 800;
-    
+
     let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
     let app = GalleryApp::new();
-    
+
     let pixels = renderer.render_headless_frame(|r| {
-        app.render(r, Rect { x: 0.0, y: 0.0, width: width as f32, height: height as f32 });
+        app.render(
+            r,
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: width as f32,
+                height: height as f32,
+            },
+        );
     });
-    
+
     assert_eq!(pixels.len(), (width * height * 4) as usize);
-    
+
     // Save as PNG for visual verification
     use std::fs::File;
     use std::io::BufWriter;
@@ -56,12 +64,15 @@ fn test_gallery_screenshot() {
     let mut writer = encoder.write_header().unwrap();
     writer.write_image_data(&pixels).unwrap();
     writer.finish().unwrap();
-    
+
     println!("Gallery screenshot saved to /tmp/gallery_screenshot.png");
-    
+
     // Basic sanity checks - verify we're not all zeros
     let non_zero = pixels.iter().filter(|&&p| p > 0).count();
-    assert!(non_zero > (width * height) as usize, "Screenshot should have meaningful content");
+    assert!(
+        non_zero > (width * height) as usize,
+        "Screenshot should have meaningful content"
+    );
 }
 
 #[test]

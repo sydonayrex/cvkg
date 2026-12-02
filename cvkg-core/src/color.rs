@@ -135,13 +135,8 @@ pub fn derive_interactive_states(base: Color) -> InteractiveColorStates {
 
     // Focus ring is a lighter, more saturated, semi-transparent variant.
     let ring_base = oklch.lighten(0.15).saturate(0.05);
-    let focus_ring = CanonicalOklch::new(
-        ring_base.l,
-        ring_base.c,
-        ring_base.h,
-        FOCUS_RING_ALPHA,
-    )
-    .to_color();
+    let focus_ring =
+        CanonicalOklch::new(ring_base.l, ring_base.c, ring_base.h, FOCUS_RING_ALPHA).to_color();
 
     InteractiveColorStates {
         default: base,

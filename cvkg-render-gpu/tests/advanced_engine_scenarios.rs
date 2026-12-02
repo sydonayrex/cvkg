@@ -51,7 +51,9 @@ fn count_matching_pixels(
 fn test_advanced_vdom_with_glassmorphism() {
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
-        eprintln!("[gpu-guard] skipping test_advanced_vdom_with_glassmorphism: no adapter within 5s");
+        eprintln!(
+            "[gpu-guard] skipping test_advanced_vdom_with_glassmorphism: no adapter within 5s"
+        );
         return;
     }
     let width = 512;
@@ -246,7 +248,9 @@ fn test_advanced_particles_and_springs() {
 fn test_advanced_volumetric_raymarching() {
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
-        eprintln!("[gpu-guard] skipping test_advanced_volumetric_raymarching: no adapter within 5s");
+        eprintln!(
+            "[gpu-guard] skipping test_advanced_volumetric_raymarching: no adapter within 5s"
+        );
         return;
     }
     let width = 512;
@@ -257,7 +261,10 @@ fn test_advanced_volumetric_raymarching() {
     renderer.frame_budget.allow_degradation = false;
 
     // Check that volumetric is enabled before running
-    eprintln!("DEBUG: Before test, volumetric_enabled={}", renderer.volumetric_enabled);
+    eprintln!(
+        "DEBUG: Before test, volumetric_enabled={}",
+        renderer.volumetric_enabled
+    );
 
     let pixels = benchmark_and_capture(&mut renderer, |renderer| {
         let encoder = renderer.begin_frame_headless();
@@ -281,13 +288,23 @@ fn test_advanced_volumetric_raymarching() {
     // Debug: check specific pixel values
     // Center pixel (256, 256)
     let center_idx = (256 * 512 + 256) * 4;
-    eprintln!("DEBUG center pixel: R={}, G={}, B={}, A={}", 
-        pixels[center_idx], pixels[center_idx+1], pixels[center_idx+2], pixels[center_idx+3]);
-    
+    eprintln!(
+        "DEBUG center pixel: R={}, G={}, B={}, A={}",
+        pixels[center_idx],
+        pixels[center_idx + 1],
+        pixels[center_idx + 2],
+        pixels[center_idx + 3]
+    );
+
     // Hologram rect center (250, 250)
     let holo_idx = (250 * 512 + 250) * 4;
-    eprintln!("DEBUG holo center pixel: R={}, G={}, B={}, A={}", 
-        pixels[holo_idx], pixels[holo_idx+1], pixels[holo_idx+2], pixels[holo_idx+3]);
+    eprintln!(
+        "DEBUG holo center pixel: R={}, G={}, B={}, A={}",
+        pixels[holo_idx],
+        pixels[holo_idx + 1],
+        pixels[holo_idx + 2],
+        pixels[holo_idx + 3]
+    );
 
     // Debug: check what pixels we actually got
     let mut max_r = 0u8;
@@ -298,7 +315,10 @@ fn test_advanced_volumetric_raymarching() {
         max_g = max_g.max(chunk[1]);
         max_b = max_b.max(chunk[2]);
     }
-    eprintln!("DEBUG volumetric: max pixel values R={}, G={}, B={}", max_r, max_g, max_b);
+    eprintln!(
+        "DEBUG volumetric: max pixel values R={}, G={}, B={}",
+        max_r, max_g, max_b
+    );
 
     // Check for cyan/blue volumetric glow - any pixel where blue is significantly higher than red
     // The background is dark (0.02, 0.02, 0.05), volumetric should add cyan (0, 1, 1)

@@ -1,8 +1,8 @@
 // Memory System Demo
 
 use cvkg_components::MemoryView;
-use cvkg_core::{Rect, Renderer, State, View};
 use cvkg_core::knowledge::{AppState, KnowledgeFragment};
+use cvkg_core::{Rect, Renderer, State, View};
 use cvkg_render_gpu::GpuRenderer;
 use std::sync::Arc;
 use winit::{

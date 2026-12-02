@@ -199,7 +199,7 @@ impl View for NiflheimSidebar {
 
         // Get pointer position for hover/click detection
         let pointer = renderer.get_pointer_position();
-        
+
         // Render each item recursively
         let mut y = rect.y + 4.0;
         let item_height = 28.0;
@@ -232,7 +232,7 @@ impl NiflheimSidebar {
         };
         let is_selected = self.selected_id.as_ref() == Some(&item.id);
         self.render_row(renderer, item_rect, item, is_selected, false, depth);
-        
+
         // Register click handler for this item
         let on_select = self.on_select.clone();
         let item_id = item.id.clone();
@@ -244,13 +244,21 @@ impl NiflheimSidebar {
                 }
             }),
         );
-        
+
         *y += item_height;
 
         // Render children if expanded
         if item.is_expanded && !item.children.is_empty() {
             for child in &item.children {
-                *y = self.render_item_recursive(renderer, rect, child, y, item_height, depth + 1, pointer);
+                *y = self.render_item_recursive(
+                    renderer,
+                    rect,
+                    child,
+                    y,
+                    item_height,
+                    depth + 1,
+                    pointer,
+                );
             }
         }
 

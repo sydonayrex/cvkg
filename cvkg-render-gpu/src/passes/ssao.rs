@@ -105,7 +105,7 @@ impl KvasirNode for SsaoNode {
 
         // Use the SSAO pipeline for full-screen triangle shader
         pass.set_pipeline(&ctx.renderer.ssao_pipeline);
-        
+
         pass.draw(0..3, 0..1);
     }
 }

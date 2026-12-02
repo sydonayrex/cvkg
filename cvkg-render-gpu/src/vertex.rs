@@ -241,4 +241,3 @@ pub struct SkinnedOutput {
     pub color: [f32; 4],
     pub tangent: [f32; 4],
 }
-

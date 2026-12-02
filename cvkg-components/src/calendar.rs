@@ -235,7 +235,6 @@ impl View for TyrCalendar {
             }),
         );
 
-
         renderer.pop_vnode();
     }
 }
