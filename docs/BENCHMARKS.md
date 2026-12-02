@@ -13,7 +13,7 @@
 | Theme density | Compact/Default/Spacious | Dynamic Type only | No | No |
 | Spatial computing | Planned (P3-3) | visionOS native | No | No |
 | Touch pressure | Planned (P3-2) | UITouch.force | MotionEvent.getPressure | PointerEvent.pressure |
-| CPU fallback renderer | Planned (P3-1) | Core Animation (CPU) | Skia (CPU) | Skia (CPU) |
+| CPU fallback renderer | Yes (`cvkg-render-software`) | Core Animation (CPU) | Skia (CPU) | Skia (CPU) |
 | Icon registry | cvkg-icons (24 defaults) | SF Symbols (5000+) | Material Icons (2000+) | Material Icons |
 | Animation vocabulary | 12 presets (Sleipnir) | 8 presets (spring/etc) | 4 presets (Easing) | Curves class |
 | Accessibility audit | APCA + touch target | Accessibility Inspector | Accessibility Scanner | Semantics |
@@ -114,4 +114,4 @@
 2. **Accessibility-first**: APCA validation in CI is unique among UI frameworks
 3. **Theme density**: Compact/Default/Spacious with multiplier is unique
 4. **Animation vocabulary**: 12 named presets with spring physics exceeds all competitors
-5. **Cross-platform**: Single Rust codebase targets WebGPU, native, and (planned) software rendering
+5. **Cross-platform**: Single Rust codebase targets WebGPU, native, and software rendering (`cvkg-render-software`)

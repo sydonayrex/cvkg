@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- Renderer translation offset is now a true thread-local (`Cell<u64>`) instead
+  of a process-global atomic, so concurrent windows cannot observe each
+  other's offset.
+- Added `Event::ImePreedit` and wired winit `Ime::Preedit` through the native
+  backend; `Input` and `Textarea` render the in-progress composition inline
+  and suppress the caret while composing.
+- `rust-version` is now inherited by every workspace member, so the declared
+  MSRV is actually enforced.
+- Removed the dead `NativeRenderer::register_handler` forward (event
+  registration is owned by `VDom`).
+- Relaxed the `wgpu`/`naga` pins to `29.0` and made `cvkg-svg-filters` use the
+  workspace `wgpu` dependency.
+- Added damage-tracking and material-routing tests to `cvkg-compositor`, and
+  headless smoke tests to the `berserker` demo.
+- Removed the stray `cvkg-render-kg-render-3d` directory (unreferenced
+  leftover).
+- Documentation: reconciled the nodal-coordinate migration status with the
+  committed tree and corrected the CPU-fallback status in `docs/BENCHMARKS.md`.
+
 ## v0.4.6 - 2026-11-22
 
 Patch release. Completes the last verification gaps in plan tasks 9 and 10.
@@ -75,10 +96,13 @@ Minor release. Consumers must pin every CVKG crate to `v0.4.0`; mixed
 - Component registry CLI with `list`, `view`, `diff`, `add`, and `update`.
 - Generated gallery docs, element inspector, form derive macro, and a
   generated Button variant matrix.
-- Render hot patching behind the `hot-patching` feature.
+- Versioned render-patch payload registry behind the `hot-patching` feature
+  (`PatchRegistry`); it publishes monotonic revisions for a renderer to poll.
+  It does not rebuild GPU pipelines in place.
 - Platform abstraction crates (`cvkg-platform-core`, `-native`, `-web`) and
   the `cvkg-hooks`, `cvkg-blocks`, and `cvkg-charts` crates.
-- MCP discovery server in `cvkg-cli mcp --stdio`.
+- MCP discovery server in `cvkg-cli mcp --stdio` (implements `tools/list`;
+  tool calls and resource reads are out of scope).
 - Geometry-aware DOM accessibility in the adele-web demo, including caret
   position announcements.
 
