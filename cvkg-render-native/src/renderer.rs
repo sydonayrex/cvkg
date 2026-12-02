@@ -440,13 +440,13 @@ impl cvkg_core::Renderer for NativeRenderer {
     fn mani_glow(&mut self, rect: Rect, color: [f32; 4], radius: f32) {
         self.gpu_ref().mani_glow(rect, color, radius);
     }
-    fn register_handler(
-        &mut self,
-        event_type: &str,
-        handler: Arc<dyn Fn(cvkg_core::Event) + Send + Sync>,
-    ) {
-        self.gpu_ref().register_handler(event_type, handler);
-    }
+    // NOTE: `register_handler` is intentionally NOT overridden here.
+    // `GpuRenderer` does not override it either, so forwarding would only
+    // reach the trait's no-op default. Event registration belongs to
+    // `cvkg_vdom::VDom`, which overrides `register_handler` and keys
+    // handlers by node identity. Native rendering is wrapped in a VDom
+    // pass for that purpose.
+    //
     // P2-2: translation is owned by GpuRenderer so both native and direct-GPU
     // rendering apply the same local-coordinate contract.
     fn push_vnode(&mut self, rect: Rect, name: &'static str) {

@@ -1560,10 +1560,11 @@ impl cvkg_core::Renderer for GpuRenderer {
     //   3. Stops re-allocating the same N handler closures every frame
     //      (they were cleared in `begin_frame` and pushed again).
     //
-    // See `docs/nodal-coordinate-migration.md` Phase 0. Production
-    // rendering is now expected to wrap `GpuRenderer` in a
-    // `VNodeRenderer` pass for event registration; the most recent
-    // NativeRenderer already does this via `VDom::build`/`VDom::diff`.
+    // See `docs/nodal-coordinate-migration.md` Phase 0. Event registration
+    // is owned by `cvkg_vdom::VDom`, which overrides `register_handler` and
+    // keys handlers by node identity. Native rendering drives that path by
+    // building/diffing a `VDom` and dispatching events through it; the
+    // `GpuRenderer` itself intentionally keeps the trait no-op.
 
     fn load_svg(&mut self, name: &str, svg_data: &[u8]) {
         GpuRenderer::load_svg(self, name, svg_data);
