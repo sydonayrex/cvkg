@@ -51,7 +51,7 @@ members = [
 [workspace.package]
 version = "0.4.6"
 edition = "2024"
-rust-version = "0.4.6"
+rust-version = "1.85"
 license = "EPL-2.0"
 repository = "https://github.com/sydonayrex/cvkg"
 description = "Cyber Viking Kvasir Graph (CVKG) - High-fidelity agentic UI framework"
@@ -131,8 +131,8 @@ getrandom = { version = "0.4", features = ["wasm_js"] }
 image = "0.25"
 gif = "0.14"
 rayon = "1.12"
-wgpu = { version = "=29.0.0", features = ["spirv"] }
-naga = { version = "=29.0.0", features = ["wgsl-in", "spv-out"] }
+wgpu = { version = "29.0", features = ["spirv"] }
+naga = { version = "29.0", features = ["wgsl-in", "spv-out"] }
 
 # SVG Editor external dependencies
 # SVG/XML parsing
