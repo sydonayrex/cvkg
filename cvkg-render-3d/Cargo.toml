@@ -11,9 +11,6 @@ description = "3D rendering pipeline for CVKG"
 name = "cvkg_render_3d"
 path = "src/lib.rs"
 
-[build-dependencies]
-naga = { workspace = true }
-
 [dependencies]
 wgpu = { workspace = true }
 glam = { workspace = true }

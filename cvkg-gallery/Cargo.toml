@@ -19,7 +19,6 @@ path = "src/lib.rs"
 cvkg = { workspace = true, features = ["native"] }
 cvkg-components = { workspace = true }
 cvkg-core = { workspace = true }
-stacker = "0.1"
 libc = "0.2"
 chrono = "0.4"
 urlencoding = "2.1"

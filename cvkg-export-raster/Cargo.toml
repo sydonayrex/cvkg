@@ -10,4 +10,3 @@ repository.workspace = true
 [dependencies]
 image = { workspace = true, features = ["png"] }
 gif = { workspace = true }
-cvkg-render-gpu = { workspace = true }

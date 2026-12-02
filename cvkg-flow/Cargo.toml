@@ -61,12 +61,6 @@ path = "tests/graph_interaction.rs"
 [dependencies.cvkg-core]
 version = "0.4.6"
 
-[dependencies.cvkg-scene]
-version = "0.4.6"
-
-[dependencies.cvkg-themes]
-version = "0.4.6"
-
 [dependencies.glam]
 version = "0.33"
 features = ["serde"]

@@ -8,6 +8,4 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-cvkg-anim = { workspace = true }
-cvkg-components = { workspace = true }
 cvkg-core = { workspace = true }

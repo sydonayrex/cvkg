@@ -116,13 +116,6 @@ version = "0.18"
 [dependencies.lyon]
 version = "1.0"
 
-[dependencies.naga]
-version = "29"
-features = [
-    "wgsl-in",
-    "spv-out",
-]
-
 [dependencies.rayon]
 version = "1.12"
 
@@ -173,7 +166,7 @@ version = "0.4.6"
 [dev-dependencies.png]
 version = "0.17"
 
-[build-dependencies.naga]
+[dev-dependencies.naga]
 version = "29"
 features = [
     "wgsl-in",
