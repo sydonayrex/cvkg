@@ -2,6 +2,47 @@
 
 CVKG is a hardware-accelerated user interface framework for Rust. It targets GPU backends (Vulkan, Metal, DirectX 12, WebGPU) through a declarative view system with physics-based animation.
 
+## App-First Quickstart
+
+```rust
+use cvkg::prelude::*;
+
+#[derive(Clone)]
+struct Counter { count: Signal<i32> }
+
+impl Default for Counter {
+    fn default() -> Self { Self { count: use_signal(|| 0) } }
+}
+
+impl View for Counter {
+    type Body = VStack;
+    fn body(self) -> Self::Body {
+        let dec = self.count.clone();
+        let inc = self.count.clone();
+        let label = self.count.clone();
+        VStack::new(12.0)
+            .child(Text::new(format!("Count: {}", label.get())).font_size(28.0))
+            .child(HStack::new(8.0)
+                .child(Button::new("-", move || dec.set(dec.get() - 1)))
+                .child(Button::new("+", move || inc.set(inc.get() + 1))))
+    }
+}
+
+fn main() { cvkg::native::NativeRenderer::run(Counter::default(), None); }
+```
+
+### For React / Dioxus Users
+
+| React / Dioxus | CVKG |
+|---|---|
+| `useState` / `use_signal` | `use_signal` / `Signal<T>` |
+| JSX / RSX | `View` trait + builder children |
+| `onClick` | `Button::new(label, move || ...)` |
+| `className` / style | `.padding()`, `.background()`, `.glass()` |
+| component function | `impl View for MyComponent` or `view_component!` macro |
+
+## Architecture
+
 ```mermaid
 graph TD
     %% ========================

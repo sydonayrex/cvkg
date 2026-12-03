@@ -136,6 +136,11 @@ version = "0.11"
 version = "0.4"
 
 [[example]]
+name = "counter"
+path = "examples/counter.rs"
+required-features = ["native"]
+
+[[example]]
 name = "interactive_daw"
 path = "examples/interactive_daw.rs"
 required-features = ["native"]
@@ -148,3 +153,7 @@ required-features = ["native"]
 [[test]]
 name = "feature_gate_tests"
 path = "tests/feature_gate_tests.rs"
+
+[[test]]
+name = "prelude_state"
+path = "tests/prelude_state.rs"

@@ -85,6 +85,16 @@ pub mod prelude {
         View,
     };
 
+    // === Blessed reactive state (React/Dioxus-style on-ramp) ===
+    // Use these for app state. Low-level State/Binding remain available for engine authors.
+    pub use cvkg_vdom::signals::{Signal, create_effect, create_signal};
+
+    /// Dioxus-familiar alias: returns a `Signal<T>` handle.
+    /// Equivalent to `Signal::new(initial())`.
+    pub fn use_signal<T: Clone + 'static>(initial: impl FnOnce() -> T) -> Signal<T> {
+        Signal::new(initial())
+    }
+
     // === Color type ===
     pub use cvkg_components::Color;
 

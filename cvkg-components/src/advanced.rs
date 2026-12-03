@@ -600,11 +600,12 @@ impl<V: View> View for VedrHero<V> {
     }
 }
 
+#[cfg(feature = "experimental-stubs")]
 #[derive(Clone, Default)]
 pub struct GullinStat<V> {
-    #[allow(dead_code)]
-    content: Option<V>,
+    _content: Option<V>,
 }
+#[cfg(feature = "experimental-stubs")]
 impl<V: View> View for GullinStat<V> {
     type Body = Never;
     fn body(self) -> Self::Body {
@@ -619,11 +620,12 @@ impl<V: View> View for GullinStat<V> {
     }
 }
 
+#[cfg(feature = "experimental-stubs")]
 #[derive(Clone, Default)]
 pub struct RatatoKey<V> {
-    #[allow(dead_code)]
-    content: Option<V>,
+    _content: Option<V>,
 }
+#[cfg(feature = "experimental-stubs")]
 impl<V: View> View for RatatoKey<V> {
     type Body = Never;
     fn body(self) -> Self::Body {
@@ -863,11 +865,12 @@ impl<V: View> View for GarmSpeedDial<V> {
     }
 }
 
+#[cfg(feature = "experimental-stubs")]
 #[derive(Clone, Default)]
 pub struct HuginContextMenu<V> {
-    #[allow(dead_code)]
-    items: Vec<V>,
+    _items: Vec<V>,
 }
+#[cfg(feature = "experimental-stubs")]
 impl<V: View> View for HuginContextMenu<V> {
     type Body = Never;
     fn body(self) -> Self::Body {
@@ -1094,11 +1097,12 @@ impl<V: View> View for MuninSpy<V> {
 }
 
 // Advanced Data & Input
+#[cfg(feature = "experimental-stubs")]
 #[derive(Clone, Default)]
 pub struct SkollTime<V> {
-    #[allow(dead_code)]
-    content: Option<V>,
+    _content: Option<V>,
 }
+#[cfg(feature = "experimental-stubs")]
 impl<V: View> View for SkollTime<V> {
     type Body = Never;
     fn body(self) -> Self::Body {
@@ -1113,11 +1117,12 @@ impl<V: View> View for SkollTime<V> {
     }
 }
 
+#[cfg(feature = "experimental-stubs")]
 #[derive(Clone, Default)]
 pub struct HatiSwipe<V> {
-    #[allow(dead_code)]
-    content: Option<V>,
+    _content: Option<V>,
 }
+#[cfg(feature = "experimental-stubs")]
 impl<V: View> View for HatiSwipe<V> {
     type Body = Never;
     fn body(self) -> Self::Body {

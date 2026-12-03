@@ -97,6 +97,43 @@ pub trait View: Sized + Send {
         self.modifier(SharedElementModifier { id: id.into() })
     }
 
+    // === English-first aliases (React/Dioxus-friendly) ===
+
+    /// English alias for [`View::bifrost`]. Applies a frosted-glass blur effect.
+    fn glass(
+        self,
+        blur: f32,
+        saturation: f32,
+        opacity: f32,
+    ) -> ModifiedView<Self, FrostedGlassModifier> {
+        self.bifrost(blur, saturation, opacity)
+    }
+
+    /// English alias for [`View::gungnir`]. Applies a neon/glow effect.
+    fn glow(
+        self,
+        color: impl Into<String>,
+        radius: f32,
+        intensity: f32,
+    ) -> ModifiedView<Self, NeonGlowModifier> {
+        self.gungnir(color, radius, intensity)
+    }
+
+    /// English alias for [`View::mjolnir_slice`]. Applies a geometric clip.
+    fn clip(self, angle: f32, offset: f32) -> ModifiedView<Self, GeometricClipModifier> {
+        self.mjolnir_slice(angle, offset)
+    }
+
+    /// English alias for [`View::mjolnir_shatter`]. Applies a shatter transition.
+    fn shatter(self, pieces: u32, force: f32) -> ModifiedView<Self, FragmentModifier> {
+        self.mjolnir_shatter(pieces, force)
+    }
+
+    /// English alias for [`View::bifrost_bridge`]. Marks a shared-element transition.
+    fn shared_element(self, id: impl Into<String>) -> ModifiedView<Self, SharedElementModifier> {
+        self.bifrost_bridge(id)
+    }
+
     /// Add a background color to this view
     fn background(self, color: [f32; 4]) -> ModifiedView<Self, BackgroundModifier> {
         self.modifier(BackgroundModifier { color })

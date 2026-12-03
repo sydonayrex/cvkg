@@ -180,6 +180,10 @@ path = "tests/renderer_companion_tests.rs"
 name = "input_parity"
 path = "tests/input_parity.rs"
 
+[[test]]
+name = "view_english_aliases"
+path = "tests/view_english_aliases.rs"
+
 [dev-dependencies]
 proptest = { workspace = true }
 
