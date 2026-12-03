@@ -51,27 +51,26 @@ impl SceneBridge {
     }
 
     /// Write 2D physics transforms into the scene graph.
-    #[allow(clippy::collapsible_if)]
     pub fn sync_to_scene(
         &self,
         body_positions: &std::collections::HashMap<BodyId, (Vec2, f32)>,
         scene: &mut SceneGraph,
     ) {
         for (body_id, node_id) in &self.mappings {
-            if let Some((pos, angle)) = body_positions.get(body_id) {
-                if let Some(node) = scene.nodes.get_mut(node_id) {
-                    let new_x = pos.x - node.local_rect.width * 0.5;
-                    let new_y = pos.y - node.local_rect.height * 0.5;
+            if let Some((pos, angle)) = body_positions.get(body_id)
+                && let Some(node) = scene.nodes.get_mut(node_id)
+            {
+                let new_x = pos.x - node.local_rect.width * 0.5;
+                let new_y = pos.y - node.local_rect.height * 0.5;
 
-                    // Only mark dirty if actually changed
-                    if (new_x - node.local_rect.x).abs() > 0.01
-                        || (new_y - node.local_rect.y).abs() > 0.01
-                    {
-                        node.local_rect.x = new_x;
-                        node.local_rect.y = new_y;
-                        node.z_index = *angle;
-                        node.is_dirty = true;
-                    }
+                // Only mark dirty if actually changed
+                if (new_x - node.local_rect.x).abs() > 0.01
+                    || (new_y - node.local_rect.y).abs() > 0.01
+                {
+                    node.local_rect.x = new_x;
+                    node.local_rect.y = new_y;
+                    node.z_index = *angle;
+                    node.is_dirty = true;
                 }
             }
         }

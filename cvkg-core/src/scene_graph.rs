@@ -33,11 +33,7 @@ impl BifrostRegistry {
 
     /// Get or create a persistent ID for a bridge name.
     pub fn get_or_create_bridge(&mut self, bridge_id: &str) -> NodeId {
-        #[allow(clippy::unwrap_or_default)]
-        *self
-            .bridges
-            .entry(bridge_id.to_string())
-            .or_insert_with(super::KvasirId::new)
+        *self.bridges.entry(bridge_id.to_string()).or_default()
     }
 
     /// Store the geometry of a node for interpolation in the next frame.

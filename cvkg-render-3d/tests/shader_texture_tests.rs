@@ -1,6 +1,5 @@
 /// PBR shader texture binding tests — verifies that the PBR fragment shader
 /// declares the required texture bindings for albedo, normal, and ORM maps.
-
 /// PBR shader must compile after texture bindings are added.
 #[test]
 fn test_mesh_pbr_shader_compiles() {

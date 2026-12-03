@@ -16,5 +16,4 @@ fn test_render_3d_feature_present() {
 fn test_render_3d_feature_absent() {
     // When feature is off, render-3d types should not be in scope.
     // This test compiles only when the feature is disabled, proving the gate works.
-    assert!(true);
 }

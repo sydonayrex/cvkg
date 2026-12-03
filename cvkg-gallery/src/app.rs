@@ -15,6 +15,12 @@ pub struct GalleryApp {
     docs_panel: docs_panel::DocsPanel,
 }
 
+impl Default for GalleryApp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GalleryApp {
     /// Creates a new main gallery application view.
     pub fn new() -> Self {

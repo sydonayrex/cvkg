@@ -12,11 +12,13 @@ fn test_mesh_tex_coords_default_empty() {
 /// tex_coords length must match vertices length after manual construction.
 #[test]
 fn test_mesh_tex_coords_len_matches_vertices() {
-    let mut m = Mesh::default();
-    m.vertices = vec![[0.0; 3]; 4];
-    m.normals = vec![[0.0, 1.0, 0.0]; 4];
-    m.indices = vec![0, 1, 2, 2, 3, 0];
-    m.tex_coords = vec![[0.0, 0.0]; 4];
+    let m = Mesh {
+        vertices: vec![[0.0; 3]; 4],
+        normals: vec![[0.0, 1.0, 0.0]; 4],
+        indices: vec![0, 1, 2, 2, 3, 0],
+        tex_coords: vec![[0.0, 0.0]; 4],
+        ..Default::default()
+    };
     assert_eq!(m.tex_coords.len(), m.vertices.len());
 }
 
@@ -45,9 +47,11 @@ fn test_mesh_struct_update_syntax() {
 /// tex_coords with actual UV values round-trips through Default + assignment.
 #[test]
 fn test_mesh_tex_coords_values_preserved() {
-    let mut m = Mesh::default();
-    m.vertices = vec![[0.0; 3]; 2];
-    m.tex_coords = vec![[0.5, 0.5], [1.0, 1.0]];
+    let m = Mesh {
+        vertices: vec![[0.0; 3]; 2],
+        tex_coords: vec![[0.5, 0.5], [1.0, 1.0]],
+        ..Default::default()
+    };
     assert_eq!(m.tex_coords[0], [0.5, 0.5]);
     assert_eq!(m.tex_coords[1], [1.0, 1.0]);
 }

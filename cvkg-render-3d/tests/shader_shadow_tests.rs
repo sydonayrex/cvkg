@@ -1,7 +1,6 @@
 /// Shadow shader compilation tests — Naga parse validation.
 /// These verify that WGSL shaders compile without errors.
 /// They do NOT test GPU execution.
-
 /// PBR fragment shader (self-contained) must compile and have fs_main entry point.
 #[test]
 fn test_mesh_pbr_shader_compiles() {

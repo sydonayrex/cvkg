@@ -635,7 +635,6 @@ impl PhysicsWorld {
         self.prev_contacts = current_contacts;
     }
 
-    #[allow(clippy::collapsible_if)]
     fn step_substep(&mut self, dt: f32, result: &mut StepResult) {
         // 1. Integrate velocities and positions with velocity clamping
         for body in &mut self.bodies {
@@ -1226,9 +1225,11 @@ mod tests {
         // same spring at two different iteration counts must settle to the same
         // rest length.
         fn settle_rest_length(iterations: usize) -> f32 {
-            let mut config = WorldConfig::default();
-            config.substeps = 1;
-            config.gravity = Vec2::ZERO; // isolate the spring from gravity sag
+            let config = WorldConfig {
+                substeps: 1,
+                gravity: Vec2::ZERO, // isolate the spring from gravity sag
+                ..Default::default()
+            };
             let mut world = PhysicsWorld::new(config);
             world.solver = ImpulseSolver::new()
                 .with_iterations(iterations)

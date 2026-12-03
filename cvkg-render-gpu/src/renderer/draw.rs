@@ -1851,7 +1851,6 @@ impl GpuRenderer {
     /// Upload gradient stops as a 32x1 RGBA8 texture.
     /// RGB = stop color (linear-ish sRGB from the component), A = stop position (0-255 mapped to 0-1).
     /// The texture is cached by hash; stops are only re-uploaded when the hash changes.
-    #[allow(clippy::collapsible_if)]
     pub(crate) fn upload_gradient_stops(&mut self, stops: &[[f32; 4]]) {
         if stops.is_empty() {
             return;
@@ -1860,11 +1859,11 @@ impl GpuRenderer {
         let hash = Self::hash_gradient_stops(stops);
 
         // Check if the texture is already cached with this hash
-        if hash == self.gradient_stops_hash {
-            if let Some((_, _, bg)) = self.gradient_texture_cache.get(&hash) {
-                self.gradient_bind_group = bg.clone();
-                return;
-            }
+        if hash == self.gradient_stops_hash
+            && let Some((_, _, bg)) = self.gradient_texture_cache.get(&hash)
+        {
+            self.gradient_bind_group = bg.clone();
+            return;
         }
 
         // Check if we have a cached texture for this hash (from a previous frame)
@@ -1890,13 +1889,10 @@ impl GpuRenderer {
             let a = (stop[3].clamp(0.0, 1.0) * 255.0).round() as u8;
             // Store position in the alpha channel (4th byte)
             // The color goes in RGB (bytes 0-2), position in byte 3
-            #[allow(clippy::identity_op)]
-            {
-                data[i * 4 + 0] = r;
-                data[i * 4 + 1] = g;
-                data[i * 4 + 2] = b;
-                data[i * 4 + 3] = a;
-            }
+            data[i * 4] = r;
+            data[i * 4 + 1] = g;
+            data[i * 4 + 2] = b;
+            data[i * 4 + 3] = a;
         }
 
         // Create or reuse texture

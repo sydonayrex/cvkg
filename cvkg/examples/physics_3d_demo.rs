@@ -47,17 +47,13 @@ impl PhysicsCube {
         let dq_y = -w[0] * q[2] + w[1] * q[3] + w[2] * q[0];
         let dq_z = w[0] * q[1] - w[1] * q[0] + w[2] * q[3];
         let dq_w = -w[0] * q[0] - w[1] * q[1] - w[2] * q[2];
-        for i in 0..4 {
-            let dq = [dq_x, dq_y, dq_z, dq_w][i];
-            self.rotation[i] += dq * half_dt;
+        for (r, dq) in self.rotation.iter_mut().zip([dq_x, dq_y, dq_z, dq_w]) {
+            *r += dq * half_dt;
         }
-        let len = (0..4)
-            .map(|i| self.rotation[i] * self.rotation[i])
-            .sum::<f32>()
-            .sqrt();
+        let len = self.rotation.iter().map(|r| r * r).sum::<f32>().sqrt();
         if len > 1e-6 {
-            for i in 0..4 {
-                self.rotation[i] /= len;
+            for r in &mut self.rotation {
+                *r /= len;
             }
         }
     }

@@ -714,9 +714,8 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::approx_constant)]
     fn test_format_svg_float_decimal() {
-        assert_eq!(format_svg_float(3.14159_f32, 3), "3.142");
+        assert_eq!(format_svg_float(1.23456_f32, 3), "1.235");
     }
 
     #[test]

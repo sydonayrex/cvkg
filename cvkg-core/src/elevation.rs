@@ -30,72 +30,69 @@
 //! - `DEBUG` (99999): Debug overlays, development tools
 
 /// Elevation level constants (0-25 scale).
-#[allow(clippy::module_inception)]
-pub mod elevation {
-    /// No elevation — flat baseline elements with no shadow.
-    pub const FLAT: u8 = 0;
+/// No elevation — flat baseline elements with no shadow.
+pub const FLAT: u8 = 0;
 
-    /// Resting elevation — cards, panels at their default state.
-    pub const RESTING: u8 = 1;
+/// Resting elevation — cards, panels at their default state.
+pub const RESTING: u8 = 1;
 
-    /// Hover elevation — subtle lift for interactive elements on hover.
-    pub const HOVER: u8 = 2;
+/// Hover elevation — subtle lift for interactive elements on hover.
+pub const HOVER: u8 = 2;
 
-    /// Floating elevation — FABs, sticky headers, persistent UI.
-    pub const FLOATING: u8 = 4;
+/// Floating elevation — FABs, sticky headers, persistent UI.
+pub const FLOATING: u8 = 4;
 
-    /// Overlay elevation — dropdowns, popovers, context menus.
-    pub const OVERLAY: u8 = 8;
+/// Overlay elevation — dropdowns, popovers, context menus.
+pub const OVERLAY: u8 = 8;
 
-    /// Modal elevation — dialogs, sheets, full-screen overlays.
-    pub const MODAL: u8 = 16;
+/// Modal elevation — dialogs, sheets, full-screen overlays.
+pub const MODAL: u8 = 16;
 
-    /// Toast elevation — notifications, highest standard UI layer.
-    pub const TOAST: u8 = 25;
+/// Toast elevation — notifications, highest standard UI layer.
+pub const TOAST: u8 = 25;
 
-    /// Maximum elevation level.
-    pub const MAX: u8 = 25;
+/// Maximum elevation level.
+pub const MAX: u8 = 25;
 
-    /// Convert an elevation level to a shadow blur radius.
-    pub fn to_blur_radius(level: u8) -> f32 {
-        match level {
-            0 => 0.0,
-            1 => 2.0,
-            2 => 4.0,
-            4 => 8.0,
-            8 => 12.0,
-            16 => 24.0,
-            25 => 40.0,
-            _ => (level as f32) * 1.6,
-        }
+/// Convert an elevation level to a shadow blur radius.
+pub fn to_blur_radius(level: u8) -> f32 {
+    match level {
+        0 => 0.0,
+        1 => 2.0,
+        2 => 4.0,
+        4 => 8.0,
+        8 => 12.0,
+        16 => 24.0,
+        25 => 40.0,
+        _ => (level as f32) * 1.6,
     }
+}
 
-    /// Convert an elevation level to a shadow offset (Y).
-    pub fn to_offset_y(level: u8) -> f32 {
-        match level {
-            0 => 0.0,
-            1 => 1.0,
-            2 => 2.0,
-            4 => 4.0,
-            8 => 6.0,
-            16 => 12.0,
-            25 => 20.0,
-            _ => (level as f32) * 0.8,
-        }
+/// Convert an elevation level to a shadow offset (Y).
+pub fn to_offset_y(level: u8) -> f32 {
+    match level {
+        0 => 0.0,
+        1 => 1.0,
+        2 => 2.0,
+        4 => 4.0,
+        8 => 6.0,
+        16 => 12.0,
+        25 => 20.0,
+        _ => (level as f32) * 0.8,
     }
+}
 
-    /// Convert an elevation level to shadow opacity.
-    pub fn to_opacity(level: u8) -> f32 {
-        match level {
-            0 => 0.0,
-            1 => 0.1,
-            2 => 0.15,
-            4 => 0.2,
-            8 => 0.25,
-            16 => 0.3,
-            25 => 0.35,
-            _ => (level as f32) / 100.0,
-        }
+/// Convert an elevation level to shadow opacity.
+pub fn to_opacity(level: u8) -> f32 {
+    match level {
+        0 => 0.0,
+        1 => 0.1,
+        2 => 0.15,
+        4 => 0.2,
+        8 => 0.25,
+        16 => 0.3,
+        25 => 0.35,
+        _ => (level as f32) / 100.0,
     }
 }
 
@@ -162,7 +159,7 @@ mod tests {
         let modal_view = SolidView {
             color: [0.0, 0.0, 1.0, 1.0], // blue
         }
-        .elevation(elevation::MODAL as f32);
+        .elevation(MODAL as f32);
         modal_view.render(&mut renderer, rect);
 
         // Should have 2 draw calls (one from flat, one from modal)
@@ -175,112 +172,86 @@ mod tests {
     #[test]
     fn z_index_values_are_positive() {
         // All named z-index layers should be non-negative
-        assert!(z_index::BASE >= 0);
-        assert!(z_index::CONTENT > 0);
-        assert!(z_index::DROPDOWN > z_index::CONTENT);
-        assert!(z_index::TOOLTIP < z_index::DEBUG);
+        const { assert!(z_index::BASE >= 0) };
+        const { assert!(z_index::CONTENT > 0) };
+        const { assert!(z_index::DROPDOWN > z_index::CONTENT) };
+        const { assert!(z_index::TOOLTIP < z_index::DEBUG) };
     }
 
     #[test]
     fn elevation_scale_ordering() {
         // Higher levels should have larger blur radii
-        assert!(
-            elevation::to_blur_radius(elevation::FLAT)
-                < elevation::to_blur_radius(elevation::RESTING)
-        );
-        assert!(
-            elevation::to_blur_radius(elevation::RESTING)
-                < elevation::to_blur_radius(elevation::HOVER)
-        );
-        assert!(
-            elevation::to_blur_radius(elevation::HOVER)
-                < elevation::to_blur_radius(elevation::FLOATING)
-        );
-        assert!(
-            elevation::to_blur_radius(elevation::FLOATING)
-                < elevation::to_blur_radius(elevation::OVERLAY)
-        );
-        assert!(
-            elevation::to_blur_radius(elevation::OVERLAY)
-                < elevation::to_blur_radius(elevation::MODAL)
-        );
-        assert!(
-            elevation::to_blur_radius(elevation::MODAL)
-                < elevation::to_blur_radius(elevation::TOAST)
-        );
+        assert!(to_blur_radius(FLAT) < to_blur_radius(RESTING));
+        assert!(to_blur_radius(RESTING) < to_blur_radius(HOVER));
+        assert!(to_blur_radius(HOVER) < to_blur_radius(FLOATING));
+        assert!(to_blur_radius(FLOATING) < to_blur_radius(OVERLAY));
+        assert!(to_blur_radius(OVERLAY) < to_blur_radius(MODAL));
+        assert!(to_blur_radius(MODAL) < to_blur_radius(TOAST));
     }
 
     #[test]
     fn elevation_offsets_increase() {
         // Higher levels should have larger Y offsets
-        assert!(
-            elevation::to_offset_y(elevation::FLAT) < elevation::to_offset_y(elevation::RESTING)
-        );
-        assert!(
-            elevation::to_offset_y(elevation::RESTING) < elevation::to_offset_y(elevation::HOVER)
-        );
-        assert!(
-            elevation::to_offset_y(elevation::HOVER) < elevation::to_offset_y(elevation::FLOATING)
-        );
+        assert!(to_offset_y(FLAT) < to_offset_y(RESTING));
+        assert!(to_offset_y(RESTING) < to_offset_y(HOVER));
+        assert!(to_offset_y(HOVER) < to_offset_y(FLOATING));
     }
 
     #[test]
     fn elevation_opacities_increase() {
-        assert!(elevation::to_opacity(elevation::FLAT) < elevation::to_opacity(elevation::RESTING));
-        assert!(
-            elevation::to_opacity(elevation::RESTING) < elevation::to_opacity(elevation::MODAL)
-        );
+        assert!(to_opacity(FLAT) < to_opacity(RESTING));
+        assert!(to_opacity(RESTING) < to_opacity(MODAL));
     }
 
     #[test]
     fn flat_has_no_shadow() {
-        assert_eq!(elevation::to_blur_radius(elevation::FLAT), 0.0);
-        assert_eq!(elevation::to_offset_y(elevation::FLAT), 0.0);
-        assert_eq!(elevation::to_opacity(elevation::FLAT), 0.0);
+        assert_eq!(to_blur_radius(FLAT), 0.0);
+        assert_eq!(to_offset_y(FLAT), 0.0);
+        assert_eq!(to_opacity(FLAT), 0.0);
     }
 
     #[test]
     fn z_index_layers_stack_correctly() {
         // Lower layers should have lower z-index values
-        assert!(z_index::BASE < z_index::CONTENT);
-        assert!(z_index::CONTENT < z_index::DROPDOWN);
-        assert!(z_index::DROPDOWN < z_index::STICKY);
-        assert!(z_index::STICKY < z_index::MODAL);
-        assert!(z_index::MODAL < z_index::TOAST);
-        assert!(z_index::TOAST < z_index::TOOLTIP);
-        assert!(z_index::TOOLTIP < z_index::DEBUG);
+        const { assert!(z_index::BASE < z_index::CONTENT) };
+        const { assert!(z_index::CONTENT < z_index::DROPDOWN) };
+        const { assert!(z_index::DROPDOWN < z_index::STICKY) };
+        const { assert!(z_index::STICKY < z_index::MODAL) };
+        const { assert!(z_index::MODAL < z_index::TOAST) };
+        const { assert!(z_index::TOAST < z_index::TOOLTIP) };
+        const { assert!(z_index::TOOLTIP < z_index::DEBUG) };
     }
 
     #[test]
     fn z_index_modal_above_dropdown() {
         // A modal dialog should render above a dropdown
-        assert!(z_index::MODAL > z_index::DROPDOWN);
+        const { assert!(z_index::MODAL > z_index::DROPDOWN) };
     }
 
     #[test]
     fn z_index_toast_above_modal() {
         // A toast notification should render above a modal
-        assert!(z_index::TOAST > z_index::MODAL);
+        const { assert!(z_index::TOAST > z_index::MODAL) };
     }
 
     #[test]
     fn z_index_tooltip_above_toast() {
         // Tooltips should render above toasts
-        assert!(z_index::TOOLTIP > z_index::TOAST);
+        const { assert!(z_index::TOOLTIP > z_index::TOAST) };
     }
 
     #[test]
     fn elevation_max_is_25() {
-        assert_eq!(elevation::MAX, 25);
-        assert_eq!(elevation::TOAST, 25);
+        assert_eq!(MAX, 25);
+        assert_eq!(TOAST, 25);
     }
 
     #[test]
     fn custom_elevation_interpolates() {
         // Custom levels (not in the named constants) should interpolate
-        let blur_3 = elevation::to_blur_radius(3);
-        let blur_2 = elevation::to_blur_radius(2);
-        let blur_4 = elevation::to_blur_radius(4);
+        let blur_3 = to_blur_radius(3);
+        let blur_2 = to_blur_radius(2);
+        let blur_4 = to_blur_radius(4);
         assert!(blur_2 < blur_3);
         assert!(blur_3 < blur_4);
     }

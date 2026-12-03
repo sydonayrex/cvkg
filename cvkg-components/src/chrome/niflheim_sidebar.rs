@@ -218,7 +218,7 @@ impl NiflheimSidebar {
         y: &mut f32,
         item_height: f32,
         depth: usize,
-        pointer: [f32; 2],
+        _pointer: [f32; 2],
     ) -> f32 {
         if *y + item_height > rect.y + rect.height {
             return *y;
@@ -257,7 +257,7 @@ impl NiflheimSidebar {
                     y,
                     item_height,
                     depth + 1,
-                    pointer,
+                    _pointer,
                 );
             }
         }

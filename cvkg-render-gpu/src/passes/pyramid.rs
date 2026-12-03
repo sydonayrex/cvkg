@@ -16,8 +16,13 @@ impl GpuRenderer {
         });
 
         let mut views = Vec::new();
-        for mip in 0..pyramid.levels as usize {
-            match self.registry.get_texture_view(pyramid.mips[mip]) {
+        for (mip, &mip_id) in pyramid
+            .mips
+            .iter()
+            .enumerate()
+            .take(pyramid.levels as usize)
+        {
+            match self.registry.get_texture_view(mip_id) {
                 Some(v) => views.push(v),
                 None => {
                     tracing::error!("[Pyramid] Missing mip {} view, skipping", mip);

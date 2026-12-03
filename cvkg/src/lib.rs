@@ -65,9 +65,6 @@ cvkg_core::merge_manifests! {
 /// until `FrameScheduler` exposes a set_phase_budget() API.
 #[cfg(feature = "framemanifest")]
 pub fn configure_scheduler(_scheduler: &mut cvkg_scheduler::FrameScheduler) {
-    #[allow(unused_imports)]
-    use cvkg_core::{FramePhase, TimeBudgetRequest};
-
     // Placeholder for future budget API integration.
     // Once FrameScheduler::set_phase_budget() is available:
     // for budget in MERGED_BUDGET_REQUESTS {

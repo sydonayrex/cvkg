@@ -371,31 +371,19 @@ const MIN_SVG_TREES_CAPACITY: usize = 512;
 /// Minimum capacity for text glyphs.
 const MIN_TEXT_CAPACITY: usize = 8192;
 
-#[allow(clippy::assertions_on_constants)]
 #[test]
 fn svg_cache_capacity_meets_benchmark() {
-    assert!(
-        MIN_SVG_CAPACITY >= 512,
-        "SVG cache must be >= 512 to cover 200+ brush strokes"
-    );
+    const { assert!(MIN_SVG_CAPACITY >= 512) };
 }
 
-#[allow(clippy::assertions_on_constants)]
 #[test]
 fn svg_trees_capacity_meets_benchmark() {
-    assert!(
-        MIN_SVG_TREES_CAPACITY >= 512,
-        "SVG trees cache must be >= 512 to cover 150+ unique sprites"
-    );
+    const { assert!(MIN_SVG_TREES_CAPACITY >= 512) };
 }
 
-#[allow(clippy::assertions_on_constants)]
 #[test]
 fn text_cache_capacity_meets_benchmark() {
-    assert!(
-        MIN_TEXT_CAPACITY >= 8192,
-        "Text cache must be >= 8192 for typical text-heavy UIs"
-    );
+    const { assert!(MIN_TEXT_CAPACITY >= 8192) };
 }
 
 #[test]

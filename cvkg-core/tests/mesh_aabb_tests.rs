@@ -4,17 +4,19 @@ use cvkg_core::mesh::Mesh;
 
 #[test]
 fn test_aabb_unit_cube() {
-    let mut m = Mesh::default();
-    m.vertices = vec![
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [1.0, 1.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [0.0, 0.0, 1.0],
-        [1.0, 0.0, 1.0],
-        [1.0, 1.0, 1.0],
-        [0.0, 1.0, 1.0],
-    ];
+    let m = Mesh {
+        vertices: vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [0.0, 1.0, 1.0],
+        ],
+        ..Default::default()
+    };
     let (center, half) = m.aabb();
     assert!((center.x - 0.5).abs() < 1e-6);
     assert!((center.y - 0.5).abs() < 1e-6);
@@ -26,8 +28,10 @@ fn test_aabb_unit_cube() {
 
 #[test]
 fn test_aabb_single_vertex() {
-    let mut m = Mesh::default();
-    m.vertices = vec![[3.0, 4.0, 5.0]];
+    let m = Mesh {
+        vertices: vec![[3.0, 4.0, 5.0]],
+        ..Default::default()
+    };
     let (center, half) = m.aabb();
     assert!((center.x - 3.0).abs() < 1e-6);
     assert!((half.x).abs() < 1e-6, "single vertex has zero half-extent");

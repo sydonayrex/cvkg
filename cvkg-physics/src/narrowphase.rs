@@ -1123,8 +1123,8 @@ mod tests {
             0.0,
         );
         assert!(r.overlapping && r.simplex_count >= 3);
-        for i in 0..r.simplex_count {
-            assert!(r.simplex[i].is_finite());
+        for p in r.simplex.iter().take(r.simplex_count) {
+            assert!(p.is_finite());
         }
     }
     #[test]

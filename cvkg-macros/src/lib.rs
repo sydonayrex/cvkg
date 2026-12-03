@@ -619,8 +619,8 @@ pub fn derive_component_meta(input: TokenStream) -> TokenStream {
     TokenStream::from(expanded)
 }
 
-/// Supporting types for component metadata
-/// Note: These are re-exported from cvkg-components for use in the macro output
+// Supporting types for component metadata
+// Note: These are re-exported from cvkg-components for use in the macro output
 // These types are actually defined in cvkg-components to be shared
 // They're referenced here for documentation purposes only
 // The actual types live in cvkg-components/src/registry.rs

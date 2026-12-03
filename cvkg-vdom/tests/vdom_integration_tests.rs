@@ -742,8 +742,7 @@ fn berserker_click_box_regression() {
 
         let dock_item_ids: Vec<KvasirId> = (0..5).map(|i| KvasirId(300 + i as u64)).collect();
         let mut dock_children: Vec<KvasirId> = vec![];
-        for i in 0..5 {
-            let did = dock_item_ids[i];
+        for (i, &did) in dock_item_ids.iter().enumerate() {
             // Dock is at (384, 652), so dock items are local to dock: x relative to 384, y=0
             let dx = (512.0 - 304.0) / 2.0 + i as f32 * 64.0;
             let di = interactive_node(did.0, "HeimdallDockItem", dx, 0.0, 48.0, 56.0, "button");
@@ -845,8 +844,7 @@ fn berserker_click_box_regression() {
     }
 
     // Dock items -- click center of each
-    for i in 0..5 {
-        let did = dock_item_ids[i];
+    for (i, &did) in dock_item_ids.iter().enumerate() {
         let dx = 384.0 + (512.0 - 304.0) / 2.0 + i as f32 * 64.0 + 24.0;
         let dy = 680.0;
         let hit = vdom.hit_test(dx, dy, 0.0).map(|(id, _)| id);

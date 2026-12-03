@@ -349,25 +349,21 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                     self.frame_budget.subsystem_finish(1);
 
                     let state_flush_start = std::time::Instant::now();
-                    #[allow(unused_assignments)]
-                    let mut diff_patches = None;
                     match (new_vdom, &mut state.vdom) {
                         (Some(new_vdom), Some(prev_vdom)) => {
                             let diff_start = std::time::Instant::now();
-                            let patches = prev_vdom.diff(&new_vdom);
+                            let diff_patches = prev_vdom.diff(&new_vdom);
                             let diff_elapsed = diff_start.elapsed();
                             if diff_elapsed > std::time::Duration::from_millis(1) {
                                 tracing::warn!(
                                     "[Native] VDom::diff took {:?} ({} patches)",
                                     diff_elapsed,
-                                    patches.len()
+                                    diff_patches.len()
                                 );
                             }
-                            diff_patches = Some(patches);
-                            // ponytail: if diff returned None/empty, skip patching (no UI change this frame)
-                            let patches = diff_patches.as_deref().unwrap_or_default();
+                            // ponytail: if diff returned empty, skip patching (no UI change this frame)
                             let mut nodes = Vec::new();
-                            for patch in patches {
+                            for patch in &diff_patches {
                                 if let cvkg_vdom::VDomPatch::Create(node)
                                 | cvkg_vdom::VDomPatch::Replace { node, .. } = patch
                                 {
@@ -392,7 +388,7 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                                 .focused_node_id
                                 .map(|id| accesskit::NodeId(id.0))
                                 .unwrap_or(accesskit::NodeId(1));
-                            for patch in diff_patches.as_deref().unwrap_or_default() {
+                            for patch in &diff_patches {
                                 if let cvkg_vdom::VDomPatch::Create(node)
                                 | cvkg_vdom::VDomPatch::Replace { node, .. } = patch
                                 {
@@ -411,7 +407,7 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                                     });
                                 }
                             }
-                            prev_vdom.apply_patches(diff_patches.unwrap_or_default());
+                            prev_vdom.apply_patches(diff_patches);
                             state.vdom = Some(new_vdom);
                         }
                         (Some(new_vdom), None) => {

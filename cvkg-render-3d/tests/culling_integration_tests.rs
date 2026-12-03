@@ -55,7 +55,7 @@ fn test_frustum_culler_filters_batch() {
     let frustum = perspective_frustum();
     let culler = FrustumCuller::new(frustum);
 
-    let meshes = vec![
+    let meshes = [
         TestMesh {
             center: Vec3::new(0.0, 0.0, -5.0),
             half_extents: Vec3::splat(1.0),

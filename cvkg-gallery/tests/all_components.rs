@@ -24,8 +24,10 @@ fn url_params_round_trip_scale() {
     use cvkg_gallery::state::ViewportScale;
 
     for scale in ViewportScale::ALL {
-        let mut state = GalleryState::default();
-        state.scale = *scale;
+        let state = GalleryState {
+            scale: *scale,
+            ..Default::default()
+        };
         let restored = GalleryState::from_url_params(&state.to_url_params());
         assert_eq!(restored.scale, *scale, "failed for {:?}", scale);
     }
@@ -51,8 +53,10 @@ fn canvas_renders_from_the_entity_frame_snapshot() {
     use cvkg_core::testing::MockRenderer;
     use cvkg_gallery::GalleryCanvas;
 
-    let mut selected = GalleryState::default();
-    selected.selected_component = Some("Button".into());
+    let selected = GalleryState {
+        selected_component: Some("Button".into()),
+        ..Default::default()
+    };
     GalleryState::set_frame_snapshot(&selected);
 
     // The global mutex still has no selection. The canvas must use the snapshot.
@@ -71,8 +75,10 @@ fn canvas_renders_from_the_entity_frame_snapshot() {
 
 #[test]
 fn gallery_frame_snapshot_uses_an_entity_handle() {
-    let mut state = GalleryState::default();
-    state.selected_component = Some("Button".into());
+    let state = GalleryState {
+        selected_component: Some("Button".into()),
+        ..Default::default()
+    };
     GalleryState::set_frame_snapshot(&state);
 
     let snapshot = GalleryState::frame_snapshot();
@@ -115,20 +121,24 @@ fn button_variant_matrix_renders_every_state() {
 fn gallery_persists_docking_layout() {
     use cvkg_core::docking::{Floating, Layout, Node};
 
-    let mut state = GalleryState::default();
-    state.docking_layout = Layout {
-        root: Node::Floating(Floating {
-            panel_id: "logs".into(),
-            x: 4.0,
-            y: 8.0,
-            width: 160.0,
-            height: 90.0,
-        }),
+    let mut state = GalleryState {
+        docking_layout: Layout {
+            root: Node::Floating(Floating {
+                panel_id: "logs".into(),
+                x: 4.0,
+                y: 8.0,
+                width: 160.0,
+                height: 90.0,
+            }),
+        },
+        ..Default::default()
     };
     state.save_persisted();
 
-    let mut restored = GalleryState::default();
-    restored.persisted_docking_layout = state.persisted_docking_layout.clone();
+    let mut restored = GalleryState {
+        persisted_docking_layout: state.persisted_docking_layout.clone(),
+        ..Default::default()
+    };
     restored.load_persisted();
 
     assert_eq!(restored.docking_layout.node_count(), 1);

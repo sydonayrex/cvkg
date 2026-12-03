@@ -1592,24 +1592,18 @@ impl cvkg_core::Renderer for VNodeRenderer {
 
     fn begin_world_space_panel_full(
         &mut self,
-        _node_id: u64,
-        transform: &cvkg_core::Transform3D,
-        glass: Option<cvkg_materials::GlassMaterial>,
-        spring: Option<cvkg_core::spring::SpringParams>,
-        physics: Option<cvkg_core::PhysicsBody>,
-        pixels_per_unit: f32,
-        world_size: (f32, f32),
+        params: cvkg_core::renderer_trait::WorldSpacePanelFullParams<'_>,
     ) {
         if let Some(id) = self.stack.last()
             && let Some(node) = self.nodes.get_mut(id)
         {
             node.world_space = Some(WorldSpacePanel {
-                transform: *transform,
-                glass,
-                spring,
-                physics,
-                pixels_per_unit,
-                world_size,
+                transform: *params.transform,
+                glass: params.glass,
+                spring: params.spring,
+                physics: params.physics,
+                pixels_per_unit: params.pixels_per_unit,
+                world_size: params.world_size,
             });
         }
     }

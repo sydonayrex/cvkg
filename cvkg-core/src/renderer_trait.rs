@@ -64,6 +64,17 @@ pub trait RendererErrorHandler {
     }
 }
 
+/// Parameters for [`Renderer::begin_world_space_panel_full`].
+pub struct WorldSpacePanelFullParams<'a> {
+    pub node_id: u64,
+    pub transform: &'a Transform3D,
+    pub glass: Option<cvkg_materials::GlassMaterial>,
+    pub spring: Option<crate::spring::SpringParams>,
+    pub physics: Option<crate::PhysicsBody>,
+    pub pixels_per_unit: f32,
+    pub world_size: (f32, f32),
+}
+
 pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
     /// Requests that the renderer redraws as soon as possible.
     /// Used for continuous animations.
@@ -730,21 +741,18 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
     /// this default, which degrades to the glass-only entry point
     /// (dropping `spring`/`physics`). The `VNodeRenderer` overrides this to
     /// capture the full panel into the VDOM.
-    fn begin_world_space_panel_full(
-        &mut self,
-        node_id: u64,
-        transform: &Transform3D,
-        glass: Option<cvkg_materials::GlassMaterial>,
-        spring: Option<crate::spring::SpringParams>,
-        physics: Option<crate::PhysicsBody>,
-        pixels_per_unit: f32,
-        world_size: (f32, f32),
-    ) {
+    fn begin_world_space_panel_full(&mut self, params: WorldSpacePanelFullParams<'_>) {
         // Default: degrade gracefully to the glass-only entry point so
         // renderers that haven't adopted the full form still composite the
         // panel (losing spring/physics, which the VDOM path does not need).
-        let _ = (spring, physics);
-        self.begin_world_space_panel(node_id, transform, glass, pixels_per_unit, world_size);
+        let _ = (params.spring, params.physics);
+        self.begin_world_space_panel(
+            params.node_id,
+            params.transform,
+            params.glass,
+            params.pixels_per_unit,
+            params.world_size,
+        );
     }
 
     /// Called when the traversal exits a VNode with a WorldSpacePanel configured.

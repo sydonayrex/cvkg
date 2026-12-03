@@ -270,9 +270,10 @@ pub struct WorldSpaceConfig {
     pub physics: Option<PhysicsBody>,
 }
 
-impl WorldSpaceConfig {
-    /// A disabled (2D-only) world-space config.
-    pub fn default() -> Self {
+impl WorldSpaceConfig {}
+
+impl Default for WorldSpaceConfig {
+    fn default() -> Self {
         Self {
             transform: Transform3D::default(),
             world_size: (0.0, 0.0),
@@ -282,7 +283,9 @@ impl WorldSpaceConfig {
             physics: None,
         }
     }
+}
 
+impl WorldSpaceConfig {
     /// Create a world-space config at a given transform with default size
     /// (0.5 m × 0.5 m) and 200 px/unit density.
     pub fn at(transform: Transform3D) -> Self {
@@ -387,15 +390,15 @@ impl WorldSpaceConfig {
         let panel = self
             .to_panel()
             .expect("is_enabled() implies to_panel() Some");
-        renderer.begin_world_space_panel_full(
+        renderer.begin_world_space_panel_full(cvkg_core::WorldSpacePanelFullParams {
             node_id,
-            &panel.transform,
-            panel.glass,
-            panel.spring,
-            panel.physics,
-            panel.pixels_per_unit,
-            panel.world_size,
-        );
+            transform: &panel.transform,
+            glass: panel.glass,
+            spring: panel.spring,
+            physics: panel.physics,
+            pixels_per_unit: panel.pixels_per_unit,
+            world_size: panel.world_size,
+        });
     }
 
     /// True when this config actually enables world-space rendering (i.e.

@@ -1,7 +1,6 @@
 /// Vertex MVP shader tests — verifies that the 3D vertex and PBR shaders
 /// are well-formed. mesh_vertex.wgsl depends on common.wgsl types so we use
 /// content checks; mesh_pbr.wgsl is self-contained and compiles via naga.
-
 /// mesh_vertex.wgsl must define the vs_main_3d entry point.
 #[test]
 fn test_mesh_vertex_shader_has_vs_main() {

@@ -54,9 +54,7 @@ impl View for DawView {
         // Make the mixer section 35% of the screen height, capped between 150 and 300
         let bottom_mixer_height = (rect.height * 0.35).clamp(150.0, 300.0);
         let arranger_height = rect.height - top_bar_height - bottom_mixer_height;
-        let track_height = (arranger_height / state.tracks.len().max(1) as f32)
-            .min(100.0)
-            .max(60.0);
+        let track_height = (arranger_height / state.tracks.len().max(1) as f32).clamp(60.0, 100.0);
 
         let bg_color = [0.08, 0.09, 0.10, 1.0];
         let panel_bg = [0.12, 0.13, 0.14, 1.0];

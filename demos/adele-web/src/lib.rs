@@ -48,8 +48,10 @@ fn a11y_demo_vdom() -> VDom {
         label: Option<&str>,
         children: Vec<KvasirId>,
     ) -> VNode {
-        let mut aria = AriaProps::default();
-        aria.label = label.map(str::to_string);
+        let aria = AriaProps {
+            label: label.map(str::to_string),
+            ..Default::default()
+        };
         VNode {
             id: KvasirId(id),
             key: None,
