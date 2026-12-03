@@ -4,6 +4,13 @@ CVKG is a hardware-accelerated user interface framework for Rust. It targets GPU
 
 ## App-First Quickstart
 
+Pick **one** rendering feature in `Cargo.toml`:
+
+```toml
+[dependencies]
+cvkg = { version = "0.4", features = ["native"] } # desktop/winit; or "gpu" / "web"
+```
+
 ```rust
 use cvkg::prelude::*;
 

@@ -1,5 +1,14 @@
 # React / Dioxus → CVKG Migration Guide
 
+## Feature Selection (required)
+
+CVKG requires exactly one rendering feature:
+
+```toml
+[dependencies]
+cvkg = { version = "0.4", features = ["native"] } # desktop; or "gpu" / "web"
+```
+
 ## Mental Model
 
 | Concept | React | Dioxus | CVKG |
@@ -58,6 +67,22 @@ Norse names remain for compatibility in 0.x, but docs/examples should use Englis
 
 - **Blessed app path:** `use_signal`, `Signal`, `create_signal`, `create_effect` from `cvkg::prelude`.
 - **Engine-level path:** `State`, `Binding`, `AppState` remain available for low-level/engine use. Do not mix in onboarding docs unless necessary.
+
+## Props-Style Component
+
+```rust
+use cvkg::prelude::*;
+
+#[derive(Clone)]
+struct Greeting { name: String }
+
+impl View for Greeting {
+    type Body = Text;
+    fn body(self) -> Self::Body {
+        Text::new(format!("Hello, {}!", self.name)).font_size(20.0)
+    }
+}
+```
 
 ## When You Need Low-Level Control
 
