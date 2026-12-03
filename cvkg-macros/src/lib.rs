@@ -253,10 +253,18 @@ pub fn view_component(_attr: TokenStream, item: TokenStream) -> TokenStream {
         }
     }
 
-    let mut name_str = name.to_string();
-    if let Some(first) = name_str.get_mut(0..1) {
-        first.make_ascii_uppercase();
-    }
+    let raw = name.to_string();
+    let name_str: String = raw
+        .split('_')
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            let mut c = s.chars();
+            match c.next() {
+                None => String::new(),
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+            }
+        })
+        .collect();
     let struct_name = quote::format_ident!("{}View", name_str);
 
     // Generate companion_states() method if there are required types
@@ -1008,14 +1016,12 @@ pub fn cvkg_gallery_component(attr: TokenStream, item: TokenStream) -> TokenStre
 
 /// Arguments for the cvkg_gallery_component attribute
 struct ComponentGalleryArgs {
-    name: String,
     category: String,
     description: String,
 }
 
 impl Parse for ComponentGalleryArgs {
     fn parse(input: ParseStream) -> syn::Result<Self> {
-        let mut name = String::new();
         let mut category = String::new();
         let mut description = String::new();
 
@@ -1024,8 +1030,7 @@ impl Parse for ComponentGalleryArgs {
             let _: syn::Token![=] = input.parse()?;
 
             if ident == "name" {
-                let value: syn::LitStr = input.parse()?;
-                name = value.value();
+                let _: syn::LitStr = input.parse()?;
             } else if ident == "category" {
                 let value: syn::LitStr = input.parse()?;
                 category = value.value();
@@ -1042,7 +1047,6 @@ impl Parse for ComponentGalleryArgs {
         }
 
         Ok(Self {
-            name,
             category,
             description,
         })

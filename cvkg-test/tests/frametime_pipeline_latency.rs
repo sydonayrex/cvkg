@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Pipeline latency and frame time budget validation tests.
 //!
 //! # Contract
@@ -17,6 +18,7 @@ use std::time::Instant;
 /// Assertions guarantee that the hot path runs in under 50ms (typically <5ms) to prevent UI stutter.
 #[tokio::test]
 async fn test_pipeline_ingestion_latency() {
+    let _process_lock = crate::common::gpu_process_lock();
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
         eprintln!("[gpu-guard] skipping test_pipeline_ingestion_latency: no adapter within 5s");

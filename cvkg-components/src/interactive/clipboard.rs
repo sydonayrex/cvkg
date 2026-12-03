@@ -18,7 +18,6 @@
 //! ```
 
 use crate::integration::{CompanionBundle, WorldSpaceConfig};
-use crate::theme;
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
 use cvkg_core::{Event, Never, Rect, Renderer, Size, View};
 use std::sync::Arc;
@@ -160,7 +159,6 @@ impl View for CopyButton {
 
         // Register click handler
         if !is_disabled {
-            let label_clone = self.label.clone();
             let on_click = self.on_click.clone();
             renderer.register_handler(
                 "pointerclick",

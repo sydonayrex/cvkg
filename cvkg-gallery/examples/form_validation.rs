@@ -3,23 +3,23 @@
 //! This example shows how to create a validated form with Input, Select, and Checkbox
 //! components that automatically display error messages.
 
-use cvkg_components::{Button, Checkbox, Form, FormField, Input, Select, ValidationRule};
+use cvkg_components::{Checkbox, Form, FormField, Input, Select, ValidationRule};
 use cvkg_core::{Never, Rect, Renderer, View};
 
 /// Contact form with validation
 pub struct ContactForm {
-    email_field: FormField<Input>,
-    country_field: FormField<Select<&'static str>>,
-    agree_field: FormField<Checkbox>,
+    _email_field: FormField<Input>,
+    _country_field: FormField<Select<&'static str>>,
+    _agree_field: FormField<Checkbox>,
 }
 
 impl ContactForm {
     pub fn new() -> Self {
         Self {
-            email_field: FormField::new("Email", Input::new("Enter your email"))
+            _email_field: FormField::new("Email", Input::new("Enter your email"))
                 .required()
                 .rule(ValidationRule::Pattern("@".to_string())),
-            country_field: FormField::new(
+            _country_field: FormField::new(
                 "Country",
                 Select::new("Select a country")
                     .option("USA", "usa")
@@ -27,7 +27,7 @@ impl ContactForm {
                     .option("UK", "uk"),
             )
             .required(),
-            agree_field: FormField::new("", Checkbox::new(false, |_| {})).required(),
+            _agree_field: FormField::new("", Checkbox::new(false, |_| {})).required(),
         }
     }
 }
@@ -46,7 +46,7 @@ impl View for ContactForm {
 
 /// Simpler validated form using the Form wrapper directly
 pub struct SimpleValidatedForm {
-    form: Form,
+    _form: Form,
 }
 
 impl SimpleValidatedForm {
@@ -55,7 +55,7 @@ impl SimpleValidatedForm {
             println!("Form submitted successfully!");
         });
 
-        Self { form }
+        Self { _form: form }
     }
 }
 
@@ -73,7 +73,7 @@ impl View for SimpleValidatedForm {
 
 fn main() {
     // Example usage - validated form in ~15 lines as specified in P1.2
-    let email = Input::new("Email address").rules(vec![
+    let _email = Input::new("Email address").rules(vec![
         ValidationRule::Required,
         ValidationRule::MinLength(5),
         ValidationRule::Pattern("@".to_string()),

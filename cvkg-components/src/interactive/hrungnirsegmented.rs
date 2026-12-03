@@ -142,7 +142,7 @@ mod hrungnir_tests {
     #[test]
     fn test_segmented_select() {
         let seg =
-            HrungnirSegmented::new(vec!["A".into(), "B".into(), "C".into()], 0).on_select(|idx| {
+            HrungnirSegmented::new(vec!["A".into(), "B".into(), "C".into()], 0).on_select(|_idx| {
                 // callback
             });
         assert_eq!(seg.selected, 0);

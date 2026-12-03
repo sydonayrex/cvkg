@@ -71,8 +71,12 @@ impl KvasirNode for Opaque3dNode {
                 let light_dir = self.light.direction;
                 let scene_radius = 100.0;
                 let light_pos = glam::Vec3::ZERO + light_dir * scene_radius * 2.0;
-                let light_view = glam::Mat4::look_at_lh(light_pos, glam::Vec3::ZERO, glam::Vec3::Y);
-                let light_proj = glam::Mat4::orthographic_lh(
+                let light_view = glam::camera::lh::view::look_at_mat4(
+                    light_pos,
+                    glam::Vec3::ZERO,
+                    glam::Vec3::Y,
+                );
+                let light_proj = glam::camera::lh::proj::directx::orthographic(
                     -scene_radius,
                     scene_radius,
                     -scene_radius,

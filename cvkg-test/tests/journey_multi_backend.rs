@@ -9,6 +9,7 @@ use cvkg_render_gpu::GpuRenderer;
 
 #[tokio::test]
 async fn test_journey_web_backend_stub() {
+    let _process_lock = crate::common::gpu_process_lock();
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
         eprintln!("[gpu-guard] skipping test_journey_web_backend_stub: no adapter within 5s");
@@ -28,6 +29,7 @@ async fn test_journey_web_backend_stub() {
 
 #[tokio::test]
 async fn test_journey_native_backend_initialization() {
+    let _process_lock = crate::common::gpu_process_lock();
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
         eprintln!(

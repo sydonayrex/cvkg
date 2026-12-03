@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! 3D rendering crate for CVKG — lights, shadows, culling, and 3D pipeline.
 
 pub mod culler;

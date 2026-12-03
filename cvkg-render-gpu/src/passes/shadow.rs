@@ -197,9 +197,15 @@ impl KvasirNode for ShadowNode {
             radius = (radius * 16.0).round() / 16.0;
 
             let light_pos = center - light_dir * radius * 2.0;
-            let light_view = glam::Mat4::look_at_lh(light_pos, center, glam::Vec3::Y);
-            let light_proj =
-                glam::Mat4::orthographic_lh(-radius, radius, -radius, radius, 0.0, radius * 4.0);
+            let light_view = glam::camera::lh::view::look_at_mat4(light_pos, center, glam::Vec3::Y);
+            let light_proj = glam::camera::lh::proj::directx::orthographic(
+                -radius,
+                radius,
+                -radius,
+                radius,
+                0.0,
+                radius * 4.0,
+            );
 
             cascade_vps[i] = light_proj * light_view;
         }

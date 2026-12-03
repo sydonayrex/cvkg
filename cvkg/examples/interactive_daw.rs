@@ -64,8 +64,6 @@ impl View for DawView {
         let border_color = [0.03, 0.03, 0.04, 1.0];
         let text_light = [0.95, 0.95, 0.95, 1.0];
         let text_dim = [0.5, 0.5, 0.55, 1.0];
-        let text_dark = [0.1, 0.1, 0.1, 1.0];
-
         // 1. Base App Background
         renderer.fill_rect(rect, bg_color);
 
@@ -352,11 +350,6 @@ impl View for DawView {
                     active_color
                 } else {
                     [0.08, 0.08, 0.09, 1.0]
-                };
-                let fg = if active {
-                    text_dark
-                } else {
-                    [0.7, 0.7, 0.7, 1.0]
                 };
                 renderer.fill_rect(btn_rect, bg);
                 renderer.stroke_rect(btn_rect, [0.05, 0.05, 0.05, 1.0], 1.0);

@@ -787,7 +787,7 @@ mod tests {
         // Test with a single node at negative coord.
         let mut scene = SceneGraph::new();
         let id = scene.next_id();
-        let mut root = VNode::new(
+        let root = VNode::new(
             id,
             "R",
             Rect {
@@ -841,7 +841,7 @@ mod tests {
         // a single root, then set their world_rects directly after
         // update_transforms (which otherwise recomputes world_rect from
         // local_rect + parent).
-        let mut root = VNode::new(id_c, "C_root", rect_small);
+        let root = VNode::new(id_c, "C_root", rect_small);
         scene.add_node(root, None);
         scene.add_node(VNode::new(id_a, "A", rect_small), Some(id_c));
         scene.add_node(VNode::new(id_b, "B", rect_small), Some(id_c));
@@ -931,7 +931,7 @@ mod tests {
         // Sanity check: spatial hash works for positive coords.
         let mut scene = SceneGraph::new();
         let id = scene.next_id();
-        let mut root = VNode::new(
+        let root = VNode::new(
             id,
             "R",
             Rect {
@@ -987,7 +987,7 @@ mod tests {
     fn test_nodes_3d_only_3d_nodes() {
         let mut scene = SceneGraph::new();
         let id_2d = scene.next_id();
-        let mut node_2d = VNode::new(
+        let node_2d = VNode::new(
             id_2d,
             "2D",
             Rect {
@@ -1097,7 +1097,7 @@ mod tests {
     fn test_parent_map_3d_3d_child_with_2d_parent() {
         let mut scene = SceneGraph::new();
         let id_parent = scene.next_id();
-        let mut parent_2d = VNode::new(
+        let parent_2d = VNode::new(
             id_parent,
             "Parent2D",
             Rect {
@@ -1148,7 +1148,7 @@ mod tests {
 
         // 2D child
         let id_child_2d = scene.next_id();
-        let mut child_2d = VNode::new(
+        let child_2d = VNode::new(
             id_child_2d,
             "Child2D",
             Rect {

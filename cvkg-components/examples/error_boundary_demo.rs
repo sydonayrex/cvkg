@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 // Error Boundary Demo
 
 use cvkg_components::Color;

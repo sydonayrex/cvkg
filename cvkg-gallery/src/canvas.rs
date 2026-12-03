@@ -8,12 +8,12 @@ use std::sync::Arc;
 /// Canvas for rendering the selected component.
 #[derive(Clone)]
 pub struct GalleryCanvas {
-    state: crate::state::GalleryStateHandle,
+    _state: crate::state::GalleryStateHandle,
 }
 
 impl GalleryCanvas {
     pub fn new(state: crate::state::GalleryStateHandle) -> Self {
-        Self { state }
+        Self { _state: state }
     }
 
     fn get_current_showcase(&self) -> Option<AnyView> {
@@ -162,10 +162,10 @@ impl cvkg_core::layout::LayoutView for GalleryCanvas {
 #[derive(Clone)]
 pub struct CanvasToolbar {
     state: crate::state::GalleryStateHandle,
-    on_theme_change: Arc<dyn Fn(crate::state::GalleryTheme) + Send + Sync>,
-    on_scale_change: Arc<dyn Fn(crate::state::ViewportScale) + Send + Sync>,
-    on_bg_change: Arc<dyn Fn(crate::state::CanvasBackground) + Send + Sync>,
-    on_viewport_change: Arc<dyn Fn(crate::state::ViewportPreset) + Send + Sync>,
+    _on_theme_change: Arc<dyn Fn(crate::state::GalleryTheme) + Send + Sync>,
+    _on_scale_change: Arc<dyn Fn(crate::state::ViewportScale) + Send + Sync>,
+    _on_bg_change: Arc<dyn Fn(crate::state::CanvasBackground) + Send + Sync>,
+    _on_viewport_change: Arc<dyn Fn(crate::state::ViewportPreset) + Send + Sync>,
 }
 
 impl CanvasToolbar {
@@ -178,10 +178,10 @@ impl CanvasToolbar {
     ) -> Self {
         Self {
             state,
-            on_theme_change: Arc::new(on_theme_change),
-            on_scale_change: Arc::new(on_scale_change),
-            on_bg_change: Arc::new(on_bg_change),
-            on_viewport_change: Arc::new(on_viewport_change),
+            _on_theme_change: Arc::new(on_theme_change),
+            _on_scale_change: Arc::new(on_scale_change),
+            _on_bg_change: Arc::new(on_bg_change),
+            _on_viewport_change: Arc::new(on_viewport_change),
         }
     }
 }

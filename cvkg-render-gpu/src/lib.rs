@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! # CVKG Agentic Development Guidelines (v1.2)
 //!
 //! All AI agents contributing to this crate MUST follow ALL seven rules:

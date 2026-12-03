@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 mod common;
 
 use cvkg_core::{FrameRenderer, Rect, Renderer};
@@ -5,6 +6,7 @@ use cvkg_render_gpu::GpuRenderer;
 
 #[tokio::test]
 async fn test_headless_render_capture() {
+    let _process_lock = crate::common::gpu_process_lock();
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
         eprintln!("[gpu-guard] skipping test_headless_render_capture: no adapter within 5s");

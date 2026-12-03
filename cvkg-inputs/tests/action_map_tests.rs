@@ -1,9 +1,7 @@
 //! Tests for ActionMap and Binding types.
 //! Red-phase: these test the action mapping system.
 
-use cvkg_inputs::{
-    ActionMap, Binding, DeviceId, GamepadAxis, GamepadButton, InputEvent, InputState, MouseButton,
-};
+use cvkg_inputs::{ActionMap, Binding, DeviceId, GamepadAxis, InputEvent, InputState, MouseButton};
 
 #[test]
 fn test_action_map_new_is_empty() {

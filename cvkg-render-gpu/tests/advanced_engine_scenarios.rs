@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 mod common;
 
 use cvkg_core::{Event, FrameRenderer, KvasirId, Rect, Renderer};

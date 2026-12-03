@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Rendering pipeline validation tests for cvkg-render-gpu.
 //!
 //! These tests validate the FULL rendering pipeline end-to-end:

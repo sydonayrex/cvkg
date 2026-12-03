@@ -419,12 +419,6 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
             let item_height = 32.0;
             let popover_h = (self.options.len() as f32 * item_height).min(200.0);
             let hover_world = renderer.current_translation();
-            let popover_rect = Rect {
-                x: rect.x,
-                y: rect.y + rect.height + 4.0,
-                width: rect.width,
-                height: popover_h,
-            };
 
             // Pointer hover tracking — convert to world space for hit-testing
             let id_hash_hover = self.id_hash.wrapping_add(1);

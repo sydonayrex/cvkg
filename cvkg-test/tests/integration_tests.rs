@@ -25,6 +25,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_gpu_renderer_integration() {
+        let _process_lock = crate::common::gpu_process_lock();
         let _gpu_lock = crate::common::gpu_lock();
         if !crate::common::gpu_available() {
             eprintln!("[gpu-guard] skipping test_gpu_renderer_integration: no adapter within 5s");

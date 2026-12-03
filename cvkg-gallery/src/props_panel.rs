@@ -1,10 +1,8 @@
 //! Props panel — type-aware editors for live component manipulation.
 
-use crate::state::{ComponentMeta, GalleryState, Registry};
-use cvkg_components::{
-    Button, CodeEditor, Divider, HStack, Input, Select, Slider, Text, Toggle, VStack,
-};
-use cvkg_core::{AnyView, Rect, Renderer, Size, SizeProposal, View};
+use crate::state::{ComponentMeta, Registry};
+use cvkg_components::{CodeEditor, Input, Select, Slider, Toggle};
+use cvkg_core::{Rect, Renderer, Size, SizeProposal, View};
 
 /// Props panel showing editable properties for the selected component.
 #[derive(Clone)]
@@ -28,7 +26,7 @@ impl PropsPanel {
     fn get_prop_value(&self, prop_name: &str) -> Option<String> {
         let state = self.state.lock();
         state.selected_component.as_ref().and_then(|name| {
-            Registry::find(name).and_then(|meta| {
+            Registry::find(name).and_then(|_meta| {
                 // For now, return placeholder - in Phase 5 this would be auto-generated
                 Self::get_manual_prop(name, prop_name)
             })

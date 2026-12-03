@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Snapshot rendering tests for CVKG.
 //!
 //! Uses headless wgpu renderer to produce actual pixel output.

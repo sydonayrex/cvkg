@@ -1,7 +1,6 @@
 // No nightly features required
 use cvkg_components::{Button, Hvergelmir, Text, VStack};
 use cvkg_core::{Rect, Renderer, View};
-use cvkg_macros::view_component;
 
 struct MockRenderer {
     commands: Vec<String>,
@@ -85,16 +84,6 @@ impl Renderer for MockRenderer {
     fn memoize(&mut self, _id: u64, _data_hash: u64, render_fn: &dyn Fn(&mut dyn Renderer)) {
         render_fn(self);
     }
-}
-
-#[allow(non_snake_case)]
-#[view_component]
-fn ComplexDashboard(title: String, score: u32) {
-    VStack::new(10.0)
-        .alignment(cvkg_core::Alignment::Center)
-        .child(Text::new(title).font_size(24.0))
-        .child(Hvergelmir::new(50.0).color([0.0, 1.0, 0.0, 1.0]))
-        .child(Button::new(format!("Score: {}", score), || {}))
 }
 
 #[test]

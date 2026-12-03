@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 use cvkg_render_3d::{Opaque3dNode, ShadowNode};
 use cvkg_render_gpu::kvasir::{KvasirNode, ResourceId};
 /// Kvasir node tests — verifies that 3D Kvasir nodes implement the trait correctly.

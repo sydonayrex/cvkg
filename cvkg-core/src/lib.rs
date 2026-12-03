@@ -158,18 +158,25 @@ impl Default for Camera3D {
 impl Camera3D {
     /// Compute the view matrix (world → camera space).
     pub fn view_matrix(&self) -> glam::Mat4 {
-        glam::Mat4::look_at_lh(self.position, self.target, self.up)
+        glam::camera::lh::view::look_at_mat4(self.position, self.target, self.up)
     }
 
     /// Compute the projection matrix.
     pub fn projection_matrix(&self) -> glam::Mat4 {
         if self.perspective {
-            glam::Mat4::perspective_lh(self.fov_y, self.aspect, self.near, self.far)
+            glam::camera::lh::proj::directx::perspective(
+                self.fov_y,
+                self.aspect,
+                self.near,
+                self.far,
+            )
         } else {
             // Orthographic with fov_y as half-height
             let top = self.fov_y;
             let right = top * self.aspect;
-            glam::Mat4::orthographic_lh(-right, right, -top, top, self.near, self.far)
+            glam::camera::lh::proj::directx::orthographic(
+                -right, right, -top, top, self.near, self.far,
+            )
         }
     }
 

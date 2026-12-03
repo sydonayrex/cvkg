@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 // Memory System Demo
 
 use cvkg_components::MemoryView;

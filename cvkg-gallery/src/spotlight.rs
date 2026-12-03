@@ -1,8 +1,6 @@
 //! Spotlight search integration — connects component registry to MimirSpotlight.
 
-use crate::state::{
-    CanvasBackground, ComponentMeta, GalleryState, GalleryTheme, Registry, ViewportScale,
-};
+use crate::state::{CanvasBackground, ComponentMeta, GalleryTheme, Registry, ViewportScale};
 use cvkg_components::MimirSpotlight;
 use cvkg_core::{Rect, Renderer, Size, SizeProposal, View};
 

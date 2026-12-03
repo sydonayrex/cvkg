@@ -1,9 +1,7 @@
 //! API Docs tab — shows component props, usage examples, and copy-to-clipboard.
 
-use crate::state::{ComponentMeta, GalleryState, Registry};
-use cvkg_components::{
-    Badge, BadgeVariant, Button, Codeblock, CopyButton, Divider, HStack, ScrollView, Text, VStack,
-};
+use crate::state::{ComponentMeta, Registry};
+use cvkg_components::{Badge, BadgeVariant, Codeblock, CopyButton};
 use cvkg_core::{Rect, Renderer, Size, SizeProposal, View};
 
 /// API Documentation panel — shows props table, usage examples, and copy buttons.

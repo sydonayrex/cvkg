@@ -35,10 +35,18 @@ impl KvasirNode for ShadowNode {
         let light_dir = self.light.direction.normalize();
         let scene_center = glam::Vec3::ZERO;
         let light_pos = scene_center + light_dir * self.scene_radius * 2.0;
-        let light_view = glam::Mat4::look_at_lh(light_pos, scene_center, glam::Vec3::Y);
+        let light_view =
+            glam::camera::lh::view::look_at_mat4(light_pos, scene_center, glam::Vec3::Y);
 
         let r = self.scene_radius;
-        let light_proj = glam::Mat4::orthographic_lh(-r, r, -r, r, 0.0, self.scene_radius * 4.0);
+        let light_proj = glam::camera::lh::proj::directx::orthographic(
+            -r,
+            r,
+            -r,
+            r,
+            0.0,
+            self.scene_radius * 4.0,
+        );
         let light_vp = light_proj * light_view;
 
         tracing::info!(

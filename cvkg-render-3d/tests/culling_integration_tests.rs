@@ -2,7 +2,7 @@
 /// invisible meshes and passes visible ones. Uses mock data — no GPU required.
 use cvkg_render_3d::culler::FrustumCuller;
 use cvkg_spatial::frustum::Frustum;
-use glam::{Mat4, Vec3};
+use glam::Vec3;
 
 /// A minimal mesh-like struct for testing culling.
 struct TestMesh {
@@ -22,8 +22,9 @@ fn cull_meshes(frustum: &Frustum, meshes: &[TestMesh]) -> Vec<usize> {
 
 /// Build a standard RH perspective camera frustum (looking down -Z).
 fn perspective_frustum() -> Frustum {
-    let view = Mat4::look_at_rh(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), Vec3::Y);
-    let proj = Mat4::perspective_rh(std::f32::consts::FRAC_PI_2, 1.0, 0.1, 1000.0);
+    let view = glam::camera::rh::view::look_at_mat4(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), Vec3::Y);
+    let proj =
+        glam::camera::rh::proj::directx::perspective(std::f32::consts::FRAC_PI_2, 1.0, 0.1, 1000.0);
     Frustum::from_view_projection(&(proj * view))
 }
 

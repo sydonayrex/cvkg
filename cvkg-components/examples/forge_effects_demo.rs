@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 // Forge Effects Demo
 
 use cvkg_core::{Rect, Renderer};

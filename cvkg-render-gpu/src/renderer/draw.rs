@@ -27,8 +27,9 @@ impl GpuRenderer {
         self.current_scene.delta_time = dt;
         self.current_scene.resolution = [logical_w, logical_h];
         self.current_scene.scale_factor = ctx.scale_factor;
-        self.current_scene.proj =
-            glam::Mat4::orthographic_lh(0.0, logical_w, logical_h, 0.0, -1000.0, 1000.0);
+        self.current_scene.proj = glam::camera::lh::proj::directx::orthographic(
+            0.0, logical_w, logical_h, 0.0, -1000.0, 1000.0,
+        );
 
         self.queue.write_buffer(
             &self.scene_buffer,
@@ -161,8 +162,9 @@ impl GpuRenderer {
         self.current_scene.delta_time = dt;
         self.current_scene.resolution = [logical_w, logical_h];
         self.current_scene.scale_factor = ctx.scale_factor;
-        self.current_scene.proj =
-            glam::Mat4::orthographic_lh(0.0, logical_w, logical_h, 0.0, -1000.0, 1000.0);
+        self.current_scene.proj = glam::camera::lh::proj::directx::orthographic(
+            0.0, logical_w, logical_h, 0.0, -1000.0, 1000.0,
+        );
 
         self.queue.write_buffer(
             &self.scene_buffer,

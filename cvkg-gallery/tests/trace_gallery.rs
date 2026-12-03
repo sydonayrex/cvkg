@@ -4,9 +4,7 @@
 use cvkg::components::{Button, VStack};
 use cvkg_core::{Never, Rect, Renderer, Size, SizeProposal, View};
 use cvkg_runic_text as runic;
-use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -181,8 +179,8 @@ impl Renderer for TraceRenderer {
         rect: &Rect,
         size: f32,
         color: [f32; 4],
-        h_align: cvkg_core::TextHAlign,
-        v_align: cvkg_core::TextVAlign,
+        _h_align: cvkg_core::TextHAlign,
+        _v_align: cvkg_core::TextVAlign,
     ) {
         self.log(format!(
             "draw_text(\"{}\" at ({:.1},{:.1}) size={:.1} color={:?}",

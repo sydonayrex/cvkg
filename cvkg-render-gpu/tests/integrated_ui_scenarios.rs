@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Complex integrated UI rendering validation tests.
 //!
 //! Renders complex layouts that combine multiple effects, widgets,

@@ -291,7 +291,6 @@ mod light_uniforms_tests {
     fn light_data_uniform_buffer_size() -> anyhow::Result<()> {
         // 32 lights * 64 bytes + 12 bytes of u32 + padding for alignment
         // Actual: 32 * 64 + 4 + 12 padding = 2052
-        let expected = MAX_LIGHTS * 64 + 16; // Conservative estimate with padding
         let size = std::mem::size_of::<LightData>();
         // Verify size is reasonable (at least the lights array)
         assert!(
@@ -328,7 +327,9 @@ impl SceneUniforms {
     pub fn new(width: f32, height: f32) -> Self {
         Self {
             view: glam::Mat4::IDENTITY,
-            proj: glam::Mat4::orthographic_lh(0.0, width, height, 0.0, -100.0, 100.0),
+            proj: glam::camera::lh::proj::directx::orthographic(
+                0.0, width, height, 0.0, -100.0, 100.0,
+            ),
             time: 0.0,
             delta_time: 0.016,
             resolution: [width, height],

@@ -411,8 +411,8 @@ impl HStack {
                 bounds: Rect {
                     x: 0.0,
                     y: 0.0,
-                    width: width.unwrap_or(std::f32::MAX),
-                    height: height.unwrap_or(std::f32::MAX),
+                    width: width.unwrap_or(f32::MAX),
+                    height: height.unwrap_or(f32::MAX),
                 },
                 container_hash: 0,
                 local_mode: true,
@@ -583,8 +583,8 @@ impl VStack {
                 bounds: Rect {
                     x: 0.0,
                     y: 0.0,
-                    width: width.unwrap_or(std::f32::MAX),
-                    height: height.unwrap_or(std::f32::MAX),
+                    width: width.unwrap_or(f32::MAX),
+                    height: height.unwrap_or(f32::MAX),
                 },
                 container_hash: 0,
                 local_mode: true,

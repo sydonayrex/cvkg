@@ -456,7 +456,12 @@ mod tests {
 
         // Create a frustum looking down -Z from origin.
         let view = Mat4::look_to_lh(Vec3::ZERO, -Vec3::Z, Vec3::Y);
-        let proj = Mat4::perspective_lh(std::f32::consts::FRAC_PI_4, 1.0, 0.1, 50.0);
+        let proj = glam::camera::lh::proj::directx::perspective(
+            std::f32::consts::FRAC_PI_4,
+            1.0,
+            0.1,
+            50.0,
+        );
         let frustum = Frustum::from_view_projection(&(proj * view));
 
         let flat = flattener.flatten_gltf(&scene, Some(&frustum));

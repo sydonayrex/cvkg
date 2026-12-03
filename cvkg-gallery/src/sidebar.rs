@@ -1,6 +1,6 @@
 //! Sidebar navigation using NiflheimSidebar.
 
-use crate::state::{GalleryState, Registry};
+use crate::state::Registry;
 use cvkg_components::chrome::{NiflheimSidebar, SidebarItem, SidebarVibrancy};
 use cvkg_core::{Rect, Renderer, Size, SizeProposal, View};
 use std::sync::Arc;
@@ -26,7 +26,6 @@ impl GallerySidebar {
     fn build_sidebar_items(&self) -> Vec<SidebarItem> {
         let state = self.state.lock();
         let by_category = Registry::by_category();
-        let selected = state.selected_component.clone();
 
         // Sort categories: Forms, Overlays, Layout, Data Display, Feedback, Navigation, Advanced
         let category_order = [
@@ -45,10 +44,7 @@ impl GallerySidebar {
                 by_category.get(*cat).map(|components| {
                     let items: Vec<SidebarItem> = components
                         .iter()
-                        .map(|c| {
-                            let is_selected = selected.as_ref() == Some(&c.name.to_string());
-                            SidebarItem::new(c.name, c.name).icon("").children(vec![])
-                        })
+                        .map(|c| SidebarItem::new(c.name, c.name).icon("").children(vec![]))
                         .collect();
 
                     let expanded = state.expanded_categories.get(*cat).copied().unwrap_or(true);
