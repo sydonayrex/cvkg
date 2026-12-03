@@ -124,7 +124,7 @@ impl View for PropsPanel {
             y += 16.0;
 
             // Properties for this component type
-            let props = Self::get_props_for_component(&meta.name);
+            let props = Self::get_props_for_component(meta.name);
             for (prop_name, prop_type, default) in props {
                 let val = self.get_prop_value(prop_name).unwrap_or(default.into());
 
@@ -151,7 +151,7 @@ impl View for PropsPanel {
                 let editor_w = rect.width - pad * 2.0 - label_w - 60.0;
                 let editor_rect = Rect {
                     x: editor_x,
-                    y: y,
+                    y,
                     width: editor_w,
                     height: field_h,
                 };
@@ -172,7 +172,7 @@ impl View for PropsPanel {
                     }
                     "number" => {
                         let parts: Vec<&str> = default.split(',').collect();
-                        let min = parts.get(0).unwrap_or(&"0").parse().unwrap_or(0.0);
+                        let min = parts.first().unwrap_or(&"0").parse().unwrap_or(0.0);
                         let max = parts.get(1).unwrap_or(&"100").parse().unwrap_or(100.0);
                         let val_f = val.parse().unwrap_or(0.0);
                         let slider = Slider::new(val_f, min..=max, |_| {});

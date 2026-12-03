@@ -114,7 +114,7 @@ impl TyrSecurity {
         self.roles
             .iter()
             .find(|r| r.name == role_name)
-            .map(|r| r.permissions.contains(&permission.to_string()))
+            .map(|r| r.permissions.iter().any(|i: &String| i == permission))
             .unwrap_or(false)
     }
 }

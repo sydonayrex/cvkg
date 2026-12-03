@@ -5,7 +5,7 @@ fn binding_resolves_in_the_active_key_context() {
     let focus = ActionId::new("PaletteFocus");
     let binding = KeyBinding::new(
         KeyShortcut::parse("Ctrl+K").expect("valid shortcut"),
-        focus.clone(),
+        focus,
         Some("Palette"),
     );
     let registry = ActionRegistry::new(vec![binding]);

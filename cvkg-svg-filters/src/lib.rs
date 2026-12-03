@@ -1,5 +1,6 @@
 #![allow(clippy::missing_fields_in_debug)]
 #![allow(clippy::field_reassign_with_default)]
+#![recursion_limit = "256"]
 //! # CVKG SVG Filters
 //!
 //! WGPU-based SVG filter primitive evaluation.

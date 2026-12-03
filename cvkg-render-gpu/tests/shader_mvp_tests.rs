@@ -11,7 +11,7 @@ fn test_mesh_vertex_shader_compiles() {
         .iter()
         .find(|e| e.name == "vs_main")
         .expect("vs_main entry point not found");
-    assert!(entry.function.arguments.len() > 0);
+    assert!(!entry.function.arguments.is_empty());
 }
 
 #[test]
@@ -28,7 +28,7 @@ fn test_material_pbr_shader_compiles_with_common() {
         .iter()
         .find(|e| e.name == "fs_main")
         .expect("fs_main entry point not found in PBR shader");
-    assert!(entry.function.arguments.len() > 0);
+    assert!(!entry.function.arguments.is_empty());
 }
 
 #[test]
@@ -43,5 +43,5 @@ fn test_material_opaque_shader_compiles_with_common() {
         .iter()
         .find(|e| e.name == "fs_main")
         .expect("fs_main entry point not found in opaque shader");
-    assert!(entry.function.arguments.len() > 0);
+    assert!(!entry.function.arguments.is_empty());
 }

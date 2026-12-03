@@ -288,11 +288,7 @@ pub fn draw_constraints(
                 out.push(DebugDrawCommand::line(pos_a, *anchor).with_color(JOINT_LIMIT));
                 out.push(DebugDrawCommand::line(pos_b, *anchor).with_color(JOINT_LIMIT));
             }
-            crate::constraint::ConstraintKind::Hinge {
-                local_anchor_a: _,
-                local_anchor_b: _,
-                ..
-            } => {
+            crate::constraint::ConstraintKind::Hinge { .. } => {
                 out.push(DebugDrawCommand::line(pos_a, pos_b).with_color(JOINT_LIMIT));
                 out.push(DebugDrawCommand::point(pos_a, 4.0).with_color(JOINT_ANCHOR));
             }

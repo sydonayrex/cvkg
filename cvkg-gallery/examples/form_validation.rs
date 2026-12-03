@@ -32,6 +32,12 @@ impl ContactForm {
     }
 }
 
+impl Default for ContactForm {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl View for ContactForm {
     type Body = Never;
 
@@ -56,6 +62,12 @@ impl SimpleValidatedForm {
         });
 
         Self { _form: form }
+    }
+}
+
+impl Default for SimpleValidatedForm {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

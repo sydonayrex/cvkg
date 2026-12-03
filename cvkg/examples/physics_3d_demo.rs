@@ -96,6 +96,12 @@ impl Physics3DDemo {
     }
 }
 
+impl Default for Physics3DDemo {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl View for Physics3DDemo {
     type Body = Self;
 

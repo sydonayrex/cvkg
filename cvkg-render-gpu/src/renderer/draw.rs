@@ -1476,12 +1476,7 @@ impl GpuRenderer {
                     self.registry
                         .allocate_offscreen(&self.device, source_layer.0, [width, height]);
 
-                    if let cvkg_compositor::Material::ShaderEffect {
-                        effect_name,
-                        params_json: _,
-                        ..
-                    } = material
-                    {
+                    if let cvkg_compositor::Material::ShaderEffect { effect_name, .. } = material {
                         active_offscreens.push(crate::types::OffscreenEffectConfig {
                             target_id: source_layer.0,
                             effect: effect_name.clone(),

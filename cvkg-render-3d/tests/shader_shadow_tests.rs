@@ -12,7 +12,7 @@ fn test_mesh_pbr_shader_compiles() {
         .iter()
         .find(|e| e.name == "fs_main")
         .expect("PBR shader must have fs_main");
-    assert!(fs.function.arguments.len() > 0);
+    assert!(!fs.function.arguments.is_empty());
 }
 
 /// PBR shader must contain shadow sampling function.

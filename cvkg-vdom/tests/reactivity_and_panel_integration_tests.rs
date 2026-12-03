@@ -85,7 +85,7 @@ impl Renderer for MockPanelRenderer {
         self.panels.push((
             node_id,
             WorldSpacePanel {
-                transform: transform.clone(),
+                transform: *transform,
                 glass,
                 pixels_per_unit,
                 world_size,

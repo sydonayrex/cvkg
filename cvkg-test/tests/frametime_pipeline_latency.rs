@@ -19,7 +19,7 @@ use std::time::Instant;
 #[tokio::test]
 async fn test_pipeline_ingestion_latency() {
     let _process_lock = crate::common::gpu_process_lock();
-    let _gpu_lock = crate::common::gpu_lock();
+    let _gpu_lock = crate::common::gpu_lock().await;
     if !crate::common::gpu_available() {
         eprintln!("[gpu-guard] skipping test_pipeline_ingestion_latency: no adapter within 5s");
         return;

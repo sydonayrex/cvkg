@@ -369,7 +369,6 @@ pub(crate) fn create_surface_context(
 /// CONTRACT: Allocates matching offscreen textures for MSAA, depth, blur, and bloom, and registers
 /// them in the resource registry to ensure graph execution passes can look up their views.
 #[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn create_headless_context(
     device: &wgpu::Device,
     width: u32,

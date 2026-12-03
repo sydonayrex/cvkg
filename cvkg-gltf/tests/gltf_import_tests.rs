@@ -113,7 +113,7 @@ fn write_minimal_glb(path: &std::path::Path) {
 
 fn pad4(mut data: Vec<u8>) -> Vec<u8> {
     let pad = (4 - data.len() % 4) % 4;
-    data.extend(std::iter::repeat(b' ').take(pad));
+    data.extend(std::iter::repeat_n(b' ', pad));
     data
 }
 

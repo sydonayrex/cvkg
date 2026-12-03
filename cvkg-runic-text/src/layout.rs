@@ -76,10 +76,7 @@ impl ShapedText {
             return (0.0, 0);
         }
 
-        let target_glyph_idx;
-        let is_after;
-
-        if byte_index >= self.text.len() {
+        let (target_glyph_idx, is_after) = if byte_index >= self.text.len() {
             let mut last_logical_idx = 0;
             let mut max_cluster = 0;
             for (i, glyph) in self.glyphs.iter().enumerate() {
@@ -88,13 +85,11 @@ impl ShapedText {
                     last_logical_idx = i;
                 }
             }
-            target_glyph_idx = last_logical_idx;
-            is_after = true;
+            (last_logical_idx, true)
         } else {
             let (idx, _) = self.hit_test(byte_index);
-            target_glyph_idx = idx;
-            is_after = false;
-        }
+            (idx, false)
+        };
 
         let mut line_idx = 0;
         for (li, line) in self.lines.iter().enumerate() {

@@ -136,7 +136,7 @@ fn test_button_rendering() {
             .iter()
             .any(|c| c.contains("DrawText(Submit)"))
     );
-    assert!(renderer.commands.contains(&"PopVNode".to_string()));
+    assert!(renderer.commands.iter().any(|i| i == "PopVNode"));
 }
 
 #[test]
@@ -592,7 +592,7 @@ fn docking_workspace_builds_from_persisted_layout() {
 
     let workspace = cvkg_components::DockingWorkspace::from_layout(&layout, &Host);
     assert_eq!(workspace.panel_count(), 2);
-    assert!(workspace.panel_ids().contains(&"logs".to_string()));
+    assert!(workspace.panel_ids().iter().any(|i| i == "logs"));
 }
 
 #[test]

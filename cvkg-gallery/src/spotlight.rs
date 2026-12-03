@@ -23,7 +23,7 @@ impl GallerySpotlight {
         let mut scored: Vec<_> = all_components
             .iter()
             .filter_map(|meta| {
-                let score = fuzzy_match(&meta.name, query);
+                let score = fuzzy_match(meta.name, query);
                 if score > 0 || query.is_empty() {
                     Some((meta.clone(), score))
                 } else {

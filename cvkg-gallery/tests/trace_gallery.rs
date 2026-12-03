@@ -55,6 +55,12 @@ impl TraceRenderer {
     }
 }
 
+impl Default for TraceRenderer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl cvkg_core::ElapsedTime for TraceRenderer {
     fn elapsed_time(&self) -> f32 {
         self.elapsed_ms() / 1000.0
@@ -411,7 +417,7 @@ fn trace_text_render_with_panel_width() {
 
     // If wrapping happened, we'd see multiple draw_text calls from shape_rich_text lines
     assert!(
-        draw_text_calls.len() >= 1,
+        !draw_text_calls.is_empty(),
         "Expected at least one draw_text call, got {}",
         draw_text_calls.len()
     );

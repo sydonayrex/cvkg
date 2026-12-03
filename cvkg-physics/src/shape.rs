@@ -820,125 +820,6 @@ impl Shape {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_circle_area() {
-        let s = Shape::circle(2.0);
-        assert!((s.area() - std::f32::consts::PI * 4.0).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_aabb_area() {
-        let s = Shape::aabb(Vec2::new(3.0, 4.0));
-        assert!((s.area() - 48.0).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_circle_support() {
-        let s = Shape::circle(5.0);
-        let p = s.support(Vec2::new(1.0, 0.0));
-        assert!((p.x - 5.0).abs() < 0.001);
-        assert!(p.y.abs() < 0.001);
-    }
-
-    #[test]
-    fn test_circle_inertia() {
-        let s = Shape::circle(1.0);
-        // I = 0.5 * m * r^2 = 0.5 for m=1, r=1
-        assert!((s.moment_of_inertia(1.0) - 0.5).abs() < 0.001);
-    }
-
-    // ── 3D shape tests ───────────────────────────────────────────────────
-
-    #[test]
-    fn test_sphere_creation() {
-        let s = Shape::sphere(2.0);
-        assert!(matches!(s.kind, ShapeKind::Sphere { radius: 2.0 }));
-    }
-
-    #[test]
-    fn test_box3d_creation() {
-        let s = Shape::box3d(Vec3::new(1.0, 2.0, 3.0));
-        assert!(
-            matches!(s.kind, ShapeKind::Box3D { half_extents } if half_extents == Vec3::new(1.0, 2.0, 3.0))
-        );
-    }
-
-    #[test]
-    fn test_capsule3d_creation() {
-        let s = Shape::capsule3d(1.0, 3.0);
-        assert!(matches!(
-            s.kind,
-            ShapeKind::Capsule3D {
-                radius: 1.0,
-                half_height: 3.0
-            }
-        ));
-    }
-
-    #[test]
-    fn test_sphere_support_3d() {
-        let s = Shape::sphere(5.0);
-        let p = s.support_3d(Vec3::new(1.0, 0.0, 0.0));
-        assert!((p.x - 5.0).abs() < 0.001);
-        assert!(p.y.abs() < 0.001);
-        assert!(p.z.abs() < 0.001);
-    }
-
-    #[test]
-    fn test_box3d_support_3d() {
-        let s = Shape::box3d(Vec3::new(2.0, 3.0, 4.0));
-        let p = s.support_3d(Vec3::new(-1.0, 1.0, -1.0));
-        assert!((p.x - (-2.0)).abs() < 0.001);
-        assert!((p.y - 3.0).abs() < 0.001);
-        assert!((p.z - (-4.0)).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_capsule3d_support_3d() {
-        let s = Shape::capsule3d(1.0, 3.0);
-        // Pointing up: should hit top cap center + radius
-        let p = s.support_3d(Vec3::new(0.0, 1.0, 0.0));
-        assert!((p.y - 4.0).abs() < 0.001); // half_height + radius
-        // Pointing down
-        let p = s.support_3d(Vec3::new(0.0, -1.0, 0.0));
-        assert!((p.y - (-4.0)).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_sphere_inertia_3d() {
-        let s = Shape::sphere(1.0);
-        let i = s.moment_of_inertia_3d(1.0);
-        // I = 0.4 * m * r^2 = 0.4
-        assert!((i.x - 0.4).abs() < 0.001);
-        assert!((i.y - 0.4).abs() < 0.001);
-        assert!((i.z - 0.4).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_box3d_inertia_3d() {
-        let s = Shape::box3d(Vec3::new(1.0, 1.0, 1.0));
-        let i = s.moment_of_inertia_3d(1.0);
-        // Ixx = m*(h^2 + d^2)/12 = 1*(4+4)/12 = 2/3
-        assert!((i.x - 2.0 / 3.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn test_sphere_bounding_radius() {
-        let s = Shape::sphere(3.0);
-        assert!((s.bounding_radius() - 3.0).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_box3d_bounding_radius() {
-        let s = Shape::box3d(Vec3::new(1.0, 2.0, 3.0));
-        assert!((s.bounding_radius() - Vec3::new(1.0, 2.0, 3.0).length()).abs() < 0.001);
-    }
-}
-
 /// A 3D convex hull representation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConvexHull3D {
@@ -1057,5 +938,124 @@ impl Shape {
                 faces: hull.faces,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_circle_area() {
+        let s = Shape::circle(2.0);
+        assert!((s.area() - std::f32::consts::PI * 4.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_aabb_area() {
+        let s = Shape::aabb(Vec2::new(3.0, 4.0));
+        assert!((s.area() - 48.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_circle_support() {
+        let s = Shape::circle(5.0);
+        let p = s.support(Vec2::new(1.0, 0.0));
+        assert!((p.x - 5.0).abs() < 0.001);
+        assert!(p.y.abs() < 0.001);
+    }
+
+    #[test]
+    fn test_circle_inertia() {
+        let s = Shape::circle(1.0);
+        // I = 0.5 * m * r^2 = 0.5 for m=1, r=1
+        assert!((s.moment_of_inertia(1.0) - 0.5).abs() < 0.001);
+    }
+
+    // ── 3D shape tests ───────────────────────────────────────────────────
+
+    #[test]
+    fn test_sphere_creation() {
+        let s = Shape::sphere(2.0);
+        assert!(matches!(s.kind, ShapeKind::Sphere { radius: 2.0 }));
+    }
+
+    #[test]
+    fn test_box3d_creation() {
+        let s = Shape::box3d(Vec3::new(1.0, 2.0, 3.0));
+        assert!(
+            matches!(s.kind, ShapeKind::Box3D { half_extents } if half_extents == Vec3::new(1.0, 2.0, 3.0))
+        );
+    }
+
+    #[test]
+    fn test_capsule3d_creation() {
+        let s = Shape::capsule3d(1.0, 3.0);
+        assert!(matches!(
+            s.kind,
+            ShapeKind::Capsule3D {
+                radius: 1.0,
+                half_height: 3.0
+            }
+        ));
+    }
+
+    #[test]
+    fn test_sphere_support_3d() {
+        let s = Shape::sphere(5.0);
+        let p = s.support_3d(Vec3::new(1.0, 0.0, 0.0));
+        assert!((p.x - 5.0).abs() < 0.001);
+        assert!(p.y.abs() < 0.001);
+        assert!(p.z.abs() < 0.001);
+    }
+
+    #[test]
+    fn test_box3d_support_3d() {
+        let s = Shape::box3d(Vec3::new(2.0, 3.0, 4.0));
+        let p = s.support_3d(Vec3::new(-1.0, 1.0, -1.0));
+        assert!((p.x - (-2.0)).abs() < 0.001);
+        assert!((p.y - 3.0).abs() < 0.001);
+        assert!((p.z - (-4.0)).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_capsule3d_support_3d() {
+        let s = Shape::capsule3d(1.0, 3.0);
+        // Pointing up: should hit top cap center + radius
+        let p = s.support_3d(Vec3::new(0.0, 1.0, 0.0));
+        assert!((p.y - 4.0).abs() < 0.001); // half_height + radius
+        // Pointing down
+        let p = s.support_3d(Vec3::new(0.0, -1.0, 0.0));
+        assert!((p.y - (-4.0)).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_sphere_inertia_3d() {
+        let s = Shape::sphere(1.0);
+        let i = s.moment_of_inertia_3d(1.0);
+        // I = 0.4 * m * r^2 = 0.4
+        assert!((i.x - 0.4).abs() < 0.001);
+        assert!((i.y - 0.4).abs() < 0.001);
+        assert!((i.z - 0.4).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_box3d_inertia_3d() {
+        let s = Shape::box3d(Vec3::new(1.0, 1.0, 1.0));
+        let i = s.moment_of_inertia_3d(1.0);
+        // Ixx = m*(h^2 + d^2)/12 = 1*(4+4)/12 = 2/3
+        assert!((i.x - 2.0 / 3.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_sphere_bounding_radius() {
+        let s = Shape::sphere(3.0);
+        assert!((s.bounding_radius() - 3.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_box3d_bounding_radius() {
+        let s = Shape::box3d(Vec3::new(1.0, 2.0, 3.0));
+        assert!((s.bounding_radius() - Vec3::new(1.0, 2.0, 3.0).length()).abs() < 0.001);
     }
 }

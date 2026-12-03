@@ -77,33 +77,6 @@ impl ShadowAtlasConfig {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cascade_viewport_fits_two_cascades() {
-        let config = ShadowAtlasConfig {
-            size: 1024,
-            padding: 0,
-        };
-        let (x, y, w, h, _) = config.cascade_viewport(0);
-        assert_eq!(w, 512.0);
-        assert_eq!(h, 512.0);
-    }
-
-    #[test]
-    fn point_light_viewports_dont_overlap() {
-        let config = ShadowAtlasConfig {
-            size: 2048,
-            padding: 0,
-        };
-        let (x1, _, w1, _, s1) = config.point_light_viewport(0, 0);
-        let (x2, _, w2, _, s2) = config.point_light_viewport(0, 1);
-        assert!(x1 != x2 || s1 != s2); // Different hemisphere or position
-    }
-}
-
 /// GPU resources for a single 3D mesh instance ready for rendering.
 #[derive(Debug, Clone)]
 pub struct GpuMesh3d {
@@ -297,5 +270,32 @@ impl KvasirNode for ShadowNode {
                 pass.draw_indexed(0..mesh.index_count, 0, inst..(inst + 1));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cascade_viewport_fits_two_cascades() {
+        let config = ShadowAtlasConfig {
+            size: 1024,
+            padding: 0,
+        };
+        let (x, y, w, h, _) = config.cascade_viewport(0);
+        assert_eq!(w, 512.0);
+        assert_eq!(h, 512.0);
+    }
+
+    #[test]
+    fn point_light_viewports_dont_overlap() {
+        let config = ShadowAtlasConfig {
+            size: 2048,
+            padding: 0,
+        };
+        let (x1, _, w1, _, s1) = config.point_light_viewport(0, 0);
+        let (x2, _, w2, _, s2) = config.point_light_viewport(0, 1);
+        assert!(x1 != x2 || s1 != s2); // Different hemisphere or position
     }
 }

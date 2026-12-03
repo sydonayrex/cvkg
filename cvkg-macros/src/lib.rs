@@ -877,16 +877,6 @@ fn type_to_kind(ty: &syn::Type) -> String {
     }
 }
 
-/// Include the component gallery registration macro
-#[cfg(test)]
-mod smoke_tests {
-    #[test]
-    fn test_compiles() {
-        // Proc-macro crates cannot unit test macro expansion in-process.
-        // This placeholder verifies the crate compiles and the test harness works.
-    }
-}
-
 /// Component registration attribute macro — generates gallery metadata for auto-registration
 ///
 /// This macro can be applied to a component struct to automatically generate
@@ -1050,6 +1040,16 @@ impl Parse for ComponentGalleryArgs {
             category,
             description,
         })
+    }
+}
+
+/// Include the component gallery registration macro
+#[cfg(test)]
+mod smoke_tests {
+    #[test]
+    fn test_compiles() {
+        // Proc-macro crates cannot unit test macro expansion in-process.
+        // This placeholder verifies the crate compiles and the test harness works.
     }
 }
 // P2-5: removed a duplicate `mod smoke_tests` placeholder that made

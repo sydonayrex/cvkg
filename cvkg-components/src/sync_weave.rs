@@ -243,7 +243,7 @@ impl View for SyncEditor {
         );
 
         // Render remote cursors
-        for (_site_id, cursor) in cursors.iter() {
+        for cursor in cursors.values() {
             let text_before = text.chars().take(cursor.position).collect::<String>();
             let last_nl = text_before.rfind('\n').map(|p| p + 1).unwrap_or(0);
             let chars_on_line = text_before[last_nl..].chars().count();

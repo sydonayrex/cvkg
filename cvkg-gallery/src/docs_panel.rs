@@ -76,7 +76,7 @@ impl View for DocsPanel {
 
             // Description — generated summary includes the curated detail.
             let description = crate::generated_docs::summary(meta.name).unwrap_or(meta.description);
-            renderer.draw_text_raw(&description, rect.x + pad, y, 13.0, [0.4, 0.4, 0.4, 1.0]);
+            renderer.draw_text_raw(description, rect.x + pad, y, 13.0, [0.4, 0.4, 0.4, 1.0]);
             y += 24.0;
 
             // Divider
@@ -107,8 +107,8 @@ impl View for DocsPanel {
             renderer.draw_text_raw("Props", rect.x + pad, y, 14.0, [0.2, 0.2, 0.2, 1.0]);
             y += 22.0;
 
-            let mut props = Self::get_props_for_component(&meta.name);
-            props.extend(Self::get_props_extra(&meta.name));
+            let mut props = Self::get_props_for_component(meta.name);
+            props.extend(Self::get_props_extra(meta.name));
             for (prop_name, prop_type, default, desc) in props {
                 // Prop row background
                 let row_h = 32.0;
@@ -189,8 +189,8 @@ impl View for DocsPanel {
             renderer.draw_text_raw("Usage Example", rect.x + pad, y, 14.0, [0.2, 0.2, 0.2, 1.0]);
             y += 22.0;
 
-            let example = Self::get_usage_example(&meta.name);
-            let extra = Self::get_usage_example_extra(&meta.name);
+            let example = Self::get_usage_example(meta.name);
+            let extra = Self::get_usage_example_extra(meta.name);
             let example = if extra.is_empty() { example } else { extra };
             let code_block = Codeblock::new(example).language("rust");
             let code_rect = Rect {

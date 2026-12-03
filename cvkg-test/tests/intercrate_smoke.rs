@@ -32,7 +32,7 @@ fn infrastructure_crates_interoperate() {
 
     // Icons: default registry is populated.
     let icons = cvkg_icons::IconRegistry::with_defaults();
-    assert!(icons.len() > 0, "default icon registry must not be empty");
+    assert!(!icons.is_empty(), "default icon registry must not be empty");
 
     // Reflection: empty registry has no types.
     let registry = cvkg_reflect::ReflectRegistry::new();

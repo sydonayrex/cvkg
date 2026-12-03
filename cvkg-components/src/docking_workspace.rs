@@ -110,7 +110,7 @@ fn position_for(node: &Node, id: &str) -> Option<PanelPosition> {
             y,
             width,
             height,
-        }) => (panel_id == id).then(|| PanelPosition::Floating {
+        }) => (panel_id == id).then_some(PanelPosition::Floating {
             x: *x,
             y: *y,
             width: *width,

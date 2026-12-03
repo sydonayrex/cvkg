@@ -302,6 +302,20 @@ impl RigidBody {
     }
 }
 
+/// A 3D wrapper around `RigidBody` that enforces `is_3d: true`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RigidBody3D {
+    pub body: RigidBody,
+}
+
+impl RigidBody3D {
+    /// Create a new 3D rigid body wrapper.
+    pub fn new(mut body: RigidBody) -> Self {
+        body.is_3d = true;
+        Self { body }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -422,19 +436,5 @@ mod tests {
         body.apply_force_at_3d(Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
         // r = (1,0,0), F = (0,1,0) => torque = r x F = (0,0,1)
         assert!((body.torque_3d.z - 1.0).abs() < 0.001);
-    }
-}
-
-/// A 3D wrapper around `RigidBody` that enforces `is_3d: true`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RigidBody3D {
-    pub body: RigidBody,
-}
-
-impl RigidBody3D {
-    /// Create a new 3D rigid body wrapper.
-    pub fn new(mut body: RigidBody) -> Self {
-        body.is_3d = true;
-        Self { body }
     }
 }

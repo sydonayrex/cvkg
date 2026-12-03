@@ -465,10 +465,10 @@ mod tests {
 
     #[test]
     fn primary_modifier_matches_platform_convention() {
-        assert_eq!(KeyModifiers::primary(ShortcutPlatform::Apple).meta, true);
-        assert_eq!(KeyModifiers::primary(ShortcutPlatform::Apple).ctrl, false);
-        assert_eq!(KeyModifiers::primary(ShortcutPlatform::Other).ctrl, true);
-        assert_eq!(KeyModifiers::primary(ShortcutPlatform::Other).meta, false);
+        assert!(KeyModifiers::primary(ShortcutPlatform::Apple).meta);
+        assert!(!KeyModifiers::primary(ShortcutPlatform::Apple).ctrl);
+        assert!(KeyModifiers::primary(ShortcutPlatform::Other).ctrl);
+        assert!(!KeyModifiers::primary(ShortcutPlatform::Other).meta);
         assert_eq!(ShortcutPlatform::default(), ShortcutPlatform::Other);
     }
 

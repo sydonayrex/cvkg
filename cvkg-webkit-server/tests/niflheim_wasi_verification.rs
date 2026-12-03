@@ -11,7 +11,7 @@ async fn test_niflheim_wasi_activation() -> anyhow::Result<()> {
     if !wasm_path.exists() {
         println!("[Verification] WASM demo not found. Automatically compiling...");
         let status = std::process::Command::new("cargo")
-            .args(&[
+            .args([
                 "build",
                 "-p",
                 "niflheim-wasi-demo",

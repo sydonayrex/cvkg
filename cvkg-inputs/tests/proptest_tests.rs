@@ -23,7 +23,7 @@ proptest! {
         threshold in threshold(),
     ) {
         let result = deadzone::apply(value, threshold);
-        prop_assert!(result >= -1.0 && result <= 1.0, "deadzone out of bounds: {}", result);
+        prop_assert!((-1.0..=1.0).contains(&result), "deadzone out of bounds: {}", result);
     }
 
     /// Applying deadzone to a value already at 0.0 keeps it at 0.0.
@@ -84,8 +84,8 @@ proptest! {
         threshold in threshold(),
     ) {
         let (ox, oy) = deadzone::radial(x, y, threshold);
-        prop_assert!(ox >= -1.0 && ox <= 1.0, "ox out of bounds: {}", ox);
-        prop_assert!(oy >= -1.0 && oy <= 1.0, "oy out of bounds: {}", oy);
+        prop_assert!((-1.0..=1.0).contains(&ox), "ox out of bounds: {}", ox);
+        prop_assert!((-1.0..=1.0).contains(&oy), "oy out of bounds: {}", oy);
     }
 
     /// Radial deadzone preserves direction (ratio y/x).

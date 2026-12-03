@@ -260,8 +260,6 @@ mod tests {
         fn body(self) -> Self::Body {
             unreachable!()
         }
-        fn render(&self, _renderer: &mut dyn Renderer, _rect: Rect) -> () {
-            ()
-        }
+        fn render(&self, _renderer: &mut dyn Renderer, _rect: Rect) {}
     }
 }

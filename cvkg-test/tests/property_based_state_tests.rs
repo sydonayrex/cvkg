@@ -114,6 +114,6 @@ proptest! {
         let patches = vdom1.diff(&vdom2);
 
         // Either it replaces the root or does property updates
-        assert!(patches.len() > 0 || node1 == node2);
+        assert!(!patches.is_empty() || node1 == node2);
     }
 }

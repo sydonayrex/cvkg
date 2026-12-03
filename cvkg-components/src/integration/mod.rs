@@ -354,7 +354,7 @@ impl WorldSpaceConfig {
             transform: self.transform,
             world_size: self.world_size,
             pixels_per_unit: self.pixels_per_unit,
-            glass: self.glass.clone(),
+            glass: self.glass,
             // Convert from cvkg_anim::SpringParams to the core SpringParams
             // type that WorldSpacePanel expects. The two types are
             // structurally identical (stiffness, damping, mass).

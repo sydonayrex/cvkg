@@ -86,8 +86,8 @@ impl InputBackend for GilrsBackend {
         for (id, gamepad) in self.gilrs.gamepads() {
             if usize::from(id) == target_idx {
                 if gamepad.is_ff_supported() {
-                    let strong_magnitude = ((strong * 65535.0) as u16).min(u16::MAX).max(1);
-                    let weak_magnitude = ((weak * 65535.0) as u16).min(u16::MAX).max(1);
+                    let strong_magnitude = ((strong * 65535.0) as u16).max(1);
+                    let weak_magnitude = ((weak * 65535.0) as u16).max(1);
 
                     let effect = EffectBuilder::new()
                         .add_effect(BaseEffect {
