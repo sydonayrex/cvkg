@@ -18,6 +18,7 @@ struct HarnessState {
     status: String,
     model_index: usize,
     streaming: bool,
+    cancel_requested: bool,
     focus_id: String,
     focus_stack: Vec<String>,
 }
@@ -38,6 +39,7 @@ fn default_state() -> HarnessState {
         status: "Ready".into(),
         model_index: 0,
         streaming: false,
+        cancel_requested: false,
         focus_id: "editor".into(),
         focus_stack: vec![],
     }
@@ -93,10 +95,39 @@ fn append_assistant_chunk(chunk: &str) {
         st.messages.push(("assistant_stream".into(), chunk));
     });
 }
+
+fn is_cancelled() -> bool {
+    get_state().cancel_requested
+}
+
+fn extract_stream_text(data: &str) -> Option<String> {
+    // Minimal structured JSON event extraction without adding a JSON dependency.
+    // Supports {"text":"..."}, {"delta":"..."}, {"content":"..."} and nested "delta":{"content":"..."}.
+    for key in ["\"text\":\"", "\"delta\":\"", "\"content\":\""] {
+        if let Some(pos) = data.find(key) {
+            let rest = &data[pos + key.len()..];
+            let mut out = String::new();
+            let mut esc = false;
+            for ch in rest.chars() {
+                if esc { out.push(ch); esc = false; continue; }
+                if ch == '\\' { esc = true; continue; }
+                if ch == '"' { return Some(out); }
+                out.push(ch);
+            }
+            return Some(out);
+        }
+    }
+    // If it looks like plain text (not JSON object), pass through.
+    let t = data.trim();
+    if t.is_empty() { return None; }
+    if t.starts_with('{') && t.ends_with('}') { return None; }
+    Some(t.to_string())
+}
 fn finalize_stream(status: &str) {
     let status = status.to_string();
     set_state(move |st| {
         st.streaming = false;
+        st.cancel_requested = false;
         if let Some((role, _)) = st.messages.last_mut() {
             if role == "assistant_stream" {
                 *role = "assistant".into();
@@ -107,10 +138,10 @@ fn finalize_stream(status: &str) {
 }
 
 /// Real backend protocol: SSE over HTTP/1.1 (fallback to local mock chunks if no server).
+/// Supports: data: lines, [DONE], basic JSON event payloads {"text"/"delta"/"content"},
+/// cancellation via busy/streaming state, connection timeout, and one reconnect attempt.
 fn stream_backend_response(prompt: String, file: String) {
     std::thread::spawn(move || {
-        // Try real SSE endpoint: http://127.0.0.1:11434/api/generate or /v1/chat/completions style local server.
-        // Protocol: HTTP/1.1 GET/POST with `Accept: text/event-stream`, parse `data:` lines.
         let addr =
             std::env::var("CVKG_AGENT_SSE_ADDR").unwrap_or_else(|_| "127.0.0.1:11434".into());
         let path = std::env::var("CVKG_AGENT_SSE_PATH").unwrap_or_else(|_| "/v1/stream".into());
@@ -126,44 +157,64 @@ fn stream_backend_response(prompt: String, file: String) {
             body.len(),
             body
         );
-        if let Ok(mut stream) = TcpStream::connect(&addr) {
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-            let _ = stream.write_all(req.as_bytes());
-            let mut buf = [0u8; 1024];
-            let mut pending = String::new();
-            let mut saw_data = false;
-            loop {
-                match stream.read(&mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        pending.push_str(&String::from_utf8_lossy(&buf[..n]));
-                        while let Some(pos) = pending.find('\n') {
-                            let mut line = pending[..pos].to_string();
-                            pending = pending[pos + 1..].to_string();
-                            if line.ends_with('\r') {
-                                line.pop();
+
+        let mut attempts = 0;
+        while attempts < 2 {
+            attempts += 1;
+            if is_cancelled() { finalize_stream("Stream cancelled"); return; }
+            match TcpStream::connect(&addr) {
+                Ok(mut stream) => {
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+                    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+                    if let Err(err) = stream.write_all(req.as_bytes()) {
+                        if attempts >= 2 { finalize_stream(&format!("Stream transport error: {err}")); return; }
+                        std::thread::sleep(Duration::from_millis(250 * attempts));
+                        continue;
+                    }
+                    let mut buf = [0u8; 1024];
+                    let mut pending = String::new();
+                    let mut saw_data = false;
+                    let mut event_name = String::new();
+                    loop {
+                        if is_cancelled() { finalize_stream("Stream cancelled"); return; }
+                        match stream.read(&mut buf) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                pending.push_str(&String::from_utf8_lossy(&buf[..n]));
+                                while let Some(pos) = pending.find('\n') {
+                                    let mut line = pending[..pos].to_string();
+                                    pending = pending[pos + 1..].to_string();
+                                    if line.ends_with('\r') { line.pop(); }
+                                    if line.is_empty() { event_name.clear(); continue; }
+                                    if let Some(ev) = line.strip_prefix("event:") { event_name = ev.trim().to_string(); continue; }
+                                    if let Some(data) = line.strip_prefix("data:") {
+                                        let data = data.trim();
+                                        if data == "[DONE]" || event_name == "done" { finalize_stream("Agent responded (SSE complete)"); return; }
+                                        if data.is_empty() { continue; }
+                                        saw_data = true;
+                                        if let Some(text) = extract_stream_text(data) {
+                                            if text.is_empty() { continue; }
+                                            append_assistant_chunk(&text);
+                                            if !text.ends_with(' ') { append_assistant_chunk(" "); }
+                                        } else {
+                                            // structured but unknown; show raw for debugging
+                                            append_assistant_chunk(data);
+                                            append_assistant_chunk(" ");
+                                        }
+                                    }
+                                }
                             }
-                            if let Some(data) = line.strip_prefix("data:") {
-                                let data = data.trim();
-                                if data == "[DONE]" {
-                                    finalize_stream("Agent responded (SSE complete)");
-                                    return;
-                                }
-                                if !data.is_empty() {
-                                    saw_data = true;
-                                    append_assistant_chunk(data);
-                                    append_assistant_chunk(" ");
-                                }
+                            Err(err) => {
+                                if saw_data { finalize_stream(&format!("SSE stream ended ({err})")); return; }
+                                break;
                             }
                         }
                     }
-                    Err(_) => break,
+                    if saw_data { finalize_stream("Agent responded (SSE complete)"); return; }
                 }
+                Err(_) => { /* retry/fallback */ }
             }
-            if saw_data {
-                finalize_stream("Agent responded (SSE complete)");
-                return;
-            }
+            if attempts < 2 { std::thread::sleep(Duration::from_millis(250 * attempts)); }
         }
         // Fallback mock stream (local protocol simulation) when no backend is reachable.
         for chunk in [
@@ -374,8 +425,9 @@ impl View for HarnessApp {
             .on_stop(|| {
                 set_state(|st| {
                     st.streaming = false;
-                    st.status = "Stopped (mock)".into();
-                })
+                    st.cancel_requested = true;
+                    st.status = "Stopped".into();
+                });
             })
             .on_suggestion(|_i, s| {
                 set_state(|st| {
