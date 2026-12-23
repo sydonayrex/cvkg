@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+## v0.4.7 - 2026-12-23
+
+Patch release. Closes the remaining open items of
+`plans/remaining-open-items-plan-2026-12-22.md` (editor gestures, focus
+graph, streaming, virtualization, test matrix).
+
+- **Streaming SDK:** new `cvkg_components::streaming` module — SSE client with
+  auth headers, bounded reconnect/backoff, structured JSON events
+  (`Delta`/`ToolCall`/`Done`/`Error`/`Unknown`), cooperative cancellation, a
+  typed error taxonomy, and bounded-channel backpressure. The agentic harness
+  example now streams through it instead of a raw `TcpStream` client.
+- **Highlighting seam:** `cvkg_components::highlight::HighlightProvider` lets
+  app-layer engines (tree-sitter, LSP semantic tokens) plug into `TextEditor`;
+  the built-in highlighter remains the default.
+- **Multi-caret editing:** Ctrl/Alt+Click adds carets in `TextEditor`; edits
+  apply at every caret (additive `extra_carets` state, undo-safe).
+- **Bidi:** `cvkg_core::split_runs` splits text into directional runs; editor
+  selection rects are emitted per run and mirrored for RTL lines. (Full UAX#9
+  stays out of scope.)
+- **Focus graph:** `FocusManager::save_focus`/`restore_focus` cookies for
+  popup focus restore; VDOM `push_focus_trap`/`pop_focus_trap` confine Tab
+  cycling to modal/popup subtrees. Harness popups use the manager instead of
+  ad-hoc focus strings.
+- **Fix:** component wheel handlers now register the canonical
+  `"pointerwheel"` event name (previously `"wheel"` never matched dispatch in
+  five components, so wheel scrolling was dead).
+- **Tests:** `MockRenderer` records and dispatches event handlers; new suites
+  cover editor gestures (word/line select, drag selection + autoscroll,
+  scrollbar thumbs, IME preedit/commit, Ctrl+Click carets), the streaming SDK
+  against a mock SSE server, focus cookies/traps, multi-caret edits, and the
+  highlight seam.
 - Renderer translation offset is now a true thread-local (`Cell<u64>`) instead
   of a process-global atomic, so concurrent windows cannot observe each
   other's offset.
