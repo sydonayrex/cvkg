@@ -43,6 +43,7 @@ pub mod morph;
 pub mod physics;
 
 pub mod easing;
+pub use easing::Easing;
 pub mod spring_snap;
 
 pub mod verlet;
@@ -98,33 +99,6 @@ pub struct Keyframe {
     pub value: f32,
     pub time: Duration,
     pub easing: Easing,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Easing {
-    Linear,
-    EaseIn,
-    EaseOut,
-    EaseInOut,
-}
-
-impl Easing {
-    /// Evaluate the easing function for a parameter `t` in [0.0, 1.0].
-    pub fn evaluate(&self, t: f32) -> f32 {
-        let t = t.clamp(0.0, 1.0);
-        match self {
-            Easing::Linear => t,
-            Easing::EaseIn => t * t,
-            Easing::EaseOut => 1.0 - (1.0 - t) * (1.0 - t),
-            Easing::EaseInOut => {
-                if t < 0.5 {
-                    2.0 * t * t
-                } else {
-                    1.0 - (-2.0 * t + 2.0).powi(2) / 2.0
-                }
-            }
-        }
-    }
 }
 
 /// High-level Animation Primitive
@@ -291,11 +265,29 @@ impl SpringSolver {
     /// Advance the simulation by dt seconds using RK4 integration.
     /// When reduce_motion is enabled, snaps to target value instantly.
     pub fn tick(&mut self, dt: f32) -> f32 {
+        // A stalled or bogus frame delta must not poison the solver state.
+        if !dt.is_finite() || dt <= 0.0 {
+            return self.state.x;
+        }
         if self.reduce_motion {
             self.state.x = self.target;
             self.state.v = 0.0;
             return self.state.x;
         }
+        // Substep long frames so a stiff spring cannot blow up after a hitch.
+        // At 60 fps this is exactly one step and the result is unchanged.
+        const MAX_STEP: f32 = 1.0 / 60.0;
+        const MAX_STEPS: u32 = 16;
+        let steps = ((dt / MAX_STEP).ceil() as u32).clamp(1, MAX_STEPS);
+        let step_dt = dt / steps as f32;
+        for _ in 0..steps {
+            self.integrate(step_dt);
+        }
+        self.state.x
+    }
+
+    /// One RK4 step of the spring ODE.
+    fn integrate(&mut self, dt: f32) {
         let a = self.evaluate(self.state, 0.0, SolverState { x: 0.0, v: 0.0 });
         let b = self.evaluate(self.state, dt * 0.5, a);
         let c = self.evaluate(self.state, dt * 0.5, b);
@@ -306,7 +298,6 @@ impl SpringSolver {
 
         self.state.x += dxdt * dt;
         self.state.v += dvdt * dt;
-        self.state.x
     }
 
     fn evaluate(&self, initial: SolverState, dt: f32, d: SolverState) -> SolverState {
@@ -808,5 +799,44 @@ mod tests {
             active.is_finished,
             "momentum animation should finish once velocity decays"
         );
+    }
+}
+
+#[cfg(test)]
+mod spring_guard_tests {
+    use super::{SpringParams, SpringSolver};
+
+    #[test]
+    fn non_finite_or_negative_dt_is_ignored() {
+        let mut solver = SpringSolver::new(SpringParams::fluid(), 10.0, 0.0);
+        assert_eq!(solver.tick(f32::NAN), 0.0);
+        assert_eq!(solver.tick(f32::INFINITY), 0.0);
+        assert_eq!(solver.tick(-0.5), 0.0);
+        assert!(!solver.is_settled());
+    }
+}
+
+#[cfg(test)]
+mod stability_tests {
+    use super::{SpringParams, SpringSolver};
+    use crate::easing::Easing;
+
+    #[test]
+    fn long_frames_stay_stable() {
+        let mut solver = SpringSolver::new(SpringParams::snappy(), 100.0, 0.0);
+        for _ in 0..240 {
+            let x = solver.tick(0.25);
+            assert!(x.is_finite(), "spring diverged: {x}");
+        }
+        assert!((solver.tick(1.0 / 60.0) - 100.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn one_easing_type_is_exported() {
+        // The root re-export and the easing module are the same type now.
+        let root: super::Easing = Easing::EaseIn;
+        assert_eq!(root.evaluate(0.5), Easing::EaseIn.evaluate(0.5));
+        // Cubic, CSS-compatible: 0.5^3.
+        assert!((root.evaluate(0.5) - 0.125).abs() < 1e-6);
     }
 }

@@ -55,9 +55,13 @@ pub fn update_sleep(body: &mut RigidBody, sleep_threshold: f32, sleep_delay: u32
         return false;
     }
 
-    let speed_sq = body.velocity.length_squared() + body.angular_velocity * body.angular_velocity;
+    // Linear (px/s) and angular (rad/s) speeds are compared against the same
+    // threshold separately; summing them mixed units.
+    let linear_sq = body.velocity.length_squared();
+    let angular_sq = body.angular_velocity * body.angular_velocity;
+    let threshold_sq = sleep_threshold * sleep_threshold;
 
-    if speed_sq < sleep_threshold * sleep_threshold {
+    if linear_sq < threshold_sq && angular_sq < threshold_sq {
         body.sleep_counter += 1;
         if body.sleep_counter >= sleep_delay {
             body.velocity = Vec2::ZERO;
@@ -82,6 +86,9 @@ use glam::Vec3;
 /// Uses quaternion for rotation and Vec3 for angular velocity/torque.
 pub fn semi_implicit_euler_3d(body: &mut RigidBody, dt: f32, gravity: Vec3) {
     if body.is_static || body.is_sleeping {
+        return;
+    }
+    if dt <= 0.0 || !dt.is_finite() {
         return;
     }
 
@@ -124,4 +131,51 @@ pub fn semi_implicit_euler_3d(body: &mut RigidBody, dt: f32, gravity: Vec3) {
     // Clear accumulated forces
     body.force_3d = Vec3::ZERO;
     body.torque_3d = Vec3::ZERO;
+}
+
+#[cfg(test)]
+mod dt_guard_tests {
+    use super::*;
+    use crate::shape::Shape;
+
+    #[test]
+    fn non_finite_dt_does_not_poison_a_3d_body() {
+        let mut body = RigidBody::new_3d(1.0, &Shape::sphere(1.0));
+        body.position_3d = Vec3::new(1.0, 2.0, 3.0);
+        body.velocity_3d = Vec3::new(4.0, 5.0, 6.0);
+        semi_implicit_euler_3d(&mut body, f32::NAN, Vec3::new(0.0, -9.8, 0.0));
+        assert_eq!(body.position_3d, Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(body.velocity_3d, Vec3::new(4.0, 5.0, 6.0));
+    }
+}
+
+#[cfg(test)]
+mod sleep_tests {
+    use super::*;
+    use crate::shape::Shape;
+    use glam::Vec2;
+
+    #[test]
+    fn settled_body_sleeps() {
+        let mut body = RigidBody::new(1.0, &Shape::circle(1.0));
+        body.velocity = Vec2::ZERO;
+        body.angular_velocity = 0.0;
+        let mut slept = false;
+        for _ in 0..2 {
+            slept = update_sleep(&mut body, 0.01, 2);
+        }
+        assert!(slept);
+        assert!(body.is_sleeping);
+    }
+
+    #[test]
+    fn spinning_body_stays_awake() {
+        let mut body = RigidBody::new(1.0, &Shape::circle(1.0));
+        body.velocity = Vec2::ZERO;
+        body.angular_velocity = 5.0;
+        for _ in 0..10 {
+            assert!(!update_sleep(&mut body, 0.01, 3));
+        }
+        assert!(!body.is_sleeping);
+    }
 }

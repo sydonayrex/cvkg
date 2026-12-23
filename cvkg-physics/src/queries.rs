@@ -206,13 +206,25 @@ pub fn raycast_2d(
 
 /// AABB vs ray segment intersection test (slab method).
 fn aabb_ray_intersect(min: Vec2, max: Vec2, origin: Vec2, dir: Vec2, max_dist: f32) -> bool {
-    let inv_dir = Vec2::new(1.0 / dir.x, 1.0 / dir.y);
-    let t1 = (min - origin) * inv_dir;
-    let t2 = (max - origin) * inv_dir;
-    let tmin = t1.min(t2);
-    let tmax = t1.max(t2);
-    let enter = tmin.x.max(tmin.y);
-    let exit = tmax.x.min(tmax.y);
+    // Slab method with explicit handling of axis-parallel rays: 1/0 is
+    // infinite, and 0 * infinite is NaN, which would reject a valid hit when
+    // the origin sits exactly on a slab plane.
+    let mut enter = f32::NEG_INFINITY;
+    let mut exit = f32::INFINITY;
+    for axis in 0..2 {
+        let (o, d, lo, hi) = (origin[axis], dir[axis], min[axis], max[axis]);
+        if d.abs() < 1e-12 {
+            if o < lo || o > hi {
+                return false;
+            }
+            continue;
+        }
+        let inv = 1.0 / d;
+        let t1 = (lo - o) * inv;
+        let t2 = (hi - o) * inv;
+        enter = enter.max(t1.min(t2));
+        exit = exit.min(t1.max(t2));
+    }
     exit >= enter && enter <= max_dist && exit >= 0.0
 }
 
@@ -1115,4 +1127,60 @@ pub fn sphere_query_3d(
     }
 
     hits
+}
+
+#[cfg(test)]
+mod aabb_ray_tests {
+    use super::*;
+    use glam::Vec2;
+
+    #[test]
+    fn axis_parallel_ray_on_the_slab_plane_hits() {
+        // Origin exactly on the left face, pointing up along y.
+        assert!(aabb_ray_intersect(
+            Vec2::new(0.0, 0.0),
+            Vec2::new(10.0, 10.0),
+            Vec2::new(0.0, 5.0),
+            Vec2::new(0.0, 1.0),
+            100.0,
+        ));
+    }
+
+    #[test]
+    fn axis_parallel_ray_outside_the_slab_misses() {
+        assert!(!aabb_ray_intersect(
+            Vec2::new(0.0, 0.0),
+            Vec2::new(10.0, 10.0),
+            Vec2::new(-1.0, 5.0),
+            Vec2::new(0.0, 1.0),
+            100.0,
+        ));
+    }
+
+    #[test]
+    fn diagonal_ray_hits_and_misses() {
+        let min = Vec2::new(0.0, 0.0);
+        let max = Vec2::new(10.0, 10.0);
+        assert!(aabb_ray_intersect(
+            min,
+            max,
+            Vec2::new(-5.0, 5.0),
+            Vec2::new(1.0, 0.0),
+            100.0
+        ));
+        assert!(!aabb_ray_intersect(
+            min,
+            max,
+            Vec2::new(-5.0, 20.0),
+            Vec2::new(1.0, 0.0),
+            100.0
+        ));
+        assert!(!aabb_ray_intersect(
+            min,
+            max,
+            Vec2::new(20.0, 5.0),
+            Vec2::new(1.0, 0.0),
+            100.0
+        ));
+    }
 }

@@ -22,7 +22,7 @@ pub struct SpatialHash {
     cells: HashMap<(i32, i32), Vec<BodyId>>,
     /// Cell size for the spatial hash grid. Tuning this to match your
     /// typical collider size improves broadphase performance.
-    pub cell_size: f32,
+    cell_size: f32,
 }
 
 impl SpatialHash {
@@ -122,7 +122,7 @@ impl SpatialHash {
 pub struct SpatialHash3D {
     cells: HashMap<(i32, i32, i32), Vec<BodyId>>,
     /// Cell size for each axis.
-    pub cell_size: f32,
+    cell_size: f32,
 }
 
 impl SpatialHash3D {

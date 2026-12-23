@@ -263,15 +263,21 @@ impl PhysicsWorld {
     /// Run one simulation step.
     pub fn step(&mut self, dt: f32) -> StepResult {
         let mut result = StepResult::default();
+        // Reject stalled or bogus frame deltas instead of poisoning the
+        // accumulator (a NaN would stick forever).
+        if !dt.is_finite() || dt <= 0.0 {
+            return result;
+        }
+        let substeps = self.config.substeps.max(1) as f32;
 
-        if let Some(fixed_dt) = self.config.fixed_timestep {
+        if let Some(fixed_dt) = self.config.fixed_timestep.filter(|dt| *dt > 0.0) {
             // Fixed timestep with accumulator pattern
             self.accumulator += dt;
             let max_steps = self.config.max_steps_per_frame;
             let mut steps_taken = 0;
 
             while self.accumulator >= fixed_dt && steps_taken < max_steps {
-                let sub_dt = fixed_dt / self.config.substeps as f32;
+                let sub_dt = fixed_dt / substeps;
                 for _ in 0..self.config.substeps {
                     self.step_substep(sub_dt, &mut result);
                 }
@@ -286,7 +292,7 @@ impl PhysicsWorld {
             }
         } else {
             // Variable timestep (legacy)
-            let sub_dt = dt / self.config.substeps as f32;
+            let sub_dt = dt / substeps;
             for _ in 0..self.config.substeps {
                 self.step_substep(sub_dt, &mut result);
             }
@@ -1271,5 +1277,32 @@ mod tests {
         );
         // And it should actually have settled near the rest length.
         assert!((lo - 50.0).abs() < 2.0, "expected ~50, got {}", lo);
+    }
+}
+
+#[cfg(test)]
+mod step_guard_tests {
+    use super::*;
+
+    #[test]
+    fn non_finite_dt_is_ignored() {
+        let mut world = PhysicsWorld::new(WorldConfig::default());
+        let tick = world.tick();
+        world.step(f32::NAN);
+        world.step(f32::INFINITY);
+        world.step(-1.0);
+        world.step(0.0);
+        assert_eq!(world.tick(), tick);
+        assert_eq!(world.interpolation_alpha(), 0.0);
+    }
+
+    #[test]
+    fn zero_substeps_does_not_produce_non_finite_state() {
+        let mut world = PhysicsWorld::new(WorldConfig {
+            substeps: 0,
+            ..WorldConfig::default()
+        });
+        world.step(1.0 / 60.0);
+        assert!(world.interpolation_alpha().is_finite());
     }
 }

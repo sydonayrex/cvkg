@@ -505,7 +505,8 @@ impl ImpulseSolver {
         let rel_ang_vel = ctx.a.angular_velocity_3d - ctx.b.angular_velocity_3d;
         let axis_component = axis * rel_ang_vel.dot(*axis);
         let perp_component = rel_ang_vel - axis_component;
-        let total_inv_inertia = 1.0 / (ctx.a.inv_inertia_3d.x + ctx.b.inv_inertia_3d.x + 1e-10);
+        let total_inv_inertia =
+            1.0 / (inv_inertia_along(ctx.a, *axis) + inv_inertia_along(ctx.b, *axis) + 1e-10);
         let angular_impulse = perp_component * total_inv_inertia * 0.5;
         if !ctx.a.is_static {
             ctx.a.angular_velocity_3d -= angular_impulse;
@@ -730,5 +731,41 @@ impl ImpulseSolver {
         }
 
         false
+    }
+}
+
+/// Effective inverse inertia of a body along a world-space axis.
+///
+/// `inv_inertia_3d` is the diagonal of the inverse inertia tensor in body
+/// space, so the axis is rotated into body space, scaled per axis, and rotated
+/// back before projecting onto itself.
+fn inv_inertia_along(body: &RigidBody, axis: glam::Vec3) -> f32 {
+    let local = body.rotation.inverse() * axis;
+    let scaled = glam::Vec3::new(
+        local.x * body.inv_inertia_3d.x,
+        local.y * body.inv_inertia_3d.y,
+        local.z * body.inv_inertia_3d.z,
+    );
+    (body.rotation * scaled).dot(axis)
+}
+
+#[cfg(test)]
+mod inertia_tests {
+    use super::inv_inertia_along;
+    use crate::RigidBody;
+    use crate::shape::Shape;
+    use glam::{Quat, Vec3};
+
+    #[test]
+    fn projected_inertia_matches_the_tensor() {
+        let mut body = RigidBody::new_3d(1.0, &Shape::sphere(1.0));
+        body.inv_inertia_3d = Vec3::new(1.0, 2.0, 4.0);
+        body.rotation = Quat::IDENTITY;
+        // Along a principal axis the projection is the diagonal entry.
+        assert!((inv_inertia_along(&body, Vec3::X) - 1.0).abs() < 1e-6);
+        assert!((inv_inertia_along(&body, Vec3::Y) - 2.0).abs() < 1e-6);
+        // Rotating the body 90 degrees around Z swaps X and Y.
+        body.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+        assert!((inv_inertia_along(&body, Vec3::X) - 2.0).abs() < 1e-5);
     }
 }
