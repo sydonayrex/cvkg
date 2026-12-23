@@ -69,7 +69,7 @@ pub struct EditorState {
     hscroll_drag: bool,
     hscroll_drag_grab: f32,
     measured_char_w: f32,
-    preedit: Option<String>,
+    preedit: Option<(String, Option<(usize, usize)>)>,
 }
 
 impl Default for EditorState {
@@ -188,6 +188,57 @@ fn col_to_x_heuristic(line: &str, col: usize, base: f32) -> f32 {
     x
 }
 
+
+#[derive(Clone, Copy)]
+enum SynKind { Normal, Keyword, StringLit, Comment, Number }
+
+fn syntax_spans(line: &str) -> Vec<(String, SynKind)> {
+    let keywords = ["fn","let","mut","if","else","match","for","while","loop","return","struct","enum","impl","trait","pub","use","mod","self","Self","true","false","async","await","move","const","static","type","where","in","break","continue"];
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    let bytes = line.as_bytes();
+    let push = |out: &mut Vec<(String,SynKind)>, s: &str, k: SynKind| { if !s.is_empty() { out.push((s.to_string(),k)); } };
+    while i < line.len() {
+        // comment
+        if line[i..].starts_with("//") { push(&mut out, &line[i..], SynKind::Comment); break; }
+        // string
+        if bytes[i] == b'"' {
+            let mut j = i+1; let mut esc=false;
+            while j < bytes.len() { let b=bytes[j]; j+=1; if esc { esc=false; continue; } if b==b'\\' { esc=true; continue; } if b==b'"' { break; } }
+            push(&mut out, &line[i..j], SynKind::StringLit); i=j; continue;
+        }
+        // number
+        let ch = line[i..].chars().next().unwrap();
+        if ch.is_ascii_digit() {
+            let mut j=i+ch.len_utf8();
+            while j<line.len() { let c=line[j..].chars().next().unwrap(); if c.is_ascii_alphanumeric() || c=='.' || c=='_' { j+=c.len_utf8(); } else { break; } }
+            push(&mut out, &line[i..j], SynKind::Number); i=j; continue;
+        }
+        // ident/keyword
+        if ch.is_alphabetic() || ch=='_' {
+            let mut j=i+ch.len_utf8();
+            while j<line.len() { let c=line[j..].chars().next().unwrap(); if c.is_alphanumeric() || c=='_' { j+=c.len_utf8(); } else { break; } }
+            let tok=&line[i..j];
+            let kind = if keywords.contains(&tok) { SynKind::Keyword } else { SynKind::Normal };
+            push(&mut out, tok, kind); i=j; continue;
+        }
+        // other
+        let mut j=i+ch.len_utf8();
+        push(&mut out, &line[i..j], SynKind::Normal); i=j;
+    }
+    if out.is_empty() { out.push((String::new(), SynKind::Normal)); }
+    out
+}
+
+fn syntax_color(kind: SynKind) -> [f32;4] {
+    match kind {
+        SynKind::Normal => theme::text(),
+        SynKind::Keyword => [0.95, 0.62, 0.28, 1.0],
+        SynKind::StringLit => [0.62, 0.86, 0.56, 1.0],
+        SynKind::Comment => [0.52, 0.58, 0.66, 1.0],
+        SynKind::Number => [0.72, 0.78, 1.0, 1.0],
+    }
+}
 fn x_to_col_heuristic(line: &str, x: f32, base: f32) -> usize {
     let mut acc = 0.0f32;
     let mut col = 0usize;
@@ -664,7 +715,12 @@ impl View for TextEditor {
                 }
 
                 if !line_text.is_empty() {
-                    renderer.draw_text_raw(line_text, content_rect.x - state.scroll_x, y + 3.0, 13.0, theme::text());
+                    let mut xspan = content_rect.x - state.scroll_x;
+                    for (tok, kind) in syntax_spans(line_text) {
+                        let w = renderer.measure_text(&tok, 13.0).0;
+                        renderer.draw_text_raw(&tok, xspan, y + 3.0, 13.0, syntax_color(kind));
+                        xspan += w;
+                    }
                 }
 
                 // Cursor + IME preedit (proportional)
@@ -673,13 +729,15 @@ impl View for TextEditor {
                     if cursor_line == line_idx {
                         let pre: String = line_text.chars().take(cursor_col).collect();
                         let cursor_x = content_rect.x + renderer.measure_text(&pre, 13.0).0 - state.scroll_x;
-                        if let Some(preedit) = &state.preedit {
+                        if let Some((preedit, preedit_cursor)) = &state.preedit {
                             let pw = renderer.measure_text(preedit, 13.0).0.max(char_w);
                             renderer.fill_rect(Rect { x: cursor_x, y: y + 1.0, width: pw, height: line_h - 2.0 }, [theme::accent()[0], theme::accent()[1], theme::accent()[2], 0.15]);
                             renderer.draw_text_raw(preedit, cursor_x, y + 3.0, 13.0, theme::text());
                             renderer.draw_line(cursor_x, y + line_h - 2.0, cursor_x + pw, y + line_h - 2.0, [theme::accent()[0], theme::accent()[1], theme::accent()[2], 1.0], 1.0);
-                            // caret at end of preedit (basic composition cursor placement)
-                            let caret_x = cursor_x + pw;
+                            // caret inside preedit when IME provides cursor range
+                            let caret_byte = preedit_cursor.map(|(b,_l)| b.min(preedit.len())).unwrap_or(preedit.len());
+                            let prefix: String = preedit.chars().take(preedit[..caret_byte].chars().count()).collect();
+                            let caret_x = cursor_x + renderer.measure_text(&prefix, 13.0).0;
                             renderer.draw_line(caret_x, y + 1.0, caret_x, y + line_h - 2.0, [theme::accent()[0], theme::accent()[1], theme::accent()[2], 1.0], 2.0);
                         } else {
                             renderer.draw_line(cursor_x, y + 1.0, cursor_x, y + line_h - 2.0,
@@ -1217,14 +1275,15 @@ impl View for TextEditor {
             renderer.register_handler(
                 "imepreedit",
                 Arc::new(move |event| {
-                    if let cvkg_core::Event::ImePreedit { text, .. } = event {
+                    if let cvkg_core::Event::ImePreedit { text, cursor } = event {
+                        let c = cursor;
                         update_system_state(|s| {
                             let mut ns = s.clone();
                             if let Some(guard) = ns.get_component_state::<EditorState>(state_id)
                                 && let Ok(guard) = guard.read()
                             {
                                 let mut st = (*guard).clone();
-                                st.preedit = if text.is_empty() { None } else { Some(text) };
+                                st.preedit = if text.is_empty() { None } else { Some((text, c)) };
                                 ns.set_component_state(state_id, st);
                             }
                             ns
