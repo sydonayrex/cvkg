@@ -112,56 +112,61 @@ def prepare_for_publish(cargo_path, workspace_packages, private_crates):
     lines = content.splitlines()
     new_lines = []
     in_dev_deps = False
+    table_dep = None
+    workspace = set(workspace_packages)
+    private = set(private_crates)
 
     for line in lines:
         stripped = line.strip()
+        indent = line[: len(line) - len(line.lstrip())]
 
-        if stripped.startswith('[dev-dependencies'):
-            in_dev_deps = True
+        # Section headers switch the parsing mode.
+        if stripped.startswith('[') and stripped.endswith(']'):
+            in_dev_deps = 'dev-dependencies' in stripped
+            table_dep = None
+            if in_dev_deps:
+                match = re.search(r'dev-dependencies\.([A-Za-z0-9_-]+)', stripped)
+                if match:
+                    table_dep = match.group(1)
             new_lines.append(line)
-        elif stripped.startswith('[') and in_dev_deps:
-            in_dev_deps = False
+            continue
+
+        if not in_dev_deps:
             new_lines.append(line)
-        elif in_dev_deps:
-            # Skip private crate dev-deps entirely
-            is_private = any(
-                re.search(rf'^\s*{re.escape(p)}(?:\.[a-z0-9-]+)?\s*=', stripped)
-                for p in private_crates
-            )
-            if is_private:
+            continue
+
+        # Table form: [dev-dependencies.cvkg-x] followed by version/workspace.
+        if table_dep is not None:
+            if table_dep in private:
                 continue
-
-            # Relax version for workspace packages, in both forms:
-            #   cvkg-x = "0.4.8"
-            #   cvkg-x = { path = "...", version = "0.4.8" }
-            pkg_names = '|'.join(re.escape(p) for p in workspace_packages)
-            relaxed = re.sub(
-                rf'^(\s*(?:{pkg_names})(?:[.\-][a-z0-9-]+)?)(\s*=\s*)".*"$',
-                r'\1\2">=0.3.1"',
-                line
-            )
-            if re.match(
-                rf'^\s*(?:{pkg_names})(?:[.\-][a-z0-9-]+)?\s*=\s*\{{',
-                relaxed,
+            if table_dep in workspace and re.match(
+                r'^(version|workspace)\s*=', stripped
             ):
-                if 'workspace = true' in relaxed:
-                    # cvkg-x = { workspace = true } inherits the 0.4.8 pin;
-                    # give the packaged manifest a resolvable requirement.
-                    indent = relaxed[: len(relaxed) - len(relaxed.lstrip())]
-                    name = re.match(
-                        rf'\s*((?:{pkg_names})(?:[.\-][a-z0-9-]+)?)',
-                        relaxed,
-                    ).group(1)
-                    relaxed = f'{indent}{name} = {{ version = ">=0.3.1" }}'
-                else:
-                    relaxed = re.sub(
-                        r'version\s*=\s*"[^"]*"',
-                        'version = ">=0.3.1"',
-                        relaxed,
-                    )
-            new_lines.append(relaxed)
-        else:
+                new_lines.append(f'{indent}version = ">=0.3.1"')
+                continue
             new_lines.append(line)
+            continue
+
+        # Inline form: cvkg-x = "..." or cvkg-x = { ... }.
+        name_match = re.match(r'([A-Za-z0-9_-]+)\s*=', stripped)
+        name = name_match.group(1) if name_match else None
+        if name and name in private:
+            continue
+        if name and name in workspace:
+            if 'workspace = true' in stripped:
+                new_lines.append(f'{indent}{name} = {{ version = ">=0.3.1" }}')
+                continue
+            if re.search(r'version\s*=\s*"', stripped):
+                new_lines.append(
+                    re.sub(r'version\s*=\s*"[^"]*"', 'version = ">=0.3.1"', line)
+                )
+                continue
+            if stripped.endswith('"'):
+                new_lines.append(
+                    re.sub(r'=\s*".*"$', '= ">=0.3.1"', line)
+                )
+                continue
+        new_lines.append(line)
 
     with open(cargo_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(new_lines))
