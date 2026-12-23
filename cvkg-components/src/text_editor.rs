@@ -66,6 +66,9 @@ pub struct EditorState {
     last_click_y: f32,
     vscroll_drag: bool,
     vscroll_drag_grab: f32,
+    hscroll_drag: bool,
+    hscroll_drag_grab: f32,
+    measured_char_w: f32,
 }
 
 impl Default for EditorState {
@@ -87,6 +90,9 @@ impl Default for EditorState {
             last_click_y: 0.0,
             vscroll_drag: false,
             vscroll_drag_grab: 0.0,
+            hscroll_drag: false,
+            hscroll_drag_grab: 0.0,
+            measured_char_w: 7.8,
         }
     }
 }
@@ -154,6 +160,43 @@ fn line_bounds_at(text: &str, pos: usize) -> (usize, usize) {
     let start = text[..pos.min(text.len())].rfind('\n').map(|i| i+1).unwrap_or(0);
     let end = text[pos.min(text.len())..].find('\n').map(|i| pos.min(text.len()) + i).unwrap_or(text.len());
     (start, end)
+}
+
+fn char_display_width(ch: char, base: f32) -> f32 {
+    if ch == '\t' { return base * 4.0; }
+    // Heuristic: wide/CJK/fullwidth chars ~2 cells.
+    let u = ch as u32;
+    let wide = (0x1100..=0x115F).contains(&u)
+        || (0x2E80..=0xA4CF).contains(&u)
+        || (0xAC00..=0xD7A3).contains(&u)
+        || (0xF900..=0xFAFF).contains(&u)
+        || (0xFE10..=0xFE6F).contains(&u)
+        || (0xFF00..=0xFF60).contains(&u)
+        || (0xFFE0..=0xFFE6).contains(&u)
+        || (0x1F300..=0x1FAFF).contains(&u);
+    if wide { base * 2.0 } else { base }
+}
+
+fn col_to_x_heuristic(line: &str, col: usize, base: f32) -> f32 {
+    let mut x = 0.0f32;
+    for (i, ch) in line.chars().enumerate() {
+        if i >= col { break; }
+        x += char_display_width(ch, base);
+    }
+    x
+}
+
+fn x_to_col_heuristic(line: &str, x: f32, base: f32) -> usize {
+    let mut acc = 0.0f32;
+    let mut col = 0usize;
+    for (i, ch) in line.chars().enumerate() {
+        let w = char_display_width(ch, base);
+        let mid = acc + w * 0.5;
+        if x < mid { return i; }
+        acc += w;
+        col = i + 1;
+    }
+    col
 }
 fn perform_redo(state: &mut EditorState) -> bool {
     if let Some(next) = state.redo_stack.pop() {
@@ -547,19 +590,36 @@ impl View for TextEditor {
 
         let lines = self.lines();
         let total_lines = lines.len().max(1);
-        let char_w = 7.8_f32; // fixed-width rendering metric used for hit-testing/caret
-        let max_line_cols = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
-        let content_w_px = (max_line_cols * char_w + 16.0).max(content_rect.width);
+        let sample = renderer.measure_text("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 13.0).0;
+        let char_w = (sample / 62.0).max(1.0);
+        if (state.measured_char_w - char_w).abs() > 0.01 {
+            let state_id_m = self.state_id;
+            let cw = char_w;
+            update_system_state(|s| {
+                let mut ns = s.clone();
+                if let Some(guard) = ns.get_component_state::<EditorState>(state_id_m) && let Ok(guard)=guard.read() {
+                    let mut st = (*guard).clone();
+                    st.measured_char_w = cw;
+                    ns.set_component_state(state_id_m, st);
+                }
+                ns
+            });
+        }
+        let max_line_w = lines.iter().map(|l| renderer.measure_text(l, 13.0).0).fold(0.0f32, f32::max);
+        let content_w_px = (max_line_w + 16.0).max(content_rect.width);
         let max_scroll_x = (content_w_px - content_rect.width).max(0.0);
 
         // Keep cursor visible horizontally/vertically.
         let (cursor_line_cur, cursor_col_cur) = self.pos_to_line_col(state.cursor_pos);
-        let cursor_x_px = cursor_col_cur as f32 * char_w;
+        let cursor_line_text = lines.get(cursor_line_cur).cloned().unwrap_or_default();
+        let cursor_prefix: String = cursor_line_text.chars().take(cursor_col_cur).collect();
+        let cursor_x_px = renderer.measure_text(&cursor_prefix, 13.0).0;
+        let cursor_char_w = cursor_line_text.chars().nth(cursor_col_cur).map(|c| renderer.measure_text(&c.to_string(), 13.0).0.max(char_w*0.5)).unwrap_or(char_w);
         if cursor_x_px < state.scroll_x {
             state.scroll_x = cursor_x_px;
         }
-        if cursor_x_px + char_w > state.scroll_x + content_rect.width {
-            state.scroll_x = (cursor_x_px + char_w - content_rect.width).max(0.0);
+        if cursor_x_px + cursor_char_w > state.scroll_x + content_rect.width {
+            state.scroll_x = (cursor_x_px + cursor_char_w - content_rect.width).max(0.0);
         }
         state.scroll_x = state.scroll_x.clamp(0.0, max_scroll_x);
         if (cursor_line_cur as u32) < state.scroll_offset {
@@ -581,7 +641,7 @@ impl View for TextEditor {
             if line_idx < lines.len() {
                 let line_text = lines[line_idx];
 
-                // Selection background
+                // Selection background (proportional)
                 if let Some((sel_start, sel_end)) = self.selection_range(&state) {
                     let line_start_byte = self.line_col_to_pos(line_idx, 0);
                     let line_end_byte = line_start_byte + line_text.len();
@@ -589,57 +649,30 @@ impl View for TextEditor {
                     let sel_in_line_end = sel_end.min(line_end_byte);
                     if sel_in_line_start < sel_in_line_end {
                         let pre_sel_col = self.pos_to_line_col(sel_in_line_start).1;
-                        let post_sel_col = self
-                            .pos_to_line_col(sel_in_line_end)
-                            .1
-                            .min(pre_sel_col + line_text.len());
-                        let sel_x = content_rect.x + pre_sel_col as f32 * char_w - state.scroll_x;
-                        let sel_w = (post_sel_col - pre_sel_col) as f32 * char_w;
+                        let post_sel_col = self.pos_to_line_col(sel_in_line_end).1;
+                        let pre: String = line_text.chars().take(pre_sel_col).collect();
+                        let sel: String = line_text.chars().skip(pre_sel_col).take(post_sel_col.saturating_sub(pre_sel_col)).collect();
+                        let sel_x = content_rect.x + renderer.measure_text(&pre, 13.0).0 - state.scroll_x;
+                        let sel_w = renderer.measure_text(&sel, 13.0).0;
                         renderer.fill_rect(
-                            Rect {
-                                x: sel_x,
-                                y,
-                                width: sel_w.max(2.0),
-                                height: line_h,
-                            },
-                            [
-                                theme::accent()[0],
-                                theme::accent()[1],
-                                theme::accent()[2],
-                                0.3,
-                            ],
+                            Rect { x: sel_x, y, width: sel_w.max(2.0), height: line_h },
+                            [theme::accent()[0], theme::accent()[1], theme::accent()[2], 0.3],
                         );
                     }
                 }
 
                 if !line_text.is_empty() {
-                    renderer.draw_text_raw(
-                        line_text,
-                        content_rect.x - state.scroll_x,
-                        y + 3.0,
-                        13.0,
-                        theme::text(),
-                    );
+                    renderer.draw_text_raw(line_text, content_rect.x - state.scroll_x, y + 3.0, 13.0, theme::text());
                 }
 
-                // Cursor
+                // Cursor (proportional)
                 if self.is_focused {
                     let (cursor_line, cursor_col) = self.pos_to_line_col(state.cursor_pos);
                     if cursor_line == line_idx {
-                        let cursor_x = content_rect.x + cursor_col as f32 * char_w - state.scroll_x;
-                        renderer.draw_line(
-                            cursor_x,
-                            y + 1.0,
-                            cursor_x,
-                            y + line_h - 2.0,
-                            [
-                                theme::accent()[0],
-                                theme::accent()[1],
-                                theme::accent()[2],
-                                1.0,
-                            ],
-                            2.0,
-                        );
+                        let pre: String = line_text.chars().take(cursor_col).collect();
+                        let cursor_x = content_rect.x + renderer.measure_text(&pre, 13.0).0 - state.scroll_x;
+                        renderer.draw_line(cursor_x, y + 1.0, cursor_x, y + line_h - 2.0,
+                            [theme::accent()[0], theme::accent()[1], theme::accent()[2], 1.0], 2.0);
                     }
                 }
             }
@@ -1179,6 +1212,7 @@ impl View for TextEditor {
                 Arc::new(move |event| {
                     if let cvkg_core::Event::PointerDown { x, y, .. } = event {
                         let sb_rect = Rect { x: rect.x + rect.width - 12.0, y: content_rect_for_mouse.y, width: 12.0, height: content_rect_for_mouse.height };
+                        let hsb_rect = Rect { x: content_rect_for_mouse.x, y: rect.y + editor_h - 12.0, width: content_rect_for_mouse.width, height: 12.0 };
                         if sb_rect.contains(x,y) {
                             update_system_state(|s| {
                                 let mut ns = s.clone();
@@ -1200,6 +1234,19 @@ impl View for TextEditor {
                             });
                             return;
                         }
+                        if hsb_rect.contains(x,y) {
+                            update_system_state(|s| {
+                                let mut ns = s.clone();
+                                if let Some(guard) = ns.get_component_state::<EditorState>(state_id) && let Ok(guard)=guard.read() {
+                                    let mut st = (*guard).clone();
+                                    st.hscroll_drag = true;
+                                    st.hscroll_drag_grab = x - content_rect_for_mouse.x;
+                                    ns.set_component_state(state_id, st);
+                                }
+                                ns
+                            });
+                            return;
+                        }
                         if !content_rect_for_mouse.contains(x, y) {
                             return;
                         }
@@ -1210,7 +1257,7 @@ impl View for TextEditor {
                             {
                                 let mut st = (*guard).clone();
                                 let line_h = 18.0_f32;
-                                let char_w = 7.8_f32;
+                                let char_w = st.measured_char_w.max(1.0);
                                 let line_idx =
                                     ((y - content_rect_for_mouse.y) / line_h).floor().max(0.0)
                                         as usize;
@@ -1218,10 +1265,8 @@ impl View for TextEditor {
                                     .min(st.text.split('\n').count().saturating_sub(1));
                                 let line_text =
                                     st.text.split('\n').nth(line_idx).unwrap_or("").to_string();
-                                let col = (((x - content_rect_for_mouse.x + st.scroll_x) / char_w)
-                                    .round())
-                                .max(0.0) as usize;
-                                let col = col.min(line_text.chars().count());
+                                let local_x = (x - content_rect_for_mouse.x + st.scroll_x).max(0.0);
+                                let col = x_to_col_heuristic(&line_text, local_x, char_w).min(line_text.chars().count());
                                 let pos = line_col_to_pos(&st.text, line_idx, col);
 
                                 let now = now_ms();
@@ -1285,11 +1330,24 @@ impl View for TextEditor {
                                     }
                                     return ns;
                                 }
+                                if st.hscroll_drag {
+                                    let max_line_w = st.text.split('\n').map(|l| col_to_x_heuristic(l, l.chars().count(), st.measured_char_w.max(1.0))).fold(0.0f32, f32::max);
+                                    let content_w_px = (max_line_w + 16.0).max(content_rect_for_mouse.width);
+                                    let max_scroll_x = (content_w_px - content_rect_for_mouse.width).max(0.0);
+                                    if max_scroll_x > 0.0 {
+                                        let sb_w = content_rect_for_mouse.width;
+                                        let thumb_w = (sb_w * (content_rect_for_mouse.width / content_w_px)).clamp(24.0, sb_w);
+                                        let new_thumb_x = (x - st.hscroll_drag_grab).clamp(0.0, (sb_w-thumb_w).max(0.0));
+                                        st.scroll_x = ((new_thumb_x / (sb_w-thumb_w).max(1.0)) * max_scroll_x).clamp(0.0, max_scroll_x);
+                                        ns.set_component_state(state_id, st);
+                                    }
+                                    return ns;
+                                }
                                 if !st.is_dragging {
                                     return ns;
                                 }
                                 let line_h = 18.0_f32;
-                                let char_w = 7.8_f32;
+                                let char_w = st.measured_char_w.max(1.0);
                                 // Drag-autoscroll when selecting beyond viewport.
                                 let top = content_rect_for_mouse.y;
                                 let bottom = content_rect_for_mouse.y + content_rect_for_mouse.height;
@@ -1307,17 +1365,15 @@ impl View for TextEditor {
                                     .min(st.text.split('\n').count().saturating_sub(1));
                                 let line_text =
                                     st.text.split('\n').nth(line_idx).unwrap_or("").to_string();
-                                let col = (((x - content_rect_for_mouse.x + st.scroll_x) / char_w)
-                                    .round())
-                                .max(0.0) as usize;
-                                let col = col.min(line_text.chars().count());
+                                let local_x = (x - content_rect_for_mouse.x + st.scroll_x).max(0.0);
+                                let col = x_to_col_heuristic(&line_text, local_x, char_w).min(line_text.chars().count());
                                 st.cursor_pos = line_col_to_pos(&st.text, line_idx, col);
 
-                                // Horizontal autoscroll
+                                // Horizontal autoscroll (proportional approx)
                                 let left = content_rect_for_mouse.x;
                                 let right = content_rect_for_mouse.x + content_rect_for_mouse.width;
-                                if x < left { st.scroll_x = (st.scroll_x - 12.0).max(0.0); }
-                                else if x > right { st.scroll_x += 12.0; }
+                                if x < left { st.scroll_x = (st.scroll_x - char_w * 2.0).max(0.0); }
+                                else if x > right { st.scroll_x += char_w * 2.0; }
 
                                 ns.set_component_state(state_id, st);
                             }
@@ -1338,6 +1394,7 @@ impl View for TextEditor {
                         {
                             let mut st = (*guard).clone();
                             if st.vscroll_drag { st.vscroll_drag = false; ns.set_component_state(state_id, st); return ns; }
+                            if st.hscroll_drag { st.hscroll_drag = false; ns.set_component_state(state_id, st); return ns; }
                             if st.is_dragging {
                                 st.is_dragging = false;
                                 if st.selection_anchor == Some(st.cursor_pos) {
