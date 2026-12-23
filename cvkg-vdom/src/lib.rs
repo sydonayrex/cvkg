@@ -57,6 +57,8 @@ pub struct VDom {
     pub captured_node: std::sync::Mutex<Option<NodeId>>,
     /// Currently hovered node for pointer events
     pub hovered_node: std::sync::Mutex<Option<NodeId>>,
+    /// Focus traps (modal/popup order stacks); innermost trap confines Tab cycling.
+    pub focus_traps: std::sync::Mutex<Vec<Vec<NodeId>>>,
     /// Centralized event handlers for efficient delegation
     pub event_handlers: NodeEventHandlerMap,
 }
@@ -77,6 +79,7 @@ impl VDom {
             focused_node: std::sync::Mutex::new(None),
             captured_node: std::sync::Mutex::new(None),
             hovered_node: std::sync::Mutex::new(None),
+            focus_traps: std::sync::Mutex::new(Vec::new()),
             event_handlers: HashMap::new(),
         }
     }
@@ -993,11 +996,36 @@ impl VDom {
         }
     }
 
+    /// Push a focus trap: while active, Tab cycling is confined to `nodes`.
+    /// Used for modals/popups (e.g. command palette overlays).
+    pub fn push_focus_trap(&self, nodes: Vec<NodeId>) {
+        if let Ok(mut traps) = self.focus_traps.lock() {
+            traps.push(nodes);
+        }
+    }
+
+    /// Pop the innermost focus trap; returns the removed order (or None).
+    pub fn pop_focus_trap(&self) -> Option<Vec<NodeId>> {
+        self.focus_traps.lock().ok().and_then(|mut traps| traps.pop())
+    }
+
+    /// Number of active focus traps.
+    pub fn trap_count(&self) -> usize {
+        self.focus_traps.lock().map(|t| t.len()).unwrap_or(0)
+    }
+
     /// Build the document-order (DFS pre-order) list of node IDs.
+    /// When a focus trap is active, the order is confined to the trap's nodes
+    /// (document order preserved); an empty trap yields an empty order.
     fn build_focus_order(&self) -> Vec<NodeId> {
         let mut order = Vec::new();
         if let Some(root_id) = self.root {
             self.dfs_pre_order(root_id, &mut order);
+        }
+        if let Ok(traps) = self.focus_traps.lock() {
+            if let Some(innermost) = traps.last() {
+                order.retain(|id| innermost.contains(id));
+            }
         }
         order
     }
@@ -1135,6 +1163,7 @@ impl VNodeRenderer {
             focused_node: std::sync::Mutex::new(None),
             captured_node: std::sync::Mutex::new(None),
             hovered_node: std::sync::Mutex::new(None),
+            focus_traps: std::sync::Mutex::new(Vec::new()),
             event_handlers: self.event_handlers,
         }
     }

@@ -58,6 +58,10 @@ path = "tests/nodal_coordinates_tests.rs"
 name = "gpu_event_wiring_tests"
 path = "tests/gpu_event_wiring_tests.rs"
 
+[[test]]
+name = "focus_trap_tests"
+path = "tests/focus_trap_tests.rs"
+
 [dependencies]
 cvkg-materials.workspace = true
 cvkg-runic-text.workspace = true
