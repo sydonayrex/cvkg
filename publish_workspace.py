@@ -131,13 +131,24 @@ def prepare_for_publish(cargo_path, workspace_packages, private_crates):
             if is_private:
                 continue
 
-            # Relax version for workspace packages
+            # Relax version for workspace packages, in both forms:
+            #   cvkg-x = "0.4.8"
+            #   cvkg-x = { path = "...", version = "0.4.8" }
             pkg_names = '|'.join(re.escape(p) for p in workspace_packages)
             relaxed = re.sub(
                 rf'^(\s*(?:{pkg_names})(?:[.\-][a-z0-9-]+)?)(\s*=\s*)".*"$',
                 r'\1\2">=0.3.1"',
                 line
             )
+            if re.match(
+                rf'^\s*(?:{pkg_names})(?:[.\-][a-z0-9-]+)?\s*=\s*\{{',
+                relaxed,
+            ):
+                relaxed = re.sub(
+                    r'version\s*=\s*"[^"]*"',
+                    'version = ">=0.3.1"',
+                    relaxed,
+                )
             new_lines.append(relaxed)
         else:
             new_lines.append(line)
