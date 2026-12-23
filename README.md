@@ -175,7 +175,7 @@ CVKG is for developers who need custom-drawn interfaces with GPU performance but
 - **WGSL is the source of truth.** Shaders live in `cvkg-render-gpu/src/shaders/*.wgsl` and are included as Rust strings from `cvkg-render-gpu/src/lib.rs`. Runtime material functions are generated from `MaterialGraph` definitions in `cvkg-render-gpu/src/material.rs`.
 - **Composed programs are validated in CI.** The renderer assembles a shared preamble, material body, effect modules and generated material code into one shader module per pipeline (`cvkg-render-gpu/src/shader_composition.rs`). Tests parse and validate every composed variant with naga for both the native and wasm shader sets. See [docs/quality/shader-validation.md](docs/quality/shader-validation.md).
 - **SPIR-V is out of scope.** There are no hand-authored `.spv`/`.spvasm` files and no in-repo SPIR-V generation. `naga`/`wgpu` are built with SPIR-V capabilities enabled, but that is not a supported artifact path and has no golden tests. Backend translation (Vulkan/Metal/DX12/WebGPU) happens inside wgpu/Naga at runtime; CVKG does not ship or audit backend IR.
-- **Web limitation:** WebGL2/WebGPU on wasm32 uses separate single-texture shader variants because binding arrays are unavailable. The wasm shaders are validated by naga on the host, but browser-level runtime verification is still outstanding (see [docs/platform/webkit-compatibility.md](docs/platform/webkit-compatibility.md)).
+- **Web limitation:** WebGL2/WebGPU on wasm32 uses separate single-texture shader variants because binding arrays are unavailable. The wasm shaders are validated by naga on the host, and a Chromium DOM smoke runs the built wasm in CI. Pixel-level verification and WebKit remain outstanding (see [docs/platform/webkit-compatibility.md](docs/platform/webkit-compatibility.md)).
 
 ## Where it runs
 
@@ -226,7 +226,7 @@ python3 scripts/check_api_contract.py
 python3 scripts/check_book.py
 ```
 
-CI runs on every push to `main` and every pull request (`.github/workflows/ci.yml`), along with shader validation, a wasm32 workspace check and a desktop smoke job.
+CI runs on every push to `main` and every pull request: the check/test/clippy/fmt gate plus shader validation, a wasm32 workspace check and a desktop smoke job (`.github/workflows/ci.yml`), and the Chromium browser smoke of the wasm demo (`.github/workflows/browser-matrix.yml`).
 
 ## License
 
