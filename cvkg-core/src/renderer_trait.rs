@@ -46,8 +46,53 @@ pub struct TextLayout {
 
 impl TextLayout {
     pub fn simple(text: &str, width: f32, height: f32) -> Self {
-        let glyphs = text.chars().enumerate().map(|(i, _)| ShapedGlyph { cluster: i, x_advance: 0.0, x_offset: 0.0, y_offset: 0.0 }).collect();
-        Self { runs: vec![GlyphRun { text: text.to_string(), glyphs, width, height, rtl: false }], width, height }
+        let glyphs = text
+            .chars()
+            .enumerate()
+            .map(|(i, _)| ShapedGlyph {
+                cluster: i,
+                x_advance: 0.0,
+                x_offset: 0.0,
+                y_offset: 0.0,
+            })
+            .collect();
+        Self {
+            runs: vec![GlyphRun {
+                text: text.to_string(),
+                glyphs,
+                width,
+                height,
+                rtl: false,
+            }],
+            width,
+            height,
+        }
+    }
+
+    pub fn hit_test_x(&self, x: f32) -> usize {
+        let mut best_byte = 0usize;
+        let mut best_dist = x.abs();
+        for run in &self.runs {
+            for g in &run.glyphs {
+                let d = (g.x_offset - x).abs();
+                if d < best_dist { best_dist = d; best_byte = g.cluster; }
+                let right = g.x_offset + g.x_advance;
+                let d2 = (right - x).abs();
+                if d2 < best_dist { best_dist = d2; best_byte = g.cluster + run.text[g.cluster..].chars().next().map(|c| c.len_utf8()).unwrap_or(0); }
+            }
+            let d_end = (run.width - x).abs();
+            if d_end < best_dist { best_dist = d_end; best_byte = run.text.len(); }
+        }
+        best_byte.min(self.runs.first().map(|r| r.text.len()).unwrap_or(0))
+    }
+
+    pub fn x_for_byte(&self, byte: usize) -> f32 {
+        for run in &self.runs {
+            if byte == 0 { return 0.0; }
+            if byte >= run.text.len() { return run.width; }
+            for g in &run.glyphs { if g.cluster == byte { return g.x_offset; } }
+        }
+        self.width
     }
 }
 
@@ -370,26 +415,26 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
         1.0
     }
 
-    /// Scoped text-layout API (glyph-run model). Default falls back to width measurement.
+    /// Scoped text-layout API (glyph-run model). Fallback uses measurement (no shaping/bidi backend yet).
     fn layout_text(&mut self, text: &str, size: f32) -> TextLayout {
         let (w, h) = self.measure_text(text, size);
-        TextLayout::simple(text, w, h)
+        let mut glyphs = Vec::new();
+        let mut prev_w = 0.0f32;
+        let mut byte_idx = 0usize;
+        for ch in text.chars() {
+            let mut prefix = text[..byte_idx].to_string();
+            prefix.push(ch);
+            let next_w = self.measure_text(&prefix, size).0;
+            glyphs.push(ShapedGlyph { cluster: byte_idx, x_advance: (next_w - prev_w).max(0.0), x_offset: prev_w, y_offset: 0.0 });
+            prev_w = next_w;
+            byte_idx += ch.len_utf8();
+        }
+        TextLayout { runs: vec![GlyphRun { text: text.to_string(), glyphs, width: w, height: h, rtl: false }], width: w, height: h }
     }
 
-    /// Hit-test x offset within laid out text to a char/cluster index.
+    /// Hit-test x offset within laid out text to a byte/cluster index.
     fn hit_test_text(&mut self, text: &str, size: f32, x: f32) -> usize {
-        let chars: Vec<char> = text.chars().collect();
-        if chars.is_empty() { return 0; }
-        let mut best = 0usize;
-        let mut best_dist = f32::MAX;
-        for i in 0..=chars.len() {
-            let prefix: String = chars.iter().take(i).collect();
-            let px = self.measure_text(&prefix, size).0;
-            let d = (px - x).abs();
-            if d < best_dist { best_dist = d; best = i; }
-        }
-        // convert char index to byte index
-        text.chars().take(best).map(|c| c.len_utf8()).sum()
+        self.layout_text(text, size).hit_test_x(x)
     }
 
     fn shape_rich_text(
