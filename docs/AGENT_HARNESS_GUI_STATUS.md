@@ -10,19 +10,46 @@
 - **Agent chat wiring:** `AgentChat`/`InputBar` have controlled callbacks (`on_input_change`, `on_submit`, `on_stop`); `SuggestionChips` are clickable; `MessageList` supports wheel-scroll offset state.
 - **Command palette:** single keydown handler for typing/backspace/space/nav/enter/escape + paste handler (`cvkg-components/src/command_palette.rs`).
 - **Harness example:** `cvkg/examples/agentic_harness_shell.rs` composes docked panels (file tree + editor + chat + command palette) with mock state wiring (file selection updates editor/context, chat submit appends mock response, suggestion click fills input, palette commands mutate state).
+- **Editor gestures:** double-click word select, triple-click line select, drag selection with viewport-edge autoscroll, and scrollbar-thumb dragging in `TextEditor`/`Textarea` (tested in `cvkg-components/tests/editor_interaction.rs`).
+- **Proportional text layout:** glyph-run boundary tables replace fixed-width hit-testing in `Input`/`Textarea`/`TextEditor` (`cvkg_core::TextLayout` + `layout_text`), with caret/selection placement at measured widths.
+- **IME:** preedit storage/rendering and commit-to-text in `Input`/`Textarea`/`TextEditor` (`Event::Ime`/`Event::ImePreedit`).
+- **Bidi runs:** `cvkg_core::split_runs` splits text into directional runs; editor selection rects are emitted per run and mirrored for RTL lines.
+- **Multi-caret:** Ctrl/Alt+Click adds carets in `TextEditor`; edits apply at all carets (additive `extra_carets` state).
+- **Focus graph:** `cvkg_core::FocusManager` gained `save_focus`/`restore_focus` cookies; VDOM gained `push_focus_trap`/`pop_focus_trap` (Tab confined to traps). Harness popups now use the manager instead of ad-hoc focus strings.
+- **Streaming SDK:** `cvkg_components::streaming` — auth headers, bounded reconnect with backoff, structured JSON events (`Delta`/`ToolCall`/`Done`/`Error`/`Unknown`), cooperative cancellation, typed error taxonomy, bounded-channel backpressure. The harness example consumes it (no raw `TcpStream`).
+- **Transcript virtualization:** `MessageList` measures message heights via `renderer.measure_text` with a system-state cache; `cvkg_core::compute_virtual_list_window_variable` windows by prefix sums.
+- **Highlighting seam:** `cvkg_components::highlight::HighlightProvider` trait lets app-layer engines (tree-sitter, LSP semantic tokens) plug into `TextEditor`; built-in highlighter remains as default.
+- **Wheel-event fix:** component wheel handlers now register the canonical `"pointerwheel"` event name (previously `"wheel"`, which never matched dispatch).
 
-## Still limited / app-layer
+## Still limited
 
-- **Text editing completeness:** no full mouse caret placement/drag selection, Shift-selection model across all editors, horizontal scroll/scrollbars, or complete undo/selection semantics for `Textarea`/`Input`/`TextEditor`. (Typing/IME/paste basics work.)
-- **Focus contract:** no unified VDOM/component focus capture-restore; Tab handling is window-focus-manager based.
-- **Chat:** no true streaming transport/token append model (mock append only), no virtualized transcript measurement, model picker not interactive.
+- **Bidi:** `split_runs` covers common cases (Hebrew/Arabic/Latin/digits + neutrals); full UAX#9 embedding levels and mirrored-pair shaping remain out of scope.
+- **Multi-caret:** minimal (add caret, apply edits); no caret-column tracking or find-all semantics.
+- **Model picker:** not interactive in the harness example.
+
+## Integration (app-layer — per DoD, not CVKG-core blockers)
+
+CVKG exposes hooks; the app owns the heavy integrations (see
+`plans/remaining-open-items-plan-2026-12-22.md` WS-A1):
+
+| Item | CVKG provides | App provides |
+|---|---|---|
+| Real PTY terminal | `PtyTerminal` component slot + resize/scroll events | PTY spawn, escape-sequence parsing |
+| LSP integration | document-change hooks from editors (range info) | LSP client, diagnostics rendering |
+| Syntax highlighting | `highlight::HighlightProvider` seam on `TextEditor` | tree-sitter / semantic-token engine |
+| Diff/git workflow | layout primitives for two-pane views | git plumbing, hunk navigation |
+| Packaging/signing | — | release engineering |
+
 - **Platform services:** file dialogs available via `cvkg::core::FileDialog` but no dedicated example; native OS menus not provided.
-- **Not provided by CVKG (app-layer):** PTY/terminal, LSP, syntax highlighting, diff/git workflow, packaging/signing.
 
 ## Verification
 
-- `cargo check -p cvkg-render-native` passes.
-- `cargo check -p cvkg-components` passes.
-- `cargo check -p cvkg --features native --example counter` passes.
+- `cargo check --workspace` passes.
 - `cargo check -p cvkg --features native --example agentic_harness_shell` passes.
-- Native tests: `native_run_config_defaults_are_sane`, `shortcut_decision_values_exist`.
+- Test suites added/extended (all green):
+  - `cargo test -p cvkg-core --test focus_graph` (focus cookies, traps, registration order).
+  - `cargo test -p cvkg-core --test bidi_tests` (incl. `split_runs`).
+  - `cargo test -p cvkg-vdom --test focus_trap_tests` (trap-confined cycling).
+  - `cargo test -p cvkg-components --test streaming_tests` (mock SSE server: deltas, tool calls, errors, cancel, retry exhaustion, backpressure, auth).
+  - `cargo test -p cvkg-components --test editor_interaction` (word/line select, drag selection + autoscroll, scrollbar thumbs, IME preedit/commit, Ctrl+Click carets, wheel).
+  - `cargo test -p cvkg-components --lib multi_caret highlight` (state-level caret/edit logic, highlight seam).
