@@ -55,6 +55,7 @@
       "cvkg-telemetry",
       "adele-web-demo",
       "niflheim-wasi-demo",
+      "niflheim-web-demo",
       "berserker"
     ]
   },

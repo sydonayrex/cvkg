@@ -1,0 +1,29 @@
+[package]
+name = "niflheim-web-demo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "WASM showcase of the CVKG component suite rendered into a browser canvas"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+cvkg-core.workspace = true
+cvkg-components.workspace = true
+cvkg-render-software.workspace = true
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+console_error_panic_hook = "0.1"
+js-sys = "0.3"
+log = "0.4"
+console_log = "1.0"
+web-sys = { version = "0.3", features = [
+    "Window",
+    "Document",
+    "Element",
+    "HtmlCanvasElement",
+    "CanvasRenderingContext2d",
+    "ImageData",
+] }

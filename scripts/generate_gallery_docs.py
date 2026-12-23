@@ -154,7 +154,7 @@ def main() -> None:
     ]
     for name, category, description in unique:
         reg.append(
-            "        ComponentMeta::new("
+            "        ComponentMeta::docs_only("
             f"{rust_string(name)}, {rust_string(category)}, {rust_string(description)}, docs_only),"
         )
     reg += ["    ]", "}", ""]

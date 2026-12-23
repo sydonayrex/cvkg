@@ -244,6 +244,10 @@ pub mod deadzone {
     /// Values within `threshold` of 0.0 are clamped to 0.0.
     /// Values at full deflection (±1.0) are preserved.
     pub fn apply(value: f32, threshold: f32) -> f32 {
+        // A threshold at or above full deflection has no usable range.
+        if threshold.is_nan() || threshold >= 1.0 {
+            return 0.0;
+        }
         if value.abs() <= threshold {
             0.0
         } else {
@@ -263,6 +267,9 @@ pub mod deadzone {
         if x.is_nan() || y.is_nan() {
             return (f32::NAN, f32::NAN);
         }
+        if threshold.is_nan() || threshold >= 1.0 {
+            return (0.0, 0.0);
+        }
         let mag = (x * x + y * y).sqrt();
         if mag <= threshold || mag == 0.0 {
             (0.0, 0.0)
@@ -273,6 +280,30 @@ pub mod deadzone {
             let scale = new_mag / mag;
             (x * scale, y * scale)
         }
+    }
+}
+
+#[cfg(test)]
+mod deadzone_tests {
+    use super::deadzone;
+
+    #[test]
+    fn threshold_at_full_deflection_is_safe() {
+        assert_eq!(deadzone::apply(0.5, 1.0), 0.0);
+        assert_eq!(deadzone::apply(0.5, 2.0), 0.0);
+        assert_eq!(deadzone::radial(0.5, 0.5, 1.0), (0.0, 0.0));
+        assert!(
+            deadzone::apply(f32::NAN, 0.2).is_nan(),
+            "NaN passes through like radial"
+        );
+    }
+
+    #[test]
+    fn normal_threshold_rescales() {
+        assert_eq!(deadzone::apply(0.2, 0.2), 0.0);
+        assert!((deadzone::apply(1.0, 0.2) - 1.0).abs() < 1e-6);
+        let (x, y) = deadzone::radial(1.0, 0.0, 0.5);
+        assert!(x > 0.99 && y.abs() < 1e-6);
     }
 }
 

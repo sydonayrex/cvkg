@@ -169,6 +169,8 @@ pub struct SoftwareRenderer {
     /// Memoize cache: tracks (id, data_hash) of the last memoized render.
     /// If the same id+hash is seen again, the render is skipped.
     memoize_cache: Option<(u64, u64)>,
+    /// Absolute origin of each pushed VDOM node (nodal translation stack).
+    vnode_stack: Vec<(f32, f32)>,
 }
 
 impl SoftwareRenderer {
@@ -186,6 +188,7 @@ impl SoftwareRenderer {
                 engine
             },
             memoize_cache: None,
+            vnode_stack: Vec::new(),
         }
     }
 
@@ -203,12 +206,18 @@ impl SoftwareRenderer {
                 engine
             },
             memoize_cache: None,
+            vnode_stack: Vec::new(),
         }
     }
 
     /// Returns a reference to the internal framebuffer.
     pub fn framebuffer(&self) -> &Framebuffer {
         &self.fb
+    }
+
+    /// Returns the framebuffer mutably, for hosts that composite into it.
+    pub fn framebuffer_mut(&mut self) -> &mut Framebuffer {
+        &mut self.fb
     }
 
     /// Returns the width of the framebuffer.
@@ -219,6 +228,22 @@ impl SoftwareRenderer {
     /// Returns the height of the framebuffer.
     pub fn height(&self) -> u32 {
         self.fb.height()
+    }
+
+    /// The absolute translation of the innermost pushed VDOM node.
+    fn translation(&self) -> (f32, f32) {
+        self.vnode_stack.last().copied().unwrap_or((0.0, 0.0))
+    }
+
+    /// Translate a rect by the current VDOM translation.
+    fn offset_rect(&self, rect: Rect) -> Rect {
+        let (dx, dy) = self.translation();
+        Rect {
+            x: rect.x + dx,
+            y: rect.y + dy,
+            width: rect.width,
+            height: rect.height,
+        }
     }
 
     fn fill_rect_internal(&mut self, rect: Rect, color: [f32; 4]) {
@@ -241,15 +266,21 @@ impl SoftwareRenderer {
         let x1 = (rect.x + rect.width).min(self.fb.width() as f32) as u32;
         let y1 = (rect.y + rect.height).min(self.fb.height() as f32) as u32;
 
+        let cx = rect.x + rect.width * 0.5;
+        let cy = rect.y + rect.height * 0.5;
+        let hw = rect.width * 0.5 - r;
+        let hh = rect.height * 0.5 - r;
+
         for py in y0..y1 {
             for px in x0..x1 {
                 let fx = px as f32 + 0.5;
                 let fy = py as f32 + 0.5;
-                // SDF for rounded rect: distance from point to rect edge, minus radius
-                let dx = (fx - rect.x).max(rect.x + rect.width - fx).max(0.0) - rect.width * 0.5;
-                let dy = (fy - rect.y).max(rect.y + rect.height - fy).max(0.0) - rect.height * 0.5;
-                // Clamp to zero inside the rect
-                let d = (dx.max(0.0) * dx.max(0.0) + dy.max(0.0) * dy.max(0.0)).sqrt() - r;
+                // Signed distance to a rounded box: distance to the inner box,
+                // clamped, plus the radius. Negative means inside.
+                let qx = (fx - cx).abs() - hw;
+                let qy = (fy - cy).abs() - hh;
+                let outside = (qx.max(0.0) * qx.max(0.0) + qy.max(0.0) * qy.max(0.0)).sqrt();
+                let d = outside + qx.max(qy).min(0.0) - r;
                 if d <= 0.0 {
                     let alpha = if d > -1.0 {
                         (1.0 + d).clamp(0.0, 1.0)
@@ -292,15 +323,27 @@ impl ElapsedTime for SoftwareRenderer {
 impl cvkg_core::RendererErrorHandler for SoftwareRenderer {}
 
 impl Renderer for SoftwareRenderer {
+    fn push_vnode(&mut self, rect: Rect, _name: &'static str) {
+        let (dx, dy) = self.translation();
+        self.vnode_stack.push((dx + rect.x, dy + rect.y));
+    }
+
+    fn pop_vnode(&mut self) {
+        self.vnode_stack.pop();
+    }
+
     fn fill_rect(&mut self, rect: Rect, color: [f32; 4]) {
+        let rect = self.offset_rect(rect);
         self.fill_rect_internal(rect, color);
     }
 
     fn fill_rounded_rect(&mut self, rect: Rect, radius: f32, color: [f32; 4]) {
+        let rect = self.offset_rect(rect);
         self.fill_rounded_rect_internal(rect, radius, color);
     }
 
     fn fill_ellipse(&mut self, rect: Rect, color: [f32; 4]) {
+        let rect = self.offset_rect(rect);
         let cx = rect.x + rect.width * 0.5;
         let cy = rect.y + rect.height * 0.5;
         let rx = rect.width * 0.5;
@@ -336,6 +379,7 @@ impl Renderer for SoftwareRenderer {
     }
 
     fn fill_glass_rect(&mut self, rect: Rect, radius: f32, blur_radius: f32) {
+        let rect = self.offset_rect(rect);
         // No GPU blur -- degrade to semi-transparent solid with slight alpha boost
         let alpha = (0.3 + blur_radius * 0.01).min(0.8);
         let tint = [1.0, 1.0, 1.0, alpha];
@@ -349,12 +393,14 @@ impl Renderer for SoftwareRenderer {
         blur_radius: f32,
         glass_intensity: f32,
     ) {
+        let rect = self.offset_rect(rect);
         let alpha = (0.3 + blur_radius * 0.01 * glass_intensity).min(0.8) * glass_intensity;
         let tint = [1.0, 1.0, 1.0, alpha];
         self.fill_rounded_rect_internal(rect, radius, tint);
     }
 
     fn stroke_rect(&mut self, rect: Rect, color: [f32; 4], stroke_width: f32) {
+        let rect = self.offset_rect(rect);
         let sw = stroke_width.max(0.5);
         // Top
         self.fill_rect_internal(
@@ -399,6 +445,7 @@ impl Renderer for SoftwareRenderer {
     }
 
     fn stroke_rounded_rect(&mut self, rect: Rect, radius: f32, color: [f32; 4], stroke_width: f32) {
+        let rect = self.offset_rect(rect);
         let r = radius.min(rect.width * 0.5).min(rect.height * 0.5);
         let sw = stroke_width.max(0.5);
         let x0 = rect.x.max(0.0) as u32;
@@ -431,6 +478,7 @@ impl Renderer for SoftwareRenderer {
     }
 
     fn stroke_ellipse(&mut self, rect: Rect, color: [f32; 4], stroke_width: f32) {
+        let rect = self.offset_rect(rect);
         let cx = rect.x + rect.width * 0.5;
         let cy = rect.y + rect.height * 0.5;
         let rx = rect.width * 0.5;
@@ -452,9 +500,17 @@ impl Renderer for SoftwareRenderer {
                 let fy = py as f32 + 0.5;
                 let dx = (fx - cx) / rx;
                 let dy = (fy - cy) / ry;
-                let dist = dx * dx + dy * dy;
-                if dist <= 1.0 && dist >= (1.0 - sw / rx.max(ry)).powi(2) {
-                    self.fb.blend_pixel(px, py, color);
+                let edge = (dx * dx + dy * dy).sqrt();
+                let band = sw / rx.max(ry);
+                let inner = 1.0 - band;
+                // Coverage fades over one band width at both edges.
+                let outer_coverage = ((1.0 - edge) / band + 0.5).clamp(0.0, 1.0);
+                let inner_coverage = ((edge - inner) / band + 0.5).clamp(0.0, 1.0);
+                let coverage = outer_coverage.min(inner_coverage);
+                if coverage > 0.0 {
+                    let mut c = color;
+                    c[3] *= coverage;
+                    self.fb.blend_pixel(px, py, c);
                 }
             }
         }
@@ -469,6 +525,8 @@ impl Renderer for SoftwareRenderer {
         color: [f32; 4],
         stroke_width: f32,
     ) {
+        let (dx, dy) = self.translation();
+        let (x1, y1, x2, y2) = (x1 + dx, y1 + dy, x2 + dx, y2 + dy);
         // Simple Bresenham-like line drawing (no AA for speed)
         let dx = (x2 - x1).abs();
         let dy = (y2 - y1).abs();
@@ -498,6 +556,7 @@ impl Renderer for SoftwareRenderer {
         width: f32,
         color: [f32; 4],
     ) {
+        let rect = self.offset_rect(rect);
         let ring_rect = Rect {
             x: rect.x - offset,
             y: rect.y - offset,
@@ -514,6 +573,7 @@ impl Renderer for SoftwareRenderer {
         end_color: [f32; 4],
         _angle: f32,
     ) {
+        let rect = self.offset_rect(rect);
         // NOTE: Angle parameter is currently ignored — gradient is always horizontal.
         // For vertical/diagonal gradients, implement angle rotation here.
         if _angle.abs() > 0.01 {
@@ -582,9 +642,84 @@ impl Renderer for SoftwareRenderer {
         }
     }
 
-    /// Renders pre-shaped text layout. (Stubbed out for software renderer fallback).
-    fn draw_shaped_text(&mut self, _text: &cvkg_runic_text::ShapedText, _x: f32, _y: f32) {
-        // Simple stub: software rendering of layout glyphs is not implemented
+    /// Renders pre-shaped text by rasterizing each glyph and blending its
+    /// coverage mask into the framebuffer.
+    fn draw_shaped_text(&mut self, text: &cvkg_runic_text::ShapedText, x: f32, y: f32) {
+        let (dx, dy) = self.translation();
+        let (x, y) = (x + dx, y + dy);
+        for glyph in &text.glyphs {
+            // The color of the span this glyph's cluster belongs to.
+            let byte_index = text
+                .grapheme_boundaries
+                .get(glyph.cluster as usize)
+                .copied()
+                .unwrap_or(0);
+            let mut color = [1.0f32, 1.0, 1.0, 1.0];
+            for span in &text.spans {
+                if byte_index >= span.byte_offset && byte_index < span.byte_offset + span.text.len()
+                {
+                    color = [
+                        span.style.color[0] as f32 / 255.0,
+                        span.style.color[1] as f32 / 255.0,
+                        span.style.color[2] as f32 / 255.0,
+                        span.style.color[3] as f32 / 255.0,
+                    ];
+                    break;
+                }
+            }
+
+            let Some(image) = self.text_engine.rasterize(glyph.cache_key) else {
+                continue;
+            };
+            if image.width == 0 || image.height == 0 {
+                continue;
+            }
+            let left = x + glyph.x + image.x_offset;
+            let top = y + glyph.y - image.y_offset;
+            let pixel_count = (image.width * image.height) as usize;
+            let is_rgba = image.data.len() >= pixel_count * 4;
+
+            for iy in 0..image.height {
+                for ix in 0..image.width {
+                    let index = (iy * image.width + ix) as usize;
+                    let (r, g, b, a) = if is_rgba {
+                        let at = index * 4;
+                        let mut alpha = image.data[at + 3];
+                        let channels = [image.data[at], image.data[at + 1], image.data[at + 2]];
+                        // The subpixel mask carries coverage in RGB with a zero
+                        // alpha byte; recover it as the GPU path does.
+                        if alpha == 0 && channels.iter().any(|c| *c > 0) {
+                            alpha = channels[0].max(channels[1]).max(channels[2]);
+                            (
+                                color[0],
+                                color[1],
+                                color[2],
+                                alpha as f32 / 255.0 * color[3],
+                            )
+                        } else {
+                            (
+                                channels[0] as f32 / 255.0,
+                                channels[1] as f32 / 255.0,
+                                channels[2] as f32 / 255.0,
+                                alpha as f32 / 255.0,
+                            )
+                        }
+                    } else {
+                        let coverage = image.data.get(index).copied().unwrap_or(0) as f32 / 255.0;
+                        (color[0], color[1], color[2], coverage * color[3])
+                    };
+                    if a <= 0.0 {
+                        continue;
+                    }
+                    let px = left + ix as f32;
+                    let py = top + iy as f32;
+                    if px < 0.0 || py < 0.0 {
+                        continue;
+                    }
+                    self.fb.blend_pixel(px as u32, py as u32, [r, g, b, a]);
+                }
+            }
+        }
     }
 
     fn draw_texture(&mut self, texture_id: u32, _rect: Rect) {
@@ -875,6 +1010,50 @@ mod tests {
             },
         );
         // Should not panic.
+    }
+
+    #[test]
+    fn shaped_text_probe() {
+        let mut r = SoftwareRenderer::new(200, 60);
+        let style = cvkg_runic_text::TextStyle::new("Inter", 20.0);
+        let spans = [cvkg_runic_text::TextSpan::new("Hi", style)];
+        let shaped = r
+            .shape_rich_text(
+                &spans,
+                None,
+                cvkg_runic_text::TextAlign::Start,
+                cvkg_runic_text::TextOverflow::Visible,
+            )
+            .expect("shaped");
+        assert!(!shaped.glyphs.is_empty(), "no glyphs");
+        let key = shaped.glyphs[0].cache_key;
+        assert!(
+            r.text_engine.rasterize(key).is_some(),
+            "rasterize returned None for {key}"
+        );
+        let before = r.framebuffer().pixels().to_vec();
+        r.draw_shaped_text(&shaped, 10.0, 30.0);
+        assert_ne!(
+            r.framebuffer().pixels(),
+            before.as_slice(),
+            "no pixels were drawn"
+        );
+    }
+
+    #[test]
+    fn rounded_rect_fills_the_whole_box_not_just_a_disc() {
+        let mut r = SoftwareRenderer::with_color(100, 60, [0.0, 0.0, 0.0, 1.0]);
+        r.fill_rounded_rect(Rect::new(0.0, 0.0, 100.0, 60.0), 10.0, [1.0, 1.0, 1.0, 1.0]);
+        let pixel = |x: u32, y: u32| {
+            let packed = r.framebuffer().pixels()[(y * 100 + x) as usize];
+            packed & 0xFF
+        };
+        // Center, top-edge middle and the inner corner are filled.
+        assert_eq!(pixel(50, 30), 255, "center");
+        assert_eq!(pixel(50, 1), 255, "top edge");
+        assert_eq!(pixel(20, 2), 255, "near the corner arc");
+        // The outside corner is not.
+        assert_eq!(pixel(0, 0), 0, "outside the corner");
     }
 
     #[test]

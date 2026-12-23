@@ -443,6 +443,16 @@ impl VDom {
         let mut source_indices = vec![-1; new_children.len()];
         let mut moved = false;
 
+        // Unkeyed children pair by their own order, not by the absolute child
+        // index: a keyed sibling moving must not shift which unkeyed node an
+        // unkeyed child is diffed against.
+        let old_unkeyed: Vec<NodeId> = old_children
+            .iter()
+            .filter(|id| self.nodes.get(id).map(|n| n.key.is_none()).unwrap_or(false))
+            .copied()
+            .collect();
+        let mut unkeyed_cursor = 0usize;
+
         for (i, new_child_id) in new_children.iter().enumerate() {
             let new_child = match other.nodes.get(new_child_id) {
                 Some(n) => n,
@@ -461,8 +471,9 @@ impl VDom {
                 } else {
                     patches.push(VDomPatch::Create(new_child.clone()));
                 }
-            } else if i < old_children.len() {
-                self.diff_node(old_children[i], *new_child_id, other, patches);
+            } else if let Some(old_child) = old_unkeyed.get(unkeyed_cursor) {
+                unkeyed_cursor += 1;
+                self.diff_node(*old_child, *new_child_id, other, patches);
             } else {
                 patches.push(VDomPatch::Create(new_child.clone()));
             }
@@ -491,13 +502,9 @@ impl VDom {
             patches.push(VDomPatch::Remove(id));
         }
 
-        // 5. Cleanup excess unkeyed old children
-        if old_children.len() > new_children.len() {
-            for id in old_children.iter().skip(new_children.len()) {
-                if self.nodes.get(id).is_some_and(|n| n.key.is_none()) {
-                    patches.push(VDomPatch::Remove(*id));
-                }
-            }
+        // 5. Cleanup unkeyed old children no new child paired with
+        for id in old_unkeyed.iter().skip(unkeyed_cursor) {
+            patches.push(VDomPatch::Remove(*id));
         }
     }
 

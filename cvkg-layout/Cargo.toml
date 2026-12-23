@@ -71,3 +71,7 @@ name = "layout_benches"
 path = "benches/layout_benches.rs"
 harness = false
 
+
+[[test]]
+name = "grid_measure"
+path = "tests/grid_measure.rs"

@@ -264,13 +264,13 @@ impl DatePicker {
         renderer.register_a11y("textbox", &lingua_tong::t("datepicker.label"));
 
         // Background
-        renderer.fill_rounded_rect(rect, RADIUS_MD, [0.06, 0.06, 0.08, 1.0]);
+        renderer.fill_rounded_rect(rect, RADIUS_MD, theme::surface());
         // Border
-        renderer.stroke_rounded_rect(rect, RADIUS_MD, [0.25, 0.25, 0.28, 1.0], 1.5);
+        renderer.stroke_rounded_rect(rect, RADIUS_MD, theme::border(), 1.5);
 
         // Date text
         let text = self.format_date();
-        let text_color = [1.0, 1.0, 1.0, 1.0];
+        let text_color = theme::text();
         let text_x = rect.x + 10.0;
         let text_y = rect.y + (rect.height - 14.0) / 2.0;
         renderer.draw_text_raw(&text, text_x, text_y, 14.0, text_color);
@@ -278,7 +278,13 @@ impl DatePicker {
         // Calendar icon on the right
         let icon_x = rect.x + rect.width - 28.0;
         let icon_y = rect.y + (rect.height - 14.0) / 2.0;
-        renderer.draw_text_raw("\u{1F4C5}", icon_x, icon_y, 14.0, [1.0, 1.0, 1.0, 0.8]);
+        renderer.draw_text_raw(
+            "\u{1F4C5}",
+            icon_x,
+            icon_y,
+            14.0,
+            theme::with_alpha(theme::text_muted(), 0.8),
+        );
 
         renderer.pop_vnode();
     }
@@ -325,8 +331,8 @@ impl DatePicker {
 
         // Semi-transparent backdrop behind the popover
         renderer.fill_rect(anchor_rect, theme::with_alpha(theme::bg(), 0.25));
-        renderer.fill_rounded_rect(pop_rect, RADIUS_XL, [0.05, 0.05, 0.07, 1.0]);
-        renderer.stroke_rounded_rect(pop_rect, RADIUS_XL, [0.25, 0.25, 0.28, 1.0], 1.5);
+        renderer.fill_rounded_rect(pop_rect, RADIUS_XL, theme::surface_elevated());
+        renderer.stroke_rounded_rect(pop_rect, RADIUS_XL, theme::border(), 1.5);
 
         let (display_month, display_year) = self.displayed_month_state();
 

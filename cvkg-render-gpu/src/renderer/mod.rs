@@ -1418,8 +1418,10 @@ impl GpuRenderer {
         crate::time_util::elapsed_since(&self.start_time)
     }
 
-    /// forge_headless -- Initializes Surtr without a window for visual regression testing.
-    pub async fn forge_headless(width: u32, height: u32) -> Self {
+    /// forge_headless -- Initializes Surtr without a window for visual
+    /// regression testing. Returns an error instead of panicking when no
+    /// adapter or device can be created, so callers can fall back.
+    pub async fn forge_headless(width: u32, height: u32) -> Result<Self, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::all(),
             flags: wgpu::InstanceFlags::default(),
@@ -1465,7 +1467,8 @@ impl GpuRenderer {
                 .ok();
         }
 
-        let adapter = adapter.expect("Failed to find a suitable GPU for Surtr");
+        let adapter =
+            adapter.ok_or_else(|| "Failed to find a suitable GPU for Surtr".to_string())?;
         let info = adapter.get_info();
         let caps =
             crate::subsystems::GpuCapabilities::detect(&info.name, format!("{:?}", info.backend));
@@ -1506,9 +1509,8 @@ impl GpuRenderer {
                     "[GPU] Failed to create headless device with tier {:?}: {e}",
                     tier
                 );
-                e
-            })
-            .expect("Failed to create Surtr device even after capability detection");
+                format!("Failed to create Surtr device even after capability detection: {e}")
+            })?;
 
         let instance = Arc::new(instance);
         let adapter = Arc::new(adapter);
@@ -1523,7 +1525,7 @@ impl GpuRenderer {
         let device = Arc::new(device);
         let queue = Arc::new(queue);
 
-        Self::forge_internal(
+        Ok(Self::forge_internal(
             instance,
             adapter,
             device,
@@ -1532,7 +1534,7 @@ impl GpuRenderer {
             None,
             Some((width, height, wgpu::TextureFormat::Rgba8UnormSrgb)),
         )
-        .await
+        .await)
     }
 
     /// Read back the headless output texture as RGBA8 pixels.

@@ -265,7 +265,17 @@ impl<V: View + Clone + 'static, C: View + Clone + 'static> View for Popover<V, C
 
         let id = self.id_hash;
         let is_open = self.is_open_state() || self.is_open;
-        let trigger_rect = rect;
+        // The trigger keeps its natural size; `rect` is the space available to
+        // the popover, not the trigger's bounds.
+        let trigger_size = self
+            .trigger
+            .intrinsic_size(renderer, cvkg_core::layout::SizeProposal::unspecified());
+        let trigger_rect = Rect {
+            x: rect.x,
+            y: rect.y,
+            width: trigger_size.width.min(rect.width),
+            height: trigger_size.height.min(rect.height),
+        };
 
         // 1. Render the trigger element.
         renderer.push_vnode(trigger_rect, "PopoverTrigger");
@@ -301,7 +311,7 @@ impl<V: View + Clone + 'static, C: View + Clone + 'static> View for Popover<V, C
             renderer.fill_rect(rect, theme::with_alpha(theme::bg(), 0.35));
 
             let position = self.resolve_position(trigger_rect, rect);
-            let pop_rect = self.popover_rect(trigger_rect, position);
+            let pop_rect = clamp_into(self.popover_rect(trigger_rect, position), rect, 8.0);
 
             // Raise the popover above the backdrop.
             renderer.set_z_index(500.0);
@@ -372,5 +382,19 @@ impl<V: View + Clone + 'static, C: View + Clone + 'static> View for Popover<V, C
 
     fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
         key == "Escape" && self.is_open
+    }
+}
+
+/// Keep a floating rect inside its container, leaving `margin` around it.
+fn clamp_into(inner: Rect, outer: Rect, margin: f32) -> Rect {
+    let min_x = outer.x + margin;
+    let min_y = outer.y + margin;
+    let max_x = (outer.x + outer.width - inner.width - margin).max(min_x);
+    let max_y = (outer.y + outer.height - inner.height - margin).max(min_y);
+    Rect {
+        x: inner.x.clamp(min_x, max_x),
+        y: inner.y.clamp(min_y, max_y),
+        width: inner.width,
+        height: inner.height,
     }
 }

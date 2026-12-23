@@ -990,6 +990,17 @@ impl Grid {
             }
         }
 
+        // Taffy leaves have no content, so their measured size must come from
+        // the child LayoutViews; otherwise every grid item lays out at 0x0.
+        let proposal = cvkg_core::layout::SizeProposal {
+            width: Some(bounds.width),
+            height: Some(bounds.height),
+        };
+        let child_sizes: Vec<cvkg_core::Size> = subviews
+            .iter()
+            .map(|child| child.size_that_fits(proposal, &[], cache))
+            .collect();
+
         let engine = TaffyLayoutEngine::get_or_insert_engine(cache);
         let mut child_nodes = Vec::with_capacity(subviews.len());
 
@@ -1086,9 +1097,26 @@ impl Grid {
                 .expect("taffy new_with_children failed (OOM or invalid style)")
         };
 
+        let measure_nodes = child_nodes.clone();
         engine
             .tree
-            .compute_layout(root_node, taffy::Size::MAX_CONTENT)
+            .compute_layout_with_measure(
+                root_node,
+                taffy::Size::MAX_CONTENT,
+                |known, _available, node, _context, _style| match measure_nodes
+                    .iter()
+                    .position(|candidate| *candidate == node)
+                {
+                    Some(index) => taffy::Size {
+                        width: known.width.unwrap_or(child_sizes[index].width),
+                        height: known.height.unwrap_or(child_sizes[index].height),
+                    },
+                    None => taffy::Size {
+                        width: known.width.unwrap_or(0.0),
+                        height: known.height.unwrap_or(0.0),
+                    },
+                },
+            )
             .unwrap_or_else(|e| {
                 tracing::warn!("[Layout] compute_layout failed: {e}, using zero rects");
             });

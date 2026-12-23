@@ -15,7 +15,9 @@ async fn test_journey_web_backend_stub() {
         eprintln!("[gpu-guard] skipping test_journey_web_backend_stub: no adapter within 5s");
         return;
     }
-    let _web_renderer = GpuRenderer::forge_headless(800, 600).await;
+    let _web_renderer = GpuRenderer::forge_headless(800, 600)
+        .await
+        .expect("headless renderer");
 
     // On non-wasm32, this should be Tier1GPU
     #[cfg(not(target_arch = "wasm32"))]

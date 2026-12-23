@@ -1292,3 +1292,127 @@ fn test_world_rect_composes_local_offsets() {
     assert_eq!(local.x, 2.0);
     assert_eq!(local.y, 2.0);
 }
+
+#[test]
+fn mixed_keyed_and_unkeyed_children_reconcile() {
+    // old: root [keyed a(1), unkeyed u(2)]
+    let mut old = VDom::new();
+    old.root = Some(KvasirId(0));
+    old.nodes.insert(
+        KvasirId(0),
+        create_node(0, None, "List", vec![KvasirId(1), KvasirId(2)]),
+    );
+    old.nodes
+        .insert(KvasirId(1), create_node(1, Some("a"), "Item", vec![]));
+    old.nodes
+        .insert(KvasirId(2), create_node(2, None, "Item", vec![]));
+    old.parents.insert(KvasirId(1), KvasirId(0));
+    old.parents.insert(KvasirId(2), KvasirId(0));
+
+    // new: root [unkeyed u(2), keyed a(1)]
+    let mut new = VDom::new();
+    new.root = Some(KvasirId(0));
+    new.nodes.insert(
+        KvasirId(0),
+        create_node(0, None, "List", vec![KvasirId(2), KvasirId(1)]),
+    );
+    new.nodes
+        .insert(KvasirId(2), create_node(2, None, "Item", vec![]));
+    new.nodes
+        .insert(KvasirId(1), create_node(1, Some("a"), "Item", vec![]));
+
+    let patches = old.diff(&new);
+    assert!(
+        !patches
+            .iter()
+            .any(|p| matches!(p, VDomPatch::Replace { id, .. } if *id == KvasirId(1))),
+        "the keyed child must not be replaced by an unkeyed sibling: {patches:?}"
+    );
+    old.apply_patches(patches);
+    assert_eq!(
+        old.nodes[&KvasirId(0)].children,
+        vec![KvasirId(2), KvasirId(1)]
+    );
+    assert!(old.nodes.contains_key(&KvasirId(2)));
+    assert!(old.nodes.contains_key(&KvasirId(1)));
+}
+
+#[test]
+fn hit_test_accounts_for_a_root_not_at_the_origin() {
+    let root_id = KvasirId(0);
+    let child_id = KvasirId(1);
+    let mut vdom = VDom::new();
+    let mut root = interactive_node(0, "Root", 10.0, 20.0, 300.0, 200.0, "presentation");
+    root.children = vec![child_id];
+    let child = interactive_node(1, "Child", 5.0, 5.0, 50.0, 30.0, "button");
+    vdom.event_handlers.insert(
+        child_id,
+        vec![(
+            "pointerdown".to_string(),
+            Arc::new(|_: cvkg_core::Event| {}) as _,
+        )]
+        .into_iter()
+        .collect(),
+    );
+    vdom.root = Some(root_id);
+    vdom.nodes.insert(root_id, root);
+    vdom.nodes.insert(child_id, child);
+    vdom.parents.insert(child_id, root_id);
+
+    // The child's world box is (15,25)-(65,55): this point is inside it but
+    // outside the buggy (5,5)-(55,35) box.
+    assert_eq!(
+        vdom.hit_test(60.0, 50.0, 0.0).map(|(id, _)| id),
+        Some(child_id)
+    );
+    // And this point is inside the buggy box only.
+    assert_eq!(vdom.hit_test(8.0, 8.0, 0.0).map(|(id, _)| id), None);
+}
+
+#[test]
+fn pointer_down_focuses_the_nearest_focusable_ancestor() {
+    let root_id = KvasirId(0);
+    let button_id = KvasirId(1);
+    let label_id = KvasirId(2);
+    let mut vdom = VDom::new();
+    let mut root = interactive_node(0, "Root", 0.0, 0.0, 400.0, 300.0, "presentation");
+    let mut button = interactive_node(1, "Button", 20.0, 20.0, 120.0, 40.0, "button");
+    let label = interactive_node(2, "Label", 10.0, 10.0, 40.0, 20.0, "presentation");
+    root.children = vec![button_id];
+    button.children = vec![label_id];
+    vdom.event_handlers.insert(
+        label_id,
+        vec![(
+            "pointerdown".to_string(),
+            Arc::new(|_: cvkg_core::Event| {}) as _,
+        )]
+        .into_iter()
+        .collect(),
+    );
+    vdom.root = Some(root_id);
+    vdom.nodes.insert(root_id, root);
+    vdom.nodes.insert(button_id, button);
+    vdom.nodes.insert(label_id, label);
+    vdom.parents.insert(button_id, root_id);
+    vdom.parents.insert(label_id, button_id);
+
+    // Center of the label: 20 + 10 + 20, 20 + 10 + 10.
+    vdom.dispatch_event(cvkg_core::Event::PointerDown {
+        x: 50.0,
+        y: 40.0,
+        button: 0,
+        proximity_field: 0.0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 0.0,
+    });
+
+    let focused = *vdom.focused_node.lock().unwrap();
+    assert_eq!(
+        focused,
+        Some(button_id),
+        "focus should land on the button, not its label"
+    );
+}

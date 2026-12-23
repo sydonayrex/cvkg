@@ -15,6 +15,8 @@ pub struct ComponentMeta {
     pub description: &'static str,
     /// Factory function to create a live instance for the canvas.
     pub factory: fn(&GalleryState) -> AnyView,
+    /// True for a hand-built live showcase, false for a generated docs page.
+    pub live: bool,
 }
 
 impl ComponentMeta {
@@ -29,6 +31,23 @@ impl ComponentMeta {
             category,
             description,
             factory,
+            live: true,
+        }
+    }
+
+    /// A docs-only entry: the canvas shows the component's documentation page.
+    pub const fn docs_only(
+        name: &'static str,
+        category: &'static str,
+        description: &'static str,
+        factory: fn(&GalleryState) -> AnyView,
+    ) -> Self {
+        Self {
+            name,
+            category,
+            description,
+            factory,
+            live: false,
         }
     }
 }

@@ -260,10 +260,11 @@ impl<V: View> View for RunicTooltip<V> {
                 height: tip_h,
             };
 
+            let previous_z = renderer.get_z_index();
             renderer.set_z_index(200.0);
-            // Solid dark background
-            renderer.fill_rounded_rect(tip_rect, RADIUS_SM, [0.10, 0.05, 0.15, 0.97]);
-            renderer.stroke_rounded_rect(tip_rect, RADIUS_SM, [0.70, 0.50, 0.90, 0.70], 1.0);
+            // Themed surface
+            renderer.fill_rounded_rect(tip_rect, RADIUS_SM, theme::surface_overlay());
+            renderer.stroke_rounded_rect(tip_rect, RADIUS_SM, theme::border(), 1.0);
 
             // Vertically center text using font_size, not th (th is unreliable)
             renderer.draw_text_raw(
@@ -271,12 +272,18 @@ impl<V: View> View for RunicTooltip<V> {
                 tip_rect.x + 8.0,
                 tip_rect.y + (tip_h - font_size) / 2.0,
                 font_size,
-                [1.0, 1.0, 1.0, 1.0],
+                theme::text(),
             );
-            renderer.set_z_index(0.0);
+            renderer.set_z_index(previous_z);
         }
 
         renderer.pop_vnode();
+    }
+
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        let mut props = cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Tooltip, &self.text);
+        props.hidden = !self.is_visible;
+        Some(props)
     }
 }
 
@@ -303,5 +310,81 @@ impl<V: View> cvkg_core::LayoutView for RunicTooltip<V> {
         _subviews: &mut [&mut dyn cvkg_core::LayoutView],
         _cache: &mut cvkg_core::LayoutCache,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tooltip_theme_tests {
+    use super::*;
+    use crate::primitive::Text;
+    use cvkg_core::testing::{DrawCall, MockRenderer};
+    use cvkg_core::{ThemeContext, set_theme_context};
+
+    /// WCAG relative luminance of an sRGB color.
+    fn luminance(color: [f32; 4]) -> f32 {
+        let channel = |c: f32| {
+            if c <= 0.03928 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(color[0]) + 0.7152 * channel(color[1]) + 0.0722 * channel(color[2])
+    }
+
+    fn contrast(a: [f32; 4], b: [f32; 4]) -> f32 {
+        let (la, lb) = (luminance(a), luminance(b));
+        let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    fn rendered_label_color() -> [f32; 4] {
+        let tooltip = RunicTooltip::new(Text::new("target"), "Helpful tooltip").visible(true);
+        let mut renderer = MockRenderer::new();
+        tooltip.render(&mut renderer, Rect::new(0.0, 0.0, 240.0, 64.0));
+        renderer
+            .calls
+            .iter()
+            .find_map(|call| match call {
+                DrawCall::DrawText { text, color, .. } if text == "Helpful tooltip" => Some(*color),
+                _ => None,
+            })
+            .expect("the tooltip label was not drawn")
+    }
+
+    #[test]
+    fn tooltip_label_has_contrast_in_both_themes() {
+        for theme in [ThemeContext::light(), ThemeContext::dark()] {
+            let is_dark = theme.colors.background.r < 0.5;
+            set_theme_context(theme);
+            let label = rendered_label_color();
+            let background = theme::surface_overlay();
+            let ratio = contrast(label, background);
+            assert!(
+                ratio >= 4.5,
+                "tooltip contrast {ratio:.2} is too low (dark theme: {is_dark}, label {label:?}, background {background:?})"
+            );
+            if is_dark {
+                assert!(
+                    label[0] > 0.5,
+                    "dark theme needs a light label, got {label:?}"
+                );
+            } else {
+                assert!(
+                    label[0] < 0.5,
+                    "light theme needs a dark label, got {label:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tooltip_is_announced_as_a_tooltip() {
+        let hidden = RunicTooltip::new(Text::new("target"), "Help");
+        let props = hidden.aria_properties().expect("tooltip role");
+        assert_eq!(props.role, cvkg_core::AriaRole::Tooltip);
+        assert!(props.hidden);
+        let shown = hidden.visible(true);
+        assert!(!shown.aria_properties().unwrap().hidden);
     }
 }

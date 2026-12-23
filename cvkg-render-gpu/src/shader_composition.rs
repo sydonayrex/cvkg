@@ -174,6 +174,69 @@ mod tests {
         }
     }
 
+    /// Operations that require uniform control flow: implicit derivatives
+    /// and filtered sampling. naga does not validate this, so scan the
+    /// composed source conservatively: any such call inside a brace opened by
+    /// if/else/switch/for/while/loop is a violation.
+    fn non_uniform_operations(source: &str) -> Vec<(usize, String)> {
+        const FORBIDDEN: [&str; 5] = [
+            "textureSample(",
+            "textureSampleCompare(",
+            "dpdx(",
+            "dpdy(",
+            "fwidth(",
+        ];
+        const CONTROL: [&str; 6] = ["if ", "if(", "switch ", "for ", "while ", "loop "];
+        let mut violations = Vec::new();
+        let mut blocks: Vec<bool> = Vec::new();
+        for (index, line) in source.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            let in_control = blocks.iter().any(|control| *control);
+            let opens_control = CONTROL.iter().any(|keyword| code.contains(keyword));
+            let forbidden = FORBIDDEN.iter().any(|needle| code.contains(needle));
+            if forbidden && (in_control || opens_control) {
+                violations.push((index + 1, code.trim().to_string()));
+            }
+            for c in code.chars() {
+                match c {
+                    '{' => blocks.push(opens_control),
+                    '}' => {
+                        blocks.pop();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        violations
+    }
+
+    #[test]
+    fn uniformity_scan_flags_branches() {
+        let bad = "fn fs() {\n  if (x) {\n    let c = textureSample(t, s, uv);\n  }\n}";
+        assert_eq!(non_uniform_operations(bad).len(), 1);
+        let derivative =
+            "fn fs() {\n  for (var i = 0; i < 4; i++) {\n    let w = fwidth(uv.x);\n  }\n}";
+        assert_eq!(non_uniform_operations(derivative).len(), 1);
+        let good = "fn fs() {\n  let c = textureSample(t, s, uv);\n  if (x) {\n    let d = textureSampleLevel(t, s, uv, 0.0);\n  }\n}";
+        assert!(non_uniform_operations(good).is_empty());
+    }
+
+    #[test]
+    fn composed_variants_keep_sampling_in_uniform_control_flow() {
+        for set in [native_shader_set(), wasm_shader_set()] {
+            let generated = generated_materials_for(&set);
+            for variant in compose(&set, &generated) {
+                let violations = non_uniform_operations(&variant.source);
+                assert!(
+                    violations.is_empty(),
+                    "{}:{} has implicit-derivative or filtered sampling in non-uniform control flow: {violations:?}",
+                    set.name,
+                    variant.name
+                );
+            }
+        }
+    }
+
     #[test]
     fn native_composed_variants_are_valid() {
         let set = native_shader_set();

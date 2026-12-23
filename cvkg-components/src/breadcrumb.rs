@@ -157,7 +157,7 @@ impl View for Breadcrumb {
         renderer.set_aria_label("Breadcrumb");
 
         // Container background and border
-        renderer.fill_rounded_rect(rect, 6.0, [0.06, 0.06, 0.08, 1.0]);
+        renderer.fill_rounded_rect(rect, 6.0, theme::surface());
         renderer.stroke_rounded_rect(rect, 6.0, [0.25, 0.25, 0.28, 1.0], 1.5);
 
         let mut x = rect.x + 12.0;

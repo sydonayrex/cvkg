@@ -15,7 +15,9 @@ async fn test_headless_render_capture() {
     let _ = env_logger::try_init();
     let width = 128;
     let height = 128;
-    let mut renderer = GpuRenderer::forge_headless(width, height).await;
+    let mut renderer = GpuRenderer::forge_headless(width, height)
+        .await
+        .expect("headless renderer");
 
     // 1. Setup Frame
     let encoder = renderer.begin_frame_headless();

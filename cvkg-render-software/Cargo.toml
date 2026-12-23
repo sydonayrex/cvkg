@@ -20,3 +20,6 @@ log = "0.4"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
+
+[dev-dependencies.cvkg-export-raster]
+workspace = true

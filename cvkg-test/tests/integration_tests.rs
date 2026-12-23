@@ -32,7 +32,9 @@ mod tests {
             return;
         }
         // Verify we can at least attempt to forge a headless renderer
-        let _ = GpuRenderer::forge_headless(100, 100).await;
+        let _ = GpuRenderer::forge_headless(100, 100)
+            .await
+            .expect("headless renderer");
         assert!(true);
     }
 

@@ -60,7 +60,8 @@ fn test_complex_integrated_rendering() {
     }
     let width = 256;
     let height = 256;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     // Load a mock SVG icon
     let svg_data = br#"<svg width="64" height="64" xmlns="http://www.w3.org/2000/svg">
@@ -152,7 +153,8 @@ fn test_standard_ui_svg_editor() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     renderer.set_theme(ColorTheme::midgard());
 
     let encoder = renderer.begin_frame_headless();
@@ -263,7 +265,8 @@ fn test_standard_ui_daw() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     renderer.set_theme(ColorTheme::asgard());
 
     let encoder = renderer.begin_frame_headless();
@@ -385,7 +388,8 @@ fn test_standard_ui_photo_editor() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     renderer.set_theme(ColorTheme::berserker());
 
     let encoder = renderer.begin_frame_headless();
@@ -486,7 +490,8 @@ fn test_standard_ui_word_processor() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     let encoder = renderer.begin_frame_headless();
 
@@ -578,7 +583,8 @@ fn test_standard_ui_presentation_software() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     let encoder = renderer.begin_frame_headless();
 
@@ -685,7 +691,8 @@ fn test_standard_ui_ide() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     let encoder = renderer.begin_frame_headless();
 
     // Main background (dark)
@@ -784,7 +791,8 @@ fn test_standard_ui_terminal() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     let encoder = renderer.begin_frame_headless();
 
     // Monospace black background
@@ -861,7 +869,8 @@ fn test_standard_ui_game_repo() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     let encoder = renderer.begin_frame_headless();
 
     // Dark layout background
@@ -934,7 +943,8 @@ fn test_standard_ui_ai_desktop() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     let encoder = renderer.begin_frame_headless();
 
     // Deep tech purple-blue background
@@ -1021,7 +1031,8 @@ fn test_standard_ui_notepad() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     let encoder = renderer.begin_frame_headless();
 
     // Off-white paper background
@@ -1092,7 +1103,8 @@ fn test_creative_ui_movie_editor() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     let encoder = renderer.begin_frame_headless();
 
     // Dark workspace
@@ -1189,7 +1201,8 @@ fn test_creative_ui_sound_editor() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     renderer.set_theme(cvkg_core::ColorTheme::midgard());
     let encoder = renderer.begin_frame_headless();
 
@@ -1281,7 +1294,8 @@ fn test_creative_ui_movie_effects() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     let encoder = renderer.begin_frame_headless();
 
     // Dark grid background simulation
@@ -1364,7 +1378,8 @@ fn test_creative_ui_desktop_publishing() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     // Completely Themeable: configure Asgard cyberpunk viking palette
     renderer.set_theme(ColorTheme::asgard());
@@ -1494,7 +1509,8 @@ fn test_creative_ui_ui_ux_prototyping() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     // Theme: Midgard tactical layout
     renderer.set_theme(ColorTheme::midgard());
@@ -1596,7 +1612,8 @@ fn test_creative_ui_web_design() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     // Theme: Vibrant Glass
     renderer.set_theme(ColorTheme::vibrant_glass());
@@ -1688,7 +1705,8 @@ fn test_creative_ui_3d_material_painter() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     // Theme: Berserker aggressive theme
     renderer.set_theme(ColorTheme::berserker());
@@ -1767,7 +1785,8 @@ fn test_creative_ui_pdf_editor() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     let encoder = renderer.begin_frame_headless();
 
     // Dark grey background workspace
@@ -1855,7 +1874,8 @@ fn test_creative_ui_character_motion() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     // Theme: Asgard cyberpunk theme
     renderer.set_theme(ColorTheme::asgard());

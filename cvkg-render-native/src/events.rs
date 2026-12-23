@@ -16,7 +16,17 @@ pub fn convert_keyboard_event(
     event: KeyEvent,
     modifiers: &ModifiersState,
 ) -> Option<cvkg_core::Event> {
-    if let PhysicalKey::Code(code) = event.physical_key {
+    // Unidentified physical keys (dead keys, some media/IME keys) still carry
+    // a logical key; fall back to it instead of dropping the event.
+    let code_name = match event.physical_key {
+        PhysicalKey::Code(code) => format!("{code:?}"),
+        _ => match &event.logical_key {
+            winit::keyboard::Key::Character(text) if !text.is_empty() => text.to_string(),
+            winit::keyboard::Key::Named(name) => format!("{name:?}"),
+            _ => return None,
+        },
+    };
+    {
         let cvkg_mods = cvkg_core::KeyModifiers {
             shift: modifiers.shift_key(),
             ctrl: modifiers.control_key(),
@@ -28,6 +38,17 @@ pub fn convert_keyboard_event(
         // Prefer layout-aware text for printable input. This fixes shifted symbols
         // and non-US layouts. Do not use it for command chords (ctrl/alt/meta),
         // where components should see key names for shortcuts/navigation.
+        // The logical key carries the layout-aware character for both press
+        // and release, so KeyDown and KeyUp agree on a key's name (pressed-key
+        // tracking would otherwise stick: "A" down, "a" up).
+        let logical_text = match &event.logical_key {
+            winit::keyboard::Key::Character(text)
+                if !text.is_empty() && !text.chars().any(|c| c.is_control()) =>
+            {
+                Some(text.to_string())
+            }
+            _ => None,
+        };
         let key_str = if is_pressed {
             let has_command_mod = cvkg_mods.ctrl || cvkg_mods.alt || cvkg_mods.meta;
             let text = event
@@ -39,13 +60,13 @@ pub fn convert_keyboard_event(
                 if let Some(text) = text {
                     text.to_string()
                 } else {
-                    normalize_key_code(&format!("{:?}", code))
+                    normalize_key_code(&code_name)
                 }
             } else {
-                normalize_key_code(&format!("{:?}", code))
+                normalize_key_code(&code_name)
             }
         } else {
-            normalize_key_code(&format!("{:?}", code))
+            logical_text.unwrap_or_else(|| normalize_key_code(&code_name))
         };
 
         if is_pressed {
@@ -59,8 +80,6 @@ pub fn convert_keyboard_event(
                 modifiers: cvkg_mods,
             })
         }
-    } else {
-        None
     }
 }
 

@@ -548,8 +548,16 @@ impl VDom {
     /// WHY: Looks up node at coordinates.
     /// CONTRACT: Uses pointer_precision to define the maximum expansion radius for hit matching.
     pub fn hit_test(&self, x: f32, y: f32, pointer_precision: f32) -> Option<(NodeId, f32)> {
-        self.root
-            .and_then(|root_id| self.hit_test_recursive(root_id, x, y, pointer_precision, 0.0, 0.0))
+        self.root.and_then(|root_id| {
+            // The offset parameter is a node's own world origin; the root's is
+            // its layout position (its parent is the world at the origin).
+            let (origin_x, origin_y) = self
+                .nodes
+                .get(&root_id)
+                .map(|node| (node.layout.x, node.layout.y))
+                .unwrap_or((0.0, 0.0));
+            self.hit_test_recursive(root_id, x, y, pointer_precision, origin_x, origin_y)
+        })
     }
 
     /// Perform recursive hit-testing down the VDOM tree.
@@ -627,26 +635,13 @@ impl VDom {
 
         // Search children in reverse (front-to-back) to maintain proper Z-ordering.
         let mut best_child_hit: Option<(NodeId, f32)> = None;
-        // Fallback candidate: a DropdownOverlay hit while outside the menu bar
-        // (y >= 28.0). Siblings are tested first and win on a match; only if no
-        // sibling matches do we fall back to the overlay (empty-area click).
+        // Backdrop overlays (full-screen dismiss layers) are fallbacks: a
+        // sibling control under the pointer wins, and the backdrop only takes
+        // empty-area clicks. This is a generic policy, not a component special
+        // case: any node whose type reads as an overlay/backdrop is deferred.
         let mut overlay_fallback: Option<(NodeId, f32)> = None;
 
-        // Hit test policy: if the click is outside the menu bar (y >= 28.0),
-        // DropdownOverlay siblings must NOT block interactive siblings (corner
-        // buttons, dock items, etc.). We still test the overlay, but LAST, so
-        // that a sibling hit takes priority and an empty-area click falls back
-        // to the overlay.
-        let mut children_to_test = node.children.clone();
-        if y >= 28.0 {
-            children_to_test.retain(|&cid| {
-                self.nodes
-                    .get(&cid)
-                    .is_none_or(|n| n.component_type != "DropdownOverlay")
-            });
-        }
-
-        for child_id in children_to_test.iter().rev() {
+        for child_id in node.children.iter().rev() {
             let (child_offset_x, child_offset_y) = self
                 .nodes
                 .get(child_id)
@@ -662,13 +657,13 @@ impl VDom {
                 child_cumulative_x,
                 child_cumulative_y,
             ) {
-                let is_dropdown_overlay = self
+                let is_backdrop = self
                     .nodes
                     .get(&hit)
-                    .is_some_and(|n| n.component_type == "DropdownOverlay");
-                // When outside the menu bar (y >= 28) defer the overlay: siblings
-                // tested earlier win; the overlay is only used as a fallback.
-                if is_dropdown_overlay && y >= 28.0 {
+                    .is_some_and(|n| is_backdrop_overlay(&n.component_type));
+                // Within the menu-bar chrome the backdrop keeps priority (it
+                // dismisses the open menu); below it, controls win.
+                if is_backdrop && y >= MENU_BAR_HEIGHT {
                     if overlay_fallback.is_none() || hit_prox > overlay_fallback.unwrap().1 {
                         overlay_fallback = Some((hit, hit_prox));
                     }
@@ -679,42 +674,6 @@ impl VDom {
                 }
                 if best_child_hit.is_none() || hit_prox > best_child_hit.unwrap().1 {
                     best_child_hit = Some((hit, hit_prox));
-                }
-            }
-        }
-
-        // After all non-overlay siblings, test any deferred DropdownOverlay
-        // children directly (so an overlay that contains the point but has no
-        // interactive sibling wins over this parent node).
-        if y >= 28.0 {
-            let overlay_children: Vec<NodeId> = node
-                .children
-                .iter()
-                .copied()
-                .filter(|&cid| {
-                    self.nodes
-                        .get(&cid)
-                        .is_some_and(|n| n.component_type == "DropdownOverlay")
-                })
-                .collect();
-            for child_id in overlay_children.iter().rev() {
-                let (child_offset_x, child_offset_y) = self
-                    .nodes
-                    .get(child_id)
-                    .map(|c| (c.layout.x, c.layout.y))
-                    .unwrap_or((0.0, 0.0));
-                let child_cumulative_x = offset_x + child_offset_x;
-                let child_cumulative_y = offset_y + child_offset_y;
-                if let Some((hit, hit_prox)) = self.hit_test_recursive(
-                    *child_id,
-                    x,
-                    y,
-                    pointer_precision,
-                    child_cumulative_x,
-                    child_cumulative_y,
-                ) && (overlay_fallback.is_none() || hit_prox > overlay_fallback.unwrap().1)
-                {
-                    overlay_fallback = Some((hit, hit_prox));
                 }
             }
         }
@@ -806,8 +765,28 @@ impl VDom {
 
                 // Update focus/capture/hover state
                 if let cvkg_core::Event::PointerDown { .. } = event {
+                    // Focus the nearest focusable ancestor of the hit node: a
+                    // presentation child should not steal accessibility focus
+                    // from the control that owns it.
+                    let focus_target = id.map(|hit| {
+                        let mut current = hit;
+                        loop {
+                            if self
+                                .nodes
+                                .get(&current)
+                                .map(|node| node.is_focusable())
+                                .unwrap_or(false)
+                            {
+                                return current;
+                            }
+                            match self.parents.get(&current) {
+                                Some(parent) => current = *parent,
+                                None => return hit,
+                            }
+                        }
+                    });
                     if let Ok(mut focus) = self.focused_node.lock() {
-                        *focus = id;
+                        *focus = focus_target;
                     }
                     if let Ok(mut capture) = self.captured_node.lock() {
                         *capture = id;
@@ -1960,4 +1939,19 @@ pub fn use_state<T: Clone + Send + Sync + 'static>(
     });
 
     (current, setter)
+}
+
+/// Height of the desktop menu-bar chrome. A backdrop overlay inside it is
+/// treated as part of the bar; below it, the backdrop is a dismiss fallback.
+const MENU_BAR_HEIGHT: f32 = 28.0;
+
+/// Whether a component type names a backdrop overlay (a dismiss layer).
+///
+/// Backdrops are hit-test fallbacks: controls under the pointer win, and the
+/// backdrop only receives clicks that hit nothing else. Matching on the
+/// conventional `*Overlay` / `*Backdrop` suffix keeps the policy generic
+/// without hardcoding one component or a menu-bar height.
+fn is_backdrop_overlay(component_type: &str) -> bool {
+    let name = component_type.to_ascii_lowercase();
+    name.ends_with("overlay") || name.ends_with("backdrop")
 }

@@ -76,6 +76,38 @@ automated CI gate.
   requests instead of manual dispatch only, with the version-pin, MSRV,
   tutorial-book, API-contract and `COMPONENTS.md` freshness checks ahead of
   compilation.
+- **Software renderer correctness:** the VDOM translation stack is implemented
+  (`push_vnode`/`pop_vnode` offset every primitive, matching the GPU
+  contract), shaped text rasterizes subpixel masks instead of dropping them,
+  rounded-rect SDFs use the nearest edge, ellipse strokes are anti-aliased, and
+  the framebuffer is exposed mutably for compositing.
+- **Layout and data display:** Taffy grid leaves are measured from their child
+  `LayoutView`s (grid cells were 0x0), and `RunesTable` starts at the first row
+  instead of treating the body's screen position as a scroll offset.
+- **Themed surfaces:** `Breadcrumb` uses `theme::surface()`; `DatePicker`
+  panels and text, `Tooltip` panel and label, and `Popover` panel follow the
+  active theme; `Popover` sizes its trigger naturally and clamps its panel
+  inside its bounds; `Tooltip` restores the previous z-index and exposes a
+  tooltip ARIA role.
+- **VDOM correctness:** mixed keyed/unkeyed children reconcile in their own
+  order (a keyed sibling is no longer replaced), hit testing accounts for a
+  root not at the origin, pointer-down focuses the nearest focusable ancestor,
+  and the backdrop hit-test policy is a generic overlay/backdrop rule.
+- **Device interfaces:** `KeyUp` and `KeyDown` agree on logical key names,
+  unidentified physical keys fall back to the logical key, and deadzone
+  helpers guard thresholds at or above full deflection.
+- **WebGPU/GPU:** device limits are derived from the adapter instead of wgpu
+  defaults, `forge_headless` returns a `Result` so callers can fall back, a
+  uniformity guard test rejects implicit-derivative or filtered sampling inside
+  control flow, and dead duplicate sources were removed.
+- **Gallery and demos:** registry entries carry a `live` flag with docs-only
+  pages for every indexed component, showcases are bounded to sensible sizes,
+  and a render-sweep example exports each distinct showcase to a labelled
+  montage. `niflheim-wasi` renders its demo into a recording renderer, and
+  `niflheim-web` was rebuilt from source and verified in Chromium.
+- **Headless export:** `cvkg-render-software` gained a `render_to_png` example
+  that renders a view with the software backend and writes a PNG for visual
+  (including multimodal) verification.
 
 ## v0.4.7 - 2026-12-23
 

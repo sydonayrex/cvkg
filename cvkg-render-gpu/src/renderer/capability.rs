@@ -63,6 +63,9 @@ impl GpuCapabilityTier {
         // request_device FAILS OUTRIGHT (not a silent clamp) if required_limits
         // exceeds adapter.limits() — this is what currently risks a hard panic
         // on weaker hardware via the unconditional .expect() at init.rs.
+        // Base every unlisted limit on the adapter itself. Filling from
+        // `Limits::default()` could request more than a downlevel/web adapter
+        // reports (e.g. max_texture_dimension_2d), making request_device fail.
         let required_limits = wgpu::Limits {
             max_bindings_per_bind_group: caps.max_bindings_per_bind_group.min(256),
             max_binding_array_elements_per_shader_stage: caps
@@ -71,7 +74,7 @@ impl GpuCapabilityTier {
             max_bind_groups: caps.max_bind_groups.min(8),
             max_storage_buffer_binding_size: caps.max_storage_buffer_binding_size,
             max_buffer_size: caps.max_buffer_size,
-            ..wgpu::Limits::default()
+            ..caps.clone()
         };
 
         tracing::info!(

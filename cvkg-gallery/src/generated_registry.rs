@@ -13,1837 +13,1837 @@ fn docs_only(state: &crate::state::GalleryState) -> AnyView {
 /// Docs-only entries, one per indexed component.
 pub fn entries() -> Vec<ComponentMeta> {
     vec![
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AspectRatio",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ButtonSkeleton",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Canvas",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Group",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GroupBox",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Hvergelmir",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Idavoll",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LazyHGrid",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LazyHStack",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LazyVGrid",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LinearGradient",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PolygonFrame",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RadialGradient",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Resizable",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Separator",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Shape",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Skjaldborg",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Spacer",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Text",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ZStack",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Accordion",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Collapsible",
             "Layout",
             "Collapsible component for hiding/showing content with animation.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FlexBox",
             "Layout",
             "A flexible container that defaults to a glassmorphic construct over a void black background.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LazyVStack",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NavigationSplitView",
             "Layout",
             "Navigation split view for sidebar layouts Manages a two-pane layout with a collapsible sidebar and a detail pane.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NavigationStack",
             "Layout",
             "Navigation stack for push/pop navigation Manages a stack of views and renders the topmost active view.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ScrollView",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SettingsForm",
             "Layout",
             "Settings style grouped form layout Simply delegates rendering of settings sections.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Sheet",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Splitter",
             "Layout",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "CopyButton",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "CutButton",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Dropdown",
             "Forms",
             "Dropdown component for selecting from a list of options with a popover",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GeriTransfer",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PasteButton",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Picker",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Rating",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SecureField",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SegmentedControl",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Stepper",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Textarea",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new("Calendar", "Forms", "Calendar component", docs_only),
-        ComponentMeta::new(
+        ComponentMeta::docs_only("Calendar", "Forms", "Calendar component", docs_only),
+        ComponentMeta::docs_only(
             "DateTimePicker",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Form",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FormField",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Label",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LegacyDatePicker",
             "Forms",
             "DatePicker component using a popover TyrCalendar.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Link",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new("MultiSelect", "Forms", "MultiSelect component", docs_only),
-        ComponentMeta::new(
+        ComponentMeta::docs_only("MultiSelect", "Forms", "MultiSelect component", docs_only),
+        ComponentMeta::docs_only(
             "SearchSuggestions",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Tag",
             "Forms",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new("TagInput", "Forms", "TagInput component", docs_only),
-        ComponentMeta::new("TimePicker", "Forms", "Time picker component", docs_only),
-        ComponentMeta::new(
+        ComponentMeta::docs_only("TagInput", "Forms", "TagInput component", docs_only),
+        ComponentMeta::docs_only("TimePicker", "Forms", "Time picker component", docs_only),
+        ComponentMeta::docs_only(
             "TyrCalendar",
             "Forms",
             "A calendar component for selecting dates or date ranges.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DataGrid",
             "Data Display",
             "A virtualized data grid with advanced features including sorting, filtering, and column management.",
             docs_only,
         ),
-        ComponentMeta::new("BarChart", "Data Display", "Bar chart component", docs_only),
-        ComponentMeta::new(
+        ComponentMeta::docs_only("BarChart", "Data Display", "Bar chart component", docs_only),
+        ComponentMeta::docs_only(
             "CandlestickChart",
             "Data Display",
             "Financial Candlestick chart displaying stock/market price trends.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FunnelChart",
             "Data Display",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GaugeChart",
             "Data Display",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HeatmapChart",
             "Data Display",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Histogram",
             "Data Display",
             "Histogram component",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LineChart",
             "Data Display",
             "Line chart component ``` use cvkg_components::gpu_charts::LineChart; let chart = LineChart::new() .data(vec![0.1, 0.5, 0.3, 0.8, 0.6]) .col...",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PieChart",
             "Data Display",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RadarChart",
             "Data Display",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RangeChart",
             "Data Display",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SankeyChart",
             "Data Display",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ScatterPlot",
             "Data Display",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SparkLineChart",
             "Data Display",
             "Micro inline line chart.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TreemapChart",
             "Data Display",
             "Treemap chart — hierarchical data visualization using nested rectangles.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DisclosureGroup",
             "Navigation",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Drawer",
             "Navigation",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "List",
             "Navigation",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Menubar",
             "Navigation",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NavigationMenu",
             "Navigation",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Section",
             "Navigation",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "YggdrasilTree",
             "Navigation",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HeimdallDock",
             "Navigation",
             "macOS-style dock with magnification, auto-hide, and bounce animations.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NiflheimSidebar",
             "Navigation",
             "Glass chrome configuration for sidebar panels.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NornirBar",
             "Navigation",
             "The application menu bar.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RuneInspector",
             "Navigation",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Toolbar",
             "Navigation",
             "A floating glass toolbar with leading, center, and trailing item groups.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AlertDialog",
             "Overlays",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ConfirmationDialog",
             "Overlays",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DropdownMenu",
             "Overlays",
             "A dropdown menu that opens below a trigger view.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FullScreenCover",
             "Overlays",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HoverCard",
             "Overlays",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ToastHost",
             "Feedback",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Analytics",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "CooldownOverlay",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "EmptyState",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FloatingText",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MediaCarousel",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MerkiBadge",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RuneScript",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SkeletonPlaceholder",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Spinner",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "StatusBar",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "StepIndicator",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TelemetryView",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Timeline",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "VölvaScan",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Well",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Animated",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Confetti",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FutharkFlow",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HeimdallSweep",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LokiGlitch",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MidgardLines",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NiflheimFrost",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Seiðr",
             "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ThemeConfig",
             "Advanced",
             "Njord Theme Engine for dynamic theming",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Themed",
             "Advanced",
             "A wrapper component that applies a theme override to its child content.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ThemeSwitch",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "A11yBeacon",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "A11yInspector",
             "Advanced",
             "Accessibility Inspector -- live a11y tree viewer.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AccessibilityTree",
             "Advanced",
             "Hlin Accessibility Infrastructure for inclusive design Also available as `AccessibilityTree` via `cvkg::prelude::*` or directly via `use Hl...",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ConstraintOverlay",
             "Advanced",
             "A visual overlay showing layout constraints and boundaries.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TelemetryOverlay",
             "Advanced",
             "A HUD-style overlay for performance telemetry.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "VdomInspector",
             "Advanced",
             "A HUD-style inspector for the Virtual DOM.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AgentChat",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AIExecutionDebugger",
             "Advanced",
             "AI execution debugger for step-by-step debugging",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AINode",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AIWorkflowBuilder",
             "Advanced",
             "AI workflow builder for constructing agent workflows",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AssistantMessage",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "CopyToolbar",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DainnSkill",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DvalinMedia",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FrekiDrawer",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GeriPrompt",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GeriSpark",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GullinSnip",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HeidruMask",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HuginChat",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HuginGhost",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "InputBar",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Markdown",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MemoryGraphViewer",
             "Advanced",
             "Memory graph viewer for visualizing memory relationships",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MessageList",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ModelPicker",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MultiAgentOrchestrator",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MultiAgentPanel",
             "Advanced",
             "Multi-agent orchestration panel for managing agent workflows Displays agent tasks with status visualization and progress tracking",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MuninPill",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PromptBuilder",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PromptChainVisualizer",
             "Advanced",
             "Prompt chain visualizer for displaying prompt sequences",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Pulse",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RatatoChip",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Rate",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ReasoningTraceInspector",
             "Advanced",
             "Reasoning trace inspector for debugging AI decision paths",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SleipnFlow",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Stream",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SuggestionChips",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TextShimmer",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TokenStreamViewer",
             "Advanced",
             "Token streaming viewer for real-time token visualization",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ToolCard",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ToolInvocationInspector",
             "Advanced",
             "Tool invocation inspector for monitoring tool calls",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "UserMessage",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SplitPane",
             "Advanced",
             "SplitPane divides the workspace into resizable sections.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "WorkspaceTabs",
             "Advanced",
             "WorkspaceTabs provides tabbed interface for workspace panels.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "CollaborationEngine",
             "Advanced",
             "Collaboration engine for real-time multi-user editing",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DPadControl",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HealthBar",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MiniMap",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FeatureGrid",
             "Advanced",
             "FeatureGrid for displaying features in a grid layout.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Hero",
             "Advanced",
             "Hero section for landing pages with title, subtitle, and call-to-action.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PricingTable",
             "Advanced",
             "PricingTable for displaying multiple pricing options.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TestimonialCard",
             "Advanced",
             "TestimonialCard for displaying customer testimonials.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ÆttiFrame",
             "Visuals",
             "An ornamental frame that decorates a rectangular region with runic borders.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ArrowNav",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AssetBrowser",
             "Advanced",
             "Asset browser component",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AsyncImage",
             "Advanced",
             "Asynchronous image view that loads from a URL or slow source",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Audio",
             "Advanced",
             "Audio waveform visualizer component.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AutoComplete",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "AwaitVeil",
             "Advanced",
             "A suspense boundary that shows a skeleton while content loads.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "BackgroundPattern",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "BentoGrid",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "BgMediaHero",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "BifrostLauncher",
             "Advanced",
             "Launcher provides a quick search and launch interface, representing the bridge between worlds.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ButtonGroup",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "CardHoverEffect",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "CardStack",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Carousel",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ClippedCornerNode",
             "Advanced",
             "ClippedCornerNode - A tactical, editorial-grade UI node with clipped corners and neon borders.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Codeblock",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "CodeEditor",
             "Advanced",
             "A code editor with runic syntax highlighting.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Combobox",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Command",
             "Advanced",
             "Command palette component for quick actions and navigation.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ComponentErrorBoundary",
             "Advanced",
             "ComponentErrorBoundary provides fault isolation for a component subtree.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ConsentGate",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "CreativeTools",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DataTable",
             "Advanced",
             "DataTable adds sorting, filtering, and pagination support to VirtualTable.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DataTrail",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DateRangePicker",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Decoder",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DevToolsInspector",
             "Advanced",
             "Gullveig Inspector for deep component analysis",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DirectionProvider",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DraggableCard",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DropVault",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "DynamicIsland",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Editable",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ExpandableCard",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ExtendedFAB",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FAB",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FafnirAccordion",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FafnirOTP",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FlexiScope",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FloatingNavbar",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Focusable",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FocusTrap",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FontAxisPanel",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Frame",
             "Advanced",
             "MjolnirFrame - A geometric, non-rectangular UI frame with chromatic aberration.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "FrekiBottomNav",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Gallery",
             "Advanced",
             "Image grid Gallery component.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Gantt",
             "Advanced",
             "Gantt project timeline rendering component.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GarmSpeedDial",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GinnungagapWindow",
             "Advanced",
             "GinnungagapWindow - A multi-dimensional folding window.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GraniBreadcrumb",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "GullinStat",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HatiSwipe",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HeroColorPanels",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HiminnModal",
             "Advanced",
             "HiminnModal - An elevated, glassmorphic modal dialog.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HolographicDisplay",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HUD",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HuginContextMenu",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "HuginHoverCard",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Icon",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new("Image", "Advanced", "Static image view", docs_only),
-        ComponentMeta::new(
+        ComponentMeta::docs_only("Image", "Advanced", "Static image view", docs_only),
+        ComponentMeta::docs_only(
             "Indicator",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "InfiniteCanvas",
             "Advanced",
             "An infinite canvas with pan/zoom viewport controls.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "InputGroup",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "InputOTP",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Inspector",
             "Advanced",
             "Freyr Inspector for property editing",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Item",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Kanban",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Kbd",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LayerSystem",
             "Advanced",
             "Layer system for managing canvas layers",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ListItem",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Loader",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Login",
             "Advanced",
             "Authorization Login panel template component.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "LogoCarousel",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Map",
             "Advanced",
             "Coordinate grid Map component with tactical sonar radar sweeps.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Marquee",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MemoryView",
             "Advanced",
             "MemoryView provides a tactical interface for inspecting an agent's AppState.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MentionInput",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Messenger",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MicroFeedback",
             "Advanced",
             "A wrapper view that provides haptic and audio feedback for any content.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MorphBridge",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Morphed",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Motion",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MultiStepLoader",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MuninMenubar",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "MuninSpy",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NativeSelect",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NavbarMenu",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NidhugMasonry",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NidhugSplitter",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NodeGraphEditor",
             "Advanced",
             "Interactive node graph editor component.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NotificationCenterPanel",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "NumberTicker",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "OnEnter",
             "Advanced",
             "Wrapper view that drives a spring on mount (enter).",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "OnExit",
             "Advanced",
             "Wrapper view that drives a spring on unmount (exit).",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "OnHover",
             "Advanced",
             "Wrapper view that drives a spring from hover state.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "OnScroll",
             "Advanced",
             "Wrapper view that drives a spring from scroll position.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Orb",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "OutlineView",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PerfOverlay",
             "Advanced",
             "Performance profiling overlay showing real-time frame statistics.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Persistence",
             "Advanced",
             "Idunn Persistence for workspace state management",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PhaseGate",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PhoneInput",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Popconfirm",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "PtyTerminal",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "QRCode",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RadialMenu",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RadioGroup",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RatatoKey",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ReflectedInspector",
             "Advanced",
             "A runtime inspector panel for a single reflected value.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Responsive",
             "Advanced",
             "A responsive wrapper that picks one of four pre-built layout variants based on available container width.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RichText",
             "Advanced",
             "A component for displaying mixed content (text, code, images) with alignment, word wrapping, per-segment styling, and inline images.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RippleButton",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "RunesCard",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Scheduler",
             "Advanced",
             "Calendar-style Scheduler component for resource scheduling.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Scripting",
             "Advanced",
             "Skadi Visual Scripting System",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ScrollArea",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SecurityGate",
             "Advanced",
             "A futuristic Scifi-Viking frame.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SemanticMemoryExplorer",
             "Advanced",
             "Semantic memory explorer for visualizing concept relationships",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Settings",
             "Advanced",
             "Multi-tab system Settings panel template component.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ShimmerButton",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SidePanel",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SkollTime",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SkollTimeline",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "StatefulButton",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SvadilVeil",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "SyncEditor",
             "Advanced",
             "The collaborative text editor component.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TacticalGauge",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Telemetry",
             "Advanced",
             "Gerd Telemetry Dashboard for reactive monitoring",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TextAnimate",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TextEditor",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TimelineEditor",
             "Advanced",
             "Animation timeline component",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "ToggleGroup",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TokenStream",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TreeView",
             "Advanced",
             "RichTreeView component presenting hierarchical tree data.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TrustMark",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TypewriterEffect",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Typography",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "TyrSecurity",
             "Advanced",
             "Tyr Security system for enterprise protection",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "VedrHero",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Vegvísir",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Video",
             "Advanced",
             "Video player component with scanning lines.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "VirtualTable",
             "Advanced",
             "A virtualized table that only renders rows in the visible viewport.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "VTree",
             "Advanced",
             "A virtualized tree view with expand/collapse support.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Window",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::new(
+        ComponentMeta::docs_only(
             "Wizard",
             "Advanced",
             "Multi-step onboarding Wizard workflow component.]",

@@ -1,19 +1,14 @@
-//! Canvas frame path for the web demo (P1-3/P1-4 continuation).
+//! Canvas frame paths for the web demo.
 //!
-//! The shipped `main()` previously only installed a panic hook and ran the
-//! capability probe, leaving the canvas blank. This module paints a real frame
-//! using CVKG's **software renderer** and blits the RGBA framebuffer into a
-//! 2D canvas with `ImageData`. It is intentionally target-independent in its
-//! public API so native `cargo check` still works.
+//! `render_once` paints a frame with the software renderer and blits the RGBA
+//! framebuffer into a 2D canvas with `ImageData`. It works on any engine with a
+//! canvas, including WebKitGTK.
 //!
-//! Why software and not WebGPU: driving `GpuRenderer::forge_headless` in
-//! Chromium exposed several WebGPU-only WGSL portability violations
-//! (`textureSample`/`dpdx`/`fwidth` under a non-uniform `material_id` switch,
-//! texture binding arrays, an out-of-range `f32` literal). Those are documented
-//! in `docs/platform/webkit-compatibility.md` §7 and are being fixed separately.
-//! The software path proves the demo shell, pixel format and canvas blit work
-//! on real hardware today, and gives WebKit/Safari a backend that does not
-//! depend on WebGPU support.
+//! `render_gpu_once` (wasm only) drives `GpuRenderer::forge_headless` on a real
+//! WebGPU adapter and blits the readback. It preflights `navigator.gpu` so
+//! engines without WebGPU get an error the caller can fall back from. The
+//! WebGPU-specific WGSL portability issues found in Chromium are documented in
+//! `docs/platform/webkit-compatibility.md` section 7.
 
 use cvkg_core::{Rect, Renderer};
 use cvkg_render_software::SoftwareRenderer;
@@ -212,7 +207,9 @@ pub async fn render_gpu_once(
         .map_err(|_| wasm_bindgen::JsValue::from_str("wrong context"))?;
 
     cvkg_core::set_theme_context(cvkg_core::ThemeContext::dark());
-    let mut renderer = GpuRenderer::forge_headless(width, height).await;
+    let mut renderer = GpuRenderer::forge_headless(width, height)
+        .await
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
     let encoder = renderer.begin_frame_headless();
     draw_demo_frame(&mut renderer, width, height);
     renderer.render_frame();

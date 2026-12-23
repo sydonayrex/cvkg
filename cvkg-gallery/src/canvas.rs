@@ -911,7 +911,7 @@ impl View for DatePickerShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "DatePickerShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 320.0, 340.0);
         cvkg_components::DatePicker::new(|_y, _m, _d| {}).render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -957,7 +957,7 @@ impl View for SearchFieldShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "SearchFieldShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 360.0, 48.0);
         cvkg_components::SearchField::new().render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1052,11 +1052,12 @@ impl View for PopoverShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "PopoverShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 480.0, 300.0);
         cvkg_components::Popover::new(
             cvkg_components::Button::new("Open", || {}),
             cvkg_components::Text::new("Popover content"),
         )
+        .open(true)
         .render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1102,11 +1103,12 @@ impl View for TooltipShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "TooltipShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 240.0, 64.0);
         cvkg_components::Tooltip::new(
             cvkg_components::Button::new("Hover", || {}).erase(),
             "Helpful tooltip",
         )
+        .visible(true)
         .render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1152,7 +1154,7 @@ impl View for ContextMenuShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ContextMenuShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 320.0, 240.0);
         cvkg_components::ContextMenu::new(vec![
             cvkg_components::ContextMenuItem::new("Open"),
             cvkg_components::ContextMenuItem::new("Copy"),
@@ -1203,9 +1205,10 @@ impl View for VStackShowcase {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "VStackShowcase");
         let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
-        cvkg_components::VStack::new(8.0)
-            .child(cvkg_components::Text::new("First"))
-            .child(cvkg_components::Text::new("Second"))
+        cvkg_components::VStack::new(16.0)
+            .child(cvkg_components::Text::new("First").font_size(32.0))
+            .child(cvkg_components::Text::new("Second").font_size(32.0))
+            .child(cvkg_components::Text::new("Third").font_size(32.0))
             .render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1252,9 +1255,10 @@ impl View for HStackShowcase {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "HStackShowcase");
         let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
-        cvkg_components::HStack::new(8.0)
-            .child(cvkg_components::Text::new("Left"))
-            .child(cvkg_components::Text::new("Right"))
+        cvkg_components::HStack::new(24.0)
+            .child(cvkg_components::Text::new("Left").font_size(32.0))
+            .child(cvkg_components::Text::new("Middle").font_size(32.0))
+            .child(cvkg_components::Text::new("Right").font_size(32.0))
             .render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1300,16 +1304,21 @@ impl View for GridShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "GridShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 520.0, 260.0);
         cvkg_components::Grid::new(
             vec![
                 cvkg_components::GridTrack::Flex(1.0),
                 cvkg_components::GridTrack::Flex(1.0),
             ],
-            vec![cvkg_components::GridTrack::Fixed(48.0)],
+            vec![
+                cvkg_components::GridTrack::Fixed(96.0),
+                cvkg_components::GridTrack::Fixed(96.0),
+            ],
         )
-        .child(cvkg_components::Text::new("A"))
-        .child(cvkg_components::Text::new("B"))
+        .child(cvkg_components::Button::new("A", || {}))
+        .child(cvkg_components::Button::new("B", || {}))
+        .child(cvkg_components::Button::new("C", || {}))
+        .child(cvkg_components::Button::new("D", || {}))
         .render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1401,12 +1410,20 @@ impl View for TableShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "TableShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
-        cvkg_components::RunesTable::new(vec!["Alice".to_string(), "Bob".to_string()])
-            .column("Name", 160.0, true, |name: &String| {
-                cvkg_components::Text::new(name.clone())
-            })
-            .render(renderer, child_rect);
+        let child_rect = Rect::new(24.0, 24.0, 520.0, 260.0);
+        cvkg_components::RunesTable::new(vec![
+            "Alice".to_string(),
+            "Bob".to_string(),
+            "Carol".to_string(),
+            "Dave".to_string(),
+        ])
+        .column("Name", 220.0, true, |name: &String| {
+            cvkg_components::Text::new(name.clone())
+        })
+        .column("Length", 160.0, true, |name: &String| {
+            cvkg_components::Text::new(format!("{} chars", name.len()))
+        })
+        .render(renderer, child_rect);
         renderer.pop_vnode();
     }
 
@@ -1451,7 +1468,7 @@ impl View for BadgeShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "BadgeShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 220.0, 32.0);
         cvkg_components::Badge::new("New").render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1497,7 +1514,7 @@ impl View for AvatarShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "AvatarShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 64.0, 64.0);
         cvkg_components::Avatar::new("AL").render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1543,7 +1560,7 @@ impl View for ProgressShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ProgressShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 40.0, 360.0, 16.0);
         cvkg_components::Progress::new(0.65).render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1589,7 +1606,7 @@ impl View for ToastShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ToastShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 360.0, 90.0);
         let mut manager = cvkg_components::ToastManager::new();
         manager.info("Saved", "Your changes were saved");
         manager.render(renderer, child_rect);
@@ -1637,7 +1654,7 @@ impl View for AlertShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "AlertShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 420.0, 80.0);
         cvkg_components::Alert::new("Heads up", "Something needs attention")
             .kind(cvkg_components::AlertKind::Warning)
             .render(renderer, child_rect);
@@ -1685,7 +1702,7 @@ impl View for SkeletonShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "SkeletonShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 360.0, 60.0);
         cvkg_components::DraumaSkeleton::new().render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1731,7 +1748,7 @@ impl View for TabsShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "TabsShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 480.0, 200.0);
         cvkg_components::Tabs::new(
             vec!["Overview".to_string(), "Details".to_string()],
             0,
@@ -1782,7 +1799,7 @@ impl View for BreadcrumbShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "BreadcrumbShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 480.0, 40.0);
         cvkg_components::Breadcrumb::new(vec![
             cvkg_components::BreadcrumbItem::new("Home"),
             cvkg_components::BreadcrumbItem::new("Gallery"),
@@ -1832,7 +1849,7 @@ impl View for PaginationShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "PaginationShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 320.0, 48.0);
         cvkg_components::Pagination::new(5, |_| {}).render(renderer, child_rect);
         renderer.pop_vnode();
     }
@@ -1878,7 +1895,7 @@ impl View for ColorPickerShowcase {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ColorPickerShowcase");
-        let child_rect = Rect::new(0.0, 0.0, rect.width, rect.height);
+        let child_rect = Rect::new(24.0, 24.0, 360.0, 220.0);
         cvkg_components::ColorPicker::new([0.2, 0.4, 0.8, 1.0]).render(renderer, child_rect);
         renderer.pop_vnode();
     }

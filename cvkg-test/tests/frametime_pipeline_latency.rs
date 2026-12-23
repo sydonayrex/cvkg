@@ -29,7 +29,9 @@ async fn test_pipeline_ingestion_latency() {
     let height = 600;
 
     let start_init = Instant::now();
-    let mut renderer = GpuRenderer::forge_headless(width, height).await;
+    let mut renderer = GpuRenderer::forge_headless(width, height)
+        .await
+        .expect("headless renderer");
     let init_duration = start_init.elapsed();
     println!("Pipeline setup latency: {:?}", init_duration);
 

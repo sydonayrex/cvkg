@@ -59,7 +59,8 @@ fn test_advanced_vdom_with_glassmorphism() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     // Create a real VDom instance
     let mut vdom = VDom::new();
@@ -191,7 +192,8 @@ fn test_advanced_particles_and_springs() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     // Real spring physics
     let mut spring = SpringSolver::new(SpringParams::default(), 100.0, 0.0);
@@ -256,7 +258,8 @@ fn test_advanced_volumetric_raymarching() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     renderer.bloom_enabled = true; // Required for volumetric glow
     renderer.set_theme(cvkg_core::ColorTheme::vibrant_glass());
     renderer.frame_budget.allow_degradation = false;
@@ -340,7 +343,8 @@ fn test_advanced_path_tracing_pass() {
     }
     let width = 512;
     let height = 512;
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
 
     let pixels = benchmark_and_capture(&mut renderer, |renderer| {
         let encoder = renderer.begin_frame_headless();

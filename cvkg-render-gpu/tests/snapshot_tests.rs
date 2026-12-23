@@ -11,7 +11,8 @@ use cvkg_render_gpu::renderer::GpuRenderer;
 
 /// Render a solid color rect to a headless texture and read back pixels.
 fn render_solid_rect(width: u32, height: u32, color: [f32; 4]) -> Vec<u8> {
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     renderer.render_headless_frame(|r| {
         r.fill_rect(
             Rect {
@@ -37,7 +38,8 @@ fn test_gallery_screenshot() {
     let width = 1200;
     let height = 800;
 
-    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(width, height));
+    let mut renderer =
+        pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
     let app = GalleryApp::new();
 
     let pixels = renderer.render_headless_frame(|r| {

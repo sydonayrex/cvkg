@@ -287,11 +287,9 @@ where
             height: rect.height - header_h,
         };
 
-        let start_idx = if body_rect.y > 0.0 {
-            (body_rect.y / self.row_height).floor() as usize
-        } else {
-            0
-        };
+        // No scroll offset lives on the table: the renderer clips it. Start at
+        // the first row instead of treating the body's screen position as one.
+        let start_idx = 0usize;
 
         let visible_count = ((body_rect.height / self.row_height).ceil() as usize).max(1);
         let end_idx = (start_idx + visible_count + 1).min(self.data.len());
@@ -454,5 +452,37 @@ where
         _subviews: &mut [&mut dyn LayoutView],
         _cache: &mut LayoutCache,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod table_render_tests {
+    use super::*;
+    use cvkg_core::testing::MockRenderer;
+
+    #[test]
+    fn first_row_renders() {
+        let mut renderer = MockRenderer::new();
+        RunesTable::new(vec!["Alice".to_string(), "Bob".to_string()])
+            .column("Name", 160.0, false, |name: &String| {
+                crate::primitive::Text::new(name.clone())
+            })
+            .render(&mut renderer, Rect::new(0.0, 0.0, 320.0, 200.0));
+        let texts: Vec<String> = renderer
+            .calls
+            .iter()
+            .filter_map(|call| match call {
+                cvkg_core::testing::DrawCall::DrawText { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            texts.iter().any(|text| text == "Alice"),
+            "rendered texts: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|text| text == "Bob"),
+            "rendered texts: {texts:?}"
+        );
     }
 }
