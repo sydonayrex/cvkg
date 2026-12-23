@@ -59,6 +59,13 @@ pub struct EditorState {
     undo_stack: Vec<String>,
     /// Redo stack: text values undone, available for redo.
     redo_stack: Vec<String>,
+    /// Click streak for double/triple click selection.
+    click_streak: u8,
+    last_click_ms: u64,
+    last_click_x: f32,
+    last_click_y: f32,
+    vscroll_drag: bool,
+    vscroll_drag_grab: f32,
 }
 
 impl Default for EditorState {
@@ -74,6 +81,12 @@ impl Default for EditorState {
             text: String::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            click_streak: 0,
+            last_click_ms: 0,
+            last_click_x: 0.0,
+            last_click_y: 0.0,
+            vscroll_drag: false,
+            vscroll_drag_grab: 0.0,
         }
     }
 }
@@ -109,6 +122,39 @@ fn perform_undo(state: &mut EditorState) -> bool {
 }
 
 /// Redo a previously undone modification. Returns true if a step was redone.
+
+fn now_ms() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+    }
+    #[cfg(target_arch = "wasm32")]
+    { 0 }
+}
+
+fn is_word_char(c: char) -> bool { c.is_alphanumeric() || c == '_' }
+
+fn word_bounds_at(text: &str, pos: usize) -> (usize, usize) {
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    if chars.is_empty() { return (0,0); }
+    // find char index at or before pos
+    let mut i = 0usize;
+    while i + 1 < chars.len() && chars[i+1].0 <= pos { i += 1; }
+    if chars[i].0 > pos { return (pos,pos); }
+    if !is_word_char(chars[i].1) { return (chars[i].0, chars.get(i+1).map(|x| x.0).unwrap_or(text.len())); }
+    let mut s = i;
+    let mut e = i;
+    while s > 0 && is_word_char(chars[s-1].1) { s -= 1; }
+    while e + 1 < chars.len() && is_word_char(chars[e+1].1) { e += 1; }
+    (chars[s].0, chars.get(e+1).map(|x| x.0).unwrap_or(text.len()))
+}
+
+fn line_bounds_at(text: &str, pos: usize) -> (usize, usize) {
+    let start = text[..pos.min(text.len())].rfind('\n').map(|i| i+1).unwrap_or(0);
+    let end = text[pos.min(text.len())..].find('\n').map(|i| pos.min(text.len()) + i).unwrap_or(text.len());
+    (start, end)
+}
 fn perform_redo(state: &mut EditorState) -> bool {
     if let Some(next) = state.redo_stack.pop() {
         state.undo_stack.push(state.text.clone());
@@ -1132,6 +1178,28 @@ impl View for TextEditor {
                 "pointerdown",
                 Arc::new(move |event| {
                     if let cvkg_core::Event::PointerDown { x, y, .. } = event {
+                        let sb_rect = Rect { x: rect.x + rect.width - 12.0, y: content_rect_for_mouse.y, width: 12.0, height: content_rect_for_mouse.height };
+                        if sb_rect.contains(x,y) {
+                            update_system_state(|s| {
+                                let mut ns = s.clone();
+                                if let Some(guard) = ns.get_component_state::<EditorState>(state_id) && let Ok(guard)=guard.read() {
+                                    let mut st = (*guard).clone();
+                                    let total = st.text.split('\n').count().max(1);
+                                    let visible = ((content_rect_for_mouse.height / 18.0).floor().max(1.0)) as usize;
+                                    if total > visible {
+                                        let sb_h = content_rect_for_mouse.height;
+                                        let thumb_h = (sb_h * visible as f32 / total as f32).max(20.0);
+                                        let max_scroll = (total-visible).max(1) as f32;
+                                        let thumb_y = content_rect_for_mouse.y + (st.scroll_offset as f32 / max_scroll) * (sb_h-thumb_h);
+                                        st.vscroll_drag = true;
+                                        st.vscroll_drag_grab = y - thumb_y;
+                                        ns.set_component_state(state_id, st);
+                                    }
+                                }
+                                ns
+                            });
+                            return;
+                        }
                         if !content_rect_for_mouse.contains(x, y) {
                             return;
                         }
@@ -1143,9 +1211,6 @@ impl View for TextEditor {
                                 let mut st = (*guard).clone();
                                 let line_h = 18.0_f32;
                                 let char_w = 7.8_f32;
-                                let visible =
-                                    ((content_rect_for_mouse.height / line_h).floor().max(1.0))
-                                        as usize;
                                 let line_idx =
                                     ((y - content_rect_for_mouse.y) / line_h).floor().max(0.0)
                                         as usize;
@@ -1158,19 +1223,36 @@ impl View for TextEditor {
                                 .max(0.0) as usize;
                                 let col = col.min(line_text.chars().count());
                                 let pos = line_col_to_pos(&st.text, line_idx, col);
+
+                                let now = now_ms();
+                                let close = (x - st.last_click_x).abs() < 6.0 && (y - st.last_click_y).abs() < 6.0;
+                                let within = now.saturating_sub(st.last_click_ms) < 450;
+                                st.click_streak = if close && within { (st.click_streak % 3) + 1 } else { 1 };
+                                st.last_click_ms = now;
+                                st.last_click_x = x;
+                                st.last_click_y = y;
+
                                 let shift = ns.modifiers_shift;
-                                if shift && st.selection_anchor.is_none() {
-                                    st.selection_anchor = Some(st.cursor_pos);
-                                } else if !shift {
-                                    st.selection_anchor = Some(pos);
+                                if st.click_streak == 2 && !shift {
+                                    let (ws, we) = word_bounds_at(&st.text, pos);
+                                    st.selection_anchor = Some(ws);
+                                    st.cursor_pos = we;
+                                } else if st.click_streak == 3 && !shift {
+                                    let (ls, le) = line_bounds_at(&st.text, pos);
+                                    st.selection_anchor = Some(ls);
+                                    st.cursor_pos = le;
+                                } else {
+                                    if shift && st.selection_anchor.is_none() {
+                                        st.selection_anchor = Some(st.cursor_pos);
+                                    } else if !shift {
+                                        st.selection_anchor = Some(pos);
+                                    }
+                                    st.cursor_pos = pos;
+                                    if !shift {
+                                        st.selection_anchor = Some(pos);
+                                    }
                                 }
-                                st.cursor_pos = pos;
                                 st.is_dragging = true;
-                                if !shift {
-                                    // start selection anchor at click; becomes caret if no drag
-                                    st.selection_anchor = Some(pos);
-                                }
-                                let _ = visible;
                                 ns.set_component_state(state_id, st);
                             }
                             ns
@@ -1190,11 +1272,34 @@ impl View for TextEditor {
                                 && let Ok(guard) = guard.read()
                             {
                                 let mut st = (*guard).clone();
+                                if st.vscroll_drag {
+                                    let total = st.text.split('\n').count().max(1);
+                                    let visible = ((content_rect_for_mouse.height / 18.0).floor().max(1.0)) as usize;
+                                    if total > visible {
+                                        let sb_h = content_rect_for_mouse.height;
+                                        let thumb_h = (sb_h * visible as f32 / total as f32).max(20.0);
+                                        let max_scroll = (total-visible).max(1) as f32;
+                                        let new_thumb_y = (y - st.vscroll_drag_grab - content_rect_for_mouse.y).clamp(0.0, (sb_h-thumb_h).max(0.0));
+                                        st.scroll_offset = ((new_thumb_y / (sb_h-thumb_h).max(1.0)) * max_scroll).round().clamp(0.0, max_scroll) as u32;
+                                        ns.set_component_state(state_id, st);
+                                    }
+                                    return ns;
+                                }
                                 if !st.is_dragging {
                                     return ns;
                                 }
                                 let line_h = 18.0_f32;
                                 let char_w = 7.8_f32;
+                                // Drag-autoscroll when selecting beyond viewport.
+                                let top = content_rect_for_mouse.y;
+                                let bottom = content_rect_for_mouse.y + content_rect_for_mouse.height;
+                                let max_scroll = st.text.split('\n').count().saturating_sub(1) as i32;
+                                if y < top {
+                                    st.scroll_offset = (st.scroll_offset as i32 - 1).max(0) as u32;
+                                } else if y > bottom {
+                                    st.scroll_offset = ((st.scroll_offset as i32) + 1).min(max_scroll) as u32;
+                                }
+
                                 let line_idx =
                                     ((y - content_rect_for_mouse.y) / line_h).floor().max(0.0)
                                         as usize;
@@ -1207,6 +1312,13 @@ impl View for TextEditor {
                                 .max(0.0) as usize;
                                 let col = col.min(line_text.chars().count());
                                 st.cursor_pos = line_col_to_pos(&st.text, line_idx, col);
+
+                                // Horizontal autoscroll
+                                let left = content_rect_for_mouse.x;
+                                let right = content_rect_for_mouse.x + content_rect_for_mouse.width;
+                                if x < left { st.scroll_x = (st.scroll_x - 12.0).max(0.0); }
+                                else if x > right { st.scroll_x += 12.0; }
+
                                 ns.set_component_state(state_id, st);
                             }
                             ns
@@ -1225,6 +1337,7 @@ impl View for TextEditor {
                             && let Ok(guard) = guard.read()
                         {
                             let mut st = (*guard).clone();
+                            if st.vscroll_drag { st.vscroll_drag = false; ns.set_component_state(state_id, st); return ns; }
                             if st.is_dragging {
                                 st.is_dragging = false;
                                 if st.selection_anchor == Some(st.cursor_pos) {
