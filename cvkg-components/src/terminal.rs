@@ -8,8 +8,10 @@ use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
 #[derive(Clone, Default)]
 struct TermSelection {
-    start: Option<(i32, u16, u16)>, // (scrollback, row, col)
-    end: Option<(i32, u16, u16)>,
+    // Absolute logical line index (0 = first history line), col.
+    // Visible lines follow history lines: abs = history_len + visible_row.
+    start: Option<(i32, u16)>,
+    end: Option<(i32, u16)>,
     dragging: bool,
 }
 
@@ -35,6 +37,7 @@ struct PtySession {
     mouse_last_row: i32,
     history_lines: Vec<String>,
     history_max: usize,
+    visible_lines: Vec<String>,
     #[cfg(not(target_arch = "wasm32"))]
     parser: Option<Arc<Mutex<vt100::Parser>>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -66,6 +69,7 @@ impl Default for PtySession {
             mouse_last_row: -1,
             history_lines: Vec::new(),
             history_max: 5000,
+            visible_lines: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             parser: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -334,6 +338,9 @@ impl PtyTerminal {
                                 if st.history_lines.len() > st.history_max {
                                     let drain = st.history_lines.len() - st.history_max;
                                     st.history_lines.drain(0..drain);
+                                    let d = drain as i32;
+                                    if let Some((abs,c)) = st.selection.start { st.selection.start = Some((abs - d, c)); }
+                                    if let Some((abs,c)) = st.selection.end { st.selection.end = Some((abs - d, c)); }
                                 }
                                 ns.set_component_state(state_id, st);
                                 ns
@@ -488,28 +495,19 @@ impl PtyTerminal {
                 .get_component_state::<PtySession>(self.state_id)
                 .and_then(|a| a.read().ok().map(|g| g.clone()))
                 .unwrap_or_default();
-            // Reflow/resize: vt100 grid reflows; clamp selection and image anchors to new bounds.
+            // Reflow/resize: logical-line selection/history survives reflow; clamp cols/drag only.
             let max_col = cols.saturating_sub(1);
             let max_row = rows.saturating_sub(1);
-            if let Some((sb, r, c)) = st.selection.start {
-                st.selection.start = Some((sb, r.min(max_row), c.min(max_col)));
+            if let Some((abs, c)) = st.selection.start {
+                st.selection.start = Some((abs, c.min(max_col)));
             }
-            if let Some((sb, r, c)) = st.selection.end {
-                st.selection.end = Some((sb, r.min(max_row), c.min(max_col)));
+            if let Some((abs, c)) = st.selection.end {
+                st.selection.end = Some((abs, c.min(max_col)));
             }
-            // If size changed significantly, clear drag/selection to avoid stale reflowed mappings.
             if st.cols != cols || st.rows != rows {
                 st.selection.dragging = false;
-                // Keep selection endpoints only if still inside visible range after clamp; otherwise clear.
-                let visible_ok =
-                    |p: Option<(i32, u16, u16)>| p.map(|(_, r, _)| r <= max_row).unwrap_or(true);
-                if !visible_ok(st.selection.start) || !visible_ok(st.selection.end) {
-                    st.selection.start = None;
-                    st.selection.end = None;
-                }
                 for img in st.sixel_images.iter_mut() {
                     img.5 = img.5.min(max_col); // col
-                    // anchor_row is logical; clamp fixed-position images to visible rows
                     if !img.6 {
                         img.4 = img.4.clamp(0, max_row as i32);
                     }
@@ -707,7 +705,8 @@ impl View for PtyTerminal {
                             );
                         }
                         // selection highlight
-                        let in_sel = selection_contains(&st.selection, scrollback, row, col, rows);
+                        let abs_line = st.history_lines.len() as i32 + row as i32 - scrollback;
+                        let in_sel = selection_contains(&st.selection, abs_line, col);
                         if in_sel {
                             renderer.fill_rect(
                                 Rect {
@@ -881,14 +880,15 @@ impl View for PtyTerminal {
                         .unwrap_or(0);
                     #[cfg(target_arch = "wasm32")]
                     let scrollback = 0i32;
+                    let abs_line = sess.history_lines.len() as i32 + row as i32 - scrollback;
                     update_system_state(|s| {
                         let mut ns = s.clone();
                         let mut st = ns
                             .get_component_state::<PtySession>(state_id)
                             .and_then(|a| a.read().ok().map(|g| g.clone()))
                             .unwrap_or_default();
-                        st.selection.start = Some((scrollback, row, col));
-                        st.selection.end = Some((scrollback, row, col));
+                        st.selection.start = Some((abs_line, col));
+                        st.selection.end = Some((abs_line, col));
                         st.selection.dragging = true;
                         ns.set_component_state(state_id, st);
                         ns
@@ -935,13 +935,14 @@ impl View for PtyTerminal {
                         .unwrap_or(0);
                     #[cfg(target_arch = "wasm32")]
                     let scrollback = 0i32;
+                    let abs_line = sess.history_lines.len() as i32 + row as i32 - scrollback;
                     update_system_state(|s| {
                         let mut ns = s.clone();
                         let mut st = ns
                             .get_component_state::<PtySession>(state_id)
                             .and_then(|a| a.read().ok().map(|g| g.clone()))
                             .unwrap_or_default();
-                        st.selection.end = Some((scrollback, row, col));
+                        st.selection.end = Some((abs_line, col));
                         ns.set_component_state(state_id, st);
                         ns
                     });
@@ -982,8 +983,24 @@ impl View for PtyTerminal {
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(parser) = &sess.parser {
                     if let Ok(p) = parser.lock() {
-                        let sb = p.screen().scrollback() as i32;
-                        let text = selected_text(&sess.selection, p.screen(), sb, &sess.history_lines);
+                        let sc = p.screen();
+                        let rows_n = sc.size().0;
+                        let cols_n = sc.size().1;
+                        let mut visible: Vec<String> = Vec::new();
+                        for r in 0..rows_n {
+                            let mut line = String::new();
+                            let mut c = 0u16;
+                            while c < cols_n {
+                                if let Some(cell) = sc.cell(r, c) {
+                                    let t = cell.contents();
+                                    if t.is_empty() { line.push(' '); } else { line.push_str(&t); }
+                                    let w = if cell.is_wide() { 2u16 } else { 1u16 };
+                                    c += w.max(1);
+                                } else { line.push(' '); c += 1; }
+                            }
+                            visible.push(line.trim_end().to_string());
+                        }
+                        let text = selected_text(&sess.selection, &sess.history_lines, &visible);
                         if !text.is_empty() {
                             if let Ok(mut cb) = arboard::Clipboard::new() {
                                 let _ = cb.set_text(text);
@@ -1872,90 +1889,58 @@ fn strip_dcs_sequences(buf: &[u8]) -> (Vec<u8>, bool) {
     }
     (out, had)
 }
-fn selection_contains(
-    sel: &TermSelection,
-    current_scrollback: i32,
-    row: u16,
-    col: u16,
-    _rows: u16,
-) -> bool {
-    let (Some((s_sb, sr, sc)), Some((e_sb, er, ec))) = (sel.start, sel.end) else {
-        return false;
+fn selected_text(sel: &TermSelection, history_lines: &[String], visible_lines: &[String]) -> String {
+    let (Some((sr, sc)), Some((er, ec))) = (sel.start, sel.end) else {
+        return String::new();
     };
-    // Normalize stored coords into current visible-screen coordinates.
-    let sr = sr as i32 + (current_scrollback - s_sb);
-    let er = er as i32 + (current_scrollback - e_sb);
     let (a_r, a_c, b_r, b_c) = if (sr, sc as i32) <= (er, ec as i32) {
         (sr, sc as i32, er, ec as i32)
     } else {
         (er, ec as i32, sr, sc as i32)
     };
-    let row = row as i32;
+    let mut out = String::new();
+    for abs in a_r..=b_r {
+        let line = if abs < 0 {
+            String::new()
+        } else if (abs as usize) < history_lines.len() {
+            history_lines[abs as usize].clone()
+        } else {
+            let vi = (abs as usize).saturating_sub(history_lines.len());
+            visible_lines.get(vi).cloned().unwrap_or_default()
+        };
+        let chars: Vec<char> = line.chars().collect();
+        let start_col = if abs == a_r { a_c.max(0) as usize } else { 0usize };
+        let end_col = if abs == b_r { b_c.max(0) as usize } else { chars.len().saturating_sub(1) };
+        let sidx = start_col.min(chars.len());
+        let eidx = (end_col + 1).min(chars.len());
+        if sidx < eidx { out.extend(chars[sidx..eidx].iter()); }
+        if abs != b_r { out.push('\n'); }
+    }
+    out.trim_end().to_string()
+}
+
+fn selection_contains(sel: &TermSelection, abs_line: i32, col: u16) -> bool {
+    let (Some((sr, sc)), Some((er, ec))) = (sel.start, sel.end) else {
+        return false;
+    };
+    let (a_r, a_c, b_r, b_c) = if (sr, sc as i32) <= (er, ec as i32) {
+        (sr, sc as i32, er, ec as i32)
+    } else {
+        (er, ec as i32, sr, sc as i32)
+    };
     let col = col as i32;
-    if row < a_r || row > b_r {
+    if abs_line < a_r || abs_line > b_r {
         return false;
     }
     if a_r == b_r {
         return col >= a_c && col <= b_c;
     }
-    if row == a_r {
+    if abs_line == a_r {
         return col >= a_c;
     }
-    if row == b_r {
+    if abs_line == b_r {
         return col <= b_c;
     }
     true
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn selected_text(sel: &TermSelection, screen: &vt100::Screen, current_scrollback: i32, history_lines: &[String]) -> String {
-    let (Some((s_sb, sr, sc)), Some((e_sb, er, ec))) = (sel.start, sel.end) else {
-        return String::new();
-    };
-    // Normalize to current visible-screen coordinates (negative = above visible area).
-    let srn = sr as i32 + (current_scrollback - s_sb);
-    let ern = er as i32 + (current_scrollback - e_sb);
-    let (a_r, a_c, b_r, b_c) = if (srn, sc as i32) <= (ern, ec as i32) {
-        (srn, sc as i32, ern, ec as i32)
-    } else {
-        (ern, ec as i32, srn, sc as i32)
-    };
-    let cols_n = screen.size().1 as i32;
-    let mut out = String::new();
-    for row in a_r..=b_r {
-        let start_col = if row == a_r { a_c.max(0) as usize } else { 0usize };
-        let end_col = if row == b_r { b_c.max(0) as usize } else { cols_n.saturating_sub(1) as usize };
-        let line = if row < 0 {
-            // Map to logical history buffer when possible (reflow-stable history lines).
-            let idx = history_lines.len() as i32 + row;
-            if idx >= 0 && (idx as usize) < history_lines.len() {
-                history_lines[idx as usize].clone()
-            } else {
-                String::new()
-            }
-        } else {
-            let mut l = String::new();
-            let mut col = 0u16;
-            while (col as usize) <= end_col.min(u16::MAX as usize) {
-                if let Some(cell) = screen.cell(row as u16, col) {
-                    let t = cell.contents();
-                    if t.is_empty() { l.push(' '); } else { l.push_str(&t); }
-                    let w = if cell.is_wide() { 2u16 } else { 1u16 };
-                    col += w.max(1);
-                } else {
-                    l.push(' ');
-                    col += 1;
-                }
-                if col as i32 > cols_n { break; }
-            }
-            l
-        };
-        let chars: Vec<char> = line.chars().collect();
-        let sidx = start_col.min(chars.len());
-        let eidx = (end_col + 1).min(chars.len());
-        if sidx < eidx { out.extend(chars[sidx..eidx].iter()); }
-        if row != b_r { out.push('\n'); }
-    }
-    out.trim_end().to_string()
 }
 
