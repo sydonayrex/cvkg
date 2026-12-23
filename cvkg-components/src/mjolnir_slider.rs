@@ -96,4 +96,24 @@ impl View for MjolnirSlider {
 
         renderer.pop_vnode();
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(
+            cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Slider, &self.label)
+                .value(self.value.to_string()),
+        )
+    }
+
+    fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
+        let step = ((*self.range.end() - *self.range.start()) / 20.0).max(0.01);
+        let next = match key {
+            "ArrowRight" | "ArrowUp" => self.value + step,
+            "ArrowLeft" | "ArrowDown" => self.value - step,
+            "Home" => *self.range.start(),
+            "End" => *self.range.end(),
+            _ => return false,
+        };
+        let clamped = next.clamp(*self.range.start(), *self.range.end());
+        (self.on_change)(clamped);
+        true
+    }
 }

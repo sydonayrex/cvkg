@@ -176,4 +176,23 @@ impl View for Item {
 
         renderer.pop_vnode();
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(cvkg_core::AriaProperties::new(
+            cvkg_core::AriaRole::Listitem,
+            &self.title,
+        ))
+    }
+
+    fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
+        if !matches!(key, "Enter" | " ") {
+            return false;
+        }
+        match &self.on_click {
+            Some(callback) => {
+                callback();
+                true
+            }
+            None => false,
+        }
+    }
 }

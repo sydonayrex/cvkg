@@ -1,145 +1,275 @@
 #!/usr/bin/env python3
-"""Generate COMPONENTS.md — a component index for cvkg-components.
+"""Generate COMPONENTS.md - the curated CVKG component index.
 
-Scans every .rs file under cvkg-components/src/, extracts `pub struct` definitions
-with their doc comments, and emits a Markdown table sorted by English alias name
-(when one exists) or original struct name.
+Only types that actually implement ``View`` (directly or through the
+``view_component!`` macro) are listed, under their standard English alias when
+one exists. Aliases are read from ``pub type`` and ``pub use ... as ...``
+declarations, so the index cannot drift from the code.
 
 Usage:
     cd /D/rex/projects/cvkg
-    python tools/gen_component_index.py > COMPONENTS.md
+    python3 tools/gen_component_index.py > COMPONENTS.md
 """
 
 import os
 import re
 import sys
 
-COMPONENTS_SRC = os.path.join(os.path.dirname(__file__), "..", "cvkg-components", "src")
-LIB_RS = os.path.join(COMPONENTS_SRC, "lib.rs")
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+COMPONENTS_SRC = os.path.join(ROOT, "cvkg-components", "src")
 
-# ── Known English aliases (from cvkg-components/src/lib.rs English API Aliases section) ──
-# These are the type aliases defined in lib.rs, mapped: EnglishName → NorseName
-ENGLISH_ALIASES: dict[str, str] = {}
+# Top-level modules grouped into readable sections. Anything not listed falls
+# under "Core Components"; subdirectories use their own name.
+CATEGORIES = {
+    "interactive": "Interactive Controls",
+    "container": "Containers & Layout",
+    "layout": "Containers & Layout",
+    "feedback": "Feedback",
+    "visual": "Visuals & Media",
+    "chrome": "Chrome & Navigation",
+    "game": "Game UI",
+    "gpu_charts": "Charts",
+    "landing": "Landing Pages",
+    "effects": "Animation & Effects",
+    "anim": "Animation & Effects",
+    "accessibility": "Accessibility",
+    "hlin_accessibility": "Accessibility",
+    "a11y_inspector": "Accessibility",
+    "a11y_beacon": "Accessibility",
+    "devtools": "DevTools",
+    "agent_chat": "AI & Agents",
+    "ai_components": "AI & Agents",
+    "ai_workflow_builder": "AI & Agents",
+    "multi_agent_orchestrator": "AI & Agents",
+    "prompt_forge": "AI & Agents",
+    "docking_workspace": "Workspace & Docking",
+    "data_grid": "Data Display",
+    "form_controls": "Forms",
+    "advanced_forms": "Forms",
+    "form_binder": "Forms",
+    "form_validation": "Forms",
+    "dialog": "Overlays",
+    "popover": "Overlays",
+    "hover_card": "Overlays",
+    "context_menu": "Overlays",
+    "dropdown_menu": "Overlays",
+    "tooltip": "Overlays",
+    "toast": "Feedback",
+    "sonner": "Feedback",
+    "alert": "Feedback",
+    "calendar": "Forms",
+    "datepicker": "Forms",
+    "file_tree": "Navigation",
+    "breadcrumb": "Navigation",
+    "navigation": "Navigation",
+    "theme": "Theming",
+    "theme_switch": "Theming",
+    "njord_theme": "Theming",
+    "shapes": "Primitives",
+    "primitive": "Primitives",
+    "layout_primitives": "Primitives",
+    "grid": "Primitives",
+    "gradient": "Primitives",
+    "integration": "Integration",
+    "ornamental": "Ornamental",
+    "computed_signal": "Reactive State",
+    "collaboration": "Collaboration",
+}
 
-def parse_english_aliases():
-    """Read the English API Aliases section from lib.rs and module-level pub use as patterns."""
-    if not os.path.isfile(LIB_RS):
-        return
-    with open(LIB_RS, encoding="utf-8") as f:
-        content = f.read()
-    # Match lines like: pub type Tabs = BifrostTabs;
-    # Or: pub type Dialog = GeriDialog<cvkg_core::AnyView>;
-    pattern = re.compile(r'pub type (\w+)\s*=\s*(\w+)')
-    for m in pattern.finditer(content):
-        eng, norse = m.group(1), m.group(2)
-        ENGLISH_ALIASES[norse] = eng  # Norse → English
-    
-    # Also scan all .rs files for `pub use X as Y` module-level aliases
-    for root, dirs, files in os.walk(COMPONENTS_SRC):
-        dirs[:] = [d for d in dirs if not d.startswith("_") and d not in ("__pycache__",)]
-        for fname in files:
-            if not fname.endswith(".rs"):
-                continue
-            fpath = os.path.join(root, fname)
-            with open(fpath, encoding="utf-8") as f:
-                file_content = f.read()
-            # Match lines like: pub use BifrostTabs as Tabs;
-            pub_use_pattern = re.compile(r'pub use (\w+)\s+as\s+(\w+)')
-            for m in pub_use_pattern.finditer(file_content):
-                norse, eng = m.group(1), m.group(2)
-                ENGLISH_ALIASES[norse] = eng  # Norse → English
-
-def extract_components(filepath: str, rel_path: str) -> list[dict]:
-    """Extract component definitions from a .rs file."""
-    components = []
-    with open(filepath, encoding="utf-8") as f:
-        content = f.read()
-
-    # Remove block comments to avoid false positives
-    stripped = re.sub(r'/\*.*?\*/', '', content, flags=re.DOTALL)
-
-    # Find all doc-comment + pub struct pairs
-    # Pattern: optional doc comments, then pub struct Name
-    pattern = re.compile(
-        r'(?P<doc>(?:///[^\n]*\n\s*)*)pub\s+struct\s+(?P<name>\w+)',
-    )
-    for m in pattern.finditer(stripped):
-        name = m.group("name")
-        doc_raw = m.group("doc") or ""
-        # Extract first meaningful sentence from doc
-        doc_lines = []
-        for line in doc_raw.split("\n"):
-            line = line.strip()
-            line = re.sub(r'^///\s?', '', line)
-            if line and not line.startswith("#") and not line.startswith("//!"):
-                doc_lines.append(line)
-        first_sentence = ""
-        for line in doc_lines:
-            first_sentence += " " + line
-            first_sentence = first_sentence.strip()
-            # Take up to the first period or newline
-            if "." in first_sentence:
-                idx = first_sentence.index(".")
-                first_sentence = first_sentence[:idx+1]
-                break
-        if not first_sentence and doc_lines:
-            first_sentence = doc_lines[0][:80]
-
-        # Skip internal / hidden types
-        if name.startswith("_") or "Never" in name or name in ("Color", "FontWeight",
-           "ButtonVariant", "ButtonSize", "InputState", "CheckboxState"):
-            continue
-
-        eng_name = ENGLISH_ALIASES.get(name, name)
-        module = rel_path.replace("\\", "/").replace(".rs", "")
-        if module.endswith("/mod"):
-            module = module[:-4]
-
-        components.append({
-            "norse": name,
-            "english": eng_name if eng_name != name else "",
-            "display": eng_name,  # sort key
-            "doc": first_sentence[:120] if first_sentence else "",
-            "module": module,
-        })
-
-    return components
+CATEGORY_ORDER = [
+    "Primitives",
+    "Containers & Layout",
+    "Interactive Controls",
+    "Forms",
+    "Data Display",
+    "Charts",
+    "Navigation",
+    "Chrome & Navigation",
+    "Overlays",
+    "Feedback",
+    "Visuals & Media",
+    "Animation & Effects",
+    "Theming",
+    "Accessibility",
+    "DevTools",
+    "AI & Agents",
+    "Workspace & Docking",
+    "Collaboration",
+    "Game UI",
+    "Landing Pages",
+    "Integration",
+    "Ornamental",
+    "Reactive State",
+    "Core Components",
+]
 
 
-def main():
-    parse_english_aliases()
+def read(path):
+    with open(path, encoding="utf-8", errors="ignore") as handle:
+        return handle.read()
 
-    all_components = []
 
-    for root, dirs, files in os.walk(COMPONENTS_SRC):
-        # Skip subdirectories that are not module roots
-        dirs[:] = [d for d in dirs if not d.startswith("_") and d not in ("__pycache__",)]
+def collect():
+    """Return (descriptions, view types, aliases) from the component sources."""
+    descriptions = {}
+    views = set()
+    aliases = {}
+    modules = {}
+
+    for dirpath, dirs, files in os.walk(COMPONENTS_SRC):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("_") and d != "__pycache__")
         for fname in sorted(files):
             if not fname.endswith(".rs"):
                 continue
-            fpath = os.path.join(root, fname)
-            rel = os.path.relpath(fpath, COMPONENTS_SRC)
-            components = extract_components(fpath, rel)
-            all_components.extend(components)
+            path = os.path.join(dirpath, fname)
+            rel = os.path.relpath(path, COMPONENTS_SRC).replace(os.sep, "/")
+            module = rel[:-3]
+            if module.endswith("/mod"):
+                module = module[:-4]
+            text = read(path)
+            stripped = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
 
-    # Sort by display name (English alias if it exists, otherwise Norse)
-    def sort_key(c):
-        name = c["english"] or c["norse"]
-        return name.lower()
+            # Doc comment + pub struct/enum definitions.
+            pattern = re.compile(
+                r"(?P<doc>(?:///[^\n]*\n\s*)*)pub\s+(?:struct|enum)\s+(?P<name>\w+)"
+            )
+            for match in pattern.finditer(stripped):
+                name = match.group("name")
+                doc = []
+                for line in (match.group("doc") or "").split("\n"):
+                    line = re.sub(r"^\s*///\s?", "", line).strip()
+                    if line and not line.startswith("#"):
+                        doc.append(line)
+                descriptions.setdefault(name, " ".join(doc))
+                modules.setdefault(name, module)
 
-    all_components.sort(key=sort_key)
+            # Direct View implementations.
+            for match in re.finditer(
+                r"impl(?:<[^>]*>)?\s+(?:[\w:]+::)?View\s+for\s+(\w+)", stripped
+            ):
+                views.add(match.group(1))
 
-    # Emit
-    print("# CVKG Component Index")
-    print()
-    print(f"*Auto-generated by `tools/gen_component_index.py`. Total: {len(all_components)} components.*")
-    print()
-    print("| Component | Description | Module |")
-    print("|-----------|-------------|--------|")
-    for c in all_components:
-        name = c["english"] if c["english"] else c["norse"]
-        doc = c["doc"] or "*no description*"
-        print(f"| `{name}` | {doc} | `{c['module']}` |")
+            # `pub type English = Norse...` aliases.
+            for match in re.finditer(r"pub\s+type\s+(\w+)\s*=\s*([\w:]+)", stripped):
+                english, target = match.group(1), match.group(2)
+                target = target.rsplit("::", 1)[-1]
+                if english != target:
+                    aliases[english] = target
+
+            # `pub use Norse as English;` aliases.
+            for match in re.finditer(r"pub\s+use\s+([\w:]+)\s+as\s+(\w+)\s*;", stripped):
+                target, english = match.group(1).rsplit("::", 1)[-1], match.group(2)
+                if english != target:
+                    aliases[english] = target
+
+    return descriptions, views, aliases, modules
+
+
+def first_sentence(text, limit=140):
+    text = text.strip()
+    if not text:
+        return ""
+    # Stop at the first sentence period that is followed by a space or end.
+    match = re.search(r"\.(?:\s|$)", text)
+    if match:
+        text = text[: match.start() + 1]
+    if len(text) > limit:
+        text = text[: limit - 1].rstrip() + "..."
+    return text
+
+
+def category_for(module):
+    head = module.split("/")[0]
+    if head in CATEGORIES:
+        return CATEGORIES[head]
+    if "/" in module:
+        return CATEGORIES.get(module.split("/")[0], "Core Components")
+    return CATEGORIES.get(head, "Core Components")
+
+
+def main():
+    descriptions, views, aliases, modules = collect()
+
+    # Reverse alias map: Norse type -> English names.
+    english = {}
+    for eng, norse in aliases.items():
+        english.setdefault(norse, []).append(eng)
+
+    entries = []
+    for name in sorted(views):
+        if name.startswith("_") or name in ("Never",):
+            continue
+        module = modules.get(name, "")
+        if not module:
+            continue
+        alias_names = sorted(english.get(name, []))
+        display = alias_names[0] if alias_names else name
+        entries.append(
+            {
+                "display": display,
+                "norse": name,
+                "aliases": alias_names[1:],
+                "module": module,
+                "description": first_sentence(descriptions.get(name, "")),
+                "category": category_for(module),
+            }
+        )
+
+    # One row per display name; keep the first (alphabetical by Norse) and note
+    # when several types share an English name.
+    seen = {}
+    unique = []
+    for entry in entries:
+        key = entry["display"].lower()
+        if key in seen:
+            seen[key]["aliases"].append(entry["norse"])
+            continue
+        seen[key] = entry
+        unique.append(entry)
+
+    by_category = {}
+    for entry in unique:
+        by_category.setdefault(entry["category"], []).append(entry)
+
+    ordered = [c for c in CATEGORY_ORDER if c in by_category]
+    ordered += sorted(c for c in by_category if c not in CATEGORY_ORDER)
+
+    out = []
+    out.append("# CVKG Component Index")
+    out.append("")
+    out.append(
+        f"*Auto-generated by `tools/gen_component_index.py` from the code. "
+        f"Total: {len(unique)} components.*"
+    )
+    out.append("")
+    out.append(
+        "Every entry implements `cvkg_core::View`. Standard English names come "
+        "first; the Norse type name follows in parentheses when an alias exists."
+    )
+    out.append("")
+    for category in ordered:
+        rows = sorted(by_category[category], key=lambda e: e["display"].lower())
+        out.append(f"## {category}")
+        out.append("")
+        out.append("| Component | Description | Module |")
+        out.append("|---|---|---|")
+        for entry in rows:
+            names = [f"**{entry['display']}**"]
+            if entry["display"] != entry["norse"]:
+                names.append(f"({entry['norse']})")
+            for extra in entry["aliases"]:
+                names.append(f"also `{extra}`")
+            description = (entry["description"] or "*no description*").replace("|", "\\|")
+            out.append(f"| {' '.join(names)} | {description} | `{entry['module']}` |")
+        out.append("")
+    out.append("## How to Use")
+    out.append("")
+    out.append("- Import everything through the prelude: `use cvkg::prelude::*;`")
+    out.append("- Add a component's source to your project: `cvkg component add <Name>`")
+    out.append("- Browse components with live variants: run the gallery (`cargo run -p cvkg-gallery`).")
+    out.append("- Agent-oriented quickstart: `docs/ai-agent-quickstart.md`.")
+    out.append("")
+    sys.stdout.write("\n".join(out))
 
 
 if __name__ == "__main__":

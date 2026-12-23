@@ -132,7 +132,8 @@ impl EditorState {
 
     /// Current selection range, if any (start, end byte offsets).
     pub fn selection(&self) -> Option<(usize, usize)> {
-        self.selection_anchor.map(|a| (a.min(self.cursor_pos), a.max(self.cursor_pos)))
+        self.selection_anchor
+            .map(|a| (a.min(self.cursor_pos), a.max(self.cursor_pos)))
     }
 
     /// Extra carets for multi-caret editing.
@@ -444,7 +445,10 @@ impl TextEditor {
 
     /// Attach an app-layer highlighting provider (e.g. tree-sitter, LSP
     /// semantic tokens). See [`crate::highlight::HighlightProvider`].
-    pub fn with_highlight(mut self, provider: Arc<dyn crate::highlight::HighlightProvider>) -> Self {
+    pub fn with_highlight(
+        mut self,
+        provider: Arc<dyn crate::highlight::HighlightProvider>,
+    ) -> Self {
         self.highlight = Some(provider);
         self
     }
@@ -932,11 +936,11 @@ impl View for TextEditor {
             v
         };
         // App-layer highlight spans (computed once per render).
-        let mut hl_spans: Vec<(usize, usize, crate::highlight::HighlightRole)> =
-            self.highlight
-                .as_ref()
-                .map(|p| p.spans(&state.text))
-                .unwrap_or_default();
+        let mut hl_spans: Vec<(usize, usize, crate::highlight::HighlightRole)> = self
+            .highlight
+            .as_ref()
+            .map(|p| p.spans(&state.text))
+            .unwrap_or_default();
         hl_spans.sort_by_key(|&(start, _, _)| start);
         let total_lines = lines.len().max(1);
         // Persist per-line glyph-run layouts for hit-testing (scoped glyph-run model).
@@ -944,12 +948,16 @@ impl View for TextEditor {
         for l in &lines {
             line_layouts.push(renderer.layout_text(l, 13.0));
         }
-        if state.line_layouts.len() != line_layouts.len() || state.line_layouts.first().map(|x| x.width) != line_layouts.first().map(|x| x.width) {
+        if state.line_layouts.len() != line_layouts.len()
+            || state.line_layouts.first().map(|x| x.width) != line_layouts.first().map(|x| x.width)
+        {
             let state_id_m = self.state_id;
             let layouts_clone = line_layouts.clone();
             update_system_state(|s| {
                 let mut ns = s.clone();
-                if let Some(guard) = ns.get_component_state::<EditorState>(state_id_m) && let Ok(guard)=guard.read() {
+                if let Some(guard) = ns.get_component_state::<EditorState>(state_id_m)
+                    && let Ok(guard) = guard.read()
+                {
                     let mut st = (*guard).clone();
                     st.line_layouts = layouts_clone.clone();
                     ns.set_component_state(state_id_m, st);
@@ -1103,7 +1111,13 @@ impl View for TextEditor {
                                 let gap = &state.text[cursor_byte..s.min(line_end)];
                                 if !gap.is_empty() {
                                     let w = renderer.measure_text(gap, 13.0).0;
-                                    renderer.draw_text_raw(gap, xspan, y + 3.0, 13.0, theme::text());
+                                    renderer.draw_text_raw(
+                                        gap,
+                                        xspan,
+                                        y + 3.0,
+                                        13.0,
+                                        theme::text(),
+                                    );
                                     xspan += w;
                                 }
                             }
@@ -1111,7 +1125,13 @@ impl View for TextEditor {
                             if e > s {
                                 let seg = &state.text[s..e];
                                 let w = renderer.measure_text(seg, 13.0).0;
-                                renderer.draw_text_raw(seg, xspan, y + 3.0, 13.0, crate::highlight::role_color(role));
+                                renderer.draw_text_raw(
+                                    seg,
+                                    xspan,
+                                    y + 3.0,
+                                    13.0,
+                                    crate::highlight::role_color(role),
+                                );
                                 xspan += w;
                                 cursor_byte = e;
                             }
@@ -1209,8 +1229,7 @@ impl View for TextEditor {
                         let (caret_line, caret_col) = self.pos_to_line_col(caret);
                         if caret_line == line_idx {
                             let pre: String = line_text.chars().take(caret_col).collect();
-                            let caret_x = content_rect.x
-                                + renderer.measure_text(&pre, 13.0).0
+                            let caret_x = content_rect.x + renderer.measure_text(&pre, 13.0).0
                                 - state.scroll_x;
                             renderer.draw_line(
                                 caret_x,
@@ -2104,6 +2123,12 @@ impl View for TextEditor {
 
         self.write_state(state);
         renderer.pop_vnode();
+    }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(
+            cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Textbox, &self.placeholder)
+                .value(self.text.clone()),
+        )
     }
 }
 

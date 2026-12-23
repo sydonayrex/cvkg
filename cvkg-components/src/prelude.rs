@@ -32,9 +32,9 @@ pub use crate::layout_primitives::{
 };
 
 // === Norse-named component aliases (English names) ===
+pub use crate::Card;
 pub use crate::advanced_forms::Calendar;
 pub use crate::bifrost_tabs::BifrostTabs as Tabs;
-pub use crate::card::RunesCard as Card;
 pub use crate::data_grid::RunesTable as DataGrid;
 pub use crate::datepicker::DatePicker;
 pub use crate::docking_workspace::DockingWorkspace;
@@ -54,6 +54,13 @@ pub use crate::{
     Inspector, Markdown, Messenger, Orb, Persistence, Progress, PromptBuilder, Rating,
     ScribingNote, Scripting, SecurityGate, Sheet, Spinner, Splitter, StepIndicator, Telemetry,
     ThemeConfig, Timeline, Tooltip, Well, Window,
+};
+
+// === Naming-map closure (see docs/naming-map.md) ===
+pub use crate::{
+    AINode, AccordionItem, BreadcrumbTrail, CodeBlock, Editor, MediaCarousel, MediaTimeline,
+    OrnamentalStyle, Pulse, Rate, SkeletonPlaceholder, Stream, Table, ToastHost, ToastMessage,
+    ToastPosition, ToastStyle, Toolbar,
 };
 
 // === Landing page components ===

@@ -896,6 +896,12 @@ impl View for NodeGraphEditor {
             }
         }
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(cvkg_core::AriaProperties::new(
+            cvkg_core::AriaRole::Region,
+            "Node graph editor",
+        ))
+    }
 }
 
 // ── LayoutView impl ────────────────────────────────────────────────────────

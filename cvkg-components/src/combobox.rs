@@ -466,6 +466,17 @@ impl View for Combobox {
 
         renderer.pop_vnode();
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        let label = self
+            .selected
+            .and_then(|index| self.options.get(index))
+            .cloned()
+            .unwrap_or_else(|| self.placeholder.clone());
+        Some(cvkg_core::AriaProperties::new(
+            cvkg_core::AriaRole::Combobox,
+            label,
+        ))
+    }
 }
 
 impl Combobox {

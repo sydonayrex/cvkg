@@ -363,4 +363,14 @@ impl<V: View + Clone + 'static, C: View + Clone + 'static> View for Popover<V, C
 
         renderer.pop_vnode();
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(
+            cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Dialog, "Popover")
+                .expanded(self.is_open),
+        )
+    }
+
+    fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
+        key == "Escape" && self.is_open
+    }
 }

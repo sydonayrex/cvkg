@@ -334,6 +334,12 @@ impl View for YggdrasilTree {
             height: proposal.height.unwrap_or(400.0),
         }
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(cvkg_core::AriaProperties::new(
+            cvkg_core::AriaRole::Tree,
+            "File tree",
+        ))
+    }
 }
 
 impl YggdrasilTree {

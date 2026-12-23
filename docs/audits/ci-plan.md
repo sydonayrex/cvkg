@@ -24,7 +24,7 @@
 | `cargo audit` (security) | Requires `cargo-audit` install step; adds ~30s to CI. Add once workflow is stable. |
 | Cross-platform (macOS, Windows) | System dependency matrix (GTK, webkit) makes multi-OS CI complex. Add in follow-up. |
 | `cargo-deny` (license) | Not urgent; triage when publishing to crates.io. |
-| MSRV pin | Not defined yet. Pin after first crates.io publish. |
+| MSRV pin | Declared in `[workspace.package] rust-version` (1.95) and verified against README/onboarding by `scripts/check_msrv.py`. |
 
 ## Trigger events
 

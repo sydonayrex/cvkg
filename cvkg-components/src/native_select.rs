@@ -220,4 +220,33 @@ impl View for NativeSelect {
 
         renderer.pop_vnode();
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(
+            cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Combobox, &self.value)
+                .expanded(self.is_open)
+                .disabled(self.disabled),
+        )
+    }
+
+    fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
+        let count = self.options.len();
+        if count == 0 {
+            return matches!(key, "Enter" | " " | "Escape");
+        }
+        let current = self
+            .options
+            .iter()
+            .position(|(value, _)| value == &self.value)
+            .unwrap_or(0);
+        let next = match key {
+            "ArrowDown" => (current + 1) % count,
+            "ArrowUp" => (current + count - 1) % count,
+            "Home" => 0,
+            "End" => count - 1,
+            "Enter" | " " | "Escape" => return true,
+            _ => return false,
+        };
+        (self.on_change)(self.options[next].0.clone());
+        true
+    }
 }

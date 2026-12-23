@@ -296,4 +296,24 @@ impl<T: View> View for DropdownMenu<T> {
             }),
         );
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(
+            cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Menu, "Dropdown menu")
+                .expanded(self.is_open),
+        )
+    }
+
+    fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
+        match key {
+            "Escape" => self.is_open,
+            "Enter" | " " => match self.items.iter().find(|item| !item.is_divider) {
+                Some(item) => {
+                    (item.on_click)();
+                    true
+                }
+                None => false,
+            },
+            _ => false,
+        }
+    }
 }

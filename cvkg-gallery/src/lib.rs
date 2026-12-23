@@ -4,7 +4,9 @@
 pub mod app;
 pub mod canvas;
 pub mod docs_panel;
+pub mod docs_showcase;
 pub mod generated_docs;
+pub mod generated_registry;
 pub mod inspector;
 pub mod props_panel;
 pub mod sidebar;

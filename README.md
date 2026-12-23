@@ -380,11 +380,12 @@ cargo run -p demos/berserker
 
 ## Documentation
 
+- [Tutorial Book](docs/book/src/SUMMARY.md) -- The single tutorial path from hello world to generative UI.
 - [Onboarding](docs/onboarding.md) -- Clone, build, run, make a change.
 - [Architecture](docs/architecture.md) -- Crate topology, data flow, design decisions.
 - [Troubleshooting](docs/troubleshooting.md) -- Build errors, runtime crashes, visual artifacts.
-- [Component Index](COMPONENTS.md) -- Complete index of all 180+ UI components.
-- [WASM Performance](WASM.md) -- Bundle size and cold-start performance metrics.
+- [Component Index](COMPONENTS.md) -- Complete index of every UI component.
+- [Web Bundle Size](docs/platform-web-bundle-size.md) -- WASM bundle size and performance notes.
 
 ### How-To Guides
 

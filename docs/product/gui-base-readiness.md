@@ -84,7 +84,7 @@ There is no stability policy yet, and the repository has concrete version drift:
 - **`old/` directory:** a large historical tree containing past audits, fix plans, design docs, screenshots, `.bak` files (e.g. `old/renderer_old.rs.bak`), publish scripts (`.publish_dry_run.py`), `old/pkg`, `old/static`, `old/src`, and its own `old/AGENTS.md`. Audit §4.1/§4.7 cite it as maintenance/ergonomics risk. **Do not treat anything under `old/` as current guidance or current code.**
 - **Generated `Cargo.toml` files:** the 16 normalized manifests noted above. Edits belong in the original manifests; normalized files are regenerated during publishing.
 - **Stale docs:** `docs/howto/build-for-web.md:18` instructs `cd demos/niflheim-web`, which is not a workspace member (`Cargo.toml:3-43` has `demos/adele-web` and `demos/niflheim-wasi`); `:42` claims "WebGL2 or WebGPU" rendering and `:48` suggests browser flags. Verify against actual code before relying on it.
-- **Aspirational/historical docs:** audit §4.7 notes `docs/imp_parity.md` is "partially historical/aspirational in tone". `plans/` was empty before the 2026-11-20 audit; prefer `plans/codebase-audit-2026-11-20.md` and `plans/fix-plan-2026-11-20.md` as the current baseline.
+- **Aspirational/historical docs:** audit §4.7 notes `docs/audits/imp_parity.md` is "partially historical/aspirational in tone". `plans/` was empty before the 2026-11-20 audit; prefer `plans/codebase-audit-2026-11-20.md` and `plans/fix-plan-2026-11-20.md` as the current baseline.
 
 ## 8. Verification steps
 

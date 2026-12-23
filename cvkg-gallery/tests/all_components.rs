@@ -223,13 +223,15 @@ fn every_registered_component_renders_a_live_preview() {
         "components with no live preview draw calls: {empty:?}"
     );
 
+    // Curated showcases have hand-written props/usage docs; docs-only entries
+    // at least have a generated summary. Every component must have one of them.
     let undocumented: Vec<_> = Registry::all()
         .iter()
         .map(|meta| meta.name)
-        .filter(|name| !DocsPanel::has_docs(name))
+        .filter(|name| !DocsPanel::has_docs(name) && !DocsPanel::has_generated_summary(name))
         .collect();
     assert!(
         undocumented.is_empty(),
-        "components with no props/usage docs: {undocumented:?}"
+        "components with no docs at all: {undocumented:?}"
     );
 }

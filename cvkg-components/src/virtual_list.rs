@@ -210,6 +210,32 @@ where
             }),
         );
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(cvkg_core::AriaProperties::new(
+            cvkg_core::AriaRole::Listbox,
+            "List",
+        ))
+    }
+    fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
+        let Some(select) = &self.on_select else {
+            return false;
+        };
+        let count = self.data.len();
+        if count == 0 {
+            return false;
+        }
+        match key {
+            "Enter" | " " | "Home" => {
+                select(0);
+                true
+            }
+            "End" => {
+                select(count - 1);
+                true
+            }
+            _ => false,
+        }
+    }
 }
 
 /// A simple labeled item for VirtualList.

@@ -204,6 +204,12 @@ impl<V: View> View for FormField<V> {
     fn layout(&self) -> Option<&dyn LayoutView> {
         Some(self)
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(
+            cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Region, &self.label)
+                .invalid(self.error_message.is_some()),
+        )
+    }
 }
 
 impl<V: View> LayoutView for FormField<V> {
@@ -465,6 +471,12 @@ impl View for Form {
 
     fn layout(&self) -> Option<&dyn LayoutView> {
         Some(self)
+    }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(cvkg_core::AriaProperties::new(
+            cvkg_core::AriaRole::Region,
+            "Form",
+        ))
     }
 }
 

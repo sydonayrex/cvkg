@@ -1,0 +1,15 @@
+[package]
+name = "cvkg-genui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Dependency-light generative-UI program layer for CVKG: parser, evaluator, runtime, merge/serialization, envelope codec and A2UI v1.0 projection"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+cvkg-core = { workspace = true }
+
+[dev-dependencies]

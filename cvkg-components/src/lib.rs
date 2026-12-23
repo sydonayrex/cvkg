@@ -339,6 +339,7 @@ pub mod await_veil;
 pub mod computed_signal;
 pub mod consent_gate;
 pub mod drop_vault;
+pub mod highlight;
 pub mod hlin_accessibility;
 pub mod keyboard_nav;
 pub mod lingua_tong;
@@ -350,11 +351,10 @@ pub mod phasegate;
 pub mod popover;
 pub mod prompt_forge;
 pub mod radio_group;
+pub mod streaming;
 pub mod sync_weave;
 pub mod text_editor;
 pub mod toast;
-pub mod highlight;
-pub mod streaming;
 pub mod token_stream;
 
 pub mod anim;
@@ -437,6 +437,7 @@ pub use toggle_group::ToggleGroup;
 
 pub use flexiscope::{ContainerLayout, FlexiScope, ScopeThreshold, fluid_typography};
 pub use flux_layout::FluxState;
+pub use highlight::{HighlightProvider, HighlightRole, NoopHighlightProvider};
 pub use hlin_accessibility::*;
 pub use lingua_tong::{
     current_locale, init_english, is_rtl, load_translations, set_locale, t, t_with,
@@ -450,12 +451,11 @@ pub use popover::*;
 pub use prompt_forge::{ForgeSegment, PromptForge};
 pub use radio_group::*;
 pub use responsive::{Breakpoint, Responsive};
+pub use streaming::{Auth, ReconnectPolicy, StreamConfig, StreamError, StreamEvent, StreamHandle};
 pub use sync_weave::{PeerCursor, SyncEditor, SyncWeave, WeaveOp};
 pub use text_editor::TextEditor;
 pub use toast::*;
 pub use token_stream::TokenStream;
-pub use streaming::{StreamConfig, StreamError, StreamEvent, StreamHandle, Auth, ReconnectPolicy};
-pub use highlight::{HighlightProvider, HighlightRole, NoopHighlightProvider};
 
 pub use anim::*;
 pub use trustmark::*;
@@ -656,3 +656,30 @@ pub type DevToolsInspector = GullveigInspector;
 pub type Telemetry = GerdTelemetry;
 pub type AccessibilityTree = HlinAccessibility;
 pub type Window = YggdrasilWindow<cvkg_core::AnyView>;
+
+// ── Naming-map closure: the remaining Norse-named public components ──
+// Where the proposed English name is already taken, the nearest unambiguous
+// name is used and the mapping is documented in `docs/naming-map.md`.
+pub type BreadcrumbTrail<V> = GraniBreadcrumb<V>;
+pub type Editor = RunestoneEditor;
+pub type AccordionItem<V> = crate::container::SagaItem<V>;
+pub type CodeBlock = FenrirCode;
+pub type AINode = FenrirNode;
+pub type Rate = GraniRate;
+pub type SkeletonPlaceholder = DraumaSkeleton;
+pub type Stream = HatiStream;
+#[cfg(feature = "experimental-stubs")]
+pub type Swipe<V> = HatiSwipe<V>;
+pub type Table<D> = RunesTable<D>;
+pub type Pulse = SkollPulse;
+#[cfg(feature = "experimental-stubs")]
+pub type Time<V> = SkollTime<V>;
+pub type MediaTimeline<V> = SkollTimeline<V>;
+pub type ToastHost = Sonner;
+pub type ToastMessage = SonnerToast;
+pub type ToastStyle = SonnerType;
+pub type ToastPosition = SonnerPosition;
+pub type Toolbar = crate::chrome::ValkyrieToolbar;
+pub type MediaCarousel = HatiCarousel;
+pub type Card<V> = RunesCard<V>;
+pub type OrnamentalStyle = crate::ornamental::RunicStyle;

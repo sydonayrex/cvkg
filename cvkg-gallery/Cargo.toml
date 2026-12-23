@@ -36,3 +36,7 @@ path = "tests/trace_gallery.rs"
 [[test]]
 name = "all_components"
 path = "tests/all_components.rs"
+
+[[test]]
+name = "registry_coverage"
+path = "tests/registry_coverage.rs"

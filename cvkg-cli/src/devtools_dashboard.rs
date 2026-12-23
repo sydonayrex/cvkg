@@ -54,6 +54,9 @@ pub struct GraphState {
     pub frame_time_ms: f32,
     /// Last known GPU memory usage in MB (from renderer telemetry).
     pub gpu_memory_mb: f32,
+    /// Latest generative-UI snapshot, when a program is active.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genui: Option<serde_json::Value>,
 }
 
 /// Node information for the dashboard.
@@ -109,6 +112,7 @@ pub async fn start_dashboard(config: DashboardConfig) -> Result<(), std::io::Err
         .route("/api/edges", get(api_edges))
         .route("/api/themes", get(api_themes))
         .route("/api/events", get(api_events))
+        .route("/api/genui", get(api_genui))
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state);
 
@@ -117,9 +121,14 @@ pub async fn start_dashboard(config: DashboardConfig) -> Result<(), std::io::Err
     axum::serve(listener, app).await
 }
 
-/// Serve the main dashboard HTML page.
+/// Serve the main dashboard HTML page, with the generative-UI fragment
+/// appended when a program is active.
 async fn serve_dashboard_html() -> impl IntoResponse {
-    let html = include_str!("dashboard.html");
+    let mut html = include_str!("dashboard.html").to_string();
+    let fragment = crate::genui::dashboard_fragment();
+    if !fragment.is_empty() {
+        html = html.replace("</body>", &format!("{fragment}</body>"));
+    }
     (
         StatusCode::OK,
         [("content-type", "text/html; charset=utf-8")],
@@ -127,10 +136,16 @@ async fn serve_dashboard_html() -> impl IntoResponse {
     )
 }
 
-/// API: full graph state.
+/// API: full graph state, with the latest generative-UI snapshot.
 async fn api_graph(State(state): State<AppState>) -> Json<GraphState> {
-    let guard = state.lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+    guard.genui = crate::genui::genui_snapshot();
     Json(guard.clone())
+}
+
+/// API: latest generative-UI snapshot.
+async fn api_genui() -> Json<Option<serde_json::Value>> {
+    Json(crate::genui::genui_snapshot())
 }
 
 /// API: nodes list.

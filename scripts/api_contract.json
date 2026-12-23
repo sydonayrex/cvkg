@@ -12,6 +12,7 @@
       "cvkg-layout",
       "cvkg-anim",
       "cvkg-components",
+      "cvkg-genui",
       "cvkg-themes",
       "cvkg-macros",
       "cvkg-compositor",
@@ -58,14 +59,46 @@
     ]
   },
   "stable_symbols": [
-    { "kind": "trait", "name": "View", "crate": "cvkg-core" },
-    { "kind": "trait", "name": "Renderer", "crate": "cvkg-core" },
-    { "kind": "enum", "name": "Event", "crate": "cvkg-core" },
-    { "kind": "struct", "name": "Rect", "crate": "cvkg-core" },
-    { "kind": "struct", "name": "Size", "crate": "cvkg-core" },
-    { "kind": "struct", "name": "AriaProperties", "crate": "cvkg-core" },
-    { "kind": "struct", "name": "KeyShortcut", "crate": "cvkg-core" },
-    { "kind": "enum", "name": "SdfShape", "crate": "cvkg-core" }
+    {
+      "kind": "trait",
+      "name": "View",
+      "crate": "cvkg-core"
+    },
+    {
+      "kind": "trait",
+      "name": "Renderer",
+      "crate": "cvkg-core"
+    },
+    {
+      "kind": "enum",
+      "name": "Event",
+      "crate": "cvkg-core"
+    },
+    {
+      "kind": "struct",
+      "name": "Rect",
+      "crate": "cvkg-core"
+    },
+    {
+      "kind": "struct",
+      "name": "Size",
+      "crate": "cvkg-core"
+    },
+    {
+      "kind": "struct",
+      "name": "AriaProperties",
+      "crate": "cvkg-core"
+    },
+    {
+      "kind": "struct",
+      "name": "KeyShortcut",
+      "crate": "cvkg-core"
+    },
+    {
+      "kind": "enum",
+      "name": "SdfShape",
+      "crate": "cvkg-core"
+    }
   ],
   "deprecation": {
     "min_notice_minors": 1,

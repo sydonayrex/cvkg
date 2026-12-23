@@ -8,6 +8,7 @@ pub mod dev_runtime;
 pub mod devtools;
 pub mod devtools_dashboard;
 pub mod error;
+pub mod genui;
 pub mod mcp;
 pub mod native_shell;
 pub mod patch_engine;
@@ -26,6 +27,7 @@ pub use devtools::{
     capture_metrics, current_timestamp, format_log_entry, update_metrics,
 };
 pub use error::{CliError, exit_with_error};
+pub use genui::{GenUiInspection, genui_snapshot, publish_genui_snapshot};
 pub use native_shell::{
     NativeShell, ShellBackend, ShellError, ShellWindow, WindowEvent, create_window, poll_events,
 };

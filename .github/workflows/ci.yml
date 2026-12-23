@@ -47,6 +47,12 @@ jobs:
     - name: Verify release pins
       run: python3 scripts/check_version_pins.py
 
+    - name: Verify MSRV docs
+      run: python3 scripts/check_msrv.py
+
+    - name: Verify tutorial book
+      run: python3 scripts/check_book.py
+
     - name: Verify public API contract
       run: python3 scripts/check_api_contract.py
 
@@ -64,12 +70,10 @@ jobs:
 
     - name: Verify COMPONENTS.md is up-to-date
       run: |
-        if [ -f tools/gen_component_index.py ]; then
-          ./tools/gen_component_index.py > /tmp/expected_components.md
-          if ! diff -q COMPONENTS.md /tmp/expected_components.md > /dev/null; then
-            echo "COMPONENTS.md is out of date. Run 'tools/gen_component_index.py > COMPONENTS.md' to update."
-            exit 1
-          fi
+        python3 tools/gen_component_index.py > /tmp/expected_components.md
+        if ! diff -q COMPONENTS.md /tmp/expected_components.md > /dev/null; then
+          echo "COMPONENTS.md is out of date. Run 'python3 tools/gen_component_index.py > COMPONENTS.md' to update."
+          exit 1
         fi
 
   # P0-3: composed WGSL validation for native + wasm shader sets.

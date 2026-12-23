@@ -2,6 +2,69 @@
 
 ## Unreleased
 
+## v0.4.8 - 2026-12-23
+
+Feature release. Adds the generative-UI program layer, real glyph-run
+layout on the GPU path, and warning/dependency cleanup.
+
+- **`cvkg-genui`:** new dependency-light crate (`serde`, `serde_json`,
+  `cvkg-core`) with the generative UI language parser (fenced extraction,
+  comment stripping, streaming with implicit closing), schema-aware
+  materialization and structured error recovery, expression evaluator and
+  built-ins, synchronous `$state` store, action plans, form validation,
+  `Query`/`Mutation` lifecycle over a host tool registry, statement merge/GC,
+  source serialization, the `]]>openui:` response envelope codec and the
+  generative UI protocol projection core.
+- **DevTools:** `cvkg-cli` gained a generative-UI panel and an `/api/genui`
+  dashboard route backed by a published snapshot.
+- Ports the generative UI 1.0 conformance fixtures (58 cases across grammar,
+  entry, errors, evaluation, state, actions, editing and streaming) plus the
+  interactions runner, streaming-equals-batch checks and renderer message
+  cases as integration tests.
+- **Curated component index:** `COMPONENTS.md` is regenerated from the code
+  (only types implementing `View`, English names first, grouped by category)
+  and now lists 340 components; `docs/COMPONENTS.md` points at it and the CI
+  freshness check uses the real path.
+- **MSRV:** the declared minimum is Rust 1.95 (the dependency floor), matching
+  the README and onboarding; `scripts/check_msrv.py` keeps them in agreement.
+- **English aliases:** every Norse-named public type in `docs/naming-map.md`
+  now has an English alias, with documented alternatives where the proposed
+  name was taken (`BreadcrumbTrail`, `SkeletonPlaceholder`, `MediaTimeline`,
+  `MediaCarousel`, `ToastHost`, `OrnamentalStyle`).
+- **Gallery coverage:** the gallery registry now includes every indexed
+  component; components without a hand-built preview open a docs page instead
+  of disappearing from search and the sidebar.
+- **Tutorial book:** `docs/book/` is a 16-chapter mdBook covering getting
+  started, views, layout, state, components, forms, theming, accessibility,
+  animation, testing, generative UI, targets and contributing; historical
+  audits moved to `docs/audits/`. `scripts/check_book.py` validates it in CI.
+- **ARIA/keyboard coverage:** interactive components gained `aria_properties`
+  (menus, popover, command palette, file tree, collapsible, slider, virtual
+  list, native select, combobox, text editor, input bar, dock, list item,
+  drawing canvas, node graph, orchestrator, form fields, scroll view) and
+  keyboard activation where the component owns the callback (slider, native
+  select, context/dropdown menu, list item, popover), covered by
+  `cvkg-components/tests/interactive_a11y.rs`.
+
+- **Real glyph-run layout on the GPU path:** `cvkg-render-gpu` now overrides
+  `Renderer::layout_text` with `shape_layout` from cvkg-runic-text
+  (rustybuzz + unicode-bidi). Editors persist and hit-test these layouts, so
+  caret placement and selection hit-testing on the native/GPU path now use
+  real shaped glyph positions (including bidi visual order) instead of
+  prefix-measurement estimates. Renderers without a shaping engine keep the
+  measurement-based core fallback (documented as such).
+- Warning cleanup: removed dead `PtySession::visible_lines` field and the
+  orphaned `strip_dcs_sequences` helper in `terminal.rs`; dropped the unused
+  `w` measurement in the editor's highlight tail path.
+- Dependency hygiene: `cvkg-themes` (cvkg-components) and `cvkg-render-gpu`
+  (cvkg-test) moved to `[dev-dependencies]` where their tests use them;
+  removed genuinely unused `cvkg-spatial` (cvkg-certification),
+  `cvkg-physics` (cvkg-vdom), and `cvkg-themes` (demos/adele-web) entries.
+  `tempfile` stays in cvkg-cli (used by test code the dependency linter
+  cannot see).
+- Removed the unused `LINE_H` constant from the editor interaction tests.
+  Workspace now builds with zero warnings across all targets.
+
 ## v0.4.7 - 2026-12-23
 
 Patch release. Closes the remaining open items of
@@ -51,25 +114,6 @@ graph, streaming, virtualization, test matrix).
   leftover).
 - Documentation: reconciled the nodal-coordinate migration status with the
   committed tree and corrected the CPU-fallback status in `docs/BENCHMARKS.md`.
-
-- **Real glyph-run layout on the GPU path:** `cvkg-render-gpu` now overrides
-  `Renderer::layout_text` with `shape_layout` from cvkg-runic-text
-  (rustybuzz + unicode-bidi). Editors persist and hit-test these layouts, so
-  caret placement and selection hit-testing on the native/GPU path now use
-  real shaped glyph positions (including bidi visual order) instead of
-  prefix-measurement estimates. Renderers without a shaping engine keep the
-  measurement-based core fallback (documented as such).
-- Warning cleanup: removed dead `PtySession::visible_lines` field and the
-  orphaned `strip_dcs_sequences` helper in `terminal.rs`; dropped the unused
-  `w` measurement in the editor's highlight tail path.
-- Dependency hygiene: `cvkg-themes` (cvkg-components) and `cvkg-render-gpu`
-  (cvkg-test) moved to `[dev-dependencies]` where their tests use them;
-  removed genuinely unused `cvkg-spatial` (cvkg-certification),
-  `cvkg-physics` (cvkg-vdom), and `cvkg-themes` (demos/adele-web) entries.
-  `tempfile` stays in cvkg-cli (used by test code the dependency linter
-  cannot see).
-- Removed the unused `LINE_H` constant from the editor interaction tests.
-  Workspace now builds with zero warnings across all targets.
 
 ## v0.4.6 - 2026-11-22
 

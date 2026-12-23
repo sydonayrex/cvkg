@@ -281,7 +281,7 @@ Chrome DevTools Protocol driver was used instead (outside the repo, in
   helpers in every composed variant. `cargo test -p cvkg-render-gpu --lib` →
   180 passed.
 - `.github/workflows/ci.yml` triggers switched to **manual only** (`workflow_dispatch`);
-  `push`/`pull_request` triggers removed. `docs/ci-plan.md` updated to match.
+  `push`/`pull_request` triggers removed. `docs/audits/ci-plan.md` updated to match.
 - Two pre-existing test-compile failures that made `cargo test --workspace` red
   were fixed so manual runs can go green:
   - `cvkg-render-3d/src/flattener.rs`: the `gltf`-dependent test module now uses

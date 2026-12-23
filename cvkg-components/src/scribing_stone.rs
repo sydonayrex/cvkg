@@ -76,4 +76,23 @@ impl View for ScribingStone {
 
         renderer.pop_vnode();
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(cvkg_core::AriaProperties::new(
+            cvkg_core::AriaRole::Region,
+            "Drawing canvas",
+        ))
+    }
+
+    fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
+        if !matches!(key, "Delete" | "Backspace") {
+            return false;
+        }
+        match self.strokes.lock() {
+            Ok(mut strokes) if !strokes.is_empty() => {
+                strokes.clear();
+                true
+            }
+            _ => false,
+        }
+    }
 }

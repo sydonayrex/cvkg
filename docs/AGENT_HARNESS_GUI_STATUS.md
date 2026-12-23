@@ -20,6 +20,7 @@
 - **Transcript virtualization:** `MessageList` measures message heights via `renderer.measure_text` with a system-state cache; `cvkg_core::compute_virtual_list_window_variable` windows by prefix sums.
 - **Highlighting seam:** `cvkg_components::highlight::HighlightProvider` trait lets app-layer engines (tree-sitter, LSP semantic tokens) plug into `TextEditor`; built-in highlighter remains as default.
 - **Wheel-event fix:** component wheel handlers now register the canonical `"pointerwheel"` event name (previously `"wheel"`, which never matched dispatch).
+- **Generative-UI program layer:** new dependency-light `cvkg-genui` crate (`serde`, `serde_json`, `cvkg-core` only) with the generative UI language parser (fenced extraction, comment stripping, streaming with implicit closing), schema-aware materialization and structured error recovery, expression evaluator and built-ins, synchronous `$state` store, action plans (`@Set`/`@Reset`/`@Run`/`@ToAssistant`/`@OpenUrl` and custom actions), form validation rules, `Query`/`Mutation` lifecycle with a host tool registry, statement merge/GC, source serialization, the `]]>openui:` response envelope codec and the generative UI protocol projection core (createSurface/updateComponents/updateDataModel/deleteSurface plus renderer action envelopes). `GenUiComponentRegistry` is the host rendering seam; `cvkg-cli`'s DevTools gained a generative-UI panel backed by a published snapshot.
 
 ## Still limited
 
@@ -46,6 +47,7 @@ CVKG exposes hooks; the app owns the heavy integrations (see
 
 - `cargo check --workspace` passes.
 - `cargo check -p cvkg --features native --example agentic_harness_shell` passes.
+- `cargo test -p cvkg-genui` passes: the ported generative UI 1.0 conformance fixtures (grammar, entry, errors, evaluation, state, actions, editing, streaming), the interactions runner, streaming-equals-batch equivalence for every fixture program, protocol projection tests, message codec, library/prompt and validation-rule tests.
 - Test suites added/extended (all green):
   - `cargo test -p cvkg-core --test focus_graph` (focus cookies, traps, registration order).
   - `cargo test -p cvkg-core --test bidi_tests` (incl. `split_runs`).

@@ -667,6 +667,12 @@ impl View for InputBar {
             height: 56.0,
         }
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(
+            cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Textbox, &self.placeholder)
+                .value(self.text.clone()),
+        )
+    }
 }
 
 // ----------------------------------------------------------------------------

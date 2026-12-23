@@ -17,9 +17,9 @@ Method: read `cvkg-components/src/lib.rs`, the implementation files for each
 family, `cvkg-components/src/theme.rs`, `cvkg-core/src/view.rs` and `aria.rs`,
 `cvkg-components/tests/`, `cvkg-components/examples/`, and the existing component
 docs. Claims in docs are checked against code; a doc statement is never counted
-as evidence for itself. Historical claims such as `docs/MIGRATION_AUDIT_shadcn_MUI.md:21-41`
+as evidence for itself. Historical claims such as `docs/audits/MIGRATION_AUDIT_shadcn_MUI.md:21-41`
 ("Complete" for every family) and its "95%+ parity" verdict
-(`docs/MIGRATION_AUDIT_shadcn_MUI.md:270`) are **not** adopted here; they predate
+(`docs/audits/MIGRATION_AUDIT_shadcn_MUI.md:270`) are **not** adopted here; they predate
 this audit and are contradicted by several findings below.
 
 ## 2. Rubric (reusable for the next family)
@@ -98,7 +98,7 @@ this audit and are contradicted by several findings below.
 2. **Emit `selected` state and listbox/option roles** (`invalid`/`expanded`/`value` are done for Input/Select) and emit
    them from Input, Select, Tabs (G2); add menu/table roles and per-item state.
 3. **Correct docs to match code** (G3) and delete or qualify the parity verdict in
-   `docs/MIGRATION_AUDIT_shadcn_MUI.md:270,277` before it is used by adopters.
+   `docs/audits/MIGRATION_AUDIT_shadcn_MUI.md:270,277` before it is used by adopters.
 4. **Add per-family docs, examples and tests** for dialogs/overlays, menus, tabs
    and tables (G6); re-run this scorecard after each family lands.
 5. **Apply density and route literal colors through tokens** (G4, G5), coordinated

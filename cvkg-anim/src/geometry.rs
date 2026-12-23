@@ -425,7 +425,7 @@ impl VegetationWind {
             .enumerate()
             .map(|(i, &pos)| WindInstance {
                 position: pos,
-                phase_offset: (i as f32 * 1.618_034_f32) % (std::f32::consts::TAU),
+                phase_offset: (i as f32 * std::f32::consts::GOLDEN_RATIO) % (std::f32::consts::TAU),
                 stiffness: stiffness.clamp(0.0, 1.0),
                 height,
             })

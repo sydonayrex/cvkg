@@ -755,4 +755,10 @@ impl<V: View> View for ScrollView<V> {
             );
         }
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(cvkg_core::AriaProperties::new(
+            cvkg_core::AriaRole::Region,
+            "Scrollable content",
+        ))
+    }
 }

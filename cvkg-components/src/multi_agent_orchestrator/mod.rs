@@ -453,6 +453,12 @@ impl View for MultiAgentOrchestrator {
         // ── Event handlers ──────────────────────────────────────────────
         self.register_event_handlers(renderer, rect);
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(cvkg_core::AriaProperties::new(
+            cvkg_core::AriaRole::Region,
+            "Multi-agent orchestrator",
+        ))
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

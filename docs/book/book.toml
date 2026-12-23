@@ -1,0 +1,13 @@
+[book]
+title = "CVKG Tutorial"
+authors = ["CVKG contributors"]
+language = "en"
+src = "src"
+description = "A single tutorial path through the CVKG UI framework: from hello world to components, state, theming, accessibility, testing and generative UI."
+
+[build]
+build-dir = "book"
+
+[output.html]
+default-theme = "light"
+git-repository-url = "https://github.com/sydonayrex/cvkg"

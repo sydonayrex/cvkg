@@ -20,6 +20,8 @@ pub enum PanelContent {
     LogView,
     /// Live theme editor with color pickers.
     ThemeEditor,
+    /// Generative-UI program, state, query status and parse errors.
+    GenUiProgram,
 }
 
 /// A single panel in the DevTools dashboard.
@@ -314,6 +316,46 @@ impl DevToolsDashboard {
                         color: [1.0, 0.0, 1.0, 1.0],
                     });
                 }
+                PanelContent::GenUiProgram => match crate::genui::genui_snapshot() {
+                    Some(snapshot) => {
+                        widgets.push(DevToolWidget::Text {
+                            content: format!(
+                                "Statements: {}",
+                                snapshot["statements"]
+                                    .as_array()
+                                    .map(|list| list
+                                        .iter()
+                                        .filter_map(serde_json::Value::as_str)
+                                        .collect::<Vec<_>>()
+                                        .join(", "))
+                                    .unwrap_or_default()
+                            ),
+                            color: [0.0, 1.0, 1.0, 1.0],
+                        });
+                        widgets.push(DevToolWidget::Inspector {
+                            properties: vec![
+                                ("program".to_string(), snapshot["program"].to_string()),
+                                ("state".to_string(), snapshot["state"].to_string()),
+                                ("queries".to_string(), snapshot["queries"].to_string()),
+                            ],
+                        });
+                        for error in snapshot["errors"].as_array().cloned().unwrap_or_default() {
+                            widgets.push(DevToolWidget::Text {
+                                content: format!(
+                                    "{} {} {}",
+                                    error["code"].as_str().unwrap_or(""),
+                                    error["statementId"].as_str().unwrap_or(""),
+                                    error["path"].as_str().unwrap_or("")
+                                ),
+                                color: [1.0, 0.3, 0.3, 1.0],
+                            });
+                        }
+                    }
+                    None => widgets.push(DevToolWidget::Text {
+                        content: "Generative UI — no active program".to_string(),
+                        color: [0.7, 0.7, 0.7, 1.0],
+                    }),
+                },
             }
         }
 

@@ -546,6 +546,12 @@ impl View for MimirSpotlight {
             }
         }
     }
+    fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
+        Some(
+            cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Dialog, "Command palette")
+                .expanded(self.is_open),
+        )
+    }
 }
 
 impl LayoutView for MimirSpotlight {

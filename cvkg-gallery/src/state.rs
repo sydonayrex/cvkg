@@ -391,9 +391,10 @@ impl GalleryState {
 pub struct Registry;
 
 impl Registry {
-    /// Get all registered components.
+    /// Get all registered components: the curated live showcases plus a
+    /// docs-only entry for every indexed component.
     pub fn all() -> Vec<ComponentMeta> {
-        vec![
+        let mut entries = vec![
             // Forms
             ComponentMeta::new(
                 "Button",
@@ -548,7 +549,16 @@ impl Registry {
                 "Virtualized list for large datasets",
                 |_| AnyView::new(crate::canvas::VirtualListShowcase),
             ),
-        ]
+        ];
+        for meta in crate::generated_registry::entries() {
+            if !entries
+                .iter()
+                .any(|existing| existing.name.eq_ignore_ascii_case(meta.name))
+            {
+                entries.push(meta);
+            }
+        }
+        entries
     }
 
     /// Get components grouped by category.
@@ -565,5 +575,21 @@ impl Registry {
         Self::all()
             .into_iter()
             .find(|m| m.name.eq_ignore_ascii_case(name))
+    }
+}
+
+#[cfg(test)]
+mod registry_tests {
+    use super::*;
+
+    #[test]
+    fn registry_lists_every_indexed_component() {
+        let all = Registry::all();
+        assert!(all.len() >= 340, "registry has only {} entries", all.len());
+        let names: std::collections::BTreeSet<&str> = all.iter().map(|meta| meta.name).collect();
+        assert_eq!(names.len(), all.len(), "component names are unique");
+        assert!(all.iter().all(|meta| !meta.description.is_empty()));
+        assert!(Registry::find("Button").is_some());
+        assert!(Registry::find("A11yBeacon").is_some());
     }
 }

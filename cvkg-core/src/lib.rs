@@ -371,3 +371,11 @@ pub use virtual_window::*;
 
 // Test infrastructure -- MockRenderer and test-call recording
 pub mod testing;
+
+// ── English aliases for Norse-named core types ──
+/// Standard English alias of [`KvasirId`].
+pub type Id = KvasirId;
+/// Standard English alias of [`YggdrasilKey`].
+pub type Key = YggdrasilKey;
+/// Standard English alias of [`BifrostRegistry`].
+pub type Registry = scene_graph::BifrostRegistry;
