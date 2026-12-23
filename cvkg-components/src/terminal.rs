@@ -495,14 +495,30 @@ impl PtyTerminal {
                 .get_component_state::<PtySession>(self.state_id)
                 .and_then(|a| a.read().ok().map(|g| g.clone()))
                 .unwrap_or_default();
-            // Reflow/resize: logical-line selection/history survives reflow; clamp cols/drag only.
+            // Reflow/resize: logical-line selection/history survives reflow; rewrap history buffer.
             let max_col = cols.saturating_sub(1);
             let max_row = rows.saturating_sub(1);
-            if let Some((abs, c)) = st.selection.start {
-                st.selection.start = Some((abs, c.min(max_col)));
-            }
-            if let Some((abs, c)) = st.selection.end {
-                st.selection.end = Some((abs, c.min(max_col)));
+            let old_cols = st.cols;
+            if st.cols != cols && !st.history_lines.is_empty() {
+                let (rewrapped, index_map) = rewrap_history_with_map(&st.history_lines, old_cols, cols);
+                // Remap selection abs indices through the rewrap map.
+                let remap = |abs: i32, map: &Vec<i32>| -> i32 {
+                    if abs < 0 { return abs; }
+                    let idx = abs as usize;
+                    if idx < map.len() { map[idx] } else { *map.last().unwrap_or(&abs) + (abs - (map.len() as i32 - 1)).max(0) }
+                };
+                if let Some((abs, c)) = st.selection.start {
+                    let c2 = if old_cols > 0 && cols > 0 { ((c as u32 * cols as u32) / old_cols as u32) as u16 } else { c };
+                    st.selection.start = Some((remap(abs, &index_map), c2.min(max_col)));
+                }
+                if let Some((abs, c)) = st.selection.end {
+                    let c2 = if old_cols > 0 && cols > 0 { ((c as u32 * cols as u32) / old_cols as u32) as u16 } else { c };
+                    st.selection.end = Some((remap(abs, &index_map), c2.min(max_col)));
+                }
+                st.history_lines = rewrapped;
+            } else {
+                if let Some((abs, c)) = st.selection.start { st.selection.start = Some((abs, c.min(max_col))); }
+                if let Some((abs, c)) = st.selection.end { st.selection.end = Some((abs, c.min(max_col))); }
             }
             if st.cols != cols || st.rows != rows {
                 st.selection.dragging = false;
@@ -1919,6 +1935,32 @@ fn selected_text(sel: &TermSelection, history_lines: &[String], visible_lines: &
     out.trim_end().to_string()
 }
 
+
+fn rewrap_history_with_map(lines: &[String], old_cols: u16, new_cols: u16) -> (Vec<String>, Vec<i32>) {
+    // Conservative rewrap: split overlong rows to new width; keep short rows as logical lines.
+    // Returns (new_lines, old_index_to_new_index_map).
+    let new_cols_usize = (new_cols as usize).max(1);
+    let mut out: Vec<String> = Vec::new();
+    let mut map: Vec<i32> = Vec::with_capacity(lines.len());
+    for line in lines.iter() {
+        map.push(out.len() as i32);
+        let chars: Vec<char> = line.chars().collect();
+        if chars.len() <= new_cols_usize {
+            out.push(line.clone());
+        } else {
+            // split overlong lines into wrapped segments
+            let mut i = 0usize;
+            while i < chars.len() {
+                let end = (i + new_cols_usize).min(chars.len());
+                out.push(chars[i..end].iter().collect());
+                i = end;
+            }
+            if chars.is_empty() { out.push(String::new()); }
+        }
+    }
+    if out.is_empty() { out.push(String::new()); map.clear(); map.push(0); }
+    (out, map)
+}
 fn selection_contains(sel: &TermSelection, abs_line: i32, col: u16) -> bool {
     let (Some((sr, sc)), Some((er, ec))) = (sel.start, sel.end) else {
         return false;
