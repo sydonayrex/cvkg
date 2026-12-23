@@ -1620,6 +1620,12 @@ impl cvkg_core::Renderer for GpuRenderer {
         self.measure_text_impl(text, size)
     }
 
+    /// Real glyph-run layout via the shaping engine (rustybuzz +
+    /// unicode-bidi), replacing the measurement-based core fallback.
+    fn layout_text(&mut self, text: &str, size: f32) -> cvkg_core::TextLayout {
+        self.layout_text_impl(text, size)
+    }
+
     fn draw_text(
         &mut self,
         text: &str,

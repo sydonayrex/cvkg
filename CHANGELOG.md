@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Real glyph-run layout on the GPU path:** `cvkg-render-gpu` now overrides
+  `Renderer::layout_text` with `shape_layout` from cvkg-runic-text
+  (rustybuzz + unicode-bidi). Editors persist and hit-test these layouts, so
+  caret placement and selection hit-testing on the native/GPU path now use
+  real shaped glyph positions (including bidi visual order) instead of
+  prefix-measurement estimates. Renderers without a shaping engine keep the
+  measurement-based core fallback (documented as such).
 - Warning cleanup: removed dead `PtySession::visible_lines` field and the
   orphaned `strip_dcs_sequences` helper in `terminal.rs`; dropped the unused
   `w` measurement in the editor's highlight tail path.

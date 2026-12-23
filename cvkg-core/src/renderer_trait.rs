@@ -415,7 +415,12 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
         1.0
     }
 
-    /// Scoped text-layout API (glyph-run model). Fallback uses measurement (no shaping/bidi backend yet).
+    /// Scoped text-layout API (glyph-run model).
+    ///
+    /// Renderers with a shaping engine (e.g. `cvkg-render-gpu`, via
+    /// rustybuzz + unicode-bidi) override this to return real glyph runs;
+    /// this default builds a measurement-derived fallback (one entry per
+    /// character, prefix-width advances) for renderers without one.
     fn layout_text(&mut self, text: &str, size: f32) -> TextLayout {
         let (w, h) = self.measure_text(text, size);
         let mut glyphs = Vec::new();

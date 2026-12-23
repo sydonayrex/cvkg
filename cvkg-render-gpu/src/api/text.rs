@@ -32,6 +32,56 @@ impl GpuRenderer {
         }
     }
 
+    /// Layout text into a core `TextLayout` using real shaping
+    /// (rustybuzz + unicode-bidi via cvkg-runic-text).
+    ///
+    /// Glyph positions and cluster byte offsets come from the shaping
+    /// engine, so hit-testing and caret placement reflect real glyph runs
+    /// (including bidi visual order) instead of prefix-measurement
+    /// estimates. Falls back to prefix measurement when the engine fails,
+    /// matching the core default's behaviour.
+    pub(crate) fn layout_text_impl(&mut self, text: &str, size: f32) -> cvkg_core::TextLayout {
+        let style = cvkg_runic_text::TextStyle::new("Inter", size);
+        let spans = [cvkg_runic_text::TextSpan::new(text, style)];
+        if let Some(shaped) = self.shape_rich_text_impl(
+            &spans,
+            None,
+            cvkg_runic_text::TextAlign::Start,
+            cvkg_runic_text::TextOverflow::Visible,
+        ) {
+            return shaped_to_text_layout(text, &shaped);
+        }
+        // Measurement fallback (core default behaviour).
+        let (w, h) = self.measure_text_impl(text, size);
+        let mut glyphs = Vec::new();
+        let mut prev_w = 0.0f32;
+        let mut byte_idx = 0usize;
+        for ch in text.chars() {
+            let mut prefix = text[..byte_idx].to_string();
+            prefix.push(ch);
+            let next_w = self.measure_text_impl(&prefix, size).0;
+            glyphs.push(cvkg_core::ShapedGlyph {
+                cluster: byte_idx,
+                x_advance: (next_w - prev_w).max(0.0),
+                x_offset: prev_w,
+                y_offset: 0.0,
+            });
+            prev_w = next_w;
+            byte_idx += ch.len_utf8();
+        }
+        cvkg_core::TextLayout {
+            runs: vec![cvkg_core::GlyphRun {
+                text: text.to_string(),
+                glyphs,
+                width: w,
+                height: h,
+                rtl: false,
+            }],
+            width: w,
+            height: h,
+        }
+    }
+
     /// Shape rich text with support for scale factor and fallbacks.
     pub(crate) fn shape_rich_text_impl(
         &mut self,
@@ -419,5 +469,127 @@ mod tests {
             glyph_image_to_rgba(image),
             (vec![255, 255, 255, 255, 255, 255, 255, 255], 2, 1)
         );
+    }
+}
+
+/// Convert a shaped paragraph into a core `TextLayout` (glyph-run model).
+///
+/// Pure function over engine output: glyph positions (`x`), advances, and
+/// cluster byte offsets are preserved as-is, so downstream hit-testing
+/// (`TextLayout::hit_test_x`) and caret placement (`x_for_byte`) operate on
+/// real shaped positions.
+pub fn shaped_to_text_layout(
+    text: &str,
+    shaped: &cvkg_runic_text::ShapedText,
+) -> cvkg_core::TextLayout {
+    let glyphs: Vec<cvkg_core::ShapedGlyph> = shaped
+        .glyphs
+        .iter()
+        .map(|g| cvkg_core::ShapedGlyph {
+            cluster: g.cluster as usize,
+            x_advance: g.advance_width,
+            x_offset: g.x,
+            y_offset: 0.0,
+        })
+        .collect();
+    cvkg_core::TextLayout {
+        runs: vec![cvkg_core::GlyphRun {
+            text: text.to_string(),
+            glyphs,
+            width: shaped.width,
+            height: shaped.height,
+            rtl: shaped.has_rtl,
+        }],
+        width: shaped.width,
+        height: shaped.height,
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    fn fake_shaped(text: &str, advances: &[f32], rtl: bool) -> cvkg_runic_text::ShapedText {
+        // Build glyphs at cumulative x from advances; cluster = byte offset.
+        let mut glyphs = Vec::new();
+        let mut x = 0.0;
+        let mut byte = 0usize;
+        for (i, &adv) in advances.iter().enumerate() {
+            glyphs.push(cvkg_runic_text::GlyphInstance {
+                glyph_id: i as u16,
+                x,
+                y: 0.0,
+                angle: 0.0,
+                advance_width: adv,
+                advance_height: 0.0,
+                cluster: byte as u32,
+                is_rtl: rtl,
+                cache_key: 0,
+                glyph_index: i,
+                time_offset: 0.0,
+            });
+            x += adv;
+            byte += text[text.char_indices().nth(i).map(|(b, _)| b).unwrap_or(text.len())..]
+                .chars()
+                .next()
+                .map(|c| c.len_utf8())
+                .unwrap_or(0);
+        }
+        cvkg_runic_text::ShapedText {
+            glyphs,
+            lines: vec![],
+            width: x,
+            height: 12.0,
+            text: text.to_string(),
+            spans: vec![],
+            has_rtl: rtl,
+            ascent: 10.0,
+            descent: 2.0,
+            line_gap: 0.0,
+            grapheme_boundaries: vec![],
+        }
+    }
+
+    #[test]
+    fn conversion_preserves_positions_for_hit_testing() {
+        // "hi": two glyphs, advances 5 and 7 -> total 12.
+        let shaped = fake_shaped("hi", &[5.0, 7.0], false);
+        let layout = shaped_to_text_layout("hi", &shaped);
+        assert_eq!(layout.runs.len(), 1);
+        assert_eq!(layout.width, 12.0);
+        // x=7 falls inside glyph 1 ([5,12)) -> byte 1.
+        assert_eq!(layout.hit_test_x(7.0), 1);
+        // x=2 falls inside glyph 0 ([0,5)) -> byte 0.
+        assert_eq!(layout.hit_test_x(2.0), 0);
+        // Caret for byte 1 sits at the glyph's shaped x.
+        assert_eq!(layout.x_for_byte(1), 5.0);
+    }
+
+    #[test]
+    fn conversion_flags_rtl_runs() {
+        let shaped = fake_shaped("مرحبا", &[4.0, 4.0], true);
+        let layout = shaped_to_text_layout("مرحبا", &shaped);
+        assert!(layout.runs[0].rtl);
+        assert_eq!(layout.width, 8.0);
+    }
+
+    #[test]
+    fn empty_text_layouts_to_empty() {
+        let shaped = cvkg_runic_text::ShapedText {
+            glyphs: vec![],
+            lines: vec![],
+            width: 0.0,
+            height: 0.0,
+            text: String::new(),
+            spans: vec![],
+            has_rtl: false,
+            ascent: 0.0,
+            descent: 0.0,
+            line_gap: 0.0,
+            grapheme_boundaries: vec![],
+        };
+        let layout = shaped_to_text_layout("", &shaped);
+        assert_eq!(layout.width, 0.0);
+        assert!(layout.runs.iter().all(|r| r.glyphs.is_empty()));
     }
 }

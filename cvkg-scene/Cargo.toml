@@ -13,7 +13,7 @@
 rust-version.workspace = true
 edition = "2024"
 name = "cvkg-scene"
-version = "0.4.8"
+version = "0.4.9"
 build = false
 autolib = false
 autobins = false
@@ -43,17 +43,17 @@ name = "journey_tests"
 path = "tests/journey_tests.rs"
 
 [dependencies]
-cvkg-runic-text = { version = "0.4.8", path = "../cvkg-runic-text" }
+cvkg-runic-text = { version = "0.4.9", path = "../cvkg-runic-text" }
 
 [dependencies.bincode-next]
 version = "3.1.1"
 features = ["serde"]
 
 [dependencies.cvkg-core]
-version = "0.4.8"
+version = "0.4.9"
 
 [dependencies.cvkg-spatial]
-version = "0.4.8"
+version = "0.4.9"
 
 [dependencies.glam]
 version = "0.33"
@@ -70,8 +70,8 @@ features = ["derive"]
 version = "1.0"
 
 [dev-dependencies]
-cvkg-components = { path = "../cvkg-components", version = "0.4.8" }
-cvkg-vdom = { path = "../cvkg-vdom", version = "0.4.8" }
+cvkg-components = { path = "../cvkg-components", version = "0.4.9" }
+cvkg-vdom = { path = "../cvkg-vdom", version = "0.4.9" }
 
 [dev-dependencies.insta]
 version = "1.34"
