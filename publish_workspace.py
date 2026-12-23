@@ -23,9 +23,15 @@ def extract_deps(content):
             continue
         if part.startswith('['):
             current_section = part.strip()
-            sec_match = re.match(r'^\[(?:dependencies|build-dependencies)\.(cvkg(?:-[a-z0-9-]+)?)(?:\..+)?\]', current_section)
-            if sec_match:
-                deps.add(sec_match.group(1))
+            # Also match target-scoped tables such as
+            # [target.'cfg(not(target_arch = "wasm32"))'.dependencies.cvkg-core].
+            if 'dev-dependencies' not in current_section:
+                sec_match = re.match(
+                    r'^\[(?:.*\.)?(?:dependencies|build-dependencies)\.(cvkg(?:-[a-z0-9-]+)?)(?:\..+)?\]',
+                    current_section,
+                )
+                if sec_match:
+                    deps.add(sec_match.group(1))
         else:
             if 'dev-dependencies' in current_section:
                 continue
