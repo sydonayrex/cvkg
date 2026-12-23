@@ -69,6 +69,7 @@ pub struct EditorState {
     hscroll_drag: bool,
     hscroll_drag_grab: f32,
     measured_char_w: f32,
+    preedit: Option<String>,
 }
 
 impl Default for EditorState {
@@ -93,6 +94,7 @@ impl Default for EditorState {
             hscroll_drag: false,
             hscroll_drag_grab: 0.0,
             measured_char_w: 7.8,
+            preedit: None,
         }
     }
 }
@@ -665,14 +667,24 @@ impl View for TextEditor {
                     renderer.draw_text_raw(line_text, content_rect.x - state.scroll_x, y + 3.0, 13.0, theme::text());
                 }
 
-                // Cursor (proportional)
+                // Cursor + IME preedit (proportional)
                 if self.is_focused {
                     let (cursor_line, cursor_col) = self.pos_to_line_col(state.cursor_pos);
                     if cursor_line == line_idx {
                         let pre: String = line_text.chars().take(cursor_col).collect();
                         let cursor_x = content_rect.x + renderer.measure_text(&pre, 13.0).0 - state.scroll_x;
-                        renderer.draw_line(cursor_x, y + 1.0, cursor_x, y + line_h - 2.0,
-                            [theme::accent()[0], theme::accent()[1], theme::accent()[2], 1.0], 2.0);
+                        if let Some(preedit) = &state.preedit {
+                            let pw = renderer.measure_text(preedit, 13.0).0.max(char_w);
+                            renderer.fill_rect(Rect { x: cursor_x, y: y + 1.0, width: pw, height: line_h - 2.0 }, [theme::accent()[0], theme::accent()[1], theme::accent()[2], 0.15]);
+                            renderer.draw_text_raw(preedit, cursor_x, y + 3.0, 13.0, theme::text());
+                            renderer.draw_line(cursor_x, y + line_h - 2.0, cursor_x + pw, y + line_h - 2.0, [theme::accent()[0], theme::accent()[1], theme::accent()[2], 1.0], 1.0);
+                            // caret at end of preedit (basic composition cursor placement)
+                            let caret_x = cursor_x + pw;
+                            renderer.draw_line(caret_x, y + 1.0, caret_x, y + line_h - 2.0, [theme::accent()[0], theme::accent()[1], theme::accent()[2], 1.0], 2.0);
+                        } else {
+                            renderer.draw_line(cursor_x, y + 1.0, cursor_x, y + line_h - 2.0,
+                                [theme::accent()[0], theme::accent()[1], theme::accent()[2], 1.0], 2.0);
+                        }
                     }
                 }
             }
@@ -1188,6 +1200,7 @@ impl View for TextEditor {
                                 && let Ok(guard) = guard.read()
                             {
                                 let mut st = (*guard).clone();
+                                st.preedit = None;
                                 insert_at_cursor(&mut st, &ime_text);
                                 changed_text = Some(st.text.clone());
                                 ns.set_component_state(state_id, st);
@@ -1200,6 +1213,26 @@ impl View for TextEditor {
                     }
                 }),
             );
+            // ── IME preedit handler (composition) ──
+            renderer.register_handler(
+                "imepreedit",
+                Arc::new(move |event| {
+                    if let cvkg_core::Event::ImePreedit { text, .. } = event {
+                        update_system_state(|s| {
+                            let mut ns = s.clone();
+                            if let Some(guard) = ns.get_component_state::<EditorState>(state_id)
+                                && let Ok(guard) = guard.read()
+                            {
+                                let mut st = (*guard).clone();
+                                st.preedit = if text.is_empty() { None } else { Some(text) };
+                                ns.set_component_state(state_id, st);
+                            }
+                            ns
+                        });
+                    }
+                }),
+            );
+
             // ── Pointer down: caret placement / start drag selection ──
             let content_rect_for_mouse = Rect {
                 x: rect.x + 8.0,

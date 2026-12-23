@@ -330,40 +330,48 @@ impl View for MessageList {
             }
         }
 
-        let content_h = self
-            .messages
-            .iter()
-            .map(|(_, t)| ((t.len() as f32 / 40.0).ceil() * 18.0 + 44.0).clamp(60.0, 220.0) + 8.0)
-            .sum::<f32>()
-            .max(rect.height);
+        // Layout-measured heights (wrap by measured text width).
+        let text_w = (rect.width - 48.0).max(40.0);
+        let mut measure_h = |txt: &str| -> f32 {
+            let mut lines = 1usize;
+            let mut line = String::new();
+            for word in txt.split_whitespace() {
+                let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                if renderer.measure_text(&candidate, 13.0).0 > text_w && !line.is_empty() {
+                    lines += 1;
+                    line = word.to_string();
+                } else {
+                    line = candidate;
+                }
+            }
+            let h = (lines as f32 * 18.0) + 34.0;
+            h.clamp(52.0, 600.0)
+        };
+        let mut heights: Vec<f32> = Vec::with_capacity(self.messages.len());
+        for (_, t) in self.messages.iter() { heights.push(measure_h(t)); }
+        let content_h = heights.iter().sum::<f32>() + (self.messages.len() as f32 * 8.0);
         let max_scroll = (content_h - rect.height + 16.0).max(0.0);
-        if scroll < 0.0 {
-            scroll = 0.0;
-        }
-        if scroll > max_scroll {
-            scroll = max_scroll;
-        }
+        let scroll = scroll.clamp(0.0, max_scroll);
 
-        let mut y = rect.y + rect.height - 8.0 + scroll;
-        for (role, text) in self.messages.iter().rev() {
+        let mut y_bottom = rect.y + rect.height - 8.0 + scroll;
+        for (i, (role, text)) in self.messages.iter().enumerate().rev() {
+            let h = heights[i];
             let msg_rect = Rect {
                 x: rect.x + 8.0,
-                y: y - 60.0,
+                y: y_bottom - h,
                 width: rect.width - 16.0,
-                height: 60.0,
+                height: h,
             };
-            // Simple culling
-            if msg_rect.y + msg_rect.height >= rect.y - 70.0
-                && msg_rect.y <= rect.y + rect.height + 70.0
-            {
+            // Culling using measured bounds.
+            if msg_rect.y + msg_rect.height >= rect.y - 20.0 && msg_rect.y <= rect.y + rect.height + 20.0 {
                 if role == "user" {
                     UserMessage::new(text).render(renderer, msg_rect);
                 } else {
                     AssistantMessage::new(text).render(renderer, msg_rect);
                 }
             }
-            y -= 68.0;
-            if y < rect.y - 80.0 {
+            y_bottom -= h + 8.0;
+            if y_bottom < rect.y - 200.0 {
                 break;
             }
         }
