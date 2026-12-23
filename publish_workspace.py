@@ -144,11 +144,21 @@ def prepare_for_publish(cargo_path, workspace_packages, private_crates):
                 rf'^\s*(?:{pkg_names})(?:[.\-][a-z0-9-]+)?\s*=\s*\{{',
                 relaxed,
             ):
-                relaxed = re.sub(
-                    r'version\s*=\s*"[^"]*"',
-                    'version = ">=0.3.1"',
-                    relaxed,
-                )
+                if 'workspace = true' in relaxed:
+                    # cvkg-x = { workspace = true } inherits the 0.4.8 pin;
+                    # give the packaged manifest a resolvable requirement.
+                    indent = relaxed[: len(relaxed) - len(relaxed.lstrip())]
+                    name = re.match(
+                        rf'\s*((?:{pkg_names})(?:[.\-][a-z0-9-]+)?)',
+                        relaxed,
+                    ).group(1)
+                    relaxed = f'{indent}{name} = {{ version = ">=0.3.1" }}'
+                else:
+                    relaxed = re.sub(
+                        r'version\s*=\s*"[^"]*"',
+                        'version = ">=0.3.1"',
+                        relaxed,
+                    )
             new_lines.append(relaxed)
         else:
             new_lines.append(line)
