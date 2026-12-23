@@ -30,6 +30,9 @@ struct PtySession {
     sixel_images: Vec<(String, Vec<u8>, u32, u32, i32, u16, bool)>, // name,png,w,h,abs_row,col,scrolls_with_text
     sixel_scrolling_enabled: bool,
     content_scroll_accum: i32,
+    mouse_button_down: bool,
+    mouse_last_col: i32,
+    mouse_last_row: i32,
     #[cfg(not(target_arch = "wasm32"))]
     parser: Option<Arc<Mutex<vt100::Parser>>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -56,6 +59,9 @@ impl Default for PtySession {
             sixel_images: Vec::new(),
             sixel_scrolling_enabled: true,
             content_scroll_accum: 0,
+            mouse_button_down: false,
+            mouse_last_col: -1,
+            mouse_last_row: -1,
             #[cfg(not(target_arch = "wasm32"))]
             parser: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -218,6 +224,7 @@ impl PtyTerminal {
                         // OSC 52 clipboard set/query and OSC 10/11/12 color queries (basic responses).
                         handle_osc52(&pending);
                         handle_osc_queries(&pending, &writer_for_thread);
+                        handle_csi_queries(&pending, &writer_for_thread, &parser_for_thread);
 
                         // Strip DCS sixel/graphics sequences (ESC P ... ESC \) to avoid garbage.
                         let (filtered, had_dcs, sixel_imgs) = extract_and_decode_sixel(&pending);
@@ -910,7 +917,8 @@ impl View for PtyTerminal {
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(parser) = &sess.parser {
                     if let Ok(p) = parser.lock() {
-                        let text = selected_text(&sess.selection, p.screen());
+                        let sb = p.screen().scrollback() as i32;
+                        let text = selected_text(&sess.selection, p.screen(), sb);
                         if !text.is_empty() {
                             if let Ok(mut cb) = arboard::Clipboard::new() {
                                 let _ = cb.set_text(text);
@@ -921,7 +929,7 @@ impl View for PtyTerminal {
             }),
         );
 
-        // Mouse reporting (SGR) when terminal app enables mouse mode; otherwise selection is handled above.
+        // Mouse reporting (SGR/default) when terminal app enables mouse mode; otherwise selection is handled above.
         let state_id_mouse = self.state_id;
         let content_rect_mouse = content;
         let char_w_m = char_w;
@@ -947,18 +955,10 @@ impl View for PtyTerminal {
                             )
                         };
                         if mode != vt100::MouseProtocolMode::None {
-                            let col =
-                                (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
-                            let row =
-                                (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
-                            let b = format!("{:?}", button);
-                            let b = if b.contains("Middle") {
-                                1
-                            } else if b.contains("Right") {
-                                2
-                            } else {
-                                0
-                            };
+                            let col = (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
+                            let row = (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
+                            let bname = format!("{:?}", button);
+                            let b = if bname.contains("Middle") { 1 } else if bname.contains("Right") { 2 } else { 0 };
                             let seq = encode_mouse(enc, b, col, row, false);
                             if let Some(w) = &sess.writer {
                                 if let Ok(mut w) = w.lock() {
@@ -966,6 +966,15 @@ impl View for PtyTerminal {
                                     let _ = w.flush();
                                 }
                             }
+                            update_system_state(|s| {
+                                let mut ns = s.clone();
+                                let mut st = ns.get_component_state::<PtySession>(state_id_mouse).and_then(|a| a.read().ok().map(|g| g.clone())).unwrap_or_default();
+                                st.mouse_button_down = true;
+                                st.mouse_last_col = col;
+                                st.mouse_last_row = row;
+                                ns.set_component_state(state_id_mouse, st);
+                                ns
+                            });
                         }
                     }
                 }
@@ -992,18 +1001,10 @@ impl View for PtyTerminal {
                             )
                         };
                         if mode != vt100::MouseProtocolMode::None {
-                            let col =
-                                (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
-                            let row =
-                                (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
-                            let b = format!("{:?}", button);
-                            let b = if b.contains("Middle") {
-                                1
-                            } else if b.contains("Right") {
-                                2
-                            } else {
-                                0
-                            };
+                            let col = (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
+                            let row = (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
+                            let bname = format!("{:?}", button);
+                            let b = if bname.contains("Middle") { 1 } else if bname.contains("Right") { 2 } else { 0 };
                             let seq = encode_mouse(enc, b, col, row, true);
                             if let Some(w) = &sess.writer {
                                 if let Ok(mut w) = w.lock() {
@@ -1011,24 +1012,27 @@ impl View for PtyTerminal {
                                     let _ = w.flush();
                                 }
                             }
+                            update_system_state(|s| {
+                                let mut ns = s.clone();
+                                let mut st = ns.get_component_state::<PtySession>(state_id_mouse).and_then(|a| a.read().ok().map(|g| g.clone())).unwrap_or_default();
+                                st.mouse_button_down = false;
+                                st.mouse_last_col = col;
+                                st.mouse_last_row = row;
+                                ns.set_component_state(state_id_mouse, st);
+                                ns
+                            });
                         }
                     }
                 }
             }),
         );
-
-        // Mouse motion reporting (drag/any-motion modes)
-        let state_id_motion = self.state_id;
-        let content_rect_motion = content;
-        let char_w_mo = char_w;
-        let line_h_mo = line_h;
         renderer.register_handler(
             "pointermove",
             Arc::new(move |event| {
                 if let cvkg_core::Event::PointerMove { x, y, .. } = event {
                     let sys = load_system_state();
                     let Some(sess) = sys
-                        .get_component_state::<PtySession>(state_id_motion)
+                        .get_component_state::<PtySession>(state_id_mouse)
                         .and_then(|a| a.read().ok().map(|g| g.clone()))
                     else {
                         return;
@@ -1046,23 +1050,34 @@ impl View for PtyTerminal {
                             vt100::MouseProtocolMode::None
                             | vt100::MouseProtocolMode::Press
                             | vt100::MouseProtocolMode::PressRelease => false,
-                            _ => true, // ButtonMotion/AnyMotion/others
+                            // ButtonMotion/AnyMotion and others
+                            _ => {
+                                // AnyMotion reports all motion; button-motion modes report only while pressed.
+                                let any_motion = format!("{:?}", mode).to_lowercase().contains("any");
+                                any_motion || sess.mouse_button_down
+                            }
                         };
-                        if report && content_rect_motion.contains(x, y) {
-                            let col = (((x - content_rect_motion.x) / char_w_mo).floor() as i32
-                                + 1)
-                            .max(1);
-                            let row = (((y - content_rect_motion.y) / line_h_mo).floor() as i32
-                                + 1)
-                            .max(1);
-                            // motion with button 3 (released) + 32 motion bit for SGR is encoded as 35/32+3 depending; use 35 for motion-no-button
-                            let seq = encode_mouse(enc, 32 + 3, col, row, false);
+                        if report && content_rect_mouse.contains(x, y) {
+                            let col = (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
+                            let row = (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
+                            if col == sess.mouse_last_col && row == sess.mouse_last_row { return; }
+                            // motion: if button down report drag (button 0 + motion bit), else motion-no-button (32+3)
+                            let base = if sess.mouse_button_down { 32 } else { 35 }; // 32 adds motion flag; +3 indicates no button in SGR motion
+                            let seq = encode_mouse(enc, base, col, row, false);
                             if let Some(w) = &sess.writer {
                                 if let Ok(mut w) = w.lock() {
                                     let _ = w.write_all(seq.as_bytes());
                                     let _ = w.flush();
                                 }
                             }
+                            update_system_state(|s| {
+                                let mut ns = s.clone();
+                                let mut st = ns.get_component_state::<PtySession>(state_id_mouse).and_then(|a| a.read().ok().map(|g| g.clone())).unwrap_or_default();
+                                st.mouse_last_col = col;
+                                st.mouse_last_row = row;
+                                ns.set_component_state(state_id_mouse, st);
+                                ns
+                            });
                         }
                     }
                 }
@@ -1597,6 +1612,34 @@ fn hls_to_rgb(h: u32, l: u32, s: u32) -> (u8, u8, u8) {
     (r, g, b)
 }
 
+fn handle_csi_queries(buf: &[u8], writer: &Arc<Mutex<Box<dyn Write + Send>>>, parser: &Arc<Mutex<vt100::Parser>>) {
+    let s = String::from_utf8_lossy(buf);
+    let mut responses: Vec<Vec<u8>> = Vec::new();
+    if s.contains("\x1b[5n") { responses.push(b"\x1b[0n".to_vec()); } // device status OK
+    if s.contains("\x1b[6n") {
+        if let Ok(p) = parser.lock() {
+            let (r,c) = p.screen().cursor_position();
+            responses.push(format!("\x1b[{};{}R", r + 1, c + 1).into_bytes());
+        }
+    }
+    if s.contains("\x1b[?6n") { // DECXCPR
+        if let Ok(p) = parser.lock() {
+            let (r,c) = p.screen().cursor_position();
+            responses.push(format!("\x1b[?{};{};1R", r + 1, c + 1).into_bytes());
+        }
+    }
+    if s.contains("\x1b[>c") || s.contains("\x1b[>0c") { // secondary DA
+        responses.push(b"\x1b[>41;0;0c".to_vec());
+    }
+    if s.contains("\x1b[14t") { responses.push(b"\x1b[4;480;800t".to_vec()); } // pixel size (approx)
+    if s.contains("\x1b[18t") { // text area size
+        if let Ok(p) = parser.lock() { let (r,c)=p.screen().size(); responses.push(format!("\x1b[8;{};{}t", r, c).into_bytes()); }
+    }
+    if !responses.is_empty() {
+        if let Ok(mut w)=writer.lock() { for r in responses { let _=w.write_all(&r); } let _=w.flush(); }
+    }
+}
+
 fn handle_osc52(buf: &[u8]) {
     // Minimal OSC 52 handler: ESC ] 52 ; c ; <data> BEL or ST
     let s = String::from_utf8_lossy(buf);
@@ -1717,19 +1760,24 @@ fn strip_dcs_sequences(buf: &[u8]) -> (Vec<u8>, bool) {
 }
 fn selection_contains(
     sel: &TermSelection,
-    _scrollback: i32,
+    current_scrollback: i32,
     row: u16,
     col: u16,
     _rows: u16,
 ) -> bool {
-    let (Some((_, sr, sc)), Some((_, er, ec))) = (sel.start, sel.end) else {
+    let (Some((s_sb, sr, sc)), Some((e_sb, er, ec))) = (sel.start, sel.end) else {
         return false;
     };
-    let (a_r, a_c, b_r, b_c) = if (sr, sc) <= (er, ec) {
-        (sr, sc, er, ec)
+    // Normalize stored coords into current visible-screen coordinates.
+    let sr = sr as i32 + (current_scrollback - s_sb);
+    let er = er as i32 + (current_scrollback - e_sb);
+    let (a_r, a_c, b_r, b_c) = if (sr, sc as i32) <= (er, ec as i32) {
+        (sr, sc as i32, er, ec as i32)
     } else {
-        (er, ec, sr, sc)
+        (er, ec as i32, sr, sc as i32)
     };
+    let row = row as i32;
+    let col = col as i32;
     if row < a_r || row > b_r {
         return false;
     }
@@ -1746,10 +1794,12 @@ fn selection_contains(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn selected_text(sel: &TermSelection, screen: &vt100::Screen) -> String {
-    let (Some((_, sr, sc)), Some((_, er, ec))) = (sel.start, sel.end) else {
+fn selected_text(sel: &TermSelection, screen: &vt100::Screen, current_scrollback: i32) -> String {
+    let (Some((s_sb, sr, sc)), Some((e_sb, er, ec))) = (sel.start, sel.end) else {
         return String::new();
     };
+    let sr = (sr as i32 + (current_scrollback - s_sb)).max(0) as u16;
+    let er = (er as i32 + (current_scrollback - e_sb)).max(0) as u16;
     let (a_r, a_c, b_r, b_c) = if (sr, sc) <= (er, ec) {
         (sr, sc, er, ec)
     } else {
