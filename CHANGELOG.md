@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Warning cleanup: removed dead `PtySession::visible_lines` field and the
+  orphaned `strip_dcs_sequences` helper in `terminal.rs`; dropped the unused
+  `w` measurement in the editor's highlight tail path.
+- Dependency hygiene: `cvkg-themes` (cvkg-components) and `cvkg-render-gpu`
+  (cvkg-test) moved to `[dev-dependencies]` where their tests use them;
+  removed genuinely unused `cvkg-spatial` (cvkg-certification),
+  `cvkg-physics` (cvkg-vdom), and `cvkg-themes` (demos/adele-web) entries.
+  `tempfile` stays in cvkg-cli (used by test code the dependency linter
+  cannot see).
+- Removed the unused `LINE_H` constant from the editor interaction tests.
+  Workspace now builds with zero warnings across all targets.
+
 ## v0.4.7 - 2026-12-23
 
 Patch release. Closes the remaining open items of

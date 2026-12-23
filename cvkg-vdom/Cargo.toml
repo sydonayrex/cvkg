@@ -13,7 +13,7 @@
 rust-version.workspace = true
 edition = "2024"
 name = "cvkg-vdom"
-version = "0.4.7"
+version = "0.4.8"
 build = false
 autolib = false
 autobins = false
@@ -73,14 +73,10 @@ workspace = true
 
 
 [dependencies.cvkg-core]
-version = "0.4.7"
-
-[dependencies.cvkg-physics]
-version = "0.4.7"
-path = "../cvkg-physics"
+version = "0.4.8"
 
 [dependencies.cvkg-scene]
-version = "0.4.7"
+version = "0.4.8"
 
 [dependencies.glam]
 workspace = true

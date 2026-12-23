@@ -1118,7 +1118,6 @@ impl View for TextEditor {
                         }
                         if cursor_byte < line_end {
                             let tail = &state.text[cursor_byte..line_end];
-                            let w = renderer.measure_text(tail, 13.0).0;
                             renderer.draw_text_raw(tail, xspan, y + 3.0, 13.0, theme::text());
                         }
                     } else {

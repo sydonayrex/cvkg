@@ -73,9 +73,8 @@ fn state_of(sid: u64) -> cvkg_components::text_editor::EditorState {
         .unwrap_or_default()
 }
 
-// Layout constants (mirrors text_editor.rs): pad = 8, line_h = 18.
+// Layout constants (mirrors text_editor.rs): pad = 8.
 const PAD: f32 = 8.0;
-const LINE_H: f32 = 18.0;
 
 #[test]
 fn double_click_selects_word() {

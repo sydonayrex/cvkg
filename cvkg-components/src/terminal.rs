@@ -37,7 +37,6 @@ struct PtySession {
     mouse_last_row: i32,
     history_lines: Vec<String>,
     history_max: usize,
-    visible_lines: Vec<String>,
     #[cfg(not(target_arch = "wasm32"))]
     parser: Option<Arc<Mutex<vt100::Parser>>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -69,7 +68,6 @@ impl Default for PtySession {
             mouse_last_row: -1,
             history_lines: Vec::new(),
             history_max: 5000,
-            visible_lines: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             parser: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -1607,7 +1605,7 @@ fn decode_sixel(dcs: &[u8]) -> Option<SixelImage> {
                                 i += 1;
                             }
                             let n: u32 = v.parse().unwrap_or(0);
-                            parts[p] = ((n.min(100) * 255 / 100) as u8);
+                            parts[p] = (n.min(100) * 255 / 100) as u8;
                         }
                         colors.insert(idx, [parts[0], parts[1], parts[2], 255]);
                     } else if kind == "1" {
@@ -1907,33 +1905,6 @@ fn extract_and_decode_sixel(buf: &[u8]) -> (Vec<u8>, bool, Vec<SixelImage>) {
     (out, had, images)
 }
 
-fn strip_dcs_sequences(buf: &[u8]) -> (Vec<u8>, bool) {
-    // Strip DCS sequences: ESC P ... (BEL or ESC \)
-    let mut out = Vec::with_capacity(buf.len());
-    let mut i = 0;
-    let mut had = false;
-    while i < buf.len() {
-        if i + 1 < buf.len() && buf[i] == 0x1b && buf[i + 1] == b'P' {
-            had = true;
-            i += 2;
-            while i < buf.len() {
-                if buf[i] == 0x07 {
-                    i += 1;
-                    break;
-                }
-                if i + 1 < buf.len() && buf[i] == 0x1b && buf[i + 1] == b'\\' {
-                    i += 2;
-                    break;
-                }
-                i += 1;
-            }
-            continue;
-        }
-        out.push(buf[i]);
-        i += 1;
-    }
-    (out, had)
-}
 fn selected_text(
     sel: &TermSelection,
     history_lines: &[String],
