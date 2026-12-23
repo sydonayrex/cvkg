@@ -27,8 +27,9 @@ struct PtySession {
     focus_tracking_enabled: bool,
     synchronized_updates: bool,
     pending_output: Vec<u8>,
-    sixel_images: Vec<(String, Vec<u8>, u32, u32, i32, u16)>, // name,png,w,h,abs_row,col
+    sixel_images: Vec<(String, Vec<u8>, u32, u32, i32, u16, bool)>, // name,png,w,h,abs_row,col,scrolls_with_text
     sixel_scrolling_enabled: bool,
+    content_scroll_accum: i32,
     #[cfg(not(target_arch = "wasm32"))]
     parser: Option<Arc<Mutex<vt100::Parser>>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -54,6 +55,7 @@ impl Default for PtySession {
             pending_output: Vec::new(),
             sixel_images: Vec::new(),
             sixel_scrolling_enabled: true,
+            content_scroll_accum: 0,
             #[cfg(not(target_arch = "wasm32"))]
             parser: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -206,8 +208,12 @@ impl PtyTerminal {
                             sync_updates = false;
                         }
                         let mut sixel_scroll: Option<bool> = None;
-                        if s.contains("\x1b[?80h") { sixel_scroll = Some(true); }
-                        if s.contains("\x1b[?80l") { sixel_scroll = Some(false); }
+                        if s.contains("\x1b[?80h") {
+                            sixel_scroll = Some(true);
+                        }
+                        if s.contains("\x1b[?80l") {
+                            sixel_scroll = Some(false);
+                        }
 
                         // OSC 52 clipboard set/query and OSC 10/11/12 color queries (basic responses).
                         handle_osc52(&pending);
@@ -245,8 +251,52 @@ impl PtyTerminal {
                         } else {
                             pending.clone()
                         };
+                        // Snapshot for scroll-drift estimation (device-mode anchor semantics).
+                        let (pre_row, pre_scrollback, screen_rows) = parser_for_thread
+                            .lock()
+                            .ok()
+                            .map(|p| {
+                                let sc = p.screen();
+                                (
+                                    sc.cursor_position().0 as i32,
+                                    sc.scrollback() as i32,
+                                    sc.size().0 as i32,
+                                )
+                            })
+                            .unwrap_or((0, 0, 24));
                         if let Ok(mut p) = parser_for_thread.lock() {
                             p.process(&to_process);
+                        }
+                        let (post_row, post_scrollback) = parser_for_thread
+                            .lock()
+                            .ok()
+                            .map(|p| {
+                                let sc = p.screen();
+                                (sc.cursor_position().0 as i32, sc.scrollback() as i32)
+                            })
+                            .unwrap_or((pre_row, pre_scrollback));
+                        // Estimate content scroll: if cursor moved down by fewer rows than newlines implied,
+                        // or ended near bottom after newlines, content likely scrolled.
+                        let newline_count =
+                            to_process.iter().filter(|&&b| b == b'\n').count() as i32;
+                        let row_delta = post_row - pre_row;
+                        let estimated_scroll = if post_scrollback == pre_scrollback {
+                            // no user scrollback change; any extra newlines beyond visible row movement likely scrolled content
+                            (newline_count - row_delta).max(0)
+                        } else {
+                            0
+                        };
+                        if estimated_scroll > 0 {
+                            update_system_state(|s| {
+                                let mut ns = s.clone();
+                                let mut st = ns
+                                    .get_component_state::<PtySession>(state_id)
+                                    .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                    .unwrap_or_default();
+                                st.content_scroll_accum += estimated_scroll;
+                                ns.set_component_state(state_id, st);
+                                ns
+                            });
                         }
                         if !sixel_imgs.is_empty() {
                             let (cur_row, cur_col, cur_scrollback, sixel_scroll_enabled) = {
@@ -255,10 +305,18 @@ impl PtyTerminal {
                                     .get_component_state::<PtySession>(state_id)
                                     .and_then(|a| a.read().ok().map(|g| g.clone()))
                                     .unwrap_or_default();
-                                let (r, c, sb) = parser_for_thread.lock().ok().map(|p| {
-                                    let sc = p.screen();
-                                    (sc.cursor_position().0, sc.cursor_position().1, sc.scrollback() as i32)
-                                }).unwrap_or((0, 0, 0));
+                                let (r, c, sb) = parser_for_thread
+                                    .lock()
+                                    .ok()
+                                    .map(|p| {
+                                        let sc = p.screen();
+                                        (
+                                            sc.cursor_position().0,
+                                            sc.cursor_position().1,
+                                            sc.scrollback() as i32,
+                                        )
+                                    })
+                                    .unwrap_or((0, 0, 0));
                                 (r, c, sb, sess2.sixel_scrolling_enabled)
                             };
                             update_system_state(|s| {
@@ -268,7 +326,14 @@ impl PtyTerminal {
                                     .and_then(|a| a.read().ok().map(|g| g.clone()))
                                     .unwrap_or_default();
                                 for img in &sixel_imgs {
-                                    let abs_row = cur_row as i32 - cur_scrollback;
+                                    // Device-mode semantics:
+                                    // DEC 80h (sixel scrolling enabled): image scrolls with text flow.
+                                    // DEC 80l: image is fixed at cursor/screen position (no text-flow scroll).
+                                    let abs_row = if sixel_scroll_enabled {
+                                        cur_row as i32 - cur_scrollback
+                                    } else {
+                                        cur_row as i32
+                                    };
                                     st.sixel_images.push((
                                         img.name.clone(),
                                         img.png.clone(),
@@ -276,6 +341,7 @@ impl PtyTerminal {
                                         img.px_h,
                                         abs_row,
                                         cur_col,
+                                        sixel_scroll_enabled,
                                     ));
                                 }
                                 if st.sixel_images.len() > 12 {
@@ -287,16 +353,20 @@ impl PtyTerminal {
                             });
                             if let Ok(mut p) = parser_for_thread.lock() {
                                 if sixel_scroll_enabled {
-                                    let max_h = sixel_imgs.iter().map(|i| i.px_h).max().unwrap_or(0);
-                                    let rows_to_advance = ((max_h as f32 / 16.0).ceil() as usize).max(1);
+                                    let max_h =
+                                        sixel_imgs.iter().map(|i| i.px_h).max().unwrap_or(0);
+                                    let rows_to_advance =
+                                        ((max_h as f32 / 16.0).ceil() as usize).max(1);
                                     let mut nl = String::new();
-                                    for _ in 0..rows_to_advance { nl.push_str("\r\n"); }
+                                    for _ in 0..rows_to_advance {
+                                        nl.push_str("\r\n");
+                                    }
                                     p.process(nl.as_bytes());
                                 } else {
                                     p.process(b"[sixel]\r");
                                 }
                             }
-                                                } else if had_dcs {
+                        } else if had_dcs {
                             if let Ok(mut p) = parser_for_thread.lock() {
                                 p.process(b"[graphics]\n");
                             }
@@ -618,16 +688,28 @@ impl View for PtyTerminal {
         // Render decoded sixel/graphics images (real image rendering path).
         if !st.sixel_images.is_empty() {
             #[cfg(not(target_arch = "wasm32"))]
-            let current_scrollback = st.parser.as_ref().and_then(|p| p.lock().ok().map(|p| p.screen().scrollback() as i32)).unwrap_or(0);
+            let current_scrollback = st
+                .parser
+                .as_ref()
+                .and_then(|p| p.lock().ok().map(|p| p.screen().scrollback() as i32))
+                .unwrap_or(0);
             #[cfg(target_arch = "wasm32")]
             let current_scrollback = 0i32;
-            for (name, png_bytes, pw, ph, abs_row, col) in st.sixel_images.iter().rev().take(4) {
+            for (name, png_bytes, pw, ph, anchor_row, col, scrolls_with_text) in st.sixel_images.iter().rev().take(4) {
                 let w = (*pw as f32).min(content.width).max(32.0);
                 let h = (*ph as f32).min(content.height / 2.0).max(16.0);
                 let x = content.x + (*col as f32 * char_w);
-                let y = content.y + ((*abs_row + current_scrollback) as f32 * line_h);
+                let y = if *scrolls_with_text {
+                    // DEC 80h: scrolls with text flow; compensate for user scrollback and content scroll drift.
+                    content.y + ((*anchor_row + current_scrollback - st.content_scroll_accum) as f32 * line_h)
+                } else {
+                    // DEC 80l: fixed screen position (device-mode semantics).
+                    content.y + (*anchor_row as f32 * line_h)
+                };
                 // Skip images fully outside viewport (scroll placement semantics)
-                if y + h < content.y || y > content.y + content.height { continue; }
+                if y + h < content.y || y > content.y + content.height {
+                    continue;
+                }
                 let img_rect = Rect {
                     x: x.clamp(content.x, (content.x + content.width - 1.0).max(content.x)),
                     y,
