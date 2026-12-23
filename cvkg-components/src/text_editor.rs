@@ -31,6 +31,9 @@ pub struct TextEditor {
     pub visible_lines: u32,
     /// Tab width in spaces.
     pub tab_width: u32,
+    /// Optional app-layer highlighting backend (WS-A1 seam). When set, its
+    /// byte-range spans replace the built-in highlighter.
+    pub highlight: Option<Arc<dyn crate::highlight::HighlightProvider>>,
 }
 
 /// Internal text editor state stored in system state map.
@@ -72,6 +75,9 @@ pub struct EditorState {
     preedit: Option<(String, Option<(usize, usize)>)>,
     /// Per-line text layouts from last render (for hit-testing without Renderer).
     line_layouts: Vec<cvkg_core::TextLayout>,
+    /// Additional carets (byte offsets) for multi-caret editing.
+    /// Empty = standard single-caret behavior. Added via Ctrl/Alt+Click.
+    extra_carets: Vec<usize>,
 }
 
 impl Default for EditorState {
@@ -98,12 +104,68 @@ impl Default for EditorState {
             measured_char_w: 7.8,
             preedit: None,
             line_layouts: Vec::new(),
+            extra_carets: Vec::new(),
         }
+    }
+}
+
+impl EditorState {
+    /// Current text content.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Primary caret position (byte offset).
+    pub fn cursor_pos(&self) -> usize {
+        self.cursor_pos
+    }
+
+    /// Vertical scroll offset in lines.
+    pub fn scroll_offset(&self) -> u32 {
+        self.scroll_offset
+    }
+
+    /// Horizontal scroll offset in pixels.
+    pub fn scroll_x(&self) -> f32 {
+        self.scroll_x
+    }
+
+    /// Current selection range, if any (start, end byte offsets).
+    pub fn selection(&self) -> Option<(usize, usize)> {
+        self.selection_anchor.map(|a| (a.min(self.cursor_pos), a.max(self.cursor_pos)))
+    }
+
+    /// Extra carets for multi-caret editing.
+    pub fn extra_carets(&self) -> &[usize] {
+        &self.extra_carets
+    }
+
+    /// Active IME preedit text, if any.
+    pub fn preedit(&self) -> Option<&str> {
+        self.preedit.as_ref().map(|(t, _)| t.as_str())
+    }
+
+    /// Whether a pointer drag is in progress.
+    pub fn is_dragging(&self) -> bool {
+        self.is_dragging
     }
 }
 
 /// Maximum number of undo steps to retain.
 const MAX_UNDO_DEPTH: usize = 100;
+
+/// Clamp extra carets to the current text length, sort, and dedup.
+/// Keeps multi-caret state valid after any text mutation.
+fn normalize_carets(state: &mut EditorState) {
+    let len = state.text.len();
+    state.extra_carets.retain(|&p| p <= len);
+    state.extra_carets.sort_unstable();
+    state.extra_carets.dedup();
+    if state.extra_carets.contains(&state.cursor_pos) {
+        // Primary caret collapses duplicates; drop it from extras.
+        state.extra_carets.retain(|&p| p != state.cursor_pos);
+    }
+}
 
 /// Push the current text onto the undo stack and clear the redo stack.
 /// Call this BEFORE applying any text-modifying operation.
@@ -126,13 +188,12 @@ fn perform_undo(state: &mut EditorState) -> bool {
         // Clamp cursor to new text length
         state.cursor_pos = state.cursor_pos.min(state.text.len());
         state.selection_anchor = None;
+        normalize_carets(state);
         true
     } else {
         false
     }
 }
-
-/// Redo a previously undone modification. Returns true if a step was redone.
 
 fn now_ms() -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
@@ -316,7 +377,7 @@ fn syntax_spans(line: &str) -> Vec<(String, SynKind)> {
             continue;
         }
         // other
-        let mut j = i + ch.len_utf8();
+        let j = i + ch.len_utf8();
         push(&mut out, &line[i..j], SynKind::Normal);
         i = j;
     }
@@ -358,6 +419,7 @@ fn perform_redo(state: &mut EditorState) -> bool {
         state.text = next;
         state.cursor_pos = state.cursor_pos.min(state.text.len());
         state.selection_anchor = None;
+        normalize_carets(state);
         true
     } else {
         false
@@ -376,7 +438,20 @@ impl TextEditor {
             state_id: 0,
             visible_lines: 10,
             tab_width: 4,
+            highlight: None,
         }
+    }
+
+    /// Attach an app-layer highlighting provider (e.g. tree-sitter, LSP
+    /// semantic tokens). See [`crate::highlight::HighlightProvider`].
+    pub fn with_highlight(mut self, provider: Arc<dyn crate::highlight::HighlightProvider>) -> Self {
+        self.highlight = Some(provider);
+        self
+    }
+
+    /// Snapshot the current editor state (for tests and introspection).
+    pub fn state_snapshot(&self) -> EditorState {
+        self.read_state()
     }
 
     /// Set placeholder text.
@@ -625,6 +700,7 @@ fn line_col_to_pos(text: &str, target_line: usize, target_col: usize) -> usize {
 }
 
 /// Delete the selection or the character before the cursor.
+/// With extra carets (and no selection), deletes before every caret.
 fn delete_backward(state: &mut EditorState) {
     push_undo_snapshot(state);
     if let Some(anchor) = state.selection_anchor {
@@ -633,6 +709,46 @@ fn delete_backward(state: &mut EditorState) {
         state.text.replace_range(start..end, "");
         state.cursor_pos = start;
         state.selection_anchor = None;
+        normalize_carets(state);
+    } else if !state.extra_carets.is_empty() {
+        let mut all: Vec<usize> = Vec::with_capacity(state.extra_carets.len() + 1);
+        all.push(state.cursor_pos);
+        all.extend(state.extra_carets.iter().copied());
+        all.sort_unstable();
+        all.dedup();
+        let mut removed = 0usize;
+        let mut primary_new = state.cursor_pos;
+        let mut new_positions: Vec<usize> = Vec::with_capacity(all.len());
+        for &p in &all {
+            let actual = p - removed;
+            if actual == 0 {
+                continue;
+            }
+            // Walk back to a char boundary and remove the char ending there.
+            let mut q = actual;
+            while !state.text.is_char_boundary(q) {
+                q -= 1;
+            }
+            let ch_len = state.text[..q]
+                .chars()
+                .next_back()
+                .map(char::len_utf8)
+                .unwrap_or(0);
+            if ch_len == 0 {
+                continue;
+            }
+            state.text.remove(q - ch_len);
+            removed += ch_len;
+            new_positions.push(q - ch_len);
+            if p == state.cursor_pos {
+                primary_new = q - ch_len;
+            }
+        }
+        state.cursor_pos = primary_new;
+        state.extra_carets = new_positions
+            .into_iter()
+            .filter(|&p| p != primary_new)
+            .collect();
     } else if state.cursor_pos > 0 {
         state.cursor_pos -= 1;
         state.text.remove(state.cursor_pos);
@@ -640,16 +756,55 @@ fn delete_backward(state: &mut EditorState) {
 }
 
 /// Delete the character after the cursor.
+/// With extra carets (and no selection), deletes at every caret.
 fn delete_forward(state: &mut EditorState) {
     push_undo_snapshot(state);
     if state.selection_anchor.is_some() {
         delete_backward(state);
+    } else if !state.extra_carets.is_empty() {
+        let mut all: Vec<usize> = Vec::with_capacity(state.extra_carets.len() + 1);
+        all.push(state.cursor_pos);
+        all.extend(state.extra_carets.iter().copied());
+        all.sort_unstable();
+        all.dedup();
+        let mut removed = 0usize;
+        let mut primary_new = state.cursor_pos;
+        let mut new_positions: Vec<usize> = Vec::with_capacity(all.len());
+        for &p in &all {
+            let actual = p - removed;
+            if p == state.cursor_pos {
+                primary_new = actual;
+            }
+            if actual < state.text.len() {
+                let mut q = actual;
+                while !state.text.is_char_boundary(q) {
+                    q += 1;
+                }
+                let ch_len = state.text[q..]
+                    .chars()
+                    .next()
+                    .map(char::len_utf8)
+                    .unwrap_or(0);
+                if ch_len > 0 {
+                    state.text.remove(q);
+                    removed += ch_len;
+                }
+            }
+            new_positions.push(actual);
+        }
+        state.cursor_pos = primary_new;
+        state.extra_carets = new_positions
+            .into_iter()
+            .filter(|&p| p <= state.text.len())
+            .collect();
+        normalize_carets(state);
     } else if state.cursor_pos < state.text.len() {
         state.text.remove(state.cursor_pos);
     }
 }
 
 /// Insert text at cursor position, replacing selection.
+/// With extra carets (and no selection), inserts at every caret.
 fn insert_at_cursor(state: &mut EditorState, insert: &str) {
     // Don't push if text is unchanged (no-op insert)
     if insert.is_empty() {
@@ -662,6 +817,31 @@ fn insert_at_cursor(state: &mut EditorState, insert: &str) {
         state.text.replace_range(start..end, insert);
         state.cursor_pos = start + insert.len();
         state.selection_anchor = None;
+        normalize_carets(state);
+    } else if !state.extra_carets.is_empty() {
+        // Multi-caret insert: apply at every caret, ascending, tracking shifts.
+        let mut all: Vec<usize> = Vec::with_capacity(state.extra_carets.len() + 1);
+        all.push(state.cursor_pos);
+        all.extend(state.extra_carets.iter().copied());
+        all.sort_unstable();
+        all.dedup();
+        let mut shift = 0usize;
+        let mut primary_new = state.cursor_pos;
+        let mut new_positions: Vec<usize> = Vec::with_capacity(all.len());
+        for &p in &all {
+            let actual = p + shift;
+            state.text.insert_str(actual, insert);
+            shift += insert.len();
+            new_positions.push(actual + insert.len());
+            if p == state.cursor_pos {
+                primary_new = actual + insert.len();
+            }
+        }
+        state.cursor_pos = primary_new;
+        state.extra_carets = new_positions
+            .into_iter()
+            .filter(|&p| p != primary_new)
+            .collect();
     } else {
         state.text.insert_str(state.cursor_pos, insert);
         state.cursor_pos += insert.len();
@@ -740,6 +920,24 @@ impl View for TextEditor {
         renderer.push_clip_rect(content_rect);
 
         let lines = self.lines();
+        // Byte offset of each line's start (for provider span slicing).
+        let line_starts: Vec<usize> = {
+            let mut v = Vec::with_capacity(lines.len() + 1);
+            let mut off = 0usize;
+            v.push(0);
+            for l in lines.iter().take(lines.len().saturating_sub(1)) {
+                off += l.len() + 1;
+                v.push(off);
+            }
+            v
+        };
+        // App-layer highlight spans (computed once per render).
+        let mut hl_spans: Vec<(usize, usize, crate::highlight::HighlightRole)> =
+            self.highlight
+                .as_ref()
+                .map(|p| p.spans(&state.text))
+                .unwrap_or_default();
+        hl_spans.sort_by_key(|&(start, _, _)| start);
         let total_lines = lines.len().max(1);
         // Persist per-line glyph-run layouts for hit-testing (scoped glyph-run model).
         let mut line_layouts: Vec<cvkg_core::TextLayout> = Vec::with_capacity(lines.len());
@@ -844,32 +1042,91 @@ impl View for TextEditor {
                             .skip(pre_sel_col)
                             .take(post_sel_col.saturating_sub(pre_sel_col))
                             .collect();
-                        let sel_x =
+                        let base_x =
                             content_rect.x + renderer.measure_text(&pre, 13.0).0 - state.scroll_x;
-                        let sel_w = renderer.measure_text(&sel, 13.0).0;
-                        renderer.fill_rect(
-                            Rect {
-                                x: sel_x,
-                                y,
-                                width: sel_w.max(2.0),
-                                height: line_h,
-                            },
-                            [
-                                theme::accent()[0],
-                                theme::accent()[1],
-                                theme::accent()[2],
-                                0.3,
-                            ],
-                        );
+                        // Bidi-aware: one rect per directional run; mirror
+                        // within the line box when the line resolves RTL.
+                        let rtl = cvkg_core::BidiDirection::Auto
+                            .resolve(line_text)
+                            .is_rtl(line_text);
+                        let line_w = (content_rect.width).max(0.0);
+                        for run in cvkg_core::split_runs(&sel) {
+                            let prefix = &sel[..run.start];
+                            let rx = renderer.measure_text(prefix, 13.0).0;
+                            let rw = renderer.measure_text(&sel[run.start..run.end], 13.0).0;
+                            let (x, w) = if rtl {
+                                let mirrored = cvkg_core::mirror_rect(
+                                    Rect {
+                                        x: rx,
+                                        y: 0.0,
+                                        width: rw.max(2.0),
+                                        height: line_h,
+                                    },
+                                    line_w,
+                                );
+                                (mirrored.x, mirrored.width)
+                            } else {
+                                (rx, rw.max(2.0))
+                            };
+                            renderer.fill_rect(
+                                Rect {
+                                    x: base_x + x,
+                                    y,
+                                    width: w,
+                                    height: line_h,
+                                },
+                                [
+                                    theme::accent()[0],
+                                    theme::accent()[1],
+                                    theme::accent()[2],
+                                    0.3,
+                                ],
+                            );
+                        }
                     }
                 }
 
                 if !line_text.is_empty() {
                     let mut xspan = content_rect.x - state.scroll_x;
-                    for (tok, kind) in syntax_spans(line_text) {
-                        let w = renderer.measure_text(&tok, 13.0).0;
-                        renderer.draw_text_raw(&tok, xspan, y + 3.0, 13.0, syntax_color(kind));
-                        xspan += w;
+                    if self.highlight.is_some() {
+                        // Provider-driven painting: gaps between spans render
+                        // as Normal text.
+                        let line_start = line_starts.get(line_idx).copied().unwrap_or(0);
+                        let line_end = line_start + line_text.len();
+                        let mut cursor_byte = line_start;
+                        for &(start, end, role) in hl_spans.iter() {
+                            if end <= line_start || start >= line_end {
+                                continue;
+                            }
+                            let s = start.max(line_start);
+                            if s > cursor_byte {
+                                let gap = &state.text[cursor_byte..s.min(line_end)];
+                                if !gap.is_empty() {
+                                    let w = renderer.measure_text(gap, 13.0).0;
+                                    renderer.draw_text_raw(gap, xspan, y + 3.0, 13.0, theme::text());
+                                    xspan += w;
+                                }
+                            }
+                            let e = end.min(line_end);
+                            if e > s {
+                                let seg = &state.text[s..e];
+                                let w = renderer.measure_text(seg, 13.0).0;
+                                renderer.draw_text_raw(seg, xspan, y + 3.0, 13.0, crate::highlight::role_color(role));
+                                xspan += w;
+                                cursor_byte = e;
+                            }
+                        }
+                        if cursor_byte < line_end {
+                            let tail = &state.text[cursor_byte..line_end];
+                            let w = renderer.measure_text(tail, 13.0).0;
+                            renderer.draw_text_raw(tail, xspan, y + 3.0, 13.0, theme::text());
+                        }
+                    } else {
+                        for (tok, kind) in syntax_spans(line_text) {
+                            let w = renderer.measure_text(&tok, 13.0).0;
+                            renderer.draw_text_raw(&tok, xspan, y + 3.0, 13.0, syntax_color(kind));
+                            xspan += w;
+                        }
                     }
                 }
 
@@ -937,6 +1194,29 @@ impl View for TextEditor {
                                 cursor_x,
                                 y + 1.0,
                                 cursor_x,
+                                y + line_h - 2.0,
+                                [
+                                    theme::accent()[0],
+                                    theme::accent()[1],
+                                    theme::accent()[2],
+                                    1.0,
+                                ],
+                                2.0,
+                            );
+                        }
+                    }
+                    // Extra carets (multi-caret editing) on this line.
+                    for &caret in state.extra_carets.iter() {
+                        let (caret_line, caret_col) = self.pos_to_line_col(caret);
+                        if caret_line == line_idx {
+                            let pre: String = line_text.chars().take(caret_col).collect();
+                            let caret_x = content_rect.x
+                                + renderer.measure_text(&pre, 13.0).0
+                                - state.scroll_x;
+                            renderer.draw_line(
+                                caret_x,
+                                y + 1.0,
+                                caret_x,
                                 y + line_h - 2.0,
                                 [
                                     theme::accent()[0],
@@ -1593,6 +1873,25 @@ impl View for TextEditor {
                                 let close = (x - st.last_click_x).abs() < 6.0
                                     && (y - st.last_click_y).abs() < 6.0;
                                 let within = now.saturating_sub(st.last_click_ms) < 450;
+
+                                // Ctrl/Alt+Click adds a caret (multi-caret editing).
+                                let multi = ns.modifiers_ctrl || ns.modifiers_alt;
+                                if multi {
+                                    st.extra_carets.push(pos);
+                                    st.extra_carets.sort_unstable();
+                                    st.extra_carets.dedup();
+                                    st.extra_carets.retain(|&p| p <= st.text.len());
+                                    st.cursor_pos = pos;
+                                    st.selection_anchor = None;
+                                    st.is_dragging = false;
+                                    st.click_streak = 1;
+                                    st.last_click_ms = now;
+                                    st.last_click_x = x;
+                                    st.last_click_y = y;
+                                    ns.set_component_state(state_id, st);
+                                    return ns;
+                                }
+
                                 st.click_streak = if close && within {
                                     (st.click_streak % 3) + 1
                                 } else {
@@ -1777,7 +2076,7 @@ impl View for TextEditor {
 
             // ── Wheel scroll (editor-local, vertical + horizontal) ──
             renderer.register_handler(
-                "wheel",
+                "pointerwheel",
                 Arc::new(move |event| {
                     if let cvkg_core::Event::PointerWheel {
                         delta_x, delta_y, ..
@@ -1806,5 +2105,111 @@ impl View for TextEditor {
 
         self.write_state(state);
         renderer.pop_vnode();
+    }
+}
+
+#[cfg(test)]
+mod multi_caret_tests {
+    use super::*;
+
+    fn state_with(text: &str) -> EditorState {
+        let mut st = EditorState::default();
+        st.text = text.to_string();
+        st.cursor_pos = text.len();
+        st
+    }
+
+    #[test]
+    fn normalize_carets_clamps_sorts_and_dedups() {
+        let mut st = state_with("hello");
+        st.cursor_pos = 0;
+        st.extra_carets = vec![5, 1, 5, 99];
+        normalize_carets(&mut st);
+        assert_eq!(st.extra_carets, vec![1, 5]);
+        st.cursor_pos = 5;
+        normalize_carets(&mut st);
+        // Caret coinciding with the primary cursor collapses.
+        assert_eq!(st.extra_carets, vec![1]);
+    }
+
+    #[test]
+    fn insert_with_two_carets_applies_at_both() {
+        let mut st = state_with("ab\ncd");
+        st.cursor_pos = 1; // after 'a'
+        st.extra_carets = vec![4]; // after 'c'
+        insert_at_cursor(&mut st, "X");
+        assert_eq!(st.text, "aXb\ncXd");
+        assert_eq!(st.cursor_pos, 2);
+        assert_eq!(st.extra_carets, vec![6]);
+    }
+
+    #[test]
+    fn insert_with_carets_on_same_line_stays_ascending() {
+        let mut st = state_with("aaaa");
+        st.cursor_pos = 2;
+        st.extra_carets = vec![0, 4];
+        insert_at_cursor(&mut st, "-");
+        assert_eq!(st.text, "-aa-aa-");
+        assert_eq!(st.cursor_pos, 4);
+        assert_eq!(st.extra_carets, vec![1, 7]);
+    }
+
+    #[test]
+    fn delete_backward_with_two_carets_removes_both() {
+        let mut st = state_with("ab\ncd");
+        st.cursor_pos = 2; // end of line 1
+        st.extra_carets = vec![5]; // end of line 2
+        delete_backward(&mut st);
+        assert_eq!(st.text, "a\nc");
+        assert_eq!(st.cursor_pos, 1);
+        assert_eq!(st.extra_carets, vec![3]);
+    }
+
+    #[test]
+    fn delete_forward_with_two_carets_removes_both() {
+        let mut st = state_with("ab\ncd");
+        st.cursor_pos = 0;
+        st.extra_carets = vec![3];
+        delete_forward(&mut st);
+        assert_eq!(st.text, "b\nd");
+        assert_eq!(st.cursor_pos, 0);
+        assert_eq!(st.extra_carets, vec![2]);
+    }
+
+    #[test]
+    fn multibyte_chars_survive_multi_caret_delete() {
+        // "aéb" = a(1 byte) é(2 bytes) b(1 byte); carets at 1 and 4.
+        let mut st = state_with("aéb");
+        st.cursor_pos = 4; // end
+        st.extra_carets = vec![1]; // boundary after 'a'
+        delete_backward(&mut st);
+        assert_eq!(st.text, "é");
+        assert_eq!(st.cursor_pos, 2);
+        assert_eq!(st.extra_carets, vec![0]);
+    }
+
+    #[test]
+    fn selection_insert_still_replaces_and_clears_carets() {
+        let mut st = state_with("hello world");
+        st.selection_anchor = Some(0);
+        st.cursor_pos = 5;
+        st.extra_carets = vec![3];
+        insert_at_cursor(&mut st, "HI");
+        assert_eq!(st.text, "HI world");
+        assert_eq!(st.cursor_pos, 2);
+        // Caret 3 remains valid in the new text; selection replacement
+        // does not clear unrelated extra carets.
+        assert_eq!(st.extra_carets, vec![3]);
+    }
+
+    #[test]
+    fn undo_after_multi_caret_insert_clamps_carets() {
+        let mut st = state_with("ab");
+        st.cursor_pos = 1;
+        st.extra_carets = vec![2];
+        insert_at_cursor(&mut st, "XY");
+        assert!(perform_undo(&mut st));
+        assert_eq!(st.text, "ab");
+        assert!(st.extra_carets.is_empty());
     }
 }

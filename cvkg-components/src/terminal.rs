@@ -1,10 +1,10 @@
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View, load_system_state, update_system_state};
+use cvkg_core::{load_system_state, update_system_state, Never, Rect, Renderer, View};
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 
 #[cfg(not(target_arch = "wasm32"))]
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 
 #[derive(Clone, Default)]
 struct TermSelection {
@@ -339,8 +339,12 @@ impl PtyTerminal {
                                     let drain = st.history_lines.len() - st.history_max;
                                     st.history_lines.drain(0..drain);
                                     let d = drain as i32;
-                                    if let Some((abs,c)) = st.selection.start { st.selection.start = Some((abs - d, c)); }
-                                    if let Some((abs,c)) = st.selection.end { st.selection.end = Some((abs - d, c)); }
+                                    if let Some((abs, c)) = st.selection.start {
+                                        st.selection.start = Some((abs - d, c));
+                                    }
+                                    if let Some((abs, c)) = st.selection.end {
+                                        st.selection.end = Some((abs - d, c));
+                                    }
                                 }
                                 ns.set_component_state(state_id, st);
                                 ns
@@ -500,25 +504,43 @@ impl PtyTerminal {
             let max_row = rows.saturating_sub(1);
             let old_cols = st.cols;
             if st.cols != cols && !st.history_lines.is_empty() {
-                let (rewrapped, index_map) = rewrap_history_with_map(&st.history_lines, old_cols, cols);
+                let (rewrapped, index_map) = rewrap_history_with_map(&st.history_lines, cols);
                 // Remap selection abs indices through the rewrap map.
                 let remap = |abs: i32, map: &Vec<i32>| -> i32 {
-                    if abs < 0 { return abs; }
+                    if abs < 0 {
+                        return abs;
+                    }
                     let idx = abs as usize;
-                    if idx < map.len() { map[idx] } else { *map.last().unwrap_or(&abs) + (abs - (map.len() as i32 - 1)).max(0) }
+                    if idx < map.len() {
+                        map[idx]
+                    } else {
+                        *map.last().unwrap_or(&abs) + (abs - (map.len() as i32 - 1)).max(0)
+                    }
                 };
                 if let Some((abs, c)) = st.selection.start {
-                    let c2 = if old_cols > 0 && cols > 0 { ((c as u32 * cols as u32) / old_cols as u32) as u16 } else { c };
+                    let c2 = if old_cols > 0 && cols > 0 {
+                        ((c as u32 * cols as u32) / old_cols as u32) as u16
+                    } else {
+                        c
+                    };
                     st.selection.start = Some((remap(abs, &index_map), c2.min(max_col)));
                 }
                 if let Some((abs, c)) = st.selection.end {
-                    let c2 = if old_cols > 0 && cols > 0 { ((c as u32 * cols as u32) / old_cols as u32) as u16 } else { c };
+                    let c2 = if old_cols > 0 && cols > 0 {
+                        ((c as u32 * cols as u32) / old_cols as u32) as u16
+                    } else {
+                        c
+                    };
                     st.selection.end = Some((remap(abs, &index_map), c2.min(max_col)));
                 }
                 st.history_lines = rewrapped;
             } else {
-                if let Some((abs, c)) = st.selection.start { st.selection.start = Some((abs, c.min(max_col))); }
-                if let Some((abs, c)) = st.selection.end { st.selection.end = Some((abs, c.min(max_col))); }
+                if let Some((abs, c)) = st.selection.start {
+                    st.selection.start = Some((abs, c.min(max_col)));
+                }
+                if let Some((abs, c)) = st.selection.end {
+                    st.selection.end = Some((abs, c.min(max_col)));
+                }
             }
             if st.cols != cols || st.rows != rows {
                 st.selection.dragging = false;
@@ -815,7 +837,7 @@ impl View for PtyTerminal {
         let char_w_c = char_w;
         let line_h_c = line_h;
         renderer.register_handler(
-            "wheel",
+            "pointerwheel",
             Arc::new(move |event| {
                 if let cvkg_core::Event::PointerWheel { x, y, delta_y, .. } = event {
                     let sys = load_system_state();
@@ -1009,10 +1031,17 @@ impl View for PtyTerminal {
                             while c < cols_n {
                                 if let Some(cell) = sc.cell(r, c) {
                                     let t = cell.contents();
-                                    if t.is_empty() { line.push(' '); } else { line.push_str(&t); }
+                                    if t.is_empty() {
+                                        line.push(' ');
+                                    } else {
+                                        line.push_str(&t);
+                                    }
                                     let w = if cell.is_wide() { 2u16 } else { 1u16 };
                                     c += w.max(1);
-                                } else { line.push(' '); c += 1; }
+                                } else {
+                                    line.push(' ');
+                                    c += 1;
+                                }
                             }
                             visible.push(line.trim_end().to_string());
                         }
@@ -1905,7 +1934,11 @@ fn strip_dcs_sequences(buf: &[u8]) -> (Vec<u8>, bool) {
     }
     (out, had)
 }
-fn selected_text(sel: &TermSelection, history_lines: &[String], visible_lines: &[String]) -> String {
+fn selected_text(
+    sel: &TermSelection,
+    history_lines: &[String],
+    visible_lines: &[String],
+) -> String {
     let (Some((sr, sc)), Some((er, ec))) = (sel.start, sel.end) else {
         return String::new();
     };
@@ -1925,18 +1958,29 @@ fn selected_text(sel: &TermSelection, history_lines: &[String], visible_lines: &
             visible_lines.get(vi).cloned().unwrap_or_default()
         };
         let chars: Vec<char> = line.chars().collect();
-        let start_col = if abs == a_r { a_c.max(0) as usize } else { 0usize };
-        let end_col = if abs == b_r { b_c.max(0) as usize } else { chars.len().saturating_sub(1) };
+        let start_col = if abs == a_r {
+            a_c.max(0) as usize
+        } else {
+            0usize
+        };
+        let end_col = if abs == b_r {
+            b_c.max(0) as usize
+        } else {
+            chars.len().saturating_sub(1)
+        };
         let sidx = start_col.min(chars.len());
         let eidx = (end_col + 1).min(chars.len());
-        if sidx < eidx { out.extend(chars[sidx..eidx].iter()); }
-        if abs != b_r { out.push('\n'); }
+        if sidx < eidx {
+            out.extend(chars[sidx..eidx].iter());
+        }
+        if abs != b_r {
+            out.push('\n');
+        }
     }
     out.trim_end().to_string()
 }
 
-
-fn rewrap_history_with_map(lines: &[String], old_cols: u16, new_cols: u16) -> (Vec<String>, Vec<i32>) {
+fn rewrap_history_with_map(lines: &[String], new_cols: u16) -> (Vec<String>, Vec<i32>) {
     // Conservative rewrap: split overlong rows to new width; keep short rows as logical lines.
     // Returns (new_lines, old_index_to_new_index_map).
     let new_cols_usize = (new_cols as usize).max(1);
@@ -1955,10 +1999,16 @@ fn rewrap_history_with_map(lines: &[String], old_cols: u16, new_cols: u16) -> (V
                 out.push(chars[i..end].iter().collect());
                 i = end;
             }
-            if chars.is_empty() { out.push(String::new()); }
+            if chars.is_empty() {
+                out.push(String::new());
+            }
         }
     }
-    if out.is_empty() { out.push(String::new()); map.clear(); map.push(0); }
+    if out.is_empty() {
+        out.push(String::new());
+        map.clear();
+        map.push(0);
+    }
     (out, map)
 }
 fn selection_contains(sel: &TermSelection, abs_line: i32, col: u16) -> bool {
@@ -1985,4 +2035,3 @@ fn selection_contains(sel: &TermSelection, abs_line: i32, col: u16) -> bool {
     }
     true
 }
-

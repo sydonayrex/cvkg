@@ -165,18 +165,49 @@ impl View for Textarea {
                     .take(end_col.saturating_sub(start_col))
                     .collect::<String>();
                 let (px, _) = renderer.measure_text(&pre, FONT_BASE);
-                let (sw, _) = renderer.measure_text(&sel, FONT_BASE);
                 let y = rect.y + padding + line as f32 * line_height - scroll_y;
-                if y + line_height >= rect.y && y <= rect.y + rect.height {
-                    renderer.fill_rect(
-                        Rect {
-                            x: rect.x + padding + px,
-                            y,
-                            width: sw.max(2.0),
-                            height: line_height,
-                        },
-                        [0.25, 0.45, 0.9, 0.35],
-                    );
+                if y + line_height >= rect.y && y <= rect.y + rect.height && !sel.is_empty() {
+                    // Bidi-aware: emit one rect per directional run; mirror
+                    // each rect within the line box when the line is RTL.
+                    let rtl = cvkg_core::BidiDirection::Auto
+                        .resolve(&line_text)
+                        .is_rtl(&line_text);
+                    let line_x0 = rect.x + padding;
+                    let line_w = (rect.width - 2.0 * padding).max(0.0);
+                    for run in cvkg_core::split_runs(&sel) {
+                        let prefix = &sel[..run.start];
+                        let (rx, _) = renderer.measure_text(prefix, FONT_BASE);
+                        let (rw, _) = renderer.measure_text(&sel[run.start..run.end], FONT_BASE);
+                        let rel_x = px + rx;
+                        let width = rw.max(2.0);
+                        let sel_rect = if rtl {
+                            cvkg_core::mirror_rect(
+                                Rect {
+                                    x: rel_x,
+                                    y: 0.0,
+                                    width,
+                                    height: line_height,
+                                },
+                                line_w,
+                            )
+                        } else {
+                            Rect {
+                                x: rel_x,
+                                y: 0.0,
+                                width,
+                                height: line_height,
+                            }
+                        };
+                        renderer.fill_rect(
+                            Rect {
+                                x: line_x0 + sel_rect.x,
+                                y,
+                                width: sel_rect.width,
+                                height: line_height,
+                            },
+                            [0.25, 0.45, 0.9, 0.35],
+                        );
+                    }
                 }
             }
         }
@@ -204,7 +235,11 @@ impl View for Textarea {
         }
 
         // Persist per-line glyph-run layouts for hit-testing.
-        let layouts: Vec<cvkg_core::TextLayout> = st.text.split('\n').map(|l| renderer.layout_text(l, FONT_BASE)).collect();
+        let layouts: Vec<cvkg_core::TextLayout> = st
+            .text
+            .split('\n')
+            .map(|l| renderer.layout_text(l, FONT_BASE))
+            .collect();
         let state_id_layout = self.state_id;
         cvkg_core::update_system_state(|s| {
             let mut ns = s.clone();
@@ -512,10 +547,15 @@ impl View for Textarea {
                     let line = line.min(lines.len().saturating_sub(1));
                     let line_text = lines.get(line).cloned().unwrap_or_default();
                     let local_x = (x - rect_copy.x - padding).max(0.0);
-                    let byte_in_line = st.line_layouts.get(line).map(|l| l.hit_test_x(local_x)).unwrap_or_else(|| {
-                        let col = (((local_x) / 8.4).round() as usize).min(line_text.chars().count());
-                        line_text.chars().take(col).map(|c| c.len_utf8()).sum()
-                    });
+                    let byte_in_line = st
+                        .line_layouts
+                        .get(line)
+                        .map(|l| l.hit_test_x(local_x))
+                        .unwrap_or_else(|| {
+                            let col =
+                                (((local_x) / 8.4).round() as usize).min(line_text.chars().count());
+                            line_text.chars().take(col).map(|c| c.len_utf8()).sum()
+                        });
                     let line_start = line_col_to_byte(&st.text, line, 0);
                     let pos = (line_start + byte_in_line).min(st.text.len());
                     let shift = sys.modifiers_shift;
@@ -613,7 +653,7 @@ impl View for Textarea {
 
         // wheel scroll
         renderer.register_handler(
-            "wheel",
+            "pointerwheel",
             Arc::new(move |event| {
                 if let cvkg_core::Event::PointerWheel { delta_y, .. } = event {
                     cvkg_core::update_system_state(|s| {

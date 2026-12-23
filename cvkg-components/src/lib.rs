@@ -353,6 +353,8 @@ pub mod radio_group;
 pub mod sync_weave;
 pub mod text_editor;
 pub mod toast;
+pub mod highlight;
+pub mod streaming;
 pub mod token_stream;
 
 pub mod anim;
@@ -452,6 +454,8 @@ pub use sync_weave::{PeerCursor, SyncEditor, SyncWeave, WeaveOp};
 pub use text_editor::TextEditor;
 pub use toast::*;
 pub use token_stream::TokenStream;
+pub use streaming::{StreamConfig, StreamError, StreamEvent, StreamHandle, Auth, ReconnectPolicy};
+pub use highlight::{HighlightProvider, HighlightRole, NoopHighlightProvider};
 
 pub use anim::*;
 pub use trustmark::*;

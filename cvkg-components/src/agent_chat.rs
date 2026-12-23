@@ -334,7 +334,12 @@ impl View for MessageList {
         let text_w = (rect.width - 48.0).max(40.0);
         fn hash_msg(role: &str, s: &str) -> u64 {
             let mut h: u64 = 1469598103934665603;
-            for b in role.as_bytes().iter().chain([b'|'].iter()).chain(s.as_bytes().iter()) {
+            for b in role
+                .as_bytes()
+                .iter()
+                .chain([b'|'].iter())
+                .chain(s.as_bytes().iter())
+            {
                 h ^= *b as u64;
                 h = h.wrapping_mul(1099511628211);
             }
@@ -347,7 +352,9 @@ impl View for MessageList {
                 .and_then(|v| v.read().ok().map(|g| g.clone()))
                 .unwrap_or((0.0, Vec::new(), Vec::new()));
         let hashes: Vec<u64> = self.messages.iter().map(|(r, t)| hash_msg(r, t)).collect();
-        let can_reuse = (cached_w - text_w).abs() < 0.5 && cached_hashes == hashes && cached_heights.len() == self.messages.len();
+        let can_reuse = (cached_w - text_w).abs() < 0.5
+            && cached_hashes == hashes
+            && cached_heights.len() == self.messages.len();
         let heights: Vec<f32> = if can_reuse {
             cached_heights
         } else {
@@ -355,7 +362,11 @@ impl View for MessageList {
                 let mut lines = 1usize;
                 let mut line = String::new();
                 for word in txt.split_whitespace() {
-                    let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                    let candidate = if line.is_empty() {
+                        word.to_string()
+                    } else {
+                        format!("{line} {word}")
+                    };
                     if renderer.measure_text(&candidate, 13.0).0 > text_w && !line.is_empty() {
                         lines += 1;
                         line = word.to_string();
@@ -367,7 +378,9 @@ impl View for MessageList {
                 h.clamp(52.0, 600.0)
             };
             let mut hs = Vec::with_capacity(self.messages.len());
-            for (_, t) in self.messages.iter() { hs.push(measure_h(t)); }
+            for (_, t) in self.messages.iter() {
+                hs.push(measure_h(t));
+            }
             cvkg_core::update_system_state(|s| {
                 let mut ns = s.clone();
                 ns.set_component_state(cache_id, (text_w, hashes.clone(), hs.clone()));
@@ -389,7 +402,9 @@ impl View for MessageList {
                 height: h,
             };
             // Culling using measured bounds.
-            if msg_rect.y + msg_rect.height >= rect.y - 20.0 && msg_rect.y <= rect.y + rect.height + 20.0 {
+            if msg_rect.y + msg_rect.height >= rect.y - 20.0
+                && msg_rect.y <= rect.y + rect.height + 20.0
+            {
                 if role == "user" {
                     UserMessage::new(text).render(renderer, msg_rect);
                 } else {
@@ -404,7 +419,7 @@ impl View for MessageList {
 
         // Wheel handler for scrolling transcript.
         renderer.register_handler(
-            "wheel",
+            "pointerwheel",
             std::sync::Arc::new(move |event| {
                 if let cvkg_core::Event::PointerWheel { delta_y, .. } = event {
                     cvkg_core::update_system_state(|s| {

@@ -624,7 +624,7 @@ impl View for Input {
 
                 let scroll_id_w = self.state_id ^ 0x5C40_11u64;
                 renderer.register_handler(
-                    "wheel",
+                    "pointerwheel",
                     Arc::new(move |event| {
                         if let cvkg_core::Event::PointerWheel {
                             delta_x, delta_y, ..

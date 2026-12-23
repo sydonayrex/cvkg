@@ -114,11 +114,20 @@ path = "tests/tactical_tests.rs"
 name = "theming_test"
 path = "tests/theming_test.rs"
 
+[[test]]
+name = "streaming_tests"
+path = "tests/streaming_tests.rs"
+
+[[test]]
+name = "editor_interaction"
+path = "tests/editor_interaction.rs"
+
 [features]
 default = []
 experimental-stubs = []
 
 [dependencies]
+thiserror.workspace = true
 cvkg-runic-text= { version = "0.4.6", path = "../cvkg-runic-text" }
 rfd.workspace = true
 
