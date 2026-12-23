@@ -181,3 +181,9 @@ println!("Collisions: {}", result.collision_pairs);
 This crate has **no features** and **no required environment variables**.
 
 Dependencies are fixed: `cvkg-core`, `cvkg-scene`, `glam` (workspace), `log` (workspace). No optional feature gates.
+
+## Testing
+
+```bash
+cargo test -p cvkg-physics
+```

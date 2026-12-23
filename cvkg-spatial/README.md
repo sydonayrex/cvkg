@@ -1,6 +1,6 @@
 # cvkg-spatial
 
-Canonical spatial indexing for the CVKG platform. Provides three broad-phase spatial query structures — `Quadtree`, `Bvh`, and `SpatialHash` — used by Scene, Physics, Flow, and Layout.
+Canonical spatial indexing for the CVKG platform. Provides three broad-phase spatial query structures: `Quadtree`, `Bvh`, and `SpatialHash`: used by Scene, Physics, Flow, and Layout.
 
 ## Boundaries
 
@@ -28,7 +28,7 @@ graph LR
 | `insert` | `(&mut self, rect: Rect)` | Insert a rect. Silently dropped if outside `bounds`. |
 | `retrieve` | `(&self, rect: Rect, out: &mut Vec<Rect>)` | Broad-phase query. Appends candidate rects to `out`. Callers must test exact overlap. |
 
-No `clear` on `Quadtree` — drop and reconstruct to reset.
+No `clear` on `Quadtree`: drop and reconstruct to reset.
 
 ### `Bvh<T: Clone>`
 
@@ -104,7 +104,7 @@ fn main() {
 
 ## Edge cases and limitations
 
-- **BVH stale tree**: calling `insert` after `build` invalidates the tree. `query` returns empty until `build` is called again. This is intentional — no silent rebuild.
+- **BVH stale tree**: calling `insert` after `build` invalidates the tree. `query` returns empty until `build` is called again. This is intentional: no silent rebuild.
 - **BVH `T: Clone` bound**: `build()` rebuilds from the `items` vec without consuming it. Payloads must be `Clone`.
 - **Quadtree out-of-bounds**: inserts outside `bounds` are silently dropped. No error, no panic.
 - **Quadtree no clear**: there is no `clear()` method. Drop the `Quadtree` and reconstruct to reset.
@@ -119,3 +119,9 @@ fn main() {
 ## Build flags / features / env vars
 
 This crate has no feature flags, no environment variables, and no build-time configuration. Dependencies (`cvkg-core`, `serde`, `log`) are workspace-inherited and not optional.
+
+## Testing
+
+```bash
+cargo test -p cvkg-spatial
+```

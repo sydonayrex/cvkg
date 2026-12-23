@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Built-in component library for the CVKG UI framework. Implements standard UI widgets (buttons, sliders, toggles, forms, charts, navigation, layout primitives, etc.) using public CVKG APIs. All components are built on top of `cvkg-core`, `cvkg-layout`, `cvkg-themes`, `cvkg-vdom`, and `cvkg-anim` — no internal compiler or renderer details are exposed.
+Built-in component library for the CVKG UI framework. Implements standard UI widgets (buttons, sliders, toggles, forms, charts, navigation, layout primitives, etc.) using public CVKG APIs. All components are built on top of `cvkg-core`, `cvkg-layout`, `cvkg-themes`, `cvkg-vdom`, and `cvkg-anim`: no internal compiler or renderer details are exposed.
 
 ## Boundaries
 
@@ -29,8 +29,8 @@ graph LR
 
 ### Shared types
 
-- `FontWeight` — enum with variants `Regular`, `Bold`, `Italic`.
-- `Color` — re-exported from `cvkg_core`.
+- `FontWeight`: enum with variants `Regular`, `Bold`, `Italic`.
+- `Color`: re-exported from `cvkg_core`.
 
 ### Design tokens
 
@@ -56,7 +56,7 @@ graph LR
 
 ### Extension trait
 
-- `ViewExt` — adds `.sheet()` to any `cvkg_core::View`.
+- `ViewExt`: adds `.sheet()` to any `cvkg_core::View`.
 
 ### English aliases
 
@@ -101,10 +101,10 @@ let layout = VStack::new()
 
 - `arboard` clipboard is unavailable on `wasm32` targets; clipboard-dependent components degrade silently.
 - `FONT_3XL` (48.0) is the largest typography token; values above this must be set manually.
-- `RADIUS_FULL` (9999.0) is a sentinel value — it is not a valid CSS pixel value and only works with the framework's own rounded-rect renderer.
+- `RADIUS_FULL` (9999.0) is a sentinel value: it is not a valid CSS pixel value and only works with the framework's own rounded-rect renderer.
 - `draw_focus_ring` uses `crate::theme::focus_ring()` internally; the deprecated `FOCUS_RING_COLOR` constant does not respect theme changes.
 - `MicroFeedback` defaults to `NullHapticEngine` / `NullAudioEngine`; haptics and audio do not work unless a real engine is provided via `with_haptic()` / `with_audio()`.
-- English aliases (`Alert`, `Dialog`, etc.) are type aliases, not new types — they are interchangeable with their Norse counterparts in generic contexts.
+- English aliases (`Alert`, `Dialog`, etc.) are type aliases, not new types: they are interchangeable with their Norse counterparts in generic contexts.
 - `ViewExt::sheet()` returns a `ModifiedView`; it cannot be nested without wrapping in a concrete container first.
 
 ## Build flags / features / env vars
@@ -119,3 +119,9 @@ This crate does not define its own Cargo features. All dependencies are uncondit
 | `log` | Always | Logging facade used by component internals |
 
 Dev-dependencies (`insta`, `pollster`, `cvkg-render-native`, `cvkg-macros`, `cvkg-render-gpu`, `winit`) are only used for examples and tests.
+
+## Testing
+
+```bash
+cargo test -p cvkg-components
+```

@@ -7,7 +7,7 @@ Sits between `cvkg-vdom` and `cvkg-render-gpu`. Organizes draw calls into GPU pa
 ## Boundaries
 
 - **Input**: A `LayerTree` built by upstream consumers (e.g. `cvkg-vdom`).
-- **Output**: `CommandBuckets` — three `Vec<RenderCommand>` segmented by material, consumed by `cvkg-render-gpu`.
+- **Output**: `CommandBuckets`: three `Vec<RenderCommand>` segmented by material, consumed by `cvkg-render-gpu`.
 - **Does not**: own the GPU device, compile shaders, or present frames. Does not parse DOM or handle input events.
 
 ## Dependency graph
@@ -46,7 +46,7 @@ graph LR
 | `LayerTree` | `layer` |
 | `Material` | `layer` |
 
-### `engine` — `CompositorEngine`
+### `engine`: `CompositorEngine`
 
 | Method | Signature | Description |
 |---|---|---|
@@ -61,7 +61,7 @@ graph LR
 | `clear` | `fn clear(&mut self)` | Removes all layers and resets state. |
 | `layer_tree` / `layer_tree_mut` | `fn layer_tree(&self) -> &LayerTree` | Access the retained tree. |
 
-### `layer` — `LayerTree`, `Layer`, `Material`
+### `layer`: `LayerTree`, `Layer`, `Material`
 
 `LayerTree` is a `HashMap<LayerId, Layer>` with a root list and per-layer generation stamps. Key methods: `allocate_id`, `insert_layer`, `remove_layer`, `get_layer`, `get_layer_mut`, `set_roots`, `mark_dirty`, `is_dirty`, `advance_generation`, `clear`.
 
@@ -72,11 +72,11 @@ graph LR
 | `Opaque` | Scene | Standard alpha compositing. |
 | `Glass { blur_radius, depth_index }` | Glass | Samples Kawase blur pyramid. |
 | `Overlay` | Foreground | Crisp text, icons, edge lighting. |
-| `Multiply` – `Luminosity` (13 blend modes) | Scene | SVG 1.1 / CSS Compositing Level 1 blend modes. |
+| `Multiply`: `Luminosity` (13 blend modes) | Scene | SVG 1.1 / CSS Compositing Level 1 blend modes. |
 | `Isolated` | Scene (offscreen) | Renders to offscreen buffer, composites back. |
 | `ShaderEffect { effect_name, params_json }` | Scene (offscreen) | Custom WGSL post-processing shader. |
 
-### `template` — `RenderTemplate`
+### `template`: `RenderTemplate`
 
 | Method | Description |
 |---|---|
@@ -153,3 +153,9 @@ engine.end_frame();
 ## Build flags / features / env vars
 
 `Cargo.toml` defines no `[features]` table and no optional dependencies. There are no feature flags or environment variables consumed by this crate at build time or runtime.
+
+## Testing
+
+```bash
+cargo test -p cvkg-compositor
+```

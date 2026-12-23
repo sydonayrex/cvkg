@@ -7,7 +7,7 @@ Runtime type metadata and property access for the CVKG workspace.
 Finding #8 from the crosscrate audit: without reflection, property editors,
 inspectors, and telemetry systems must hard-code every type they want to display
 or serialize. This crate provides a lightweight runtime reflection model that is
-explicit — types opt in via the `Reflected` trait. No proc-macros live here;
+explicit: types opt in via the `Reflected` trait. No proc-macros live here;
 macros belong in `cvkg-macros`.
 
 ## Boundaries
@@ -46,21 +46,21 @@ beyond what the workspace already provides.
 
 ### `Reflected` trait methods
 
-- `type_meta() -> &'static TypeMeta` — static schema, must be `'static`.
-- `get_field(&self, name: &str) -> Option<Value>` — read a field; returns
+- `type_meta() -> &'static TypeMeta`: static schema, must be `'static`.
+- `get_field(&self, name: &str) -> Option<Value>`: read a field; returns
   `None` for unknown names.
-- `set_field(&mut self, name: &str, value: Value) -> Result<(), ReflectError>` —
+- `set_field(&mut self, name: &str, value: Value) -> Result<(), ReflectError>` : 
   write a field; returns structured errors for unknown, read-only, or
   type-mismatched writes.
-- `snapshot(&self) -> HashMap<String, Value>` — default implementation
+- `snapshot(&self) -> HashMap<String, Value>`: default implementation
   iterates all fields via `get_field`.
 
 ### `ReflectRegistry` methods
 
-- `new()` — empty registry.
-- `register(&mut self, meta: &'static TypeMeta)` — idempotent insert.
-- `get(&self, type_name: &str) -> Option<&&'static TypeMeta>` — lookup.
-- `type_names() -> impl Iterator<Item = &&'static str>` — enumerate
+- `new()`: empty registry.
+- `register(&mut self, meta: &'static TypeMeta)`: idempotent insert.
+- `get(&self, type_name: &str) -> Option<&&'static TypeMeta>`: lookup.
+- `type_names() -> impl Iterator<Item = &&'static str>`: enumerate
   registered type names (order unspecified).
 
 ## Usage example
@@ -123,31 +123,31 @@ implements `Reflected` with range-validated `position` and a `label` string.
 
 ## Use cases
 
-- **Property editors / inspectors** — enumerate fields, read current values,
+- **Property editors / inspectors**: enumerate fields, read current values,
   and write validated values without hard-coding type knowledge.
-- **Telemetry** — snapshot all fields of a type at a point in time for logging
+- **Telemetry**: snapshot all fields of a type at a point in time for logging
   or network transport.
-- **Serialization front-ends** — generic serializers that walk `TypeMeta` to
+- **Serialization front-ends**: generic serializers that walk `TypeMeta` to
   produce JSON, binary, or UI representations.
-- **Type discovery** — `ReflectRegistry` lets an application collect all
+- **Type discovery**: `ReflectRegistry` lets an application collect all
   reflectable types at startup for plugin or scripting surfaces.
 
 ## Edge cases and limitations
 
-- **No proc-macros** — `Reflected` is implemented by hand. A future
+- **No proc-macros**: `Reflected` is implemented by hand. A future
   `#[derive(Reflect)]` in `cvkg-macros` will generate the boilerplate.
-- **Field lookup is linear** — `TypeMeta::field` scans the `&[FieldMeta]`
+- **Field lookup is linear**: `TypeMeta::field` scans the `&[FieldMeta]`
   slice. This is intentional; field counts are expected to be small (≤ ~64).
-- **`snapshot` skips `None` fields** — if `get_field` returns `None` for a
+- **`snapshot` skips `None` fields**: if `get_field` returns `None` for a
   field listed in `type_meta`, that field is silently omitted from the
   snapshot. A correct implementation should never trigger this.
-- **`set_field` validation is the implementor's responsibility** — the trait
+- **`set_field` validation is the implementor's responsibility**: the trait
   contract requires returning the right error variants, but the crate does not
   enforce value-range checks. `ColorStop::position` demonstrates manual range
   validation.
-- **`ReflectRegistry` is not thread-safe by default** — it uses a plain
+- **`ReflectRegistry` is not thread-safe by default**: it uses a plain
   `HashMap`. Wrap it in a `Mutex` or `RwLock` for shared access.
-- **No `Reflect` supertrait for serialization** — `serde::Serialize` /
+- **No `Reflect` supertrait for serialization**: `serde::Serialize` /
   `Deserialize` are not required by the trait. Types that need both must
   implement both traits independently.
 
@@ -155,3 +155,9 @@ implements `Reflected` with range-validated `position` and a `label` string.
 
 This crate has **no Cargo features**, **no required build flags**, and **no
 environment variables**. It builds with a standard `cargo build`.
+
+## Testing
+
+```bash
+cargo test -p cvkg-reflect
+```

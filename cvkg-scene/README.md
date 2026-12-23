@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Retained scene graph for the CVKG UI framework. Manages a tree of rendered nodes with hierarchical AABB culling, automatic layering for GPU batching, and dirty-rect tracking for incremental updates. The graph is "retained" — nodes persist across frames and are mutated in place via patches, avoiding full-tree reconstruction each frame.
+Retained scene graph for the CVKG UI framework. Manages a tree of rendered nodes with hierarchical AABB culling, automatic layering for GPU batching, and dirty-rect tracking for incremental updates. The graph is "retained": nodes persist across frames and are mutated in place via patches, avoiding full-tree reconstruction each frame.
 
 ## Boundaries
 
@@ -34,24 +34,24 @@ graph LR
 |------|------|-------------|
 | `SceneGraph` | struct | The retained scene graph. Stores nodes, dirty regions, and a spatial hash index. |
 | `VNode` | struct | A single node: id, component type, children, local/world rects, dirty flag, layer, z-index, optional 3D transform. |
-| `NodeId` | type alias | `KvasirId` — platform-wide unique identifier re-exported from `cvkg-core`. |
+| `NodeId` | type alias | `KvasirId`: platform-wide unique identifier re-exported from `cvkg-core`. |
 | `Patch` | enum | Incremental update: `Create`, `Remove`, `Update`, `Move`. |
 | `Change` | enum | Property-level mutation: `ComponentType`, `Children`, `LocalRect`, `LayerId`, `ZIndex`. |
 | `Bvh`, `BvhNode`, `Quadtree`, `SpatialHash` | re-export | Spatial structures from `cvkg-spatial`, re-exported for backward compatibility. |
 
 ### Key methods on `SceneGraph`
 
-- `new()` — create an empty graph.
-- `next_id()` — allocate a fresh `NodeId`.
-- `add_node(node, parent)` — insert a node, optionally attach to a parent.
-- `update_transforms()` — recompute world-space bounds recursively and rebuild the spatial hash.
-- `cull(viewport)` — hierarchical AABB culling; returns `Vec<NodeId>` visible within the viewport.
-- `query_region(rect)` — spatial hash query returning candidate nodes overlapping a rect.
-- `batch(visible_nodes)` — group nodes into layers (`BTreeMap<u32, Vec<NodeId>>`), sorted by z-index within each layer.
-- `serialize_binary()` / `deserialize_binary(data)` — bincode serialization of nodes and root.
-- `dirty_regions()` — accumulated dirty rects since last clear.
-- `clear_dirty()` — merge overlapping dirty regions, reset all dirty flags.
-- `apply_patch(patch)` / `apply_patches(patches)` — apply incremental updates.
+- `new()`: create an empty graph.
+- `next_id()`: allocate a fresh `NodeId`.
+- `add_node(node, parent)`: insert a node, optionally attach to a parent.
+- `update_transforms()`: recompute world-space bounds recursively and rebuild the spatial hash.
+- `cull(viewport)`: hierarchical AABB culling; returns `Vec<NodeId>` visible within the viewport.
+- `query_region(rect)`: spatial hash query returning candidate nodes overlapping a rect.
+- `batch(visible_nodes)`: group nodes into layers (`BTreeMap<u32, Vec<NodeId>>`), sorted by z-index within each layer.
+- `serialize_binary()` / `deserialize_binary(data)`: bincode serialization of nodes and root.
+- `dirty_regions()`: accumulated dirty rects since last clear.
+- `clear_dirty()`: merge overlapping dirty regions, reset all dirty flags.
+- `apply_patch(patch)` / `apply_patches(patches)`: apply incremental updates.
 
 ## Usage example
 
@@ -123,3 +123,9 @@ This crate has no Cargo features. All functionality is always enabled.
 | `bincode` | Used for `serialize_binary` / `deserialize_binary` |
 
 No environment variables or build-time configuration are read at compile or runtime.
+
+## Testing
+
+```bash
+cargo test -p cvkg-scene
+```

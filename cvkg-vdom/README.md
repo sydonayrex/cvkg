@@ -61,3 +61,9 @@ let vdom = renderer.evaluate(&my_view_tree);
 - `body()` must be pure and side-effect free. The VDOM calls `body()` during diffing.
 - Event handlers are stored in a `HashMap` keyed by node ID. Duplicate registrations overwrite.
 - Focus and capture state are behind `Mutex` for thread safety.
+
+## Testing
+
+```bash
+cargo test -p cvkg-vdom
+```

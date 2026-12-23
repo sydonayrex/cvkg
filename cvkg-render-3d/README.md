@@ -1,6 +1,6 @@
 # cvkg-render-3d
 
-3D rendering pipeline for CVKG — lights, shadows, frustum culling, and GPU pass orchestration.
+3D rendering pipeline for CVKG: lights, shadows, frustum culling, and GPU pass orchestration.
 
 ## Purpose
 
@@ -42,19 +42,19 @@ graph TD
 
 ### Types
 
-- `DirectionalLight` — Sun-like light with cascade shadow maps
-- `PointLight` — Local omnidirectional light
-- `Light` — Enum unifying `Directional` and `Point`
-- `GpuMesh3d` — GPU-ready mesh with vertex/index buffers
-- `ShadowMap` — Depth texture array for cascade shadow maps
-- `ShadowInstance` — Per-instance data for shadow pass
-- `ShadowQuality` — Enum: `Low`, `Medium`, `High`, `Ultra` (controls cascade count/resolution)
-- `FrustumCuller` — Camera frustum culling for mesh instances
+- `DirectionalLight`: Sun-like light with cascade shadow maps
+- `PointLight`: Local omnidirectional light
+- `Light`: Enum unifying `Directional` and `Point`
+- `GpuMesh3d`: GPU-ready mesh with vertex/index buffers
+- `ShadowMap`: Depth texture array for cascade shadow maps
+- `ShadowInstance`: Per-instance data for shadow pass
+- `ShadowQuality`: Enum: `Low`, `Medium`, `High`, `Ultra` (controls cascade count/resolution)
+- `FrustumCuller`: Camera frustum culling for mesh instances
 
 ### Pass nodes (re-exported for `cvkg-render-gpu`)
 
-- `Opaque3dNode` — PBR opaque geometry pass
-- `ShadowNode` — Depth-only pass for shadow map generation
+- `Opaque3dNode`: PBR opaque geometry pass
+- `ShadowNode`: Depth-only pass for shadow map generation
 
 ## Usage example
 
@@ -100,3 +100,9 @@ No Cargo features. All dependencies are mandatory.
 - `cvkg-render-gpu` = Pass node integration
 - `cvkg-spatial` = BVH/frustum culling acceleration
 - `naga` (build-dep) = WGSL shader validation at compile time
+
+## Testing
+
+```bash
+cargo test -p cvkg-render-3d
+```

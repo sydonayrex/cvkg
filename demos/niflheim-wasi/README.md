@@ -22,3 +22,9 @@ cargo check --target wasm32-unknown-unknown
 
 - `cvkg-core` -- View trait
 - `cvkg-components` -- Widget library (validates that components compile without GPU)
+
+## Testing
+
+```bash
+cargo test -p niflheim-wasi-demo
+```

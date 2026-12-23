@@ -39,7 +39,7 @@ pub enum IconData {
 
 Methods:
 
-- `pub fn svg_path(&self) -> Option<&str>` — Returns the SVG path string if `Svg` variant.
+- `pub fn svg_path(&self) -> Option<&str>`: Returns the SVG path string if `Svg` variant.
 
 ### `IconRegistry` (struct)
 
@@ -47,13 +47,13 @@ Thread-safe icon registry mapping icon names (`String`) to `IconData`.
 
 Methods:
 
-- `pub fn new() -> Self` — Empty registry.
-- `pub fn with_defaults() -> Self` — Registry pre-populated with 24 default icons.
-- `pub fn register(&mut self, name: &str, data: IconData)` — Register/replace an icon by name.
-- `pub fn get(&self, name: &str) -> Option<&IconData>` — Look up icon data by name.
-- `pub fn contains(&self, name: &str) -> bool` — Check if a name is registered.
-- `pub fn len(&self) -> usize` — Number of registered icons.
-- `pub fn is_empty(&self) -> bool` — Whether the registry has no icons.
+- `pub fn new() -> Self`: Empty registry.
+- `pub fn with_defaults() -> Self`: Registry pre-populated with 24 default icons.
+- `pub fn register(&mut self, name: &str, data: IconData)`: Register/replace an icon by name.
+- `pub fn get(&self, name: &str) -> Option<&IconData>`: Look up icon data by name.
+- `pub fn contains(&self, name: &str) -> bool`: Check if a name is registered.
+- `pub fn len(&self) -> usize`: Number of registered icons.
+- `pub fn is_empty(&self) -> bool`: Whether the registry has no icons.
 
 Implements `Default` (delegates to `with_defaults()`).
 
@@ -81,15 +81,15 @@ pub struct Icon<'a> {
 
 Constructor and builder methods:
 
-- `pub fn new(registry: &'a IconRegistry, name: &'a str) -> Self` — Default color `[1.0, 1.0, 1.0, 1.0]`, no ARIA label.
-- `pub fn with_color(mut self, color: [f32; 4]) -> Self` — Set RGBA color (0.0–1.0 range).
-- `pub fn with_aria_label(mut self, label: &'a str) -> Self` — Set accessibility label.
-- `pub fn decorative(mut self) -> Self` — Mark as decorative (ARIA `presentation` role).
+- `pub fn new(registry: &'a IconRegistry, name: &'a str) -> Self`: Default color `[1.0, 1.0, 1.0, 1.0]`, no ARIA label.
+- `pub fn with_color(mut self, color: [f32; 4]) -> Self`: Set RGBA color (0.0-1.0 range).
+- `pub fn with_aria_label(mut self, label: &'a str) -> Self`: Set accessibility label.
+- `pub fn decorative(mut self) -> Self`: Mark as decorative (ARIA `presentation` role).
 
 `View` trait implementation:
 
-- `render(&self, renderer: &mut dyn Renderer, rect: Rect)` — Draws the icon centered within `rect`. SVG icons are rendered via `draw_svg_with_offset` with a 24×24 viewBox. Glyph icons are rendered via `draw_text`. If the icon name is not found, nothing is rendered.
-- `aria_properties(&self) -> Option<AriaProperties>` — Returns `Presentation` role if decorative, `Img` role with label if ARIA label is set, `None` otherwise.
+- `render(&self, renderer: &mut dyn Renderer, rect: Rect)`: Draws the icon centered within `rect`. SVG icons are rendered via `draw_svg_with_offset` with a 24×24 viewBox. Glyph icons are rendered via `draw_text`. If the icon name is not found, nothing is rendered.
+- `aria_properties(&self) -> Option<AriaProperties>`: Returns `Presentation` role if decorative, `Img` role with label if ARIA label is set, `None` otherwise.
 
 ## Usage example
 
@@ -129,7 +129,7 @@ let icon = Icon::new(&registry, "close")
 - **Missing icons**: If `Icon::name` is not found in the registry, `render` is a no-op. No error or fallback is produced.
 - **Glyph rendering**: `IconData::Glyph` converts the `u32` index directly to a `char` via `char::from_u32`. Invalid codepoints are silently skipped.
 - **SVG viewBox**: All SVG icons use a hardcoded 24×24 viewBox. Path data outside this range may be clipped.
-- **Color range**: `with_color` accepts `f32` values but does not clamp. Values outside 0.0–1.0 depend on the renderer.
+- **Color range**: `with_color` accepts `f32` values but does not clamp. Values outside 0.0-1.0 depend on the renderer.
 - **Thread safety**: `IconRegistry` is not `Send`/`Sync` by default (backed by `HashMap`). Wrap in `Arc<Mutex<_>>` for cross-thread sharing.
 - **No deduplication**: `register` always overwrites. Calling `register` twice with the same name replaces the previous entry without warning.
 - **ARIA**: If neither `with_aria_label` nor `decorative` is called, `aria_properties` returns `None`, meaning the icon has no accessibility annotation.
@@ -137,3 +137,9 @@ let icon = Icon::new(&registry, "close")
 ## Build flags / features / env vars
 
 This crate has no Cargo features, no required build flags, and no environment variables.
+
+## Testing
+
+```bash
+cargo test -p cvkg-icons
+```

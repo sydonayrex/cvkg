@@ -4,7 +4,7 @@
 
 Canonical data models for material parameters in CVKG: Glass, Mica, Acrylic, and Elevation effects.
 
-Finding #7 from the crosscrate audit: material types were scattered across `cvkg-core` and `cvkg-flow` with no canonical shared definition. This crate centralizes them. Backend crates (`cvkg-render-gpu`, `cvkg-compositor`) consume these types to produce GPU resources and render operations. No other workspace crate depends on `cvkg-materials` directly yet — it exists to break circular dependency chains.
+Finding #7 from the crosscrate audit: material types were scattered across `cvkg-core` and `cvkg-flow` with no canonical shared definition. This crate centralizes them. Backend crates (`cvkg-render-gpu`, `cvkg-compositor`) consume these types to produce GPU resources and render operations. No other workspace crate depends on `cvkg-materials` directly yet: it exists to break circular dependency chains.
 
 All types are pure data structs. No GPU code, no platform APIs, no rendering logic.
 
@@ -22,8 +22,8 @@ All types are pure data structs. No GPU code, no platform APIs, no rendering log
 - Execute GPU rendering or shader compilation
 - Access system APIs (e.g., `DwmSetWindowAttribute`, `NSVisualEffectView`)
 - Perform backdrop sampling or multi-pass compositing
-- Resolve OKLCH colors — that lives in `cvkg-flow::GlassNodeMaterial`
-- Route draw calls — `cvkg-core::DrawMaterial` remains in `cvkg-core`
+- Resolve OKLCH colors: that lives in `cvkg-flow::GlassNodeMaterial`
+- Route draw calls: `cvkg-core::DrawMaterial` remains in `cvkg-core`
 
 ## Dependency graph
 
@@ -52,7 +52,7 @@ No workspace crate depends on `cvkg-materials` at this time. Downstream consumer
 | `acrylic` | `AcrylicMaterial` | Yes | Blurred background with noise tint and fallback color |
 | `glass` | `GlassMaterial` | Yes | Frosted glass backdrop (blur, refraction, frost, roughness, tint) |
 | `mica` | `MicaMaterial` | Yes | System wallpaper sampling with tint, luminosity, and MicaAlt variant |
-| `elevation` | `ElevationLevel`, `ElevationShadow` | Yes | 6-level (0–5) z-order shadow system with canonical shadow parameters |
+| `elevation` | `ElevationLevel`, `ElevationShadow` | Yes | 6-level (0-5) z-order shadow system with canonical shadow parameters |
 
 All types implement: `Debug`, `Clone`, `Copy`, `PartialEq`, `Serialize`, `Deserialize`.
 
@@ -128,3 +128,9 @@ cargo test -p cvkg-materials
 ```
 
 Required workspace dependencies are `serde` and `log`. The only dev-dependency is `serde_json` (used by the roundtrip tests).
+
+## Testing
+
+```bash
+cargo test -p cvkg-materials
+```

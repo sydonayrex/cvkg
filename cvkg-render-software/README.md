@@ -64,3 +64,9 @@ use cvkg_core::{Color, Rect};
 - Performance is significantly lower than GPU renderer. Not suitable for real-time UI.
 - Without the `text` feature, text rendering is unavailable.
 - Some advanced visual effects (blur, glass, glow) may not have CPU implementations.
+
+## Testing
+
+```bash
+cargo test -p cvkg-render-software
+```

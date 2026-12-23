@@ -10,6 +10,7 @@ Runs the standard CVKG components (buttons, sliders, toggles, text) in a browser
 
 - Web-only target (WASM via `wasm-pack`).
 - Requires `wasm32-unknown-unknown` target installed.
+- Not a workspace member: build it from its own directory.
 
 ## Usage
 
@@ -22,7 +23,16 @@ python3 -m http.server 8080 --dir pkg
 
 ## Dependencies
 
-- `cvkg-core` -- View trait, state
-- `cvkg-render-gpu` -- GPU rendering
-- `cvkg-components` -- Widget library
-- `wasm-bindgen` -- WASM glue
+- `cvkg-core`: view trait and state
+- `cvkg-render-gpu`: GPU rendering
+- `cvkg-components`: widget library
+- `wasm-bindgen`: WASM glue
+
+## Verification
+
+```bash
+cd demos/niflheim-web
+wasm-pack build --target web
+```
+
+Serve `pkg/` and confirm the components render and respond to input in the browser.

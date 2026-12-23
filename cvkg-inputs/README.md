@@ -1,6 +1,6 @@
 # cvkg-inputs
 
-CVKG HID interconnect — gamepad, keyboard, mouse, and touch input backends with unified event type and action mapping.
+CVKG HID interconnect: gamepad, keyboard, mouse, and touch input backends with unified event type and action mapping.
 
 ## Purpose
 
@@ -10,7 +10,7 @@ Provides cross-platform input handling for CVKG applications. Supports multiple 
 
 This crate does NOT:
 - Handle windowing or event loops (that's `cvkg-render-native` / `winit`)
-- Process high-level UI gestures (swipe, pinch — those are in `cvkg-components`)
+- Process high-level UI gestures (swipe, pinch: those are in `cvkg-components`)
 - Define the `cvkg_core::Event` type (this crate provides conversion functions only)
 - Render anything
 
@@ -55,8 +55,8 @@ Default features = `["gilrs"]`.
 
 ### Backend traits
 
-- `InputBackend` — Trait for input backends. Method: `poll() -> Vec<InputEvent>`
-- `InputEvent` — Unified event enum:
+- `InputBackend`: Trait for input backends. Method: `poll() -> Vec<InputEvent>`
+- `InputEvent`: Unified event enum:
   - `GamepadConnected(DeviceId)`
   - `GamepadDisconnected(DeviceId)`
   - `GamepadAxis { device: DeviceId, axis: u8, value: f32 }`
@@ -65,28 +65,28 @@ Default features = `["gilrs"]`.
   - `MouseMove { dx: f32, dy: f32 }`
   - `MouseButton { button: u8, pressed: bool }`
   - `MouseWheel { dx: f32, dy: f32 }`
-  - `Touch(TouchEvent)` — Down/Move/Up/Cancel
+  - `Touch(TouchEvent)`: Down/Move/Up/Cancel
 
 ### Device types
 
-- `DeviceId(u64)` — Opaque device identifier
-- `GamepadAxis` — `LeftStickX`, `LeftStickY`, `RightStickX`, `RightStickY`, `LeftTrigger`, `RightTrigger`, `Raw(u8)`
-- `GamepadButton` — `South`, `East`, `West`, `North`, `LeftBumper`, `RightBumper`, `LeftTrigger`, `RightTrigger`, `Select`, `Start`, `LeftStick`, `RightStick`, `DpadUp`, `DpadDown`, `DpadLeft`, `DpadRight`, `Home`, `Raw(u8)`
-- `Key` — Unicode codepoint + modifiers
-- `MouseButton` — `Left`, `Right`, `Middle`, `Back`, `Forward`, `Raw(u8)`
-- `TouchPoint` — `id: u64`, `x: f32`, `y: f32`, `pressure: f32`
+- `DeviceId(u64)`: Opaque device identifier
+- `GamepadAxis`: `LeftStickX`, `LeftStickY`, `RightStickX`, `RightStickY`, `LeftTrigger`, `RightTrigger`, `Raw(u8)`
+- `GamepadButton`: `South`, `East`, `West`, `North`, `LeftBumper`, `RightBumper`, `LeftTrigger`, `RightTrigger`, `Select`, `Start`, `LeftStick`, `RightStick`, `DpadUp`, `DpadDown`, `DpadLeft`, `DpadRight`, `Home`, `Raw(u8)`
+- `Key`: Unicode codepoint + modifiers
+- `MouseButton`: `Left`, `Right`, `Middle`, `Back`, `Forward`, `Raw(u8)`
+- `TouchPoint`: `id: u64`, `x: f32`, `y: f32`, `pressure: f32`
 
 ### State aggregation
 
-- `InputState` — Cloneable aggregate state (`Arc<RwLock<...>>` internally)
+- `InputState`: Cloneable aggregate state (`Arc<RwLock<...>>` internally)
   - `gamepads: HashMap<DeviceId, GamepadState>`
   - `keyboard: KeyboardState`
   - `mouse: MouseState`
   - `touch: TouchState`
   - `action_map: ActionMap`
-  - `apply_event(&mut self, event: &InputEvent)` — Updates state from raw event
+  - `apply_event(&mut self, event: &InputEvent)`: Updates state from raw event
 
-- `InputSystem` — Owns backends, polls them, updates shared `InputState`
+- `InputSystem`: Owns backends, polls them, updates shared `InputState`
   - `new() -> Self`
   - `add_backend(&mut self, backend: Box<dyn InputBackend>)`
   - `poll(&mut self) -> Result<(), InputError>`
@@ -94,11 +94,11 @@ Default features = `["gilrs"]`.
 
 ### Action mapping
 
-- `ActionMap` — Configurable layer binding physical inputs to logical actions
-  - `ActionConfig` — `Binding` (physical input), `sensitivity`, `invert`, `deadzone`
-  - `Binding` — `GamepadAxis`, `GamepadButton`, `Key`, `MouseButton`, `Chord(Vec<Binding>)`
-  - `deadzone::apply(value, deadzone)` — Stick drift compensation
-  - `deadzone::radial(x, y, deadzone)` — 2D radial deadzone
+- `ActionMap`: Configurable layer binding physical inputs to logical actions
+  - `ActionConfig`: `Binding` (physical input), `sensitivity`, `invert`, `deadzone`
+  - `Binding`: `GamepadAxis`, `GamepadButton`, `Key`, `MouseButton`, `Chord(Vec<Binding>)`
+  - `deadzone::apply(value, deadzone)`: Stick drift compensation
+  - `deadzone::radial(x, y, deadzone)`: 2D radial deadzone
 
 ### Conversion to cvkg-core
 
@@ -157,14 +157,20 @@ loop {
 
 ## Edge cases and limitations
 
-- **Linux-only evdev** — Requires `cfg(target_os = "linux")` and `/dev/input` permissions
-- **gilrs backend** — Polls at ~60Hz; high-frequency axis changes may be coalesced
-- **No built-in event loop** — Caller must call `poll()` each frame
-- **ActionMap sensitivity/inversion** — Only applies to axis bindings, not buttons
-- **Chord bindings** — All sub-bindings must be active simultaneously (AND logic)
-- **Touch support** — Only single-touch point tracking in `TouchState`; multi-touch via `TouchEvent::Down` with unique IDs
-- **Serialization** — Only available with `serde` feature; `ActionConfig` serializes but `InputState` does not (contains `Arc<RwLock>`)
+- **Linux-only evdev**: Requires `cfg(target_os = "linux")` and `/dev/input` permissions
+- **gilrs backend**: Polls at ~60Hz; high-frequency axis changes may be coalesced
+- **No built-in event loop**: Caller must call `poll()` each frame
+- **ActionMap sensitivity/inversion**: Only applies to axis bindings, not buttons
+- **Chord bindings**: All sub-bindings must be active simultaneously (AND logic)
+- **Touch support**: Only single-touch point tracking in `TouchState`; multi-touch via `TouchEvent::Down` with unique IDs
+- **Serialization**: Only available with `serde` feature; `ActionConfig` serializes but `InputState` does not (contains `Arc<RwLock>`)
 
 ## Build flags / features
 
 Default: `gilrs`. Add `evdev` for Linux raw input, `rumble` for force feedback, `serde` for config persistence.
+
+## Testing
+
+```bash
+cargo test -p cvkg-inputs
+```

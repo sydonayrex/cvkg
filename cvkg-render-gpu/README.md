@@ -89,7 +89,7 @@ graph LR
 | `filter` | SVG filter graph evaluation on GPU. |
 | `passes` | Render pass definitions (opaque, transparent, bloom, tonemap, color-blind, particles). |
 | `pyramid` | Mip-map and image pyramid generation. |
-| `renderer` | `GpuRenderer` — device initialization, surface configuration, frame submission. |
+| `renderer` | `GpuRenderer`: device initialization, surface configuration, frame submission. |
 | `types` | Shared types: `SvgAnimation`, `SvgModel`. |
 | `vertex` | Vertex and instance data layouts (`Vertex`, `InstanceData`). |
 | `subsystems` | Self-contained subsystems: config, geometry, text, SVG, particles. |
@@ -130,31 +130,37 @@ fn main() {
 
 ## Use cases
 
-- **Desktop and web UI rendering** — drives the full CVKG compositor pipeline on GPU, from SVG scene graphs to final composited frames.
-- **SVG filter effects** — hardware-accelerated SVG filters (blur, color matrix, displacement) via the `filter` module.
-- **Material-driven pipelines** — custom WGSL materials compiled through the material graph system (`MaterialCompiler` → `CompiledMaterial`).
-- **Accessibility** — produces an AccessKit tree from the rendered scene so screen readers and assistive tech can navigate the UI.
-- **Color-blind simulation** — `ColorBlindMode` applies Daltonization or simulation matrices in a tonemap pass.
-- **Particle systems** — GPU-driven particle simulation and rendering via the `particles` subsystem.
-- **Text rendering** — shaped and rasterized text via `cvkg-runic-text` and `swash`, packed into atlases with `SkylinePacker`.
-- **Multi-platform deployment** — native (Vulkan/Metal/DX12) and web (WebGL2) from the same crate, with automatic shader variant selection on `wasm32`.
+- **Desktop and web UI rendering**: drives the full CVKG compositor pipeline on GPU, from SVG scene graphs to final composited frames.
+- **SVG filter effects**: hardware-accelerated SVG filters (blur, color matrix, displacement) via the `filter` module.
+- **Material-driven pipelines**: custom WGSL materials compiled through the material graph system (`MaterialCompiler` → `CompiledMaterial`).
+- **Accessibility**: produces an AccessKit tree from the rendered scene so screen readers and assistive tech can navigate the UI.
+- **Color-blind simulation**: `ColorBlindMode` applies Daltonization or simulation matrices in a tonemap pass.
+- **Particle systems**: GPU-driven particle simulation and rendering via the `particles` subsystem.
+- **Text rendering**: shaped and rasterized text via `cvkg-runic-text` and `swash`, packed into atlases with `SkylinePacker`.
+- **Multi-platform deployment**: native (Vulkan/Metal/DX12) and web (WebGL2) from the same crate, with automatic shader variant selection on `wasm32`.
 
 ## Edge cases and limitations
 
-- **WASM texture arrays** — `binding_array<texture_2d<f32>>` is not supported on WebGL2. Three shader files (`common`, `material_opaque`, `bloom`) have `_wasm` variants that use single textures instead. If you add new shaders that use binding arrays, you must also provide a WASM variant.
-- **Surface format negotiation** — `GpuRenderer` requests a surface format from `wgpu`; if the adapter cannot provide a compatible format, initialization fails. Headless or offscreen rendering requires a surface-compatible target.
-- **Atlas overflow** — `SkylinePacker::pack` returns `None` when a rectangle exceeds atlas dimensions. Callers must handle this (e.g. allocate a new atlas page).
-- **Thread safety on WASM** — `wgpu` on `wasm32` requires the `fragile-send-sync-non-atomic-wasm` feature. Types that are `Send + Sync` on native are intentionally `!Send` / `!Sync` on WASM. Do not share `GpuRenderer` across web workers.
-- **Rayon on WASM** — parallel iteration via `rayon` on `wasm32` requires `wasm-bindgen-rayon` and a `SharedArrayBuffer`-capable environment (COOP/COEP headers).
-- **naga in build scripts** — `naga` is a build dependency used to validate/translate WGSL at compile time. Build failures in `build.rs` will surface as compile errors even if the Rust source is correct.
-- **AccessKit platform backends** — on Linux/BSD, `accesskit_unix` is an optional dependency. Without it, the `accessibility` module cannot connect to AT-SPI; it will compile but tree updates are silently dropped.
+- **WASM texture arrays**: `binding_array<texture_2d<f32>>` is not supported on WebGL2. Three shader files (`common`, `material_opaque`, `bloom`) have `_wasm` variants that use single textures instead. If you add new shaders that use binding arrays, you must also provide a WASM variant.
+- **Surface format negotiation**: `GpuRenderer` requests a surface format from `wgpu`; if the adapter cannot provide a compatible format, initialization fails. Headless or offscreen rendering requires a surface-compatible target.
+- **Atlas overflow**: `SkylinePacker::pack` returns `None` when a rectangle exceeds atlas dimensions. Callers must handle this (e.g. allocate a new atlas page).
+- **Thread safety on WASM**: `wgpu` on `wasm32` requires the `fragile-send-sync-non-atomic-wasm` feature. Types that are `Send + Sync` on native are intentionally `!Send` / `!Sync` on WASM. Do not share `GpuRenderer` across web workers.
+- **Rayon on WASM**: parallel iteration via `rayon` on `wasm32` requires `wasm-bindgen-rayon` and a `SharedArrayBuffer`-capable environment (COOP/COEP headers).
+- **naga in build scripts**: `naga` is a build dependency used to validate/translate WGSL at compile time. Build failures in `build.rs` will surface as compile errors even if the Rust source is correct.
+- **AccessKit platform backends**: on Linux/BSD, `accesskit_unix` is an optional dependency. Without it, the `accessibility` module cannot connect to AT-SPI; it will compile but tree updates are silently dropped.
 
 ## Build flags / features / env vars
 
 | Name | Type | Default | Effect |
 |---|---|---|
 | `pillage` | Feature | off | Enables the `pillage` feature flag (crate-internal capability gate). |
-| `RUST_LOG` | Env var | — | Controls `log` crate output. Set to `cvkg_render_gpu=debug` for renderer diagnostics, or `wgpu=error` for GPU validation warnings. |
-| `WGPU_ADAPTER_NAME` | Env var | — | Non-wasm32 only. Case-insensitive substring match against adapter/driver name. Forces selection of a specific GPU adapter (e.g. `WGPU_ADAPTER_NAME=nvidia`). |
-| `WGPU_BACKEND` | Env var | — | Passed through to `wgpu`; e.g. `WGPU_BACKEND=vulkan` forces a specific backend. |
-| `naga` (build-dep) | Build dependency | — | Used in `build.rs` to validate WGSL shader source at compile time. No runtime effect. |
+| `RUST_LOG` | Env var |: | Controls `log` crate output. Set to `cvkg_render_gpu=debug` for renderer diagnostics, or `wgpu=error` for GPU validation warnings. |
+| `WGPU_ADAPTER_NAME` | Env var |: | Non-wasm32 only. Case-insensitive substring match against adapter/driver name. Forces selection of a specific GPU adapter (e.g. `WGPU_ADAPTER_NAME=nvidia`). |
+| `WGPU_BACKEND` | Env var |: | Passed through to `wgpu`; e.g. `WGPU_BACKEND=vulkan` forces a specific backend. |
+| `naga` (build-dep) | Build dependency |: | Used in `build.rs` to validate WGSL shader source at compile time. No runtime effect. |
+
+## Testing
+
+```bash
+cargo test -p cvkg-render-gpu
+```

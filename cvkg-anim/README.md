@@ -6,7 +6,7 @@ Spring-physics animation engine for the CVKG UI framework. Provides RK4-integrat
 
 ## Boundaries
 
-`cvkg-anim` owns all motion physics and animation state. It does not render. It produces numeric values (positions, opacities, progress) that consumers map to visual output. It does not own layout, theming, or scene-graph concerns — those live in `cvkg-layout`, `cvkg-themes`, and `cvkg-core` respectively.
+`cvkg-anim` owns all motion physics and animation state. It does not render. It produces numeric values (positions, opacities, progress) that consumers map to visual output. It does not own layout, theming, or scene-graph concerns: those live in `cvkg-layout`, `cvkg-themes`, and `cvkg-core` respectively.
 
 ## Dependency graph
 
@@ -67,17 +67,17 @@ graph LR
 
 ### `SpringSolver` methods
 
-- `new(params, target, current)` — create solver.
-- `with_velocity(v)` — set initial velocity (builder).
-- `set_target(target)` — change target mid-flight.
-- `set_reduce_motion(bool)` — enable accessibility instant-snap mode.
-- `tick(dt) -> f32` — advance by `dt` seconds, returns new position.
-- `is_settled() -> bool` — true when position and velocity are near zero.
+- `new(params, target, current)`: create solver.
+- `with_velocity(v)`: set initial velocity (builder).
+- `set_target(target)`: change target mid-flight.
+- `set_reduce_motion(bool)`: enable accessibility instant-snap mode.
+- `tick(dt) -> f32`: advance by `dt` seconds, returns new position.
+- `is_settled() -> bool`: true when position and velocity are near zero.
 
 ### `RubberBand` methods
 
-- `new(min, max)` — create with default resistance constant 0.55.
-- `solve(input) -> f32` — return elastically clamped value.
+- `new(min, max)`: create with default resistance constant 0.55.
+- `solve(input) -> f32`: return elastically clamped value.
 
 ### Modules
 
@@ -144,22 +144,28 @@ let value = active.update(
 ## Edge cases and limitations
 
 - `SpringParams::default()` returns `fluid()`, not `snappy()`.
-- `mass` is clamped to a minimum of `0.001` inside `SpringSolver::evaluate` to prevent division by zero, but `SpringParams` itself does not enforce this — zero or negative mass values are accepted at construction.
+- `mass` is clamped to a minimum of `0.001` inside `SpringSolver::evaluate` to prevent division by zero, but `SpringParams` itself does not enforce this: zero or negative mass values are accepted at construction.
 - `ProgressDriver::Scalar` is ignored by physics animations (`Sleipnir`, `Momentum`, etc.). Only `Linear`, `Hybrid`, `BifrostFade`, and `MjolnirSlice` respond to scalar scrubbing.
 - `is_settled()` uses a fixed epsilon of `0.001` for both position and velocity. Very slow springs may appear settled before reaching the exact target.
 - `RubberBand::constant` is not exposed as a builder field after construction; only the default `0.55` is available via `new`.
 - `Animation::Ginnungagap` is a no-op: it finishes instantly and snaps to `end_val`.
 - `MjolnirShatter` creates `pieces` independent spring solvers internally; large piece counts allocate proportional state.
 - `ActiveAnimation` is not `Send + Sync` due to internal `Option<SpringSolver>` state; wrap in `Arc<Mutex<_>>` for cross-thread use.
-- No built-in animation blending or cross-fading between two active animations — compose via `Animation::Parallel` manually.
+- No built-in animation blending or cross-fading between two active animations: compose via `Animation::Parallel` manually.
 
 ## Build flags / features / env vars
 
 `cvkg-anim` has no optional Cargo features. Dependencies are fixed:
 
-- `cvkg-core` — always required.
-- `glam` — always required, with `serde` and `bytemuck` features.
-- `rand` — always required.
-- `getrandom` — `cfg(target_arch = "wasm32")` only, with `wasm_js` feature.
+- `cvkg-core`: always required.
+- `glam`: always required, with `serde` and `bytemuck` features.
+- `rand`: always required.
+- `getrandom`: `cfg(target_arch = "wasm32")` only, with `wasm_js` feature.
 
 No environment variables affect build or runtime behavior.
+
+## Testing
+
+```bash
+cargo test -p cvkg-anim
+```

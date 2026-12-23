@@ -130,3 +130,9 @@ println!("stats: {}", serializer.stats());
 ## Build flags / features / env vars
 
 This crate has no Cargo features, no required build flags, and no environment variables that affect compilation or runtime behavior.
+
+## Testing
+
+```bash
+cargo test -p cvkg-svg-serialize
+```

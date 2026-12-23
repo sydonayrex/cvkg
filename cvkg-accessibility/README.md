@@ -1,22 +1,21 @@
 # cvkg-accessibility
 
 ## Purpose
-
-Finding #10 from the crosscrate audit: cvkg-vdom had ARIA properties and some accesskit integration but no unified architecture for accessibility. This crate provides the authoritative accessibility layer for the CVKG workspace — a platform-facing accessibility tree, a keyboard focus manager, and a screen reader bridge abstraction.
+Accessibility layer for the CVKG workspace: the platform-facing accessibility tree, keyboard focus management, and a screen-reader bridge abstraction. It is the single source of truth shared by the VDOM, scene graph and platform bridges.
 
 ## Boundaries
 
 This crate owns:
 
-- The accessibility tree model (`AccessNode`, `AccessibilityTree`, `SemanticRole`) — the canonical platform-facing tree derived from the VDOM
-- Keyboard focus management (`FocusManager`, `FocusDirection`, `FocusResult`) — tab order and directional navigation
-- Screen reader integration (`ScreenReaderBridge`, `Announcement`, `AnnouncementPriority`, `NullScreenReaderBridge`) — platform-agnostic announcement API
+- The accessibility tree model (`AccessNode`, `AccessibilityTree`, `SemanticRole`): the canonical platform-facing tree derived from the VDOM
+- Keyboard focus management (`FocusManager`, `FocusDirection`, `FocusResult`): tab order and directional navigation
+- Screen reader integration (`ScreenReaderBridge`, `Announcement`, `AnnouncementPriority`, `NullScreenReaderBridge`): platform-agnostic announcement API
 
 This crate does **not** own:
 
-- ARIA property parsing or VDOM annotation — that lives in cvkg-vdom
-- Platform-specific AT backends (COM automation, NSAccessibility, AT-SPI) — implement `ScreenReaderBridge` to plug one in
-- Rendering or layout — this crate is data-only
+- ARIA property parsing or VDOM annotation: that lives in cvkg-vdom
+- Platform-specific AT backends (COM automation, NSAccessibility, AT-SPI): implement `ScreenReaderBridge` to plug one in
+- Rendering or layout: this crate is data-only
 
 ## Dependency graph
 
@@ -86,15 +85,15 @@ bridge.announce(&Announcement {
 
 ## Use cases
 
-- **WCAG 2.1 AA compliance** — `FocusManager` provides the keyboard navigation model required for Level AA conformance
-- **Screen reader integration** — implement `ScreenReaderBridge` once per platform; the rest of the crate works uniformly
-- **Accessibility tree inspection** — `AccessibilityTree` can be serialized via serde for testing or devtools
-- **Fallback behavior** — `NullScreenReaderBridge` allows running without a screen reader backend in headless or test environments
+- **WCAG 2.1 AA compliance**: `FocusManager` provides the keyboard navigation model required for Level AA conformance
+- **Screen reader integration**: implement `ScreenReaderBridge` once per platform; the rest of the crate works uniformly
+- **Accessibility tree inspection**: `AccessibilityTree` can be serialized via serde for testing or devtools
+- **Fallback behavior**: `NullScreenReaderBridge` allows running without a screen reader backend in headless or test environments
 
 ## Edge cases and limitations
 
 - `AccessibilityTree` is data-only; it does not listen for platform events. A consumer must drive tree updates from VDOM changes.
-- `ScreenReaderBridge` is a trait — no default platform backend is provided. You must supply an implementation or use `NullScreenReaderBridge`.
+- `ScreenReaderBridge` is a trait: no default platform backend is provided. You must supply an implementation or use `NullScreenReaderBridge`.
 - `FocusManager` owns tab order but does not track DOM mutations. The tree must be rebuilt or patched externally when nodes are added or removed.
 - `SemanticRole` is richer than the string roles in cvkg-vdom but is not exhaustive. New roles may need to be added as the platform surface expands.
 - No `unsafe` code in this crate, but platform bridge implementations may require it.
@@ -103,3 +102,9 @@ bridge.announce(&Announcement {
 ## Build flags / features / env vars
 
 None. This crate has no Cargo features, no required environment variables, and no conditional compilation. It builds with a plain `cargo build` from the workspace root.
+
+## Testing
+
+```bash
+cargo test -p cvkg-accessibility
+```

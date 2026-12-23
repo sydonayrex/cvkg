@@ -8,7 +8,7 @@ axum-based HTTP and WebSocket server that serves the CVKG (Cyber Viking Kvasir G
 
 - This crate owns the HTTP layer: routing, middleware, WebSocket upgrades, CORS, compression, rate limiting, and request timeouts.
 - WASM execution is handled server-side via `wasmtime` with WASI Preview 1. The public `wasm_server` module exposes `NativeWasmServer` and its session types.
-- File watching for HMR is done by polling `pkg_dir`, `static_dir`, and `assets_dir` at 500 ms intervals — no inotify/fsevents dependency.
+- File watching for HMR is done by polling `pkg_dir`, `static_dir`, and `assets_dir` at 500 ms intervals: no inotify/fsevents dependency.
 - Client-side rendering is not in scope; the server delivers the shell HTML and the HMR protocol. The browser loads WASM modules client-side.
 - No reverse dependents exist in the workspace.
 
@@ -117,11 +117,11 @@ Accepted message types from the client: `Patch`, `Event`, `State` (deserialized 
 
 - WASI filesystem access is restricted to the current working directory at server start time. If the process working directory changes after startup, preopened paths will be stale.
 - WASM fuel is fixed at 10 billion units per session. Modules that legitimately need more will trap. There is no per-tick refill.
-- `load_module` with `force_reload: false` is a no-op when a session exists. There is no file-change detection on the WASM module itself — the caller must set `force_reload: true` explicitly.
+- `load_module` with `force_reload: false` is a no-op when a session exists. There is no file-change detection on the WASM module itself: the caller must set `force_reload: true` explicitly.
 - HMR file watching polls at 500 ms intervals. Rapid successive changes may be coalesced into a single reload event.
 - The HMR broadcast channel is created with a default capacity. Slow or disconnected clients may cause broadcast sends to fail silently (logged at error level).
 - `tick()` uses `catch_unwind`, which requires the WASM module to be `UnwindSafe`. Modules that poison the session store will return an error but the session is still reinserted.
-- `wgpu` was removed as a dependency in 0.2.15. Rendering is handled by `cvkg-render-gpu` (which uses wgpu 29), not by this crate. The `backend-native`, `backend-wgpu`, and `backend-webgl2` features no longer exist; only `backend-wasm` remains.
+- This crate does not depend on `wgpu`. Rendering is handled by `cvkg-render-gpu` (wgpu 29). Only the `backend-wasm` feature exists; there is no `backend-native`, `backend-wgpu` or `backend-webgl2`.
 
 ## Build flags / features / env vars
 
@@ -144,3 +144,9 @@ Accepted message types from the client: `Patch`, `Event`, `State` (deserialized 
 | `CVKG_MAX_CONCURRENT` | `100` | Maximum concurrent requests. |
 
 All variables can also be set via CLI flags (see `--help`). CLI flags take precedence over environment variables.
+
+## Testing
+
+```bash
+cargo test -p cvkg-webkit-server
+```

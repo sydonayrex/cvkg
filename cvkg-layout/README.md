@@ -41,9 +41,9 @@ graph LR
 | `LayoutSpatialIndex` | struct | `spatial` | Axis-aligned quadtree over post-layout bounding boxes. |
 | `compute_focus_order` | function | `focus` | Returns a `Vec<FocusCandidate>` sorted for keyboard/D-pad navigation. |
 | `validate_reading_order` | function | `focus` | Checks that the visual order matches the logical order; returns a `Result`. |
-| `LayoutModality` | enum | `focus` | `Pointer`, `Touch`, `AccessibilityZoom` — controls tap-target minimums and spacing multipliers. |
+| `LayoutModality` | enum | `focus` | `Pointer`, `Touch`, `AccessibilityZoom`: controls tap-target minimums and spacing multipliers. |
 | `FocusCandidate` | struct | `focus` | `hash: u64`, `rect: Rect`, `reading_order: usize`. |
-| `ProgressiveChild` | struct | `progressive` | `hash`, `laid_out`, `rect` — tracks incremental layout state. |
+| `ProgressiveChild` | struct | `progressive` | `hash`, `laid_out`, `rect`: tracks incremental layout state. |
 | `ProgressiveLayoutContext` | struct | `progressive` | Breaks a single layout pass into batches; stores partial results in `LayoutCache`. |
 | `AspectRatio` | struct | `primitives` | Constrains a child's width:height ratio. |
 | `Padding` | struct | `primitives` | Wraps a child with `EdgeInsets`. |
@@ -98,14 +98,14 @@ assert_eq!(touch_size.width, 44.0);
 
 ## Use cases
 
-- **Responsive UI layouts** — `HStack`/`VStack`/`ZStack` cover the majority of list, toolbar, and overlay patterns.
-- **Dashboard / grid UIs** — `Grid` with mixed `GridTrack::Fixed` and `GridTrack::Flex` tracks.
-- **Hit-testing** — `LayoutSpatialIndex` enables O(log n) rect lookup for pointer events.
-- **Keyboard / D-pad navigation** — `compute_focus_order` produces a sorted focus sequence; `validate_reading_order` catches mismatches.
-- **Incremental layout** — `ProgressiveLayoutContext` batches layout work across frames to avoid jank in deep view trees.
-- **Animated layout** — `AnimationEngine` drives spring-based rect transitions integrated with `cvkg-anim`.
-- **Modality adaptation** — `LayoutModality` enforces touch minimums and spacing multipliers without changing view definitions.
-- **Cycle safety** — `with_layout_cycle_guard` detects and breaks infinite recursion in `size_that_fits` / `place_subviews`.
+- **Responsive UI layouts**: `HStack`/`VStack`/`ZStack` cover the majority of list, toolbar, and overlay patterns.
+- **Dashboard / grid UIs**: `Grid` with mixed `GridTrack::Fixed` and `GridTrack::Flex` tracks.
+- **Hit-testing**: `LayoutSpatialIndex` enables O(log n) rect lookup for pointer events.
+- **Keyboard / D-pad navigation**: `compute_focus_order` produces a sorted focus sequence; `validate_reading_order` catches mismatches.
+- **Incremental layout**: `ProgressiveLayoutContext` batches layout work across frames to avoid jank in deep view trees.
+- **Animated layout**: `AnimationEngine` drives spring-based rect transitions integrated with `cvkg-anim`.
+- **Modality adaptation**: `LayoutModality` enforces touch minimums and spacing multipliers without changing view definitions.
+- **Cycle safety**: `with_layout_cycle_guard` detects and breaks infinite recursion in `size_that_fits` / `place_subviews`.
 
 ## Edge cases and limitations
 
@@ -124,3 +124,9 @@ assert_eq!(touch_size.width, 44.0);
 | `parallel` | off | Enables `rayon` as a dependency. `size_views_parallel` uses `rayon::iter` for parallel `size_that_fits` across independent subviews. |
 
 No environment variables are read at build time or runtime.
+
+## Testing
+
+```bash
+cargo test -p cvkg-layout
+```

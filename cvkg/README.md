@@ -1,21 +1,26 @@
 # cvkg
 
-Umbrella facade crate for the CVKG framework. Selects the native or web backend based on feature flags.
+Umbrella facade for the CVKG framework. Depend on this crate to get the core surface and a renderer selected by feature flags.
 
 ## Purpose
 
-Re-exports the core CVKG surface so consumers depend on a single crate. Feature flags select the rendering backend.
+Re-exports the CVKG crates so an application depends on one package:
+
+```rust
+use cvkg::prelude::*;
+```
+
+It also enforces the renderer choice at compile time: enabling more than one of `native`, `gpu` or `web` is an error, not a silent fallback.
 
 ## Boundaries
 
-This crate does NOT implement any rendering, layout, logic, or components. It is a facade that delegates to workspace crates.
+This crate implements no rendering, layout, widgets or platform logic. It re-exports workspace crates and wires their feature flags.
 
-## Dependency Graph
+## Dependency graph
 
 ```mermaid
-graph TD
-    cvkg["cvkg<br/>(Umbrella facade)"]
-    cvkg --> cvkg-core
+graph LR
+    cvkg["cvkg<br/>(facade)"] --> cvkg-core
     cvkg --> cvkg-scene
     cvkg --> cvkg-layout
     cvkg --> cvkg-themes
@@ -24,80 +29,75 @@ graph TD
     cvkg --> cvkg-components
     cvkg --> cvkg-render-gpu
     cvkg --> cvkg-render-native
-    berserker --> cvkg
-    berserker --> cvkg-core
-    berserker --> cvkg-physics
-    berserker --> cvkg-anim
-    berserker --> cvkg-components
-    berserker --> cvkg-themes
-    berserker --> cvkg-vdom
-    adele-web --> cvkg-core
-    adele-web --> cvkg-render-gpu
-    adele-web --> cvkg-components
-    adele-web --> cvkg-themes
-    adele-web --> cvkg-vdom
-    adele-web --> cvkg-layout
+    cvkg --> cvkg-vdom
+    cvkg --> cvkg-scheduler
 
-    classDef entry fill:#064e3b,stroke:#10b981,color:#a7f3d0,stroke-width:2px
-    classDef core fill:#1a1a2e,stroke:#1e293b,color:#e2e8f0,stroke-width:1px
-    classDef ui fill:#311042,stroke:#d946ef,color:#f472b6,stroke-width:1px
-    classDef meta fill:#3f3f46,stroke:#a1a1aa,color:#d4d4d8,stroke-width:1px
-    class cvkg entry
-    class cvkg-core,cvkg-scene,cvkg-vdom core
-    class cvkg-layout,cvkg-themes,cvkg-anim ui
-    class cvkg-macros,cvkg-components meta
+    cvkg-render-native --> cvkg-render-gpu
+    cvkg-render-native --> cvkg-vdom
 ```
 
-## Public API
-
-The crate re-exports key types from its dependencies:
-
-- `cvkg-core`: `View`, `Renderer`, `State`, `Binding`, `Color`, `Rect`, `KvasirId`
-- `cvkg-layout`: `HStack`, `VStack`, `ZStack`, `Grid`, `TaffyLayoutEngine`
-- `cvkg-anim`: `SpringParams`, `SpringSolver`, `RubberBand`
-- `cvkg-components`: Full widget library
-- `cvkg-themes`: `Theme`, `OklchColor`, `ThemeBuilder`
-
-Examples: `berserker_fire_demo`, `hit_test_demo`, `shatter_demo`, `physics_3d_demo`, `declarative_dashboard`, `interactive_daw`, `daw_perf`.
+`cvkg-render-native` wraps `cvkg-render-gpu` with a `winit` window, an event loop and the AccessKit bridge. The `gpu` and `web` features both enable `cvkg-render-gpu`; `web` is the browser (wasm32) integration.
 
 ## Usage
 
 ```toml
-# Cargo.toml
 [dependencies]
-cvkg = { path = "../cvkg", features = ["native"] }
+cvkg = { version = "0.4", features = ["native"] } # exactly one renderer
 ```
 
 ```rust
 use cvkg::prelude::*;
-use cvkg::{Color, HStack, VStack, State, View};
 
 struct App;
 
 impl View for App {
     type Body = VStack;
+
     fn body(self) -> Self::Body {
-        VStack::new()
-            .child(Color::RED)
-            .child(Color::BLUE)
+        VStack::new(12.0)
+            .child(Text::new("Hello from CVKG"))
+            .child(Button::new("Go", || {}))
     }
+}
+
+fn main() {
+    cvkg::native::NativeRenderer::run(App, None);
 }
 ```
 
-## Feature Flags
+## Feature flags
 
 | Flag | Effect |
 |---|---|
-| `native` | Enables `cvkg-render-native` backend |
-| `gpu` | Enables `cvkg-render-gpu` |
-| `web` | Enables WebGPU backend via `cvkg-render-gpu` |
+| `native` | Desktop backend: `cvkg-render-native` (winit + AccessKit) |
+| `gpu` | Direct `wgpu` rendering through `cvkg-render-gpu` |
+| `web` | Browser rendering through `cvkg-render-gpu` on wasm32 |
+| `headless` | No window or GPU; VDOM and component evaluation for tests and servers |
+| `render-3d` | Enables `cvkg-render-3d` |
+| `physics` | Enables `cvkg-physics` |
+| `flow` | Enables `cvkg-flow` |
+| `framemanifest` | Merges crate frame budgets for the scheduler |
 
-## Use Cases
+`native`, `gpu` and `web` are mutually exclusive; enabling two is a compile error. Consumers on wasm32 must also add the target (`rustup target add wasm32-unknown-unknown`).
 
-- Top-level application depends on `cvkg` with `features = ["native"]`.
-- Library crates depend on specific sub-crates (`cvkg-core`, `cvkg-layout`, etc.) rather than the umbrella.
+## Modules
 
-## Edge Cases
+- `cvkg::core` re-exports `cvkg-core` (views, events, state, geometry, ARIA).
+- `cvkg::components` re-exports `cvkg-components`.
+- `cvkg::layout`, `cvkg::scene`, `cvkg::anim`, `cvkg::themes` re-export their crates.
+- `cvkg::native` is `cvkg-render-native` (feature `native`).
+- `cvkg::render` is `cvkg-render-gpu` (feature `gpu`); `cvkg::web` is the same crate on wasm.
+- `cvkg::headless` provides `CvkgHeadless` for windowless evaluation.
 
-- Enabling both `native` and `web` simultaneously may cause conflicts. Choose one backend.
-- The `gpu` and `web` features both enable `cvkg-render-gpu`. The difference is the backend integration layer.
+## Testing
+
+```bash
+cargo test -p cvkg
+cargo run -p cvkg --features native --example counter
+```
+
+## Documentation
+
+- [Tutorial book](../docs/book/src/SUMMARY.md)
+- [Component index](../COMPONENTS.md)
+- [API stability](../docs/quality/api-stability.md)

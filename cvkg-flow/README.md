@@ -6,7 +6,7 @@ Interactive node graph editing for the CVKG framework. Provides canvas rendering
 
 ## Boundaries
 
-cvkg-flow owns the graph data model and its visual representation. It does not own the application shell, windowing, or rendering backend — those are provided by `cvkg-scene` and the consumer crate (`cvkg`). It does not handle persistence, networking, or agent logic.
+cvkg-flow owns the graph data model and its visual representation. It does not own the application shell, windowing, or rendering backend: those are provided by `cvkg-scene` and the consumer crate (`cvkg`). It does not handle persistence, networking, or agent logic.
 
 ## Dependency graph
 
@@ -30,7 +30,7 @@ graph TD
 |---|---|
 | `canvas` | Camera and canvas transform state |
 | `edge` | Edge data, spline easing, edge interaction |
-| `graph` | `FlowGraph` — the top-level graph container |
+| `graph` | `FlowGraph`: the top-level graph container |
 | `interaction` | Pointer, keyboard, and selection handling |
 | `layout` | Force-directed layout algorithm |
 | `node` | Node data, glass material, shadow, color types |
@@ -109,15 +109,15 @@ let canvas = FlowCanvas::new(camera);
 - Force-directed layout is CPU-based and synchronous; graphs with thousands of nodes will block the calling thread.
 - Spline edge routing uses cubic Bézier curves; very dense edge counts may require manual port placement to avoid overlap.
 - `OklchColor` is the only supported node color space; consumers must convert from sRGB or other spaces before construction.
-- `slotmap` keys (`KvasirId`) are not stable across serialization by default — `serde` support depends on the `cvkg-core` feature configuration.
+- `slotmap` keys (`KvasirId`) are not stable across serialization by default: `serde` support depends on the `cvkg-core` feature configuration.
 - Ribbon tessellation (`tessellate_bezier`) produces a flat vertex list; the consumer is responsible for uploading to the GPU.
 
 ## Build flags / features / env vars
 
 This crate has no custom Cargo features or environment variables. All dependencies are enabled unconditionally:
 
-- `glam/serde` — vector types with serde serialization
-- `serde/derive` — derive macros for `Serialize` / `Deserialize`
+- `glam/serde`: vector types with serde serialization
+- `serde/derive`: derive macros for `Serialize` / `Deserialize`
 
 To build examples:
 
@@ -130,6 +130,12 @@ cargo run -p cvkg-flow --example styled_nodes
 ```
 
 To run tests:
+
+```bash
+cargo test -p cvkg-flow
+```
+
+## Testing
 
 ```bash
 cargo test -p cvkg-flow

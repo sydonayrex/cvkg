@@ -1,10 +1,10 @@
 # cvkg-render-3d-hierarchy
 
-3D scene-graph hierarchy — parent-child transform propagation.
+3D scene-graph hierarchy: parent-child transform propagation.
 
 ## Purpose
 
-This crate provides a minimal 3D transform hierarchy for CVKG. It stores local transforms per node and computes global (world-space) matrices through depth-first propagation. It is a standalone crate with no GPU or rendering dependencies — only `cvkg-core` and `glam`.
+This crate provides a minimal 3D transform hierarchy for CVKG. It stores local transforms per node and computes global (world-space) matrices through depth-first propagation. It is a standalone crate with no GPU or rendering dependencies: only `cvkg-core` and `glam`.
 
 ## Boundaries
 
@@ -32,16 +32,16 @@ graph TD
 
 ### Types
 
-- `TransformNode3D` — Single node in the hierarchy
-  - `id: NodeId` — Unique identifier (from `cvkg_core`)
-  - `parent: Option<NodeId>` — Parent node ID, `None` for roots
-  - `children: Vec<NodeId>` — Children (order = traversal order)
-  - `local: Transform3D` — Local-space transform (from `cvkg_core`)
-  - `global: Mat4` — Computed world-space matrix (output)
+- `TransformNode3D`: Single node in the hierarchy
+  - `id: NodeId`: Unique identifier (from `cvkg_core`)
+  - `parent: Option<NodeId>`: Parent node ID, `None` for roots
+  - `children: Vec<NodeId>`: Children (order = traversal order)
+  - `local: Transform3D`: Local-space transform (from `cvkg_core`)
+  - `global: Mat4`: Computed world-space matrix (output)
 
 ### Functions
 
-- `propagate_transforms(nodes: &mut [TransformNode3D])` — Computes global matrices in-place. Requires parents to appear before children in the slice.
+- `propagate_transforms(nodes: &mut [TransformNode3D])`: Computes global matrices in-place. Requires parents to appear before children in the slice.
 
 ## Usage example
 
@@ -81,10 +81,16 @@ propagate_transforms(&mut nodes);
 ## Edge cases and limitations
 
 - Panics in debug if a `parent` ID is not found in the node list
-- No cycle detection — caller must ensure DAG structure
-- No dirty tracking — caller must re-run `propagate_transforms` after any local transform change
+- No cycle detection: caller must ensure DAG structure
+- No dirty tracking: caller must re-run `propagate_transforms` after any local transform change
 - Single-threaded; not lock-free (use `cvkg-core`'s `ArcSwap` patterns for concurrent access)
 
 ## Build flags / features
 
 No Cargo features. Zero optional dependencies.
+
+## Testing
+
+```bash
+cargo test -p cvkg-render-3d-hierarchy
+```

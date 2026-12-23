@@ -54,3 +54,9 @@ cargo run -p berserker
 - GPU rendering pipeline
 - Component library usage (buttons, sliders, HUD elements)
 - Theme application
+
+## Testing
+
+```bash
+cargo test -p berserker
+```

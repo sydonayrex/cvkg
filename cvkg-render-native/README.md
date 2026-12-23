@@ -48,11 +48,11 @@ graph LR
     end
 
     subgraph Internal
-        CC[cvkg-core 0.2.15]
-        CG[cvkg-render-gpu 0.2.15]
-        CV[cvkg-vdom 0.2.15]
-        CT[cvkg-themes 0.2.15]
-        RT[cvkg-runic-text 0.2.15]
+        CC[cvkg-core]
+        CG[cvkg-render-gpu]
+        CV[cvkg-vdom]
+        CT[cvkg-themes]
+        RT[cvkg-runic-text]
     end
 
     RN[cvkg-render-native]
@@ -92,61 +92,61 @@ graph LR
 
 ### Module: `audio`
 
-- `RodioAudioEngine` — opens the default audio output stream; plays named sound cues (`"nav_tick"`, `"success_chime"`, `"warning_tone"`) or raw PCM buffers. `new()` returns `None` if audio hardware is unavailable.
-- `VisualHapticEngine` — records `Instant` of last haptic impact per intensity level. Used as cross-platform fallback.
+- `RodioAudioEngine`: opens the default audio output stream; plays named sound cues (`"nav_tick"`, `"success_chime"`, `"warning_tone"`) or raw PCM buffers. `new()` returns `None` if audio hardware is unavailable.
+- `VisualHapticEngine`: records `Instant` of last haptic impact per intensity level. Used as cross-platform fallback.
 
 ### Module: `asset_manager`
 
-- `NativeAssetManager` — `load_image(url)` reads from the local filesystem path given by `url`. Uses `ArcSwap::rcu()` for lock-free cache insertion. Spawns a background thread per unique URL on cache miss. `preload_image(url)` triggers the same background load without reading the result.
+- `NativeAssetManager`: `load_image(url)` reads from the local filesystem path given by `url`. Uses `ArcSwap::rcu()` for lock-free cache insertion. Spawns a background thread per unique URL on cache miss. `preload_image(url)` triggers the same background load without reading the result.
 
 ### Module: `window`
 
-- `WindowState` — six-state enum for render-loop decisions.
-- `WindowStateDetector` — updates state from `WindowEvent` or `Window` queries. `should_render()` returns `false` for `Occluded`, `Minimized`, `Hidden`. `control_flow()` returns `ControlFlow::Poll` or `ControlFlow::Wait`.
-- `ResizeHitTest` — `new(window_size, corner_radius, expansion)` then `hit_test(pos, corner_radius)` for corner resize detection.
-- `SafeAreaInsets` — `zero()` and `for_window_state(state)`. Returns `top: 24.0` on macOS in non-fullscreen; `0.0` elsewhere.
-- `NativeWindowWrapper` — implements `cvkg_core::Window`. Delegates `close()`, `set_title()`, `set_size()`, `set_visible()`, `bring_to_front()` to the event loop proxy.
-- `WindowManager` — owns all active windows, maintains a `window_stack` for Z-order, maps between winit `WindowId` and CVKG `CoreWindowId`. `create_window()` builds a winit window, AccessKit adapter, VDom, and `WindowData`.
-- `WindowData` — per-window state: cursor position, velocity, frame history, drag state, focus manager, AccessKit adapter, VDom.
-- `WindowType` — enum: `Document`, `Panel`, `Popover`, `Dialog`, `Tooltip`.
-- `WindowCapabilityMatrix` — `for_current_platform()` returns supported window types and capabilities per OS.
-- `MonitorConfig` — name, position, size, scale factor, refresh rate.
-- `MultiMonitorManager` — `new(monitors)`, `current_monitor()`, `update_window_position()`, `scale_dimensions()`, `requires_dpi_adaptation()`.
+- `WindowState`: six-state enum for render-loop decisions.
+- `WindowStateDetector`: updates state from `WindowEvent` or `Window` queries. `should_render()` returns `false` for `Occluded`, `Minimized`, `Hidden`. `control_flow()` returns `ControlFlow::Poll` or `ControlFlow::Wait`.
+- `ResizeHitTest`: `new(window_size, corner_radius, expansion)` then `hit_test(pos, corner_radius)` for corner resize detection.
+- `SafeAreaInsets`: `zero()` and `for_window_state(state)`. Returns `top: 24.0` on macOS in non-fullscreen; `0.0` elsewhere.
+- `NativeWindowWrapper`: implements `cvkg_core::Window`. Delegates `close()`, `set_title()`, `set_size()`, `set_visible()`, `bring_to_front()` to the event loop proxy.
+- `WindowManager`: owns all active windows, maintains a `window_stack` for Z-order, maps between winit `WindowId` and CVKG `CoreWindowId`. `create_window()` builds a winit window, AccessKit adapter, VDom, and `WindowData`.
+- `WindowData`: per-window state: cursor position, velocity, frame history, drag state, focus manager, AccessKit adapter, VDom.
+- `WindowType`: enum: `Document`, `Panel`, `Popover`, `Dialog`, `Tooltip`.
+- `WindowCapabilityMatrix`: `for_current_platform()` returns supported window types and capabilities per OS.
+- `MonitorConfig`: name, position, size, scale factor, refresh rate.
+- `MultiMonitorManager`: `new(monitors)`, `current_monitor()`, `update_window_position()`, `scale_dimensions()`, `requires_dpi_adaptation()`.
 
 ### Module: `main_loop`
 
-- `AppEvent` — custom event enum: `AccessibilityAction`, `CloseWindow`, `SetTitle`, `SetSize`, `SetVisible`, `BringToFront`, `AccessibilityInitialTreeRequested`. Implements `From<accesskit_winit::Event>`.
-- `App<V: View>` — implements `ApplicationHandler<AppEvent>`. Owns the `WindowManager`, `GpuRenderer`, `NativeAssetManager`, audio/haptic engines, frame budget tracker. On `resumed()`: detects accessibility preferences, detects system theme, initializes audio, creates the main window, forges the GPU renderer, and pre-warms a text cache. On `window_event()`: runs VDom diff, synchronizes AccessKit tree, and renders the frame.
+- `AppEvent`: custom event enum: `AccessibilityAction`, `CloseWindow`, `SetTitle`, `SetSize`, `SetVisible`, `BringToFront`, `AccessibilityInitialTreeRequested`. Implements `From<accesskit_winit::Event>`.
+- `App<V: View>`: implements `ApplicationHandler<AppEvent>`. Owns the `WindowManager`, `GpuRenderer`, `NativeAssetManager`, audio/haptic engines, frame budget tracker. On `resumed()`: detects accessibility preferences, detects system theme, initializes audio, creates the main window, forges the GPU renderer, and pre-warms a text cache. On `window_event()`: runs VDom diff, synchronizes AccessKit tree, and renders the frame.
 
 ### Module: `events`
 
-- `convert_keyboard_event(event, modifiers)` — maps `PhysicalKey::Code` to CVKG `KeyDown`/`KeyUp`. Returns `None` for non-physical keys.
-- `convert_ime_event(event)` — maps `Ime::Commit` to CVKG `Ime`.
-- `convert_mouse_event(state, position, button)` — maps press/release to `PointerDown`/`PointerUp`.
-- `load_icon()` — searches CWD and executable directory for `icon.png`, decodes via `image`, and constructs a winit `Icon`.
+- `convert_keyboard_event(event, modifiers)`: maps `PhysicalKey::Code` to CVKG `KeyDown`/`KeyUp`. Returns `None` for non-physical keys.
+- `convert_ime_event(event)`: maps `Ime::Commit` to CVKG `Ime`.
+- `convert_mouse_event(state, position, button)`: maps press/release to `PointerDown`/`PointerUp`.
+- `load_icon()`: searches CWD and executable directory for `icon.png`, decodes via `image`, and constructs a winit `Icon`.
 
 ### Module: `contracts`
 
-- `RenderingMode` — enum: `Native`, `Custom`, `Hybrid`.
-- `TranslationContract` — maps CVKG widget type to platform type name, rendering mode, and native accessibility flag.
-- `TranslationContractRegistry` — pre-populated with `Button`, `TextInput`, `Canvas`, `TreeView` contracts. `find(cvkg_type)` for lookup.
-- `SyncDirection` — enum: `CvkgToNative`, `NativeToCvkg`, `Bidirectional`.
-- `StateSyncContract` — per-widget sync direction and debounce configuration.
-- `StateSyncRegistry` — pre-populated with `Button`, `TextInput`, `Slider`, `Checkbox` contracts.
-- `WidgetVirtualizationConfig` — `buffer_size`, `recycle_handles`, `max_active_handles`. Default: 5, true, 100.
-- `SemanticRoleMapping` — maps `accesskit::Role` to macOS AXRole, Windows UIA ControlType, and Linux ATK Role strings.
-- `SemanticRoleRegistry` — pre-populated with `Button`, `TextInput`, `CheckBox`, `Slider`, `Label` mappings.
+- `RenderingMode`: enum: `Native`, `Custom`, `Hybrid`.
+- `TranslationContract`: maps CVKG widget type to platform type name, rendering mode, and native accessibility flag.
+- `TranslationContractRegistry`: pre-populated with `Button`, `TextInput`, `Canvas`, `TreeView` contracts. `find(cvkg_type)` for lookup.
+- `SyncDirection`: enum: `CvkgToNative`, `NativeToCvkg`, `Bidirectional`.
+- `StateSyncContract`: per-widget sync direction and debounce configuration.
+- `StateSyncRegistry`: pre-populated with `Button`, `TextInput`, `Slider`, `Checkbox` contracts.
+- `WidgetVirtualizationConfig`: `buffer_size`, `recycle_handles`, `max_active_handles`. Default: 5, true, 100.
+- `SemanticRoleMapping`: maps `accesskit::Role` to macOS AXRole, Windows UIA ControlType, and Linux ATK Role strings.
+- `SemanticRoleRegistry`: pre-populated with `Button`, `TextInput`, `CheckBox`, `Slider`, `Label` mappings.
 
 ### Module: `regression`
 
-- `VisualRegressionTracker` — `new(reference_dir, pixel_tolerance, max_mismatched_percentage)`. `verify_frame(test_name, captured_png)` compares against a golden PNG. If no reference exists, writes the captured frame as the new reference and returns `true`. Comparison is per-pixel RGBA with absolute tolerance and a mismatched-pixel percentage threshold.
+- `VisualRegressionTracker`: `new(reference_dir, pixel_tolerance, max_mismatched_percentage)`. `verify_frame(test_name, captured_png)` compares against a golden PNG. If no reference exists, writes the captured frame as the new reference and returns `true`. Comparison is per-pixel RGBA with absolute tolerance and a mismatched-pixel percentage threshold.
 
 ### Module: `renderer`
 
-- `GPU_FRAME_PTR` — thread-local raw pointer to the locked `GpuRenderer`. Set only while `MutexGuard` is live on the call stack.
-- `NativeRenderer` — implements `cvkg_core::Renderer` and `cvkg_core::ElapsedTime`. Forwards all draw calls to `cvkg_render_gpu::GpuRenderer` via the thread-local fast path or mutex fallback.
-- `NativeRenderer::run(view, prewarm_assets)` — creates a winit event loop, constructs an `App`, and runs the application. Entry point for standalone native CVKG apps.
-- `NativeRenderer::run_with_background(view, image_name, image_path)` — convenience wrapper that loads an image from disk and passes it as a pre-warm asset.
+- `GPU_FRAME_PTR`: thread-local raw pointer to the locked `GpuRenderer`. Set only while `MutexGuard` is live on the call stack.
+- `NativeRenderer`: implements `cvkg_core::Renderer` and `cvkg_core::ElapsedTime`. Forwards all draw calls to `cvkg_render_gpu::GpuRenderer` via the thread-local fast path or mutex fallback.
+- `NativeRenderer::run(view, prewarm_assets)`: creates a winit event loop, constructs an `App`, and runs the application. Entry point for standalone native CVKG apps.
+- `NativeRenderer::run_with_background(view, image_name, image_path)`: convenience wrapper that loads an image from disk and passes it as a pre-warm asset.
 
 ## Usage example
 
@@ -178,12 +178,12 @@ fn main() {
 
 ## Use cases
 
-- **Standalone CVKG desktop applications** — use `NativeRenderer::run()` or `run_with_background()` as the application entry point.
-- **Multi-window apps** — use `WindowManager` directly to create, close, and reorder windows.
-- **Accessibility-enabled UIs** — AccessKit adapters are created per window; semantic role mappings drive screen reader behavior.
-- **Asset-heavy applications** — `NativeAssetManager` provides lock-free background loading with `ArcSwap` cache.
-- **Visual regression testing** — `VisualRegressionTracker` captures frames and compares against golden references for CI pipelines.
-- **Multi-monitor DPI-aware layouts** — `MultiMonitorManager` tracks monitor changes and scale factors for correct logical-to-physical coordinate conversion.
+- **Standalone CVKG desktop applications**: use `NativeRenderer::run()` or `run_with_background()` as the application entry point.
+- **Multi-window apps**: use `WindowManager` directly to create, close, and reorder windows.
+- **Accessibility-enabled UIs**: AccessKit adapters are created per window; semantic role mappings drive screen reader behavior.
+- **Asset-heavy applications**: `NativeAssetManager` provides lock-free background loading with `ArcSwap` cache.
+- **Visual regression testing**: `VisualRegressionTracker` captures frames and compares against golden references for CI pipelines.
+- **Multi-monitor DPI-aware layouts**: `MultiMonitorManager` tracks monitor changes and scale factors for correct logical-to-physical coordinate conversion.
 
 ## Edge cases and limitations
 
@@ -207,17 +207,23 @@ This crate has no optional Cargo features. All dependencies are always compiled.
 - `accesskit_unix` is only linked on `target_os = "linux"`.
 
 **Notable dependency constraints:**
-- `arboard = "=3.4.0"` — pinned to exact version 3.4.0.
+- `arboard = "=3.4.0"`: pinned to exact version 3.4.0.
 - `image` enables the `jpeg` feature.
 - `tokio` uses only `sync`, `rt`, `macros`, `rt-multi-thread` features (no `net`, `time`, `io-util`, etc.).
 - `accesskit_unix` is compiled with `default-features = false`.
 
 **Environment variables:** The crate itself does not read environment variables. However, the GPU renderer it depends on (`cvkg-render-gpu`) reads:
-- `WGPU_ADAPTER_NAME` — case-insensitive substring match to force a specific GPU adapter.
-- `WGPU_BACKEND` — force a specific wgpu backend (e.g. `vulkan`, `metal`).
-- `RUST_LOG` — controls log output; set to `cvkg_render_gpu=debug` for renderer diagnostics.
+- `WGPU_ADAPTER_NAME`: case-insensitive substring match to force a specific GPU adapter.
+- `WGPU_BACKEND`: force a specific wgpu backend (e.g. `vulkan`, `metal`).
+- `RUST_LOG`: controls log output; set to `cvkg_render_gpu=debug` for renderer diagnostics.
 
 **Build requirements:**
 - Rust 2024 edition (`rustc` >= 1.85).
 - `winit 0.30` requires a working display server on Linux (X11 or Wayland).
 - `rodio 0.21` requires a working audio output device (gracefully degrades to `None` if unavailable).
+
+## Testing
+
+```bash
+cargo test -p cvkg-render-native
+```

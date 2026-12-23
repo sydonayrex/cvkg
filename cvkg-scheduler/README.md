@@ -6,8 +6,8 @@ Frame and task scheduling for platform-wide update ordering in CVKG.
 
 This crate owns two things:
 
-1. **Frame phase ordering** — the `FrameScheduler` drives a frame through the fixed pipeline `Input → State → Layout → Animation → Render → Composite → PostFrame`.
-2. **Priority task queuing** — the `TaskScheduler` executes submitted closures in `Critical > High > Normal > Idle` order.
+1. **Frame phase ordering**: the `FrameScheduler` drives a frame through the fixed pipeline `Input → State → Layout → Animation → Render → Composite → PostFrame`.
+2. **Priority task queuing**: the `TaskScheduler` executes submitted closures in `Critical > High > Normal > Idle` order.
 
 This crate does **not** own the actual work (layout, animation, rendering, etc.). It only orders and dispatches it. Subsystems submit closures; the scheduler decides when they run.
 
@@ -52,7 +52,7 @@ Lower discriminant = higher urgency. `Priority` derives `Ord` so `Critical < Hig
 Input → State → Layout → Animation → Render → Composite → PostFrame
 ```
 
-`FramePhase::next()` returns the following phase, or `None` at `PostFrame`. Phases are monotonic within a frame — the scheduler does not support going backwards.
+`FramePhase::next()` returns the following phase, or `None` at `PostFrame`. Phases are monotonic within a frame: the scheduler does not support going backwards.
 
 ### `FrameScheduler` key methods
 
@@ -115,10 +115,10 @@ fn main() {
 
 ## Use cases
 
-- **Ordered frame execution** — guarantee that layout always runs before render, and state always runs before animation, across all subsystems.
-- **Priority-based task dispatch** — subsystems submit work at the appropriate priority without needing to know about each other.
-- **Phase-scoped cancellation** — a subsystem can cancel a task it submitted for a later phase if the work becomes irrelevant (e.g., a streaming source disconnects).
-- **Ad-hoc priority work within a phase** — the inner `TaskScheduler` is exposed for callers that need fine-grained priority ordering inside a single phase flush.
+- **Ordered frame execution**: guarantee that layout always runs before render, and state always runs before animation, across all subsystems.
+- **Priority-based task dispatch**: subsystems submit work at the appropriate priority without needing to know about each other.
+- **Phase-scoped cancellation**: a subsystem can cancel a task it submitted for a later phase if the work becomes irrelevant (e.g., a streaming source disconnects).
+- **Ad-hoc priority work within a phase**: the inner `TaskScheduler` is exposed for callers that need fine-grained priority ordering inside a single phase flush.
 
 ## Edge cases and limitations
 
@@ -134,3 +134,9 @@ fn main() {
 - **Crate features:** none.
 - **Environment variables:** none.
 - **Feature flags:** none.
+
+## Testing
+
+```bash
+cargo test -p cvkg-scheduler
+```

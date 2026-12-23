@@ -4,7 +4,7 @@ Procedural macro crate for the CVKG framework. Provides attribute macros, derive
 
 ## Boundaries
 
-This crate only generates code via `proc_macro`, `proc_macro_derive`, and `proc_macro_attribute`. It has no runtime logic, no I/O, and no direct knowledge of the crate graph beyond what it emits. All generated code depends on `cvkg-core` traits (`View`, `Never`, `AnyView`) and `serde` traits — this crate itself depends only on `proc-macro2`, `quote`, and `syn`.
+This crate only generates code via `proc_macro`, `proc_macro_derive`, and `proc_macro_attribute`. It has no runtime logic, no I/O, and no direct knowledge of the crate graph beyond what it emits. All generated code depends on `cvkg-core` traits (`View`, `Never`, `AnyView`) and `serde` traits: this crate itself depends only on `proc-macro2`, `quote`, and `syn`.
 
 ## Dependency graph
 
@@ -108,12 +108,18 @@ let card = Card::builder()
 ## Edge cases and limitations
 
 - `#[state]` and `#[binding]` only accept `ItemStruct`. Enums and unit structs will fail with a `syn` parse error.
-- `#[derive(View)]` always sets `Body = cvkg_core::Never`. It does not detect or use an existing `body` method — the doc comment mentions this intent but the implementation unconditionally emits `unreachable!()`.
+- `#[derive(View)]` always sets `Body = cvkg_core::Never`. It does not detect or use an existing `body` method: the doc comment mentions this intent but the implementation unconditionally emits `unreachable!()`.
 - `#[view_component]` only handles `FnArg::Typed` arguments with `Pat::Ident` patterns. Destructured or wildcard arguments are silently ignored (no field generated).
 - `#[view_component]` capitalizes the first character of the function name to form the struct name (`counter_display` → `CounterDisplayView`). Non-ASCII first characters are not specially handled.
-- `#[cvkg_component]` supports named fields, tuple fields, and unit structs. Tuple fields are named `_0`, `_1`, etc. in the builder. All fields are required — `build()` panics with `expect()` if any field is missing.
+- `#[cvkg_component]` supports named fields, tuple fields, and unit structs. Tuple fields are named `_0`, `_1`, etc. in the builder. All fields are required: `build()` panics with `expect()` if any field is missing.
 - This crate depends on `serde` traits being available in the downstream crate's dependency tree. It does not add `serde` as its own dependency; the downstream crate must depend on `serde` with `derive` enabled.
 
 ## Build flags / features / env vars
 
 This crate has no Cargo features, no `build.rs`, and no environment variable dependencies. It is compiled with `proc-macro = true` and requires a nightly or `proc_macro` stable toolchain (Rust 2024 edition).
+
+## Testing
+
+```bash
+cargo test -p cvkg-macros
+```

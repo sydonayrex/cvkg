@@ -72,3 +72,9 @@ std::fs::write("output.gif", &gif_bytes).unwrap();
 ## Build flags / features / environment variables
 
 This crate has no Cargo features, no required build flags, and reads no environment variables at build time or runtime.
+
+## Testing
+
+```bash
+cargo test -p cvkg-export-raster
+```

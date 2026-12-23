@@ -1,43 +1,35 @@
-# Component API Reference
+# Component API reference
 
-This directory contains per-component documentation for the CVKG component
-library. Each file covers one component family: import, signature, modifiers,
-examples, and accessibility notes.
+Per-component pages for the CVKG component library, plus pointers to the generated index and the tutorial.
 
-## Categories
+## Where to look
 
-### Forms
-- [Button](button.md) -- Primary action button with variants
-- [Checkbox](checkbox.md) -- Toggle checkbox with label
-- [Input](input.md) -- Text input field
-- [Toggle](toggle.md) -- On/off switch
-- [Slider](slider.md) -- Range slider
-- [Select](select.md) -- Dropdown select (placeholder)
+- [COMPONENTS.md](../../COMPONENTS.md): the generated index of every type that implements `View`, grouped by category, with English names.
+- [Tutorial: components](../book/src/components.md) and [forms](../book/src/forms.md): guided material.
+- Gallery: live variants and a props inspector (`cargo run -p cvkg-gallery`).
 
-### Layout
-- [VStack](vstack.md) -- Vertical stack
-- [HStack](hstack.md) -- Horizontal stack
-- [FlexBox](flexbox.md) -- Flexible box layout
-- [Grid](grid.md) -- CSS Grid layout
-- [ScrollView](scrollview.md) -- Scrollable container
-- [Text](text.md) -- Text display
+## Forms
 
-### Data Display
-- [Progress](progress.md) -- Progress bar
-- [Spinner](spinner.md) -- Loading spinner
-- [Badge](badge.md) -- Status badge
+- [Button](Button.md): primary action button with variants
+- [Checkbox](Checkbox.md): toggle checkbox with label
+- [Input](Input.md): text input field
+- [Toggle](Toggle.md): on/off switch
+- [Slider](Slider.md): range slider
+- [Select](Select.md): dropdown select
 
-### Navigation
-- (Tabs, Breadcrumb, NavigationMenu, Menubar, Drawer, Accordion -- coming soon)
+## Layout
 
-### Overlays
-- (Tooltip, Dialog, Sheet, Toast, Popover, CommandPalette -- coming soon)
+- [VStack](VStack.md): vertical stack
+- [HStack](HStack.md): horizontal stack
+- [FlexBox](FlexBox.md): flexible box layout
+- [Grid](Grid.md): grid layout
+- [ScrollView](ScrollView.md): scrollable container
+- [Text](Text.md): text display
 
-### Animation
-- (TextAnimate, TypewriterEffect, NumberTicker, ShimmerButton -- coming soon)
+## Data display
 
-### Multimedia
-- (Audio, Video, Map -- coming soon)
+- [Progress](Progress.md): progress bar
+- [Spinner](Spinner.md): loading spinner
+- [Badge](Badge.md): status badge
 
-### Patterns
-- (Gallery, Login, Settings, Wizard -- coming soon)
+Other families (navigation, overlays, animation, multimedia, patterns) are covered by the generated index and the gallery. Add a page here only when it documents behavior the source comments cannot.

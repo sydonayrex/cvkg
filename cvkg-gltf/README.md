@@ -1,6 +1,6 @@
 # cvkg-gltf
 
-glTF 2.0 asset loader for CVKG — converts glTF scenes to CVKG `Mesh`, `Material3D`, `Transform3D`, and `Camera3D`.
+glTF 2.0 asset loader for CVKG: converts glTF scenes to CVKG `Mesh`, `Material3D`, `Transform3D`, and `Camera3D`.
 
 ## Purpose
 
@@ -36,39 +36,39 @@ graph TD
 
 ### Types
 
-- `Scene3D` — Top-level loaded scene
-  - `nodes: Vec<Node3D>` — Flattened node hierarchy
-  - `meshes: Vec<LoadedMesh>` — Mesh data with vertex attributes
-  - `textures: Vec<LoadedTexture>` — Image data and sampler info
-  - `materials: Vec<Material3D>` — CVKG PBR materials
-  - `cameras: Vec<Camera3D>` — Perspective/orthographic cameras
+- `Scene3D`: Top-level loaded scene
+  - `nodes: Vec<Node3D>`: Flattened node hierarchy
+  - `meshes: Vec<LoadedMesh>`: Mesh data with vertex attributes
+  - `textures: Vec<LoadedTexture>`: Image data and sampler info
+  - `materials: Vec<Material3D>`: CVKG PBR materials
+  - `cameras: Vec<Camera3D>`: Perspective/orthographic cameras
 
-- `Node3D` — Scene graph node
+- `Node3D`: Scene graph node
   - `name: String`
-  - `transform: Transform3D` — Local transform (from `cvkg_core`)
-  - `mesh: Option<usize>` — Index into `meshes`
-  - `material: Option<usize>` — Index into `materials`
-  - `camera: Option<usize>` — Index into `cameras`
-  - `children: Vec<usize>` — Indices into `nodes`
-  - `skin: Option<usize>` — Skeleton index (if skinned)
+  - `transform: Transform3D`: Local transform (from `cvkg_core`)
+  - `mesh: Option<usize>`: Index into `meshes`
+  - `material: Option<usize>`: Index into `materials`
+  - `camera: Option<usize>`: Index into `cameras`
+  - `children: Vec<usize>`: Indices into `nodes`
+  - `skin: Option<usize>`: Skeleton index (if skinned)
 
-- `LoadedMesh` — GPU-ready mesh data
-  - `primitives: Vec<MeshPrimitive>` — Each with attributes, indices, material index
-  - `bounds: AABB` — Axis-aligned bounding box
+- `LoadedMesh`: GPU-ready mesh data
+  - `primitives: Vec<MeshPrimitive>`: Each with attributes, indices, material index
+  - `bounds: AABB`: Axis-aligned bounding box
 
-- `LoadedTexture` — Image data
-  - `data: Vec<u8>` — Raw pixel data (RGBA8, sRGB)
+- `LoadedTexture`: Image data
+  - `data: Vec<u8>`: Raw pixel data (RGBA8, sRGB)
   - `width: u32`, `height: u32`
-  - `format: TextureFormat` — Enum: `R8`, `RG8`, `RGBA8`, `sRGB`
+  - `format: TextureFormat`: Enum: `R8`, `RG8`, `RGBA8`, `sRGB`
 
-- `MeshPrimitive` — Single draw call
-  - `attributes: MeshAttributes` — Position, normal, tangent, texcoord, color, joints, weights
+- `MeshPrimitive`: Single draw call
+  - `attributes: MeshAttributes`: Position, normal, tangent, texcoord, color, joints, weights
   - `indices: Option<Vec<u32>>`
   - `material: Option<usize>`
 
 ### Functions
 
-- `load_gltf(path: &str) -> Result<Scene3D, anyhow::Error>` — Load from file (`.gltf` or `.glb`)
+- `load_gltf(path: &str) -> Result<Scene3D, anyhow::Error>`: Load from file (`.gltf` or `.glb`)
 
 ## Usage example
 
@@ -104,13 +104,13 @@ for mesh in &scene.meshes {
 
 ## Edge cases and limitations
 
-- **No skeletal animation playback** — Joint matrices and weights are loaded but not animated
-- **No morph targets** — glTF morph targets are ignored
-- **Texture formats** — Only loads base color, normal, metallic-roughness, occlusion, emissive maps. Other channels ignored.
-- **No Draco compression support** — Requires uncompressed glTF/GLB
-- **No KHR_lights_punctual** — Light data not yet mapped to `cvkg-render-3d::Light`
-- **Material conversion** — glTF specular/glossiness workflow not supported (only metallic/roughness)
-- **Large files** — Entire file loaded into memory; no streaming
+- **No skeletal animation playback**: Joint matrices and weights are loaded but not animated
+- **No morph targets**: glTF morph targets are ignored
+- **Texture formats**: Only loads base color, normal, metallic-roughness, occlusion, emissive maps. Other channels ignored.
+- **No Draco compression support**: Requires uncompressed glTF/GLB
+- **No KHR_lights_punctual**: Light data not yet mapped to `cvkg-render-3d::Light`
+- **Material conversion**: glTF specular/glossiness workflow not supported (only metallic/roughness)
+- **Large files**: Entire file loaded into memory; no streaming
 
 ## Build flags / features
 
@@ -119,3 +119,9 @@ No Cargo features. All dependencies mandatory.
 - `gltf` = 1.4 (glTF parsing)
 - `cvkg-core` = Target types
 - `anyhow` = Error handling
+
+## Testing
+
+```bash
+cargo test -p cvkg-gltf
+```

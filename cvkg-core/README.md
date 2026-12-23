@@ -6,13 +6,13 @@
 
 The crate provides:
 
-- The `View` trait — the composable building block for all UI elements
-- The `Renderer` trait — the abstract drawing backend interface
-- `State<T>` and `Binding<T>` — reactive state management with STM-backed transactions
-- `Color`, `Rect`, `Size`, `SizeProposal` — geometric and color primitives
-- `KvasirId` — process-unique identity type shared across scene, VDOM, and flow crates
-- `LayoutCache` and `LayoutView` — layout engine integration
-- `AnyView`, `MemoView`, `ModifiedView<V, M>` — type erasure, memoization, and modifier composition
+- The `View` trait: the composable building block for all UI elements
+- The `Renderer` trait: the abstract drawing backend interface
+- `State<T>` and `Binding<T>`: reactive state management with STM-backed transactions
+- `Color`, `Rect`, `Size`, `SizeProposal`: geometric and color primitives
+- `KvasirId`: process-unique identity type shared across scene, VDOM, and flow crates
+- `LayoutCache` and `LayoutView`: layout engine integration
+- `AnyView`, `MemoView`, `ModifiedView<V, M>`: type erasure, memoization, and modifier composition
 
 ## Boundaries
 
@@ -85,7 +85,7 @@ Reverse dependents (crates that depend on `cvkg-core`): `cvkg`, `cvkg-scene`, `c
 
 ### Core traits
 
-**`View`** — the composable UI building block. Every view has a `Body` type, a `body()` method, and a `render()` method. Primitive views use `Never` as `Body` and register paint commands directly. The trait provides default modifier methods (`background`, `padding`, `opacity`, `frame`, `flex`, `border`, `elevation`, `on_click`, etc.) that wrap `self` in `ModifiedView<Self, M>`.
+**`View`**: the composable UI building block. Every view has a `Body` type, a `body()` method, and a `render()` method. Primitive views use `Never` as `Body` and register paint commands directly. The trait provides default modifier methods (`background`, `padding`, `opacity`, `frame`, `flex`, `border`, `elevation`, `on_click`, etc.) that wrap `self` in `ModifiedView<Self, M>`.
 
 ```rust
 pub trait View: Sized + Send {
@@ -111,7 +111,7 @@ pub trait View: Sized + Send {
 }
 ```
 
-**`Renderer`** — the abstract rendering backend. Requires `ElapsedTime + Send`. Provides methods for filled/stroked shapes, text, images, glass materials, squircles, focus rings, 3D cubes, and polygons. Default implementations are provided for most methods; backends override the ones they support.
+**`Renderer`**: the abstract rendering backend. Requires `ElapsedTime + Send`. Provides methods for filled/stroked shapes, text, images, glass materials, squircles, focus rings, 3D cubes, and polygons. Default implementations are provided for most methods; backends override the ones they support.
 
 ```rust
 pub trait Renderer: ElapsedTime + Send {
@@ -150,7 +150,7 @@ pub trait Renderer: ElapsedTime + Send {
 }
 ```
 
-**`ViewModifier`** — the modifier protocol. Each modifier wraps a `View` into a `ModifiedView<V, M>` and can intercept rendering, layout proposals, and size transformations.
+**`ViewModifier`**: the modifier protocol. Each modifier wraps a `View` into a `ModifiedView<V, M>` and can intercept rendering, layout proposals, and size transformations.
 
 ```rust
 pub trait ViewModifier: Send + Clone {
@@ -168,7 +168,7 @@ pub trait ViewModifier: Send + Clone {
 }
 ```
 
-**`LayoutView`** — for views that participate in the layout engine.
+**`LayoutView`**: for views that participate in the layout engine.
 
 ```rust
 pub trait LayoutView: Send {
@@ -301,28 +301,28 @@ let erased = view.erase();
 
 ## Use cases
 
-- **Declarative UI composition** — Build view trees using the `View` trait and modifier chain. Every UI element from a text label to a navigation controller is a `View`.
-- **Cross-platform rendering** — Implement `Renderer` once per backend (native, GPU, software, WASM). The trait provides default no-op implementations for most methods so backends only override what they support.
-- **Reactive state management** — Use `State<T>` for shared mutable state with lock-free reads, STM-backed multi-field transactions (native), conflict resolution, and subscriber notifications.
-- **Type erasure** — Use `AnyView` (via `view.erase()`) when you need to store heterogeneous views in a collection or pass them across API boundaries.
-- **Memoization** — Wrap expensive subtrees in `MemoView::new(id, data_hash, || view)` to skip re-rendering when data hasn't changed.
-- **Accessibility** — Implement `aria_properties()` on your views and use `FocusManager` for keyboard navigation. The `AriaRole` enum covers all WCAG 2.1 roles.
-- **Layout** — Implement `LayoutView` for custom layout containers. Use `LayoutCache` for caching, budget enforcement, and transition tracking.
-- **Shared element transitions** — Use `bifrost_bridge(id)` modifier to mark views that should animate geometry across view hierarchy changes.
+- **Declarative UI composition**: Build view trees using the `View` trait and modifier chain. Every UI element from a text label to a navigation controller is a `View`.
+- **Cross-platform rendering**: Implement `Renderer` once per backend (native, GPU, software, WASM). The trait provides default no-op implementations for most methods so backends only override what they support.
+- **Reactive state management**: Use `State<T>` for shared mutable state with lock-free reads, STM-backed multi-field transactions (native), conflict resolution, and subscriber notifications.
+- **Type erasure**: Use `AnyView` (via `view.erase()`) when you need to store heterogeneous views in a collection or pass them across API boundaries.
+- **Memoization**: Wrap expensive subtrees in `MemoView::new(id, data_hash, || view)` to skip re-rendering when data hasn't changed.
+- **Accessibility**: Implement `aria_properties()` on your views and use `FocusManager` for keyboard navigation. The `AriaRole` enum covers all WCAG 2.1 roles.
+- **Layout**: Implement `LayoutView` for custom layout containers. Use `LayoutCache` for caching, budget enforcement, and transition tracking.
+- **Shared element transitions**: Use `bifrost_bridge(id)` modifier to mark views that should animate geometry across view hierarchy changes.
 
 ## Edge cases and limitations
 
-- **`Never` is uninhabitable** — Primitive views use `Never` as their `Body` type. Calling `body()` on them is `unreachable!()`. This is a compile-time guarantee enforced by the type system, not a runtime check.
-- **`State<T>` requires `T: Clone + Send + Sync + 'static`** — The `Clone` bound is needed because `get()` returns a fresh copy. The `'static` bound is required for subscriber storage.
-- **STM transactions are native-only** — On `wasm32`, `State::set()` and `State::mutate()` fall back to `ArcSwap`-only updates without atomic multi-field coordination. `transact_pair` is not available on WASM.
-- **`Binding<T>` does not own subscribers** — It is a lightweight handle derived from `State<T>`. Subscribers are attached to the `State`, not the `Binding`.
-- **`AnyView` requires `Clone`** — Type erasure via `erase()` requires `Self: Clone + 'static` because `ErasedView::clone_box` needs to clone the inner value.
-- **`View` types must be `Send` but not `Sync`** — This enables safe multi-threaded layout passes but means views cannot be shared between threads via `&dyn View`.
-- **`changed()` defaults to `true`** — For backward compatibility, `View::changed()` and `LayoutView::changed()` return `true` by default. Override to return `false` for static subtrees to enable incremental skip in the VDOM and layout engine.
-- **`view_id()` defaults to `None`** — Anonymous views return `None`. Return `Some(id)` for stable identity across VDOM rebuilds, enabling handler survival and incremental patch generation.
-- **Renderer default implementations are no-ops or fallbacks** — Most `Renderer` methods have default implementations (e.g., `fill_squircle` falls back to `fill_rounded_rect`). Backends must override methods to get correct behavior.
-- **No feature flags** — `cvkg-core` has no Cargo features. All functionality is always enabled.
-- **No environment variables** — The crate reads no environment variables at build time or runtime.
+- **`Never` is uninhabitable**: Primitive views use `Never` as their `Body` type. Calling `body()` on them is `unreachable!()`. This is a compile-time guarantee enforced by the type system, not a runtime check.
+- **`State<T>` requires `T: Clone + Send + Sync + 'static`**: The `Clone` bound is needed because `get()` returns a fresh copy. The `'static` bound is required for subscriber storage.
+- **STM transactions are native-only**: On `wasm32`, `State::set()` and `State::mutate()` fall back to `ArcSwap`-only updates without atomic multi-field coordination. `transact_pair` is not available on WASM.
+- **`Binding<T>` does not own subscribers**: It is a lightweight handle derived from `State<T>`. Subscribers are attached to the `State`, not the `Binding`.
+- **`AnyView` requires `Clone`**: Type erasure via `erase()` requires `Self: Clone + 'static` because `ErasedView::clone_box` needs to clone the inner value.
+- **`View` types must be `Send` but not `Sync`**: This enables safe multi-threaded layout passes but means views cannot be shared between threads via `&dyn View`.
+- **`changed()` defaults to `true`**: For backward compatibility, `View::changed()` and `LayoutView::changed()` return `true` by default. Override to return `false` for static subtrees to enable incremental skip in the VDOM and layout engine.
+- **`view_id()` defaults to `None`**: Anonymous views return `None`. Return `Some(id)` for stable identity across VDOM rebuilds, enabling handler survival and incremental patch generation.
+- **Renderer default implementations are no-ops or fallbacks**: Most `Renderer` methods have default implementations (e.g., `fill_squircle` falls back to `fill_rounded_rect`). Backends must override methods to get correct behavior.
+- **No feature flags**: `cvkg-core` has no Cargo features. All functionality is always enabled.
+- **No environment variables**: The crate reads no environment variables at build time or runtime.
 
 ## Build flags / features / env vars
 
@@ -330,5 +330,11 @@ let erased = view.erase();
 
 Platform-specific dependencies are handled via standard Cargo target filters:
 
-- `cfg(not(target_arch = "wasm32"))` — `stm` (software transactional memory), `rfd` (native file dialogs)
-- `cfg(target_arch = "wasm32")` — `wasm-bindgen`, `wasm-bindgen-futures`, `js-sys`, `getrandom` (with `wasm_js` feature)
+- `cfg(not(target_arch = "wasm32"))`: `stm` (software transactional memory), `rfd` (native file dialogs)
+- `cfg(target_arch = "wasm32")`: `wasm-bindgen`, `wasm-bindgen-futures`, `js-sys`, `getrandom` (with `wasm_js` feature)
+
+## Testing
+
+```bash
+cargo test -p cvkg-core
+```

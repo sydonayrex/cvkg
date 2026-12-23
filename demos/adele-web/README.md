@@ -6,7 +6,7 @@ Web design system explorer built on CVKG with WebGPU/WASM.
 
 Intended to demonstrate CVKG component rendering in a browser via WebGPU (design system explorer / matrix comparison layout).
 
-**Current state (verified 2026-11-21 in Chromium 158 on an RTX 4070):** the crate compiles to wasm, `index.html` loads the module, and `#[wasm_bindgen(start)] main()` installs the panic hook/logger, runs the P1-4 capability probe, then paints a frame with the real **WebGPU** renderer (`GpuRenderer::forge_headless` → `ImageData` blit), falling back to the software renderer if WebGPU fails. The shipped page produced zero console errors and a full stylized frame (panels, accent bars, bloom/glow). Input, hit testing, a small accessibility tree and a repaint loop were added later — see the sections below. The WebGPU-specific bugs found and fixed during verification are listed in `docs/platform/webkit-compatibility.md` §7. Do not read this as a complete CVKG web GUI.
+**Current state (verified 2026-11-21 in Chromium 158 on an RTX 4070):** the crate compiles to wasm, `index.html` loads the module, and `#[wasm_bindgen(start)] main()` installs the panic hook/logger, runs the P1-4 capability probe, then paints a frame with the real **WebGPU** renderer (`GpuRenderer::forge_headless` → `ImageData` blit), falling back to the software renderer if WebGPU fails. The shipped page produced zero console errors and a full stylized frame (panels, accent bars, bloom/glow). Input, hit testing, a small accessibility tree and a repaint loop were added later: see the sections below. The WebGPU-specific bugs found and fixed during verification are listed in `docs/platform/webkit-compatibility.md` §7. Do not read this as a complete CVKG web GUI.
 
 ## Boundaries
 
@@ -39,7 +39,7 @@ wasm-pack build --target web
 
 - the canvas is focusable (`tabindex=0`) and has an accessible name;
 - `keydown` keys are normalized through `cvkg_core::normalize_key_name` and
-  modifiers are captured into `KeyModifiers` — `KeyA` → `a`, `ArrowDown` stays
+  modifiers are captured into `KeyModifiers`: `KeyA` → `a`, `ArrowDown` stays
   `ArrowDown` so component handlers keep matching;
 - normalized key/modifier/shortcut state is exposed via
   `input_state_json_js()` for browser tests;
@@ -174,7 +174,7 @@ point for manual testing.
 
 1. Build and serve locally: `cd demos/adele-web && wasm-pack build --target
    web`, then serve `pkg/` over `http://localhost` (a secure context is
-   required for the clipboard calls). See the build-status caveat below — the
+   required for the clipboard calls). See the build-status caveat below: the
    full wasm build is currently blocked upstream.
 2. Open the page in Safari, and/or drive WebKit via Playwright
    (`browserType.webkit.launch()`).
@@ -183,7 +183,7 @@ point for manual testing.
    `data-cvkg-a11y-spike="1"` containing the live region and textarea.
 4. Turn on VoiceOver (Cmd+F5 on macOS) and use the rotor / Tab to reach the
    mirrored nodes; the live-region announcement should be spoken. This has
-   **not** been run by the spike author — you must check it yourself.
+   **not** been run by the spike author: you must check it yourself.
 5. Click/focus the hidden textarea and type with a Japanese or Chinese IME;
    confirm `compositionstart` / `compositionupdate` / `compositionend` and the
    resulting `TextChanged` appear in the console (via the `log` facade).
@@ -209,7 +209,7 @@ point for manual testing.
 
 ### Follow-up work (not in this spike)
 
-1. ~~Fix the upstream `cvkg-render-gpu` wasm `Send + Sync` failure~~ — resolved;
+1. ~~Fix the upstream `cvkg-render-gpu` wasm `Send + Sync` failure~~: resolved;
    `cargo check --target wasm32-unknown-unknown` and `wasm-pack build` now pass.
 2. Run the Safari/WebKit + VoiceOver manual matrix and record results.
 3. Replace the hand-authored tree with nodes fed by render/scene data (real
@@ -225,8 +225,8 @@ point for manual testing.
 `src/capability_probe.rs` adds a small, honest browser-level capability check
 that the web demo previously lacked (the WGSL variants are compile-time `cfg`,
 not runtime detection). `main()` in `src/lib.rs` calls the probe at startup,
-logs the result through the existing `log` facade, and — only when neither API
-is found — inserts a visible `<div role="alert">` into the DOM with the message
+logs the result through the existing `log` facade, and: only when neither API
+is found: inserts a visible `<div role="alert">` into the DOM with the message
 "This demo needs WebGPU or WebGL2; your browser/WebKit configuration is
 unsupported." The notice is idempotent (`id="cvkg-unsupported-notice"`) and is
 never `display:none`, so it stays perceivable. The canvas and the P1-3 a11y
@@ -258,7 +258,7 @@ available" values so host `cargo check` works.
 - **No automatic retry** or localisation of the message.
 
 WebKit/Safari runtime verification (Safari 26/18/iOS, disabling WebGPU and
-WebGL2 separately, VoiceOver inspection) remains **manual and outstanding** —
+WebGL2 separately, VoiceOver inspection) remains **manual and outstanding** : 
 see `docs/platform/webkit-compatibility.md`. Record results in that document's
 matrix; do not treat any cell as tested until someone actually runs it.
 
@@ -275,5 +275,11 @@ matrix; do not treat any cell as tested until someone actually runs it.
   whole demo builds for wasm, nor that the probe behaves correctly in a real
   browser.
 - `Cargo.toml` changed only to add the `js-sys` dependency (needed for
-  `Reflect`). No new `web-sys` features were required — `Window`, `Document`,
+  `Reflect`). No new `web-sys` features were required: `Window`, `Document`,
   `Navigator`, `HtmlCanvasElement`, `Element` and `Node` were already enabled.
+
+## Testing
+
+```bash
+cargo test -p adele-web-demo
+```

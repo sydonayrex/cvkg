@@ -4,7 +4,7 @@ A component gallery browser demo application for the CVKG UI framework. It rende
 
 ## Overview
 
-`cvkg-gallery` is a binary crate that showcases the components provided by the `cvkg` and `cvkg-components` crates. It is intended as a visual reference and development aid — not as a library.
+`cvkg-gallery` is a binary crate that showcases the components provided by the `cvkg` and `cvkg-components` crates. It is intended as a visual reference and development aid: not as a library.
 
 ### Component categories
 
@@ -25,7 +25,7 @@ Selecting a component in the sidebar renders a live preview in the detail panel 
 | Crate              | Source    | Features   |
 |--------------------|-----------|------------|
 | `cvkg`             | workspace | `native`   |
-| `cvkg-components`  | workspace | —          |
+| `cvkg-components`  | workspace |:          |
 
 ## Usage
 
@@ -46,12 +46,18 @@ This launches a native window via `cvkg::native::NativeRenderer` with the galler
 
 ## Architecture
 
-- **`GalleryEntry`** — a static descriptor for each component (name, category, render function).
-- **`GalleryState`** — holds the component catalog and the currently selected index.
-- **`GalleryApp`** — implements `View`, producing an `HStack` with a sidebar (`VStack` of buttons grouped by category) and a detail panel that renders the selected component.
-- **`main()`** — starts the native renderer with `GalleryApp`.
+- **`GalleryEntry`**: a static descriptor for each component (name, category, render function).
+- **`GalleryState`**: holds the component catalog and the currently selected index.
+- **`GalleryApp`**: implements `View`, producing an `HStack` with a sidebar (`VStack` of buttons grouped by category) and a detail panel that renders the selected component.
+- **`main()`**: starts the native renderer with `GalleryApp`.
 
 ## Notes
 
 - This crate is not depended on by any other workspace crate.
 - Some entries (Select, Tabs, Tooltip) are placeholder text and do not yet render live component previews.
+
+## Testing
+
+```bash
+cargo test -p cvkg-gallery
+```

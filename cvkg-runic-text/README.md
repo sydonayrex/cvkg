@@ -4,7 +4,7 @@ Text shaping, layout, and rasterization engine for the CVKG UI framework. Wraps 
 
 ## Boundaries
 
-cvkg-runic-text owns everything between "raw font bytes" and "positioned glyphs ready to draw." It does not manage GPU textures, render pipelines, or scene graphs — those are handled by downstream crates (cvkg-render-gpu, cvkg-render-native, cvkg-render-software). It does not parse HTML or Markdown; callers must supply structured `TextSpan` input.
+cvkg-runic-text owns everything between "raw font bytes" and "positioned glyphs ready to draw." It does not manage GPU textures, render pipelines, or scene graphs: those are handled by downstream crates (cvkg-render-gpu, cvkg-render-native, cvkg-render-software). It does not parse HTML or Markdown; callers must supply structured `TextSpan` input.
 
 ## Dependency graph
 
@@ -81,7 +81,7 @@ graph LR
 | `path` | Text-on-path layout |
 | `span` | Text span and paragraph structures |
 | `layout` | Text layout (word wrap, alignment, selection rects, hit testing) |
-| `engine` | Main `TextEngine` — owns font database, cache, and shaping pipeline |
+| `engine` | Main `TextEngine`: owns font database, cache, and shaping pipeline |
 
 ## Usage example
 
@@ -119,24 +119,30 @@ fn main() -> Result<(), ShapingError> {
 
 ## Use cases
 
-- **UI text rendering** — primary text backend for cvkg-components labels, buttons, and text fields
-- **BiDi text** — mixed left-to-right and right-to-left scripts via unicode-bidi
-- **Variable fonts** — OpenType variable axis control through `FontAxisInfo` / `VariableAxis`
-- **Text on paths** — curve-following text via `TextPath` and `LayoutBoundary`
-- **Emoji rendering** — color emoji segmentation and rasterization
-- **MSDF glyph atlases** — precomputed multi-channel distance fields for GPU-scalable text
-- **Subpixel rendering** — LCD subpixel positioning for crisp text on standard displays
-- **Hit testing & selection** — cursor positioning and selection rectangle computation from pixel coordinates
+- **UI text rendering**: primary text backend for cvkg-components labels, buttons, and text fields
+- **BiDi text**: mixed left-to-right and right-to-left scripts via unicode-bidi
+- **Variable fonts**: OpenType variable axis control through `FontAxisInfo` / `VariableAxis`
+- **Text on paths**: curve-following text via `TextPath` and `LayoutBoundary`
+- **Emoji rendering**: color emoji segmentation and rasterization
+- **MSDF glyph atlases**: precomputed multi-channel distance fields for GPU-scalable text
+- **Subpixel rendering**: LCD subpixel positioning for crisp text on standard displays
+- **Hit testing & selection**: cursor positioning and selection rectangle computation from pixel coordinates
 
 ## Edge cases and limitations
 
-- **No system font access in `new_light()`** — `TextEngine::new_light()` skips fontdb system discovery; use `TextEngine::new()` for full system font enumeration
-- **Font validation is shallow** — `load_font_bytes` only checks the 4-byte SFNT header; malformed fonts that pass the header check may still fail during shaping
-- **Cache key determinism** — the LRU cache key is derived from text content, style, and font; identical inputs must produce identical cache keys across runs, but hash collisions are theoretically possible
-- **BiDi performance** — shaping is done per-run after BiDi resolution; very long paragraphs with many direction changes may see measurable overhead
-- **No async** — all shaping and layout is synchronous; callers must manage their own threading for large documents
-- **Test engine is shared** — `test_engine()` returns a global `Arc<TextEngine>`; mutations in one test affect all others
+- **No system font access in `new_light()`**: `TextEngine::new_light()` skips fontdb system discovery; use `TextEngine::new()` for full system font enumeration
+- **Font validation is shallow**: `load_font_bytes` only checks the 4-byte SFNT header; malformed fonts that pass the header check may still fail during shaping
+- **Cache key determinism**: the LRU cache key is derived from text content, style, and font; identical inputs must produce identical cache keys across runs, but hash collisions are theoretically possible
+- **BiDi performance**: shaping is done per-run after BiDi resolution; very long paragraphs with many direction changes may see measurable overhead
+- **No async**: all shaping and layout is synchronous; callers must manage their own threading for large documents
+- **Test engine is shared**: `test_engine()` returns a global `Arc<TextEngine>`; mutations in one test affect all others
 
 ## Build flags / features / env vars
 
 This crate defines no custom `[features]` in Cargo.toml. All dependencies are always enabled. No environment variables are consulted at build time or runtime.
+
+## Testing
+
+```bash
+cargo test -p cvkg-runic-text
+```

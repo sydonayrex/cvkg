@@ -1,8 +1,7 @@
 # cvkg-certification
 
 ## Purpose
-
-Finding #9 from the crosscrate audit: testing was crate-focused, not platform-focused. The critical missing certification paths are Scene → Layout → Render, Scene → Animation → Render, Flow → Scene → Render, and Theme → Layout → Render. This crate provides the framework and reference implementations for those cross-crate certification suites.
+Cross-crate certification for CVKG. It provides the check and suite model plus the integration paths that per-crate unit tests cannot cover: Scene to Layout to Render, Scene to Animation to Render, Flow to Scene to Render, and Theme to Layout to Render.
 
 ## Boundaries
 
@@ -113,3 +112,9 @@ fn full_pipeline_cert() {
 
 - **Features**: none.
 - **Environment variables**: none. The crate uses the `log` crate for report output; configure your logger (e.g. `env_logger`) externally.
+
+## Testing
+
+```bash
+cargo test -p cvkg-certification
+```

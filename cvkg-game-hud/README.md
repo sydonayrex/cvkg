@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Game-specific HUD components for CVKG. Provides `HealthBar`, `ManaBar`, `CooldownIndicator`, `DamageNumber`, and `Minimap` — each a thin composition of existing primitives (`Progress`, `Text`, `ZStack`) from `cvkg-components` and `cvkg-core`.
+Game-specific HUD components for CVKG. Provides `HealthBar`, `ManaBar`, `CooldownIndicator`, `DamageNumber`, and `Minimap`: each a thin composition of existing primitives (`Progress`, `Text`, `ZStack`) from `cvkg-components` and `cvkg-core`.
 
 ## Boundaries
 
@@ -57,9 +57,15 @@ let minimap = Minimap::new().size(150.0);
 - `HealthBar` and `ManaBar` clamp the fill ratio to `[0.0, 1.0]`; negative or overflow values are not rendered beyond the bar bounds.
 - `CooldownIndicator` opacity reaches zero when `remaining` is 0; the element becomes invisible rather than disappearing from the view tree.
 - `DamageNumber` has no built-in animation or lifetime management; the caller must handle fade-out and repositioning.
-- `Minimap` is a static placeholder — it renders a blank rounded rectangle with no map data, entities, or camera viewport.
+- `Minimap` is a static placeholder: it renders a blank rounded rectangle with no map data, entities, or camera viewport.
 - All components use fixed colors except `HealthBar` (configurable via `colors()`) and `DamageNumber` (configurable via `color()` / `heal()`).
 
 ## Build flags / features / env vars
 
 None. This crate has no Cargo features and no environment-variable configuration.
+
+## Testing
+
+```bash
+cargo test -p cvkg-game-hud
+```

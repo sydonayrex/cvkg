@@ -36,8 +36,8 @@ No other workspace crates depend on `cvkg-telemetry`.
 | Variant | Fields | Category |
 |---|---|---|
 | `ContrastFailure` | `element: String`, `apca_lc: f32`, `foreground: [f32; 4]`, `background: [f32; 4]` | Accessibility |
-| `ReducedTransparencyEnabled` | — | Accessibility |
-| `ReducedMotionEnabled` | — | Accessibility |
+| `ReducedTransparencyEnabled` |: | Accessibility |
+| `ReducedMotionEnabled` |: | Accessibility |
 | `FrameBudgetExceeded` | `frame_time_ms: f32`, `budget_ms: f32` | Performance |
 | `GlassElementRendered` | `blur_radius: f32`, `rect_area: f32` | Informational |
 | `SmallTouchTarget` | `element: String`, `width: f32`, `height: f32` | Accessibility |
@@ -45,9 +45,9 @@ No other workspace crates depend on `cvkg-telemetry`.
 
 ### `TelemetryEvent` methods
 
-- `fn description(&self) -> String` — human-readable summary
-- `fn is_accessibility_issue(&self) -> bool` — true for contrast, motion, transparency, touch-target, and focus-ring variants
-- `fn is_performance_issue(&self) -> bool` — true only for `FrameBudgetExceeded`
+- `fn description(&self) -> String`: human-readable summary
+- `fn is_accessibility_issue(&self) -> bool`: true for contrast, motion, transparency, touch-target, and focus-ring variants
+- `fn is_performance_issue(&self) -> bool`: true only for `FrameBudgetExceeded`
 
 ### `Telemetry` methods
 
@@ -112,7 +112,7 @@ When the `telemetry` feature is disabled, the macros compile to no-ops and the `
 - `clear()` empties the event vec but does **not** reset `frame_count`, `glass_element_count`, `contrast_failure_count`, or `budget_exceeded_count`.
 - `average_fps()` returns `0.0` if called immediately (elapsed time ≈ 0).
 - `record_frame()` hardcodes the 16 ms budget; it is not configurable.
-- Events are stored in a `Vec` with no upper bound — long-running sessions will accumulate memory.
+- Events are stored in a `Vec` with no upper bound: long-running sessions will accumulate memory.
 - The crate has no async support; all methods are synchronous.
 - `log_summary` writes to stderr only; there is no pluggable logger.
 
@@ -129,4 +129,10 @@ Enable in `Cargo.toml`:
 ```toml
 [dependencies]
 cvkg-telemetry = { path = "../cvkg-telemetry", features = ["telemetry"] }
+```
+
+## Testing
+
+```bash
+cargo test -p cvkg-telemetry
 ```

@@ -4,7 +4,7 @@ CLI tool, dev server, and hot-reload orchestrator for the CVKG framework.
 
 ## Boundaries
 
-cvkg-cli is the outer shell: it parses commands, loads config, starts servers, and orchestrates pipelines. It does not implement the rendering engine, layout system, or animation solvers — those live in `cvkg-core`, `cvkg-physics`, and `cvkg-anim`. Downstream crates (e.g. `cvkg-webkit-server`) depend on cvkg-cli for the dev server, scaffolding API, and token export.
+cvkg-cli is the outer shell: it parses commands, loads config, starts servers, and orchestrates pipelines. It does not implement the rendering engine, layout system, or animation solvers: those live in `cvkg-core`, `cvkg-physics`, and `cvkg-anim`. Downstream crates (e.g. `cvkg-webkit-server`) depend on cvkg-cli for the dev server, scaffolding API, and token export.
 
 ## Dependency graph
 
@@ -126,3 +126,9 @@ The crate produces a single binary `cvkg` from `src/main.rs`.
 ### Cargo features
 
 This crate defines no optional features. All dependencies are always enabled.
+
+## Testing
+
+```bash
+cargo test -p cvkg-cli
+```
