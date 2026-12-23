@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 // =============================================================================
 // FOCUS MANAGEMENT
@@ -48,7 +48,7 @@ impl FocusTrap {
 }
 
 /// Manages focus order, Tab/Shift+Tab navigation, and focus traps.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct FocusManager {
     order: Vec<FocusableId>,
     order_set: HashSet<FocusableId>,
@@ -138,12 +138,54 @@ impl FocusManager {
         self.traps.len()
     }
 
+    /// Capture the current focus state as a restorable cookie.
+    ///
+    /// Use before opening a popup/modal; call [`FocusManager::restore_focus`]
+    /// when it closes. The cookie is inert data — it stays valid even if
+    /// elements are unregistered in the meantime (restore then fails
+    /// gracefully instead of panicking).
+    pub fn save_focus(&self) -> FocusCookie {
+        FocusCookie {
+            focused: self.focused.clone(),
+        }
+    }
+
+    /// Restore focus from a [`FocusCookie`] captured with [`FocusManager::save_focus`].
+    ///
+    /// Returns `true` when the saved element is still focusable and focus was
+    /// restored; `false` when it was unregistered (focus is left unchanged
+    /// rather than forcing focus onto a dead element).
+    pub fn restore_focus(&mut self, cookie: FocusCookie) -> bool {
+        match cookie.focused {
+            Some(id) => {
+                let focusable =
+                    self.order.contains(&id) || self.traps.iter().any(|t| t.order.contains(&id));
+                if focusable {
+                    self.focused = Some(id);
+                    true
+                } else {
+                    false
+                }
+            }
+            None => {
+                self.focused = None;
+                true
+            }
+        }
+    }
+
     fn effective_order(&self) -> &[FocusableId] {
         self.traps
             .last()
             .map(|t| t.order.as_slice())
             .unwrap_or(&self.order)
     }
+}
+
+/// Opaque, serializable snapshot of focus state for save/restore.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FocusCookie {
+    focused: Option<FocusableId>,
 }
 
 static NEXT_FOCUS_ID: AtomicU64 = AtomicU64::new(1);

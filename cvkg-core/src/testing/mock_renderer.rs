@@ -1,6 +1,5 @@
 //! MockRenderer -- test double that records all draw calls.
 
-use crate::Renderer;
 use crate::renderer::RendererCore;
 use crate::renderer::{
     Renderer3D, RendererAccessibility, RendererBerserker, RendererClipping, RendererCompute,
@@ -9,7 +8,11 @@ use crate::renderer::{
     RendererTelemetry, RendererText, RendererTransforms, RendererVDOM, RendererVectorGraphics,
     RendererVolumetric, RendererZIndex,
 };
+use crate::Renderer;
 use crate::*;
+
+/// Boxed event handler type used by [`MockRenderer`].
+pub type HandlerBox = std::sync::Arc<dyn Fn(Event) + Send + Sync>;
 
 /// A recorded draw call from MockRenderer.
 #[derive(Debug, Clone, PartialEq)]
@@ -82,14 +85,44 @@ pub enum DrawCall {
     },
 }
 
-/// A test renderer that records all draw calls.
+/// A test renderer that records all draw calls and registered event handlers.
 pub struct MockRenderer {
     pub calls: Vec<DrawCall>,
+    /// Handlers registered during render, keyed by event name.
+    pub handlers: Vec<(String, HandlerBox)>,
 }
 
 impl MockRenderer {
     pub fn new() -> Self {
-        Self { calls: Vec::new() }
+        Self {
+            calls: Vec::new(),
+            handlers: Vec::new(),
+        }
+    }
+
+    /// Deliver `event` to every handler registered for its event name.
+    ///
+    /// Returns the number of handlers that ran. Use after `render()` to
+    /// simulate user interaction (pointer/keyboard) against component
+    /// handlers.
+    pub fn dispatch(&self, event: Event) -> usize {
+        let name = event.name();
+        let mut ran = 0;
+        for (et, h) in self.handlers.iter() {
+            if et == name {
+                h(event.clone());
+                ran += 1;
+            }
+        }
+        ran
+    }
+
+    /// Handlers registered for a given event name.
+    pub fn handler_count(&self, event_name: &str) -> usize {
+        self.handlers
+            .iter()
+            .filter(|(et, _)| et == event_name)
+            .count()
     }
 
     pub fn vnode_count(&self) -> usize {
@@ -397,7 +430,9 @@ impl Renderer for MockRenderer {
         renderer_trait::Renderer::push_vnode(self, rect, name);
     }
     fn pop_vnode(&mut self) {}
-    fn register_handler(&mut self, _et: &str, _h: std::sync::Arc<dyn Fn(Event) + Send + Sync>) {}
+    fn register_handler(&mut self, et: &str, h: std::sync::Arc<dyn Fn(Event) + Send + Sync>) {
+        self.handlers.push((et.to_string(), h));
+    }
     fn set_z_index(&mut self, _z: f32) {}
     fn get_z_index(&self) -> f32 {
         0.0

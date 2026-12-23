@@ -184,6 +184,10 @@ path = "tests/input_parity.rs"
 name = "view_english_aliases"
 path = "tests/view_english_aliases.rs"
 
+[[test]]
+name = "focus_graph"
+path = "tests/focus_graph.rs"
+
 [dev-dependencies]
 proptest = { workspace = true }
 
