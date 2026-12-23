@@ -330,25 +330,51 @@ impl View for MessageList {
             }
         }
 
-        // Layout-measured heights (wrap by measured text width).
+        // Layout-measured heights with persistent cache (width + content hash).
         let text_w = (rect.width - 48.0).max(40.0);
-        let mut measure_h = |txt: &str| -> f32 {
-            let mut lines = 1usize;
-            let mut line = String::new();
-            for word in txt.split_whitespace() {
-                let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-                if renderer.measure_text(&candidate, 13.0).0 > text_w && !line.is_empty() {
-                    lines += 1;
-                    line = word.to_string();
-                } else {
-                    line = candidate;
-                }
+        fn hash_msg(role: &str, s: &str) -> u64 {
+            let mut h: u64 = 1469598103934665603;
+            for b in role.as_bytes().iter().chain([b'|'].iter()).chain(s.as_bytes().iter()) {
+                h ^= *b as u64;
+                h = h.wrapping_mul(1099511628211);
             }
-            let h = (lines as f32 * 18.0) + 34.0;
-            h.clamp(52.0, 600.0)
+            h
+        }
+        let cache_id = sid ^ 0xA77E_A5E_u64;
+        let (cached_w, cached_hashes, cached_heights): (f32, Vec<u64>, Vec<f32>) =
+            cvkg_core::load_system_state()
+                .get_component_state::<(f32, Vec<u64>, Vec<f32>)>(cache_id)
+                .and_then(|v| v.read().ok().map(|g| g.clone()))
+                .unwrap_or((0.0, Vec::new(), Vec::new()));
+        let hashes: Vec<u64> = self.messages.iter().map(|(r, t)| hash_msg(r, t)).collect();
+        let can_reuse = (cached_w - text_w).abs() < 0.5 && cached_hashes == hashes && cached_heights.len() == self.messages.len();
+        let heights: Vec<f32> = if can_reuse {
+            cached_heights
+        } else {
+            let mut measure_h = |txt: &str| -> f32 {
+                let mut lines = 1usize;
+                let mut line = String::new();
+                for word in txt.split_whitespace() {
+                    let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                    if renderer.measure_text(&candidate, 13.0).0 > text_w && !line.is_empty() {
+                        lines += 1;
+                        line = word.to_string();
+                    } else {
+                        line = candidate;
+                    }
+                }
+                let h = (lines as f32 * 18.0) + 34.0;
+                h.clamp(52.0, 600.0)
+            };
+            let mut hs = Vec::with_capacity(self.messages.len());
+            for (_, t) in self.messages.iter() { hs.push(measure_h(t)); }
+            cvkg_core::update_system_state(|s| {
+                let mut ns = s.clone();
+                ns.set_component_state(cache_id, (text_w, hashes.clone(), hs.clone()));
+                ns
+            });
+            hs
         };
-        let mut heights: Vec<f32> = Vec::with_capacity(self.messages.len());
-        for (_, t) in self.messages.iter() { heights.push(measure_h(t)); }
         let content_h = heights.iter().sum::<f32>() + (self.messages.len() as f32 * 8.0);
         let max_scroll = (content_h - rect.height + 16.0).max(0.0);
         let scroll = scroll.clamp(0.0, max_scroll);

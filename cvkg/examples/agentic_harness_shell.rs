@@ -137,38 +137,66 @@ fn finalize_stream(status: &str) {
     });
 }
 
+#[derive(Clone, Debug)]
+struct SseClientConfig {
+    addr: String,
+    path: String,
+    auth_bearer: Option<String>,
+    max_retries: usize,
+    backpressure_max_chunks: usize,
+}
+
+#[derive(Clone, Debug)]
+enum SseEvent {
+    Text(String),
+    Done,
+    Error(String),
+}
+
+fn parse_sse_event(data: &str, event_name: &str) -> Option<SseEvent> {
+    if data == "[DONE]" || event_name == "done" { return Some(SseEvent::Done); }
+    if let Some(text) = extract_stream_text(data) { return Some(SseEvent::Text(text)); }
+    Some(SseEvent::Error(format!("unparsed:{data}")))
+}
+
 /// Real backend protocol: SSE over HTTP/1.1 (fallback to local mock chunks if no server).
-/// Supports: data: lines, [DONE], basic JSON event payloads {"text"/"delta"/"content"},
-/// cancellation via busy/streaming state, connection timeout, and one reconnect attempt.
+/// Typed event parsing, auth header, bounded backpressure queue, cancellation, reconnect attempts.
 fn stream_backend_response(prompt: String, file: String) {
     std::thread::spawn(move || {
-        let addr =
-            std::env::var("CVKG_AGENT_SSE_ADDR").unwrap_or_else(|_| "127.0.0.1:11434".into());
-        let path = std::env::var("CVKG_AGENT_SSE_PATH").unwrap_or_else(|_| "/v1/stream".into());
+        let cfg = SseClientConfig {
+            addr: std::env::var("CVKG_AGENT_SSE_ADDR").unwrap_or_else(|_| "127.0.0.1:11434".into()),
+            path: std::env::var("CVKG_AGENT_SSE_PATH").unwrap_or_else(|_| "/v1/stream".into()),
+            auth_bearer: std::env::var("CVKG_AGENT_SSE_TOKEN").ok(),
+            max_retries: 2,
+            backpressure_max_chunks: 256,
+        };
         let body = format!(
             "{{\"prompt\":{},\"file\":{}}}",
             serde_json_like(&prompt),
             serde_json_like(&file)
         );
+        let auth = cfg.auth_bearer.as_ref().map(|t| format!("Authorization: Bearer {}\r\n", t)).unwrap_or_default();
         let req = format!(
-            "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            path,
-            addr,
+            "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
+            cfg.path,
+            cfg.addr,
+            auth,
             body.len(),
             body
         );
 
-        let mut attempts = 0;
-        while attempts < 2 {
+        let mut attempts = 0usize;
+        let mut pending_chunks: Vec<String> = Vec::new();
+        while attempts < cfg.max_retries {
             attempts += 1;
             if is_cancelled() { finalize_stream("Stream cancelled"); return; }
-            match TcpStream::connect(&addr) {
+            match TcpStream::connect(&cfg.addr) {
                 Ok(mut stream) => {
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
                     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
                     if let Err(err) = stream.write_all(req.as_bytes()) {
                         if attempts >= 2 { finalize_stream(&format!("Stream transport error: {err}")); return; }
-                        std::thread::sleep(Duration::from_millis(250 * attempts));
+                        std::thread::sleep(Duration::from_millis(250 * attempts as u64));
                         continue;
                     }
                     let mut buf = [0u8; 1024];
@@ -189,17 +217,28 @@ fn stream_backend_response(prompt: String, file: String) {
                                     if let Some(ev) = line.strip_prefix("event:") { event_name = ev.trim().to_string(); continue; }
                                     if let Some(data) = line.strip_prefix("data:") {
                                         let data = data.trim();
-                                        if data == "[DONE]" || event_name == "done" { finalize_stream("Agent responded (SSE complete)"); return; }
                                         if data.is_empty() { continue; }
                                         saw_data = true;
-                                        if let Some(text) = extract_stream_text(data) {
-                                            if text.is_empty() { continue; }
-                                            append_assistant_chunk(&text);
-                                            if !text.ends_with(' ') { append_assistant_chunk(" "); }
-                                        } else {
-                                            // structured but unknown; show raw for debugging
-                                            append_assistant_chunk(data);
-                                            append_assistant_chunk(" ");
+                                        match parse_sse_event(data, &event_name) {
+                                            Some(SseEvent::Done) => {
+                                                for c in pending_chunks.drain(..) { append_assistant_chunk(&c); }
+                                                finalize_stream("Agent responded (SSE complete)");
+                                                return;
+                                            }
+                                            Some(SseEvent::Text(text)) => {
+                                                if text.is_empty() { continue; }
+                                                if pending_chunks.len() >= cfg.backpressure_max_chunks {
+                                                    // backpressure: drop oldest chunk
+                                                    pending_chunks.remove(0);
+                                                }
+                                                pending_chunks.push(if text.ends_with(' ') { text } else { format!("{text} ") });
+                                                // flush small batches
+                                                if pending_chunks.len() >= 4 {
+                                                    for c in pending_chunks.drain(..) { append_assistant_chunk(&c); }
+                                                }
+                                            }
+                                            Some(SseEvent::Error(_)) => { /* ignore unparsed structured events */ }
+                                            None => {}
                                         }
                                     }
                                 }
@@ -210,11 +249,12 @@ fn stream_backend_response(prompt: String, file: String) {
                             }
                         }
                     }
+                    if !pending_chunks.is_empty() { for c in pending_chunks.drain(..) { append_assistant_chunk(&c); } }
                     if saw_data { finalize_stream("Agent responded (SSE complete)"); return; }
                 }
                 Err(_) => { /* retry/fallback */ }
             }
-            if attempts < 2 { std::thread::sleep(Duration::from_millis(250 * attempts)); }
+            if attempts < 2 { std::thread::sleep(Duration::from_millis(250 * attempts as u64)); }
         }
         // Fallback mock stream (local protocol simulation) when no backend is reachable.
         for chunk in [
@@ -442,6 +482,35 @@ impl View for HarnessApp {
                 })
             });
         chat.render(renderer, right);
+
+        // Simple focus graph/order (harness-level): Tab/Shift-Tab cycles known focus targets.
+        let focus_id_for_tab = state_id() ^ 0xF0C5_u64;
+        renderer.register_handler(
+            "keydown",
+            std::sync::Arc::new(move |event| {
+                if let cvkg_core::Event::KeyDown { key, .. } = event {
+                    if key == "Tab" {
+                        let shift = cvkg_core::load_system_state().modifiers_shift;
+                        set_state(move |st| {
+                            let order = ["tree", "editor", "chat", "terminal", "palette"];
+                            let cur = st.focus_id.as_str();
+                            let idx = order.iter().position(|x| *x == cur).unwrap_or(1);
+                            let next = if shift {
+                                if idx == 0 { order.len()-1 } else { idx-1 }
+                            } else {
+                                (idx + 1) % order.len()
+                            };
+                            st.focus_stack.push(st.focus_id.clone());
+                            st.focus_id = order[next].to_string();
+                            st.status = format!("Focus: {}", st.focus_id);
+                        });
+                        let _ = focus_id_for_tab;
+                    } else if key == "Escape" {
+                        set_state(|st| { if let Some(prev)=st.focus_stack.pop(){ st.focus_id=prev; st.status=format!("Focus restored: {}", st.focus_id);} });
+                    }
+                }
+            }),
+        );
 
         let palette = MimirSpotlight::new()
             .command("Open main.rs", Some("Enter"), || {
