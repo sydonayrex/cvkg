@@ -4,9 +4,9 @@
 
 use cvkg_components::text_editor::TextEditor;
 use cvkg_core::testing::MockRenderer;
-use cvkg_core::{load_system_state, update_system_state, Event, Rect, View};
-use std::sync::atomic::{AtomicU64, Ordering};
+use cvkg_core::{Event, Rect, View, load_system_state, update_system_state};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Tests mutate shared global system state (e.g. `modifiers_ctrl`); serialize
 /// them to avoid cross-test interference.

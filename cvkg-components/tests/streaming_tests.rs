@@ -2,7 +2,7 @@
 //! Covers WS-S1 of plans/remaining-open-items-plan-2026-12-22.md.
 
 use cvkg_components::streaming::{
-    stream, Auth, ReconnectPolicy, StreamConfig, StreamError, StreamEvent,
+    Auth, ReconnectPolicy, StreamConfig, StreamError, StreamEvent, stream,
 };
 use std::io::{Read, Write};
 use std::net::TcpListener;

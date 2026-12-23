@@ -324,10 +324,10 @@ impl View for MessageList {
             self.state_id
         };
         let mut scroll = self.scroll_offset;
-        if let Some(st) = cvkg_core::load_system_state().get_component_state::<f32>(sid) {
-            if let Ok(g) = st.read() {
-                scroll = *g;
-            }
+        if let Some(st) = cvkg_core::load_system_state().get_component_state::<f32>(sid)
+            && let Ok(g) = st.read()
+        {
+            scroll = *g;
         }
 
         // Layout-measured heights with persistent cache (width + content hash).
@@ -337,7 +337,7 @@ impl View for MessageList {
             for b in role
                 .as_bytes()
                 .iter()
-                .chain([b'|'].iter())
+                .chain(b"|".iter())
                 .chain(s.as_bytes().iter())
             {
                 h ^= *b as u64;
@@ -345,7 +345,7 @@ impl View for MessageList {
             }
             h
         }
-        let cache_id = sid ^ 0xA77E_A5E_u64;
+        let cache_id = sid ^ 0x0A77_EA5E_u64;
         let (cached_w, cached_hashes, cached_heights): (f32, Vec<u64>, Vec<f32>) =
             cvkg_core::load_system_state()
                 .get_component_state::<(f32, Vec<u64>, Vec<f32>)>(cache_id)
@@ -592,7 +592,7 @@ impl View for InputBar {
             "keydown",
             std::sync::Arc::new(move |event| {
                 let spotlight_open = cvkg_core::load_system_state()
-                    .get_component_state::<bool>(0x5E1EC7_02E4_u64)
+                    .get_component_state::<bool>(0x005E_1EC7_02E4_u64)
                     .and_then(|v| v.read().ok().map(|g| *g))
                     .unwrap_or(false);
                 if spotlight_open {
@@ -621,19 +621,16 @@ impl View for InputBar {
                     } else if !has_cmd && !key.is_empty() && !key.chars().any(|c| c.is_control()) {
                         let is_named_key = key.len() > 1
                             && key.chars().all(|c| c.is_ascii_alphabetic() || c == '_');
-                        if !is_named_key {
-                            if max_chars == 0
-                                || next.chars().count() + key.chars().count() <= max_chars
-                            {
-                                next.push_str(&key);
-                                changed = true;
-                            }
+                        if !is_named_key
+                            && (max_chars == 0
+                                || next.chars().count() + key.chars().count() <= max_chars)
+                        {
+                            next.push_str(&key);
+                            changed = true;
                         }
                     }
-                    if changed {
-                        if let Some(cb) = &on_change {
-                            cb(next);
-                        }
+                    if changed && let Some(cb) = &on_change {
+                        cb(next);
                     }
                 }
             }),
@@ -646,15 +643,15 @@ impl View for InputBar {
         renderer.register_handler(
             "pointerclick",
             std::sync::Arc::new(move |event| {
-                if let cvkg_core::Event::PointerClick { x, y, .. } = event {
-                    if btn_rect_click.contains(x, y) {
-                        if is_streaming {
-                            if let Some(cb) = &on_stop2 {
-                                cb();
-                            }
-                        } else if let Some(cb) = &on_submit2 {
-                            cb(text2.clone());
+                if let cvkg_core::Event::PointerClick { x, y, .. } = event
+                    && btn_rect_click.contains(x, y)
+                {
+                    if is_streaming {
+                        if let Some(cb) = &on_stop2 {
+                            cb();
                         }
+                    } else if let Some(cb) = &on_submit2 {
+                        cb(text2.clone());
                     }
                 }
             }),
@@ -891,10 +888,11 @@ impl View for ModelPicker {
             renderer.register_handler(
                 "pointerclick",
                 std::sync::Arc::new(move |event| {
-                    if let cvkg_core::Event::PointerClick { x, y, .. } = event {
-                        if r.contains(x, y) && models_len > 0 {
-                            on_select((selected + 1) % models_len);
-                        }
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = event
+                        && r.contains(x, y)
+                        && models_len > 0
+                    {
+                        on_select((selected + 1) % models_len);
                     }
                 }),
             );

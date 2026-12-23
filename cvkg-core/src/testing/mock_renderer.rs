@@ -1,5 +1,6 @@
 //! MockRenderer -- test double that records all draw calls.
 
+use crate::Renderer;
 use crate::renderer::RendererCore;
 use crate::renderer::{
     Renderer3D, RendererAccessibility, RendererBerserker, RendererClipping, RendererCompute,
@@ -8,7 +9,6 @@ use crate::renderer::{
     RendererTelemetry, RendererText, RendererTransforms, RendererVDOM, RendererVectorGraphics,
     RendererVolumetric, RendererZIndex,
 };
-use crate::Renderer;
 use crate::*;
 
 /// Boxed event handler type used by [`MockRenderer`].

@@ -667,6 +667,12 @@ impl AnimationValue for f32 {
     }
 }
 
+// ── English aliases for Norse-named animation types ──
+/// Standard English alias of [`RunicParticle`].
+pub type Particle = RunicParticle;
+/// Standard English alias of [`RunicEmitter`].
+pub type Emitter = RunicEmitter;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -804,9 +810,3 @@ mod tests {
         );
     }
 }
-
-// ── English aliases for Norse-named animation types ──
-/// Standard English alias of [`RunicParticle`].
-pub type Particle = RunicParticle;
-/// Standard English alias of [`RunicEmitter`].
-pub type Emitter = RunicEmitter;

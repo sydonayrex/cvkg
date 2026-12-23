@@ -75,22 +75,44 @@ impl TextLayout {
         for run in &self.runs {
             for g in &run.glyphs {
                 let d = (g.x_offset - x).abs();
-                if d < best_dist { best_dist = d; best_byte = g.cluster; }
+                if d < best_dist {
+                    best_dist = d;
+                    best_byte = g.cluster;
+                }
                 let right = g.x_offset + g.x_advance;
                 let d2 = (right - x).abs();
-                if d2 < best_dist { best_dist = d2; best_byte = g.cluster + run.text[g.cluster..].chars().next().map(|c| c.len_utf8()).unwrap_or(0); }
+                if d2 < best_dist {
+                    best_dist = d2;
+                    best_byte = g.cluster
+                        + run.text[g.cluster..]
+                            .chars()
+                            .next()
+                            .map(|c| c.len_utf8())
+                            .unwrap_or(0);
+                }
             }
             let d_end = (run.width - x).abs();
-            if d_end < best_dist { best_dist = d_end; best_byte = run.text.len(); }
+            if d_end < best_dist {
+                best_dist = d_end;
+                best_byte = run.text.len();
+            }
         }
         best_byte.min(self.runs.first().map(|r| r.text.len()).unwrap_or(0))
     }
 
     pub fn x_for_byte(&self, byte: usize) -> f32 {
         for run in &self.runs {
-            if byte == 0 { return 0.0; }
-            if byte >= run.text.len() { return run.width; }
-            for g in &run.glyphs { if g.cluster == byte { return g.x_offset; } }
+            if byte == 0 {
+                return 0.0;
+            }
+            if byte >= run.text.len() {
+                return run.width;
+            }
+            for g in &run.glyphs {
+                if g.cluster == byte {
+                    return g.x_offset;
+                }
+            }
         }
         self.width
     }
@@ -430,11 +452,26 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
             let mut prefix = text[..byte_idx].to_string();
             prefix.push(ch);
             let next_w = self.measure_text(&prefix, size).0;
-            glyphs.push(ShapedGlyph { cluster: byte_idx, x_advance: (next_w - prev_w).max(0.0), x_offset: prev_w, y_offset: 0.0 });
+            glyphs.push(ShapedGlyph {
+                cluster: byte_idx,
+                x_advance: (next_w - prev_w).max(0.0),
+                x_offset: prev_w,
+                y_offset: 0.0,
+            });
             prev_w = next_w;
             byte_idx += ch.len_utf8();
         }
-        TextLayout { runs: vec![GlyphRun { text: text.to_string(), glyphs, width: w, height: h, rtl: false }], width: w, height: h }
+        TextLayout {
+            runs: vec![GlyphRun {
+                text: text.to_string(),
+                glyphs,
+                width: w,
+                height: h,
+                rtl: false,
+            }],
+            width: w,
+            height: h,
+        }
     }
 
     /// Hit-test x offset within laid out text to a byte/cluster index.

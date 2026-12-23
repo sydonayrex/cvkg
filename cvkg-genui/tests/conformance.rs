@@ -88,13 +88,14 @@ fn check(
     }
 
     if id.contains("-roundtrip-")
-        && let Some(tree) = &tree {
-            let text = json_to_openui(tree, &library.param_map, None);
-            let (again, _) = library.evaluate_result(&library.parse(&text));
-            if again["root"] != expected["root"] {
-                diffs.push(format!("roundtrip: {text} parses to {}", again["root"]));
-            }
+        && let Some(tree) = &tree
+    {
+        let text = json_to_openui(tree, &library.param_map, None);
+        let (again, _) = library.evaluate_result(&library.parse(&text));
+        if again["root"] != expected["root"] {
+            diffs.push(format!("roundtrip: {text} parses to {}", again["root"]));
         }
+    }
     diffs
 }
 

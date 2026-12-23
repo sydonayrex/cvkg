@@ -799,7 +799,7 @@ impl View for BerserkerFireView {
         // corner button counter text and other chrome elements
         let t_chrome = t_chrome_start.elapsed().as_secs_f32() * 1000.0;
 
-        if (s.last_time as u32) % 5 == 0 {
+        if (s.last_time as u32).is_multiple_of(5) {
             log::info!(
                 "[Berserker] Draw timings: sim={:.2}ms cards={:.2}ms valknut={:.2}ms fire={:.2}ms chrome={:.2}ms game={:.2}ms",
                 t_sim,
@@ -1595,7 +1595,7 @@ fn draw_berserker_fire(
     }
 
     // --- Mjolnir lightning bolt: fires every ~20ms ---
-    if ((t * 1000.0) as u32) % 20 == 0 {
+    if ((t * 1000.0) as u32).is_multiple_of(20) {
         let angle = (t * 5.0) % 6.28;
         let dist = 45.0;
         r.draw_mjolnir_bolt(

@@ -140,20 +140,20 @@ fn test_advanced_vdom_with_glassmorphism() {
         );
 
         // Traverse VDOM to render (Mock compositor integration)
-        if let Some(root_id) = vdom.root {
-            if let Some(node) = vdom.nodes.get(&root_id) {
-                renderer.set_z_index(-0.1);
-                renderer.fill_glass_rect(
-                    Rect {
-                        x: node.layout.x,
-                        y: node.layout.y,
-                        width: node.layout.width,
-                        height: node.layout.height,
-                    },
-                    8.0,
-                    15.0,
-                );
-            }
+        if let Some(root_id) = vdom.root
+            && let Some(node) = vdom.nodes.get(&root_id)
+        {
+            renderer.set_z_index(-0.1);
+            renderer.fill_glass_rect(
+                Rect {
+                    x: node.layout.x,
+                    y: node.layout.y,
+                    width: node.layout.width,
+                    height: node.layout.height,
+                },
+                8.0,
+                15.0,
+            );
         }
 
         // Inner neon element

@@ -58,7 +58,7 @@ The CI workflow (`.github/workflows/ci.yml`) runs, in order:
 7. `cargo fmt -- --check`
 8. `COMPONENTS.md` freshness
 
-The workflow is `workflow_dispatch`-only, so run it explicitly (or run the same
-commands locally) before releasing.
+The workflow runs on every push to `main` and every pull request (and can also
+be dispatched manually). Run the same commands locally before releasing.
 
 Next: [Generative UI](genui.md).

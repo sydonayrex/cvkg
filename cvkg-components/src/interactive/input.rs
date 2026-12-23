@@ -311,8 +311,8 @@ impl View for Input {
         };
 
         // Horizontal scroll state + pixel-precise char boundary map.
-        let scroll_id = self.state_id ^ 0x5C40_11u64;
-        let offsets_id = self.state_id ^ 0x0FF5_E75u64;
+        let scroll_id = self.state_id ^ 0x005C_4011u64;
+        let offsets_id = self.state_id ^ 0x00FF_5E75u64;
         let mut scroll_x: f32 = cvkg_core::load_system_state()
             .get_component_state::<f32>(scroll_id)
             .and_then(|a| a.read().ok().map(|g| *g))
@@ -485,11 +485,11 @@ impl View for Input {
                             }
                             let sys = cvkg_core::load_system_state();
                             let scroll_x = sys
-                                .get_component_state::<f32>(state_id ^ 0x5C40_11u64)
+                                .get_component_state::<f32>(state_id ^ 0x005C_4011u64)
                                 .and_then(|a| a.read().ok().map(|g| *g))
                                 .unwrap_or(0.0);
                             let boundaries = sys
-                                .get_component_state::<Vec<(usize, f32)>>(state_id ^ 0x0FF5_E75u64)
+                                .get_component_state::<Vec<(usize, f32)>>(state_id ^ 0x00FF_5E75u64)
                                 .and_then(|a| a.read().ok().map(|g| g.clone()))
                                 .unwrap_or_else(|| vec![(0, 0.0)]);
                             let local_x = (x - text_rect_copy.x + scroll_x).max(0.0);
@@ -497,7 +497,11 @@ impl View for Input {
                                 .get_component_state::<cvkg_core::TextInputState>(state_id)
                                 .and_then(|a| a.read().ok().map(|g| g.clone()))
                                 .unwrap_or_default();
-                            let mut best = st_for_layout.line_layouts.get(0).map(|l| l.hit_test_x(local_x)).unwrap_or(0usize);
+                            let mut best = st_for_layout
+                                .line_layouts
+                                .first()
+                                .map(|l| l.hit_test_x(local_x))
+                                .unwrap_or(0usize);
                             if st_for_layout.line_layouts.is_empty() {
                                 best = 0usize;
                                 let mut best_dist = f32::MAX;
@@ -554,11 +558,13 @@ impl View for Input {
                                 return;
                             }
                             let scroll_x = sys
-                                .get_component_state::<f32>(state_id2 ^ 0x5C40_11u64)
+                                .get_component_state::<f32>(state_id2 ^ 0x005C_4011u64)
                                 .and_then(|a| a.read().ok().map(|g| *g))
                                 .unwrap_or(0.0);
                             let boundaries = sys
-                                .get_component_state::<Vec<(usize, f32)>>(state_id2 ^ 0x0FF5_E75u64)
+                                .get_component_state::<Vec<(usize, f32)>>(
+                                    state_id2 ^ 0x00FF_5E75u64,
+                                )
                                 .and_then(|a| a.read().ok().map(|g| g.clone()))
                                 .unwrap_or_else(|| vec![(0, 0.0)]);
                             let local_x = (x - text_rect_copy2.x + scroll_x).max(0.0);
@@ -566,7 +572,11 @@ impl View for Input {
                                 .get_component_state::<cvkg_core::TextInputState>(state_id2)
                                 .and_then(|a| a.read().ok().map(|g| g.clone()))
                                 .unwrap_or_default();
-                            let mut best = st_for_layout.line_layouts.get(0).map(|l| l.hit_test_x(local_x)).unwrap_or(0usize);
+                            let mut best = st_for_layout
+                                .line_layouts
+                                .first()
+                                .map(|l| l.hit_test_x(local_x))
+                                .unwrap_or(0usize);
                             if st_for_layout.line_layouts.is_empty() {
                                 best = 0usize;
                                 let mut best_dist = f32::MAX;
@@ -622,7 +632,7 @@ impl View for Input {
                     }),
                 );
 
-                let scroll_id_w = self.state_id ^ 0x5C40_11u64;
+                let scroll_id_w = self.state_id ^ 0x005C_4011u64;
                 renderer.register_handler(
                     "pointerwheel",
                     Arc::new(move |event| {
@@ -805,7 +815,7 @@ impl View for Input {
                     "keydown",
                     Arc::new(move |event| {
                         let spotlight_open = cvkg_core::load_system_state()
-                            .get_component_state::<bool>(0x5E1EC7_02E4_u64)
+                            .get_component_state::<bool>(0x005E_1EC7_02E4_u64)
                             .and_then(|v| v.read().ok().map(|g| *g))
                             .unwrap_or(false);
                         if spotlight_open {

@@ -1,10 +1,10 @@
 use crate::theme;
-use cvkg_core::{load_system_state, update_system_state, Never, Rect, Renderer, View};
+use cvkg_core::{Never, Rect, Renderer, View, load_system_state, update_system_state};
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 
 #[cfg(not(target_arch = "wasm32"))]
-use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
 #[derive(Clone, Default)]
 struct TermSelection {
@@ -44,6 +44,8 @@ struct PtySession {
     #[cfg(not(target_arch = "wasm32"))]
     master: Option<Arc<Mutex<Box<dyn portable_pty::MasterPty + Send>>>>,
     #[cfg(not(target_arch = "wasm32"))]
+    /// Kept for the session's lifetime so the child process handle stays alive.
+    #[allow(dead_code)]
     child: Option<Arc<Mutex<Box<dyn portable_pty::Child + Send>>>>,
 }
 
@@ -133,9 +135,11 @@ impl PtyTerminal {
             Err(e) => {
                 update_system_state(|s| {
                     let mut ns = s.clone();
-                    let mut st = PtySession::default();
-                    st.started = true;
-                    st.output_fallback = format!("Failed to open PTY: {e}\n");
+                    let st = PtySession {
+                        started: true,
+                        output_fallback: format!("Failed to open PTY: {e}\n"),
+                        ..PtySession::default()
+                    };
                     ns.set_component_state(self.state_id, st);
                     ns
                 });
@@ -150,9 +154,11 @@ impl PtyTerminal {
             Err(e) => {
                 update_system_state(|s| {
                     let mut ns = s.clone();
-                    let mut st = PtySession::default();
-                    st.started = true;
-                    st.output_fallback = format!("Failed to spawn shell: {e}\n");
+                    let st = PtySession {
+                        started: true,
+                        output_fallback: format!("Failed to spawn shell: {e}\n"),
+                        ..PtySession::default()
+                    };
                     ns.set_component_state(self.state_id, st);
                     ns
                 });
@@ -165,9 +171,11 @@ impl PtyTerminal {
             Err(e) => {
                 update_system_state(|s| {
                     let mut ns = s.clone();
-                    let mut st = PtySession::default();
-                    st.started = true;
-                    st.output_fallback = format!("Failed to clone PTY reader: {e}\n");
+                    let st = PtySession {
+                        started: true,
+                        output_fallback: format!("Failed to clone PTY reader: {e}\n"),
+                        ..PtySession::default()
+                    };
                     ns.set_component_state(self.state_id, st);
                     ns
                 });
@@ -179,9 +187,11 @@ impl PtyTerminal {
             Err(e) => {
                 update_system_state(|s| {
                     let mut ns = s.clone();
-                    let mut st = PtySession::default();
-                    st.started = true;
-                    st.output_fallback = format!("Failed to take PTY writer: {e}\n");
+                    let st = PtySession {
+                        started: true,
+                        output_fallback: format!("Failed to take PTY writer: {e}\n"),
+                        ..PtySession::default()
+                    };
                     ns.set_component_state(self.state_id, st);
                     ns
                 });
@@ -416,10 +426,8 @@ impl PtyTerminal {
                                     p.process(b"[sixel]\r");
                                 }
                             }
-                        } else if had_dcs {
-                            if let Ok(mut p) = parser_for_thread.lock() {
-                                p.process(b"[graphics]\n");
-                            }
+                        } else if had_dcs && let Ok(mut p) = parser_for_thread.lock() {
+                            p.process(b"[graphics]\n");
                         }
                         pending.clear();
                         update_system_state(|s| {
@@ -448,14 +456,16 @@ impl PtyTerminal {
 
         update_system_state(|s| {
             let mut ns = s.clone();
-            let mut st = PtySession::default();
-            st.started = true;
-            st.cols = cols;
-            st.rows = rows;
-            st.parser = Some(parser.clone());
-            st.writer = Some(writer_main.clone());
-            st.master = Some(Arc::new(Mutex::new(pair.master)));
-            st.child = Some(Arc::new(Mutex::new(child)));
+            let st = PtySession {
+                started: true,
+                cols,
+                rows,
+                parser: Some(parser.clone()),
+                writer: Some(writer_main.clone()),
+                master: Some(Arc::new(Mutex::new(pair.master))),
+                child: Some(Arc::new(Mutex::new(child))),
+                ..PtySession::default()
+            };
             ns.set_component_state(self.state_id, st);
             ns
         });
@@ -476,20 +486,20 @@ impl PtyTerminal {
         if !sess.started || (sess.cols == cols && sess.rows == rows) {
             return;
         }
-        if let Some(parser) = &sess.parser {
-            if let Ok(mut p) = parser.lock() {
-                p.set_size(rows, cols);
-            }
+        if let Some(parser) = &sess.parser
+            && let Ok(mut p) = parser.lock()
+        {
+            p.set_size(rows, cols);
         }
-        if let Some(master) = &sess.master {
-            if let Ok(m) = master.lock() {
-                let _ = m.resize(PtySize {
-                    rows,
-                    cols,
-                    pixel_width: 0,
-                    pixel_height: 0,
-                });
-            }
+        if let Some(master) = &sess.master
+            && let Ok(m) = master.lock()
+        {
+            let _ = m.resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            });
         }
         update_system_state(|s| {
             let mut ns = s.clone();
@@ -622,15 +632,15 @@ impl View for PtyTerminal {
         // Focus in/out reporting (DEC 1004 style CSI I / CSI O) on transitions.
         #[cfg(not(target_arch = "wasm32"))]
         if st.started && st.focus_tracking_enabled && st.last_focus_reported != self.is_focused {
-            if let Some(w) = &st.writer {
-                if let Ok(mut w) = w.lock() {
-                    let _ = w.write_all(if self.is_focused {
-                        b"\x1b[I"
-                    } else {
-                        b"\x1b[O"
-                    });
-                    let _ = w.flush();
-                }
+            if let Some(w) = &st.writer
+                && let Ok(mut w) = w.lock()
+            {
+                let _ = w.write_all(if self.is_focused {
+                    b"\x1b[I"
+                } else {
+                    b"\x1b[O"
+                });
+                let _ = w.flush();
             }
             st.last_focus_reported = self.is_focused;
             let fid = self.state_id;
@@ -696,82 +706,82 @@ impl View for PtyTerminal {
         renderer.push_clip_rect(content);
 
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(parser) = &st.parser {
-            if let Ok(p) = parser.lock() {
-                let screen = p.screen();
-                let (cur_row, cur_col) = screen.cursor_position();
-                let scrollback = screen.scrollback() as i32;
-                // render visible rows
-                for row in 0..rows {
-                    let y = content.y + (row as f32) * line_h;
-                    let mut col: u16 = 0;
-                    while col < cols {
-                        let cell = screen.cell(row, col);
-                        let Some(cell) = cell else {
-                            col += 1;
-                            continue;
-                        };
-                        let mut text = cell.contents().to_string();
-                        if text.is_empty() {
-                            text = " ".into();
-                        }
-                        let wide = cell.is_wide();
-                        let width = if wide { 2u16 } else { 1u16 };
-                        if cell.is_wide_continuation() {
-                            col += 1;
-                            continue;
-                        }
-                        let fg = vt_color_to_rgba(cell.fgcolor(), [0.80, 0.86, 0.82, 1.0]);
-                        let bg = vt_color_to_rgba(cell.bgcolor(), [0.05, 0.06, 0.08, 1.0]);
-                        let mut fg = fg;
-                        let mut bg = bg;
-                        if cell.inverse() {
-                            std::mem::swap(&mut fg, &mut bg);
-                        }
-                        let x = content.x + (col as f32) * char_w;
-                        if bg[0] != 0.05 || bg[1] != 0.06 || bg[2] != 0.08 {
-                            renderer.fill_rect(
-                                Rect {
-                                    x,
-                                    y,
-                                    width: char_w * width as f32,
-                                    height: line_h,
-                                },
-                                bg,
-                            );
-                        }
-                        // selection highlight
-                        let abs_line = st.history_lines.len() as i32 + row as i32 - scrollback;
-                        let in_sel = selection_contains(&st.selection, abs_line, col);
-                        if in_sel {
-                            renderer.fill_rect(
-                                Rect {
-                                    x,
-                                    y,
-                                    width: char_w * width as f32,
-                                    height: line_h,
-                                },
-                                [0.25, 0.45, 0.9, 0.35],
-                            );
-                        }
-                        if text != " " {
-                            renderer.draw_text_raw(&text, x, y, 12.0, fg);
-                        }
-                        col += width as u16;
+        if let Some(parser) = &st.parser
+            && let Ok(p) = parser.lock()
+        {
+            let screen = p.screen();
+            let (cur_row, cur_col) = screen.cursor_position();
+            let scrollback = screen.scrollback() as i32;
+            // render visible rows
+            for row in 0..rows {
+                let y = content.y + (row as f32) * line_h;
+                let mut col: u16 = 0;
+                while col < cols {
+                    let cell = screen.cell(row, col);
+                    let Some(cell) = cell else {
+                        col += 1;
+                        continue;
+                    };
+                    let mut text = cell.contents().to_string();
+                    if text.is_empty() {
+                        text = " ".into();
                     }
-                    // cursor
-                    if self.is_focused && row == cur_row {
-                        let x = content.x + (cur_col as f32) * char_w;
+                    let wide = cell.is_wide();
+                    let width = if wide { 2u16 } else { 1u16 };
+                    if cell.is_wide_continuation() {
+                        col += 1;
+                        continue;
+                    }
+                    let fg = vt_color_to_rgba(cell.fgcolor(), [0.80, 0.86, 0.82, 1.0]);
+                    let bg = vt_color_to_rgba(cell.bgcolor(), [0.05, 0.06, 0.08, 1.0]);
+                    let mut fg = fg;
+                    let mut bg = bg;
+                    if cell.inverse() {
+                        std::mem::swap(&mut fg, &mut bg);
+                    }
+                    let x = content.x + (col as f32) * char_w;
+                    if bg[0] != 0.05 || bg[1] != 0.06 || bg[2] != 0.08 {
                         renderer.fill_rect(
                             Rect {
                                 x,
                                 y,
-                                width: char_w.max(2.0),
+                                width: char_w * width as f32,
                                 height: line_h,
                             },
-                            [0.9, 0.9, 0.9, 0.35],
+                            bg,
                         );
                     }
+                    // selection highlight
+                    let abs_line = st.history_lines.len() as i32 + row as i32 - scrollback;
+                    let in_sel = selection_contains(&st.selection, abs_line, col);
+                    if in_sel {
+                        renderer.fill_rect(
+                            Rect {
+                                x,
+                                y,
+                                width: char_w * width as f32,
+                                height: line_h,
+                            },
+                            [0.25, 0.45, 0.9, 0.35],
+                        );
+                    }
+                    if text != " " {
+                        renderer.draw_text_raw(&text, x, y, 12.0, fg);
+                    }
+                    col += width;
+                }
+                // cursor
+                if self.is_focused && row == cur_row {
+                    let x = content.x + (cur_col as f32) * char_w;
+                    renderer.fill_rect(
+                        Rect {
+                            x,
+                            y,
+                            width: char_w.max(2.0),
+                            height: line_h,
+                        },
+                        [0.9, 0.9, 0.9, 0.35],
+                    );
                 }
             }
         }
@@ -859,11 +869,11 @@ impl View for PtyTerminal {
                             let row = (((y - content_rect.y) / line_h_c).floor() as i32 + 1).max(1);
                             let btn = if delta_y < 0.0 { 64 } else { 65 };
                             let seq = encode_mouse(enc, btn, col, row, false);
-                            if let Some(w) = &sess.writer {
-                                if let Ok(mut w) = w.lock() {
-                                    let _ = w.write_all(seq.as_bytes());
-                                    let _ = w.flush();
-                                }
+                            if let Some(w) = &sess.writer
+                                && let Ok(mut w) = w.lock()
+                            {
+                                let _ = w.write_all(seq.as_bytes());
+                                let _ = w.flush();
                             }
                             return;
                         }
@@ -1017,38 +1027,38 @@ impl View for PtyTerminal {
                     return;
                 };
                 #[cfg(not(target_arch = "wasm32"))]
-                if let Some(parser) = &sess.parser {
-                    if let Ok(p) = parser.lock() {
-                        let sc = p.screen();
-                        let rows_n = sc.size().0;
-                        let cols_n = sc.size().1;
-                        let mut visible: Vec<String> = Vec::new();
-                        for r in 0..rows_n {
-                            let mut line = String::new();
-                            let mut c = 0u16;
-                            while c < cols_n {
-                                if let Some(cell) = sc.cell(r, c) {
-                                    let t = cell.contents();
-                                    if t.is_empty() {
-                                        line.push(' ');
-                                    } else {
-                                        line.push_str(&t);
-                                    }
-                                    let w = if cell.is_wide() { 2u16 } else { 1u16 };
-                                    c += w.max(1);
-                                } else {
+                if let Some(parser) = &sess.parser
+                    && let Ok(p) = parser.lock()
+                {
+                    let sc = p.screen();
+                    let rows_n = sc.size().0;
+                    let cols_n = sc.size().1;
+                    let mut visible: Vec<String> = Vec::new();
+                    for r in 0..rows_n {
+                        let mut line = String::new();
+                        let mut c = 0u16;
+                        while c < cols_n {
+                            if let Some(cell) = sc.cell(r, c) {
+                                let t = cell.contents();
+                                if t.is_empty() {
                                     line.push(' ');
-                                    c += 1;
+                                } else {
+                                    line.push_str(&t);
                                 }
-                            }
-                            visible.push(line.trim_end().to_string());
-                        }
-                        let text = selected_text(&sess.selection, &sess.history_lines, &visible);
-                        if !text.is_empty() {
-                            if let Ok(mut cb) = arboard::Clipboard::new() {
-                                let _ = cb.set_text(text);
+                                let w = if cell.is_wide() { 2u16 } else { 1u16 };
+                                c += w.max(1);
+                            } else {
+                                line.push(' ');
+                                c += 1;
                             }
                         }
+                        visible.push(line.trim_end().to_string());
+                    }
+                    let text = selected_text(&sess.selection, &sess.history_lines, &visible);
+                    if !text.is_empty()
+                        && let Ok(mut cb) = arboard::Clipboard::new()
+                    {
+                        let _ = cb.set_text(text);
                     }
                 }
             }),
@@ -1093,11 +1103,11 @@ impl View for PtyTerminal {
                                 0
                             };
                             let seq = encode_mouse(enc, b, col, row, false);
-                            if let Some(w) = &sess.writer {
-                                if let Ok(mut w) = w.lock() {
-                                    let _ = w.write_all(seq.as_bytes());
-                                    let _ = w.flush();
-                                }
+                            if let Some(w) = &sess.writer
+                                && let Ok(mut w) = w.lock()
+                            {
+                                let _ = w.write_all(seq.as_bytes());
+                                let _ = w.flush();
                             }
                             update_system_state(|s| {
                                 let mut ns = s.clone();
@@ -1150,11 +1160,11 @@ impl View for PtyTerminal {
                                 0
                             };
                             let seq = encode_mouse(enc, b, col, row, true);
-                            if let Some(w) = &sess.writer {
-                                if let Ok(mut w) = w.lock() {
-                                    let _ = w.write_all(seq.as_bytes());
-                                    let _ = w.flush();
-                                }
+                            if let Some(w) = &sess.writer
+                                && let Ok(mut w) = w.lock()
+                            {
+                                let _ = w.write_all(seq.as_bytes());
+                                let _ = w.flush();
                             }
                             update_system_state(|s| {
                                 let mut ns = s.clone();
@@ -1216,11 +1226,11 @@ impl View for PtyTerminal {
                             // motion: if button down report drag (button 0 + motion bit), else motion-no-button (32+3)
                             let base = if sess.mouse_button_down { 32 } else { 35 }; // 32 adds motion flag; +3 indicates no button in SGR motion
                             let seq = encode_mouse(enc, base, col, row, false);
-                            if let Some(w) = &sess.writer {
-                                if let Ok(mut w) = w.lock() {
-                                    let _ = w.write_all(seq.as_bytes());
-                                    let _ = w.flush();
-                                }
+                            if let Some(w) = &sess.writer
+                                && let Ok(mut w) = w.lock()
+                            {
+                                let _ = w.write_all(seq.as_bytes());
+                                let _ = w.flush();
                             }
                             update_system_state(|s| {
                                 let mut ns = s.clone();
@@ -1246,7 +1256,7 @@ impl View for PtyTerminal {
             "keydown",
             Arc::new(move |event| {
                 let spotlight_open = cvkg_core::load_system_state()
-                    .get_component_state::<bool>(0x5E1EC7_02E4_u64)
+                    .get_component_state::<bool>(0x005E_1EC7_02E4_u64)
                     .and_then(|v| v.read().ok().map(|g| *g))
                     .unwrap_or(false);
                 if spotlight_open {
@@ -1345,11 +1355,11 @@ impl View for PtyTerminal {
                     };
                     if let Some(bytes) = bytes {
                         #[cfg(not(target_arch = "wasm32"))]
-                        if let Some(w) = sess.writer {
-                            if let Ok(mut w) = w.lock() {
-                                let _ = w.write_all(&bytes);
-                                let _ = w.flush();
-                            }
+                        if let Some(w) = sess.writer
+                            && let Ok(mut w) = w.lock()
+                        {
+                            let _ = w.write_all(&bytes);
+                            let _ = w.flush();
                         }
                     }
                 }
@@ -1381,17 +1391,17 @@ impl View for PtyTerminal {
                     #[cfg(target_arch = "wasm32")]
                     let bracketed = false;
                     #[cfg(not(target_arch = "wasm32"))]
-                    if let Some(w) = sess.writer {
-                        if let Ok(mut w) = w.lock() {
-                            if bracketed {
-                                let _ = w.write_all(b"\x1b[200~");
-                                let _ = w.write_all(text.as_bytes());
-                                let _ = w.write_all(b"\x1b[201~");
-                            } else {
-                                let _ = w.write_all(text.as_bytes());
-                            }
-                            let _ = w.flush();
+                    if let Some(w) = sess.writer
+                        && let Ok(mut w) = w.lock()
+                    {
+                        if bracketed {
+                            let _ = w.write_all(b"\x1b[200~");
+                            let _ = w.write_all(text.as_bytes());
+                            let _ = w.write_all(b"\x1b[201~");
+                        } else {
+                            let _ = w.write_all(text.as_bytes());
                         }
+                        let _ = w.flush();
                     }
                 }
             }),
@@ -1457,13 +1467,13 @@ fn handle_osc_queries(buf: &[u8], writer: &Arc<Mutex<Box<dyn Write + Send>>>) {
     if s.contains("\x1b[c") || s.contains("\x1b[0c") {
         responses.push(b"\x1b[?62;1;2;6;9;15;22c".to_vec()); // VT220-ish with common caps
     }
-    if !responses.is_empty() {
-        if let Ok(mut w) = writer.lock() {
-            for r in responses {
-                let _ = w.write_all(&r);
-            }
-            let _ = w.flush();
+    if !responses.is_empty()
+        && let Ok(mut w) = writer.lock()
+    {
+        for r in responses {
+            let _ = w.write_all(&r);
         }
+        let _ = w.flush();
     }
 }
 
@@ -1777,11 +1787,11 @@ fn handle_csi_queries(
     if s.contains("\x1b[5n") {
         responses.push(b"\x1b[0n".to_vec());
     } // device status OK
-    if s.contains("\x1b[6n") {
-        if let Ok(p) = parser.lock() {
-            let (r, c) = p.screen().cursor_position();
-            responses.push(format!("\x1b[{};{}R", r + 1, c + 1).into_bytes());
-        }
+    if s.contains("\x1b[6n")
+        && let Ok(p) = parser.lock()
+    {
+        let (r, c) = p.screen().cursor_position();
+        responses.push(format!("\x1b[{};{}R", r + 1, c + 1).into_bytes());
     }
     if s.contains("\x1b[?6n") {
         // DECXCPR
@@ -1804,13 +1814,13 @@ fn handle_csi_queries(
             responses.push(format!("\x1b[8;{};{}t", r, c).into_bytes());
         }
     }
-    if !responses.is_empty() {
-        if let Ok(mut w) = writer.lock() {
-            for r in responses {
-                let _ = w.write_all(&r);
-            }
-            let _ = w.flush();
+    if !responses.is_empty()
+        && let Ok(mut w) = writer.lock()
+    {
+        for r in responses {
+            let _ = w.write_all(&r);
         }
+        let _ = w.flush();
     }
 }
 
@@ -1825,16 +1835,16 @@ fn handle_osc52(buf: &[u8]) {
             .or_else(|| rest.find("\x1b\\"))
             .unwrap_or(rest.len());
         let payload = &rest[..end];
-        let data = payload.split(';').last().unwrap_or("").trim();
+        let data = payload.split(';').next_back().unwrap_or("").trim();
         if data.is_empty() || data == "?" {
             return;
         }
-        if let Some(bytes) = base64_decode(data) {
-            if let Ok(text) = String::from_utf8(bytes) {
-                #[cfg(not(target_arch = "wasm32"))]
-                if let Ok(mut cb) = arboard::Clipboard::new() {
-                    let _ = cb.set_text(text);
-                }
+        if let Some(bytes) = base64_decode(data)
+            && let Ok(text) = String::from_utf8(bytes)
+        {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Ok(mut cb) = arboard::Clipboard::new() {
+                let _ = cb.set_text(text);
             }
         }
     }

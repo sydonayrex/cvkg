@@ -90,7 +90,9 @@ fn test_text_svg_rendering_trace() {
 
     // Check for Text (White)
     let white_pixels = pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| p[0] > 200 && p[1] > 200 && p[2] > 200)
         .count();
     println!("White pixels (Text): {}", white_pixels);

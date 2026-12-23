@@ -97,6 +97,11 @@ pub enum ShortcutDecision {
 }
 
 /// Context passed to a shortcut handler.
+/// Callback deciding how a keyboard shortcut is handled: consumed, ignored,
+/// or passed to the default behavior.
+pub type ShortcutHandler =
+    std::sync::Arc<dyn Fn(&ShortcutContext) -> ShortcutDecision + Send + Sync>;
+
 #[derive(Clone, Debug)]
 pub struct ShortcutContext {
     /// Winit key code debug name (e.g. "KeyC").
@@ -117,8 +122,7 @@ pub struct NativeRunConfig {
     /// Optional image assets to prewarm on first frame as (name, bytes).
     pub prewarm_assets: Option<Vec<(String, Vec<u8>)>>,
     /// Optional shortcut handler called before built-in native shortcuts.
-    pub shortcut_handler:
-        Option<std::sync::Arc<dyn Fn(&ShortcutContext) -> ShortcutDecision + Send + Sync>>,
+    pub shortcut_handler: Option<ShortcutHandler>,
     /// When false, built-in default shortcuts are disabled (handler still runs).
     pub enable_default_shortcuts: bool,
 }

@@ -12,6 +12,8 @@ Outputs:
 """
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -157,6 +159,16 @@ def main() -> None:
         )
     reg += ["    ]", "}", ""]
     REGISTRY_OUT.write_text("\n".join(reg))
+    # Keep the generated Rust formatted so `cargo fmt -- --check` stays green
+    # after regeneration.
+    rustfmt = shutil.which("rustfmt")
+    if rustfmt:
+        for path in (DOCS_OUT, REGISTRY_OUT):
+            subprocess.run(
+                [rustfmt, "--edition", "2024", str(path)],
+                check=False,
+                capture_output=True,
+            )
     print(
         f"wrote {len(summaries)} summaries and {len(unique)} docs-only registry entries"
     )

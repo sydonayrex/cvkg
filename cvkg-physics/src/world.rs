@@ -845,15 +845,15 @@ impl PhysicsWorld {
                     self.scratch_ccd_manifolds.push(manifold);
 
                     // Wake sleeping bodies
-                    if let Some(&idx_a) = self.body_id_map.get(&collider_a.body_id) {
-                        if self.bodies[idx_a].is_sleeping {
-                            // Note: we can't mutate here, will wake in contact resolution
-                        }
+                    if let Some(&idx_a) = self.body_id_map.get(&collider_a.body_id)
+                        && self.bodies[idx_a].is_sleeping
+                    {
+                        // Note: we can't mutate here, will wake in contact resolution
                     }
-                    if let Some(&idx_b) = self.body_id_map.get(&collider_b.body_id) {
-                        if self.bodies[idx_b].is_sleeping {
-                            // Note: we can't mutate here
-                        }
+                    if let Some(&idx_b) = self.body_id_map.get(&collider_b.body_id)
+                        && self.bodies[idx_b].is_sleeping
+                    {
+                        // Note: we can't mutate here
                     }
                 }
             }
@@ -907,15 +907,15 @@ impl PhysicsWorld {
                     result.collision_pairs += 1;
 
                     // Wake sleeping bodies
-                    if let Some(&i) = self.body_id_map.get(&col_a.body_id) {
-                        if self.bodies[i].is_sleeping {
-                            wake(&mut self.bodies[i]);
-                        }
+                    if let Some(&i) = self.body_id_map.get(&col_a.body_id)
+                        && self.bodies[i].is_sleeping
+                    {
+                        wake(&mut self.bodies[i]);
                     }
-                    if let Some(&i) = self.body_id_map.get(&col_b.body_id) {
-                        if self.bodies[i].is_sleeping {
-                            wake(&mut self.bodies[i]);
-                        }
+                    if let Some(&i) = self.body_id_map.get(&col_b.body_id)
+                        && self.bodies[i].is_sleeping
+                    {
+                        wake(&mut self.bodies[i]);
                     }
                 }
             }
@@ -948,11 +948,11 @@ impl PhysicsWorld {
             dt,
         );
 
-        if !broken.is_empty() {
-            if let Some(ref cb) = self.on_constraint_broken {
-                for (body_a, body_b) in broken {
-                    cb(body_a, body_b);
-                }
+        if !broken.is_empty()
+            && let Some(ref cb) = self.on_constraint_broken
+        {
+            for (body_a, body_b) in broken {
+                cb(body_a, body_b);
             }
         }
 

@@ -24,14 +24,18 @@ impl Mesh {
             let mesh = m.mesh;
             let vertices: Vec<[f32; 3]> = mesh
                 .positions
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .map(|c| [c[0], c[1], c[2]])
                 .collect();
             let normals = if mesh.normals.is_empty() {
                 vec![[0.0, 0.0, 1.0]; vertices.len()]
             } else {
                 mesh.normals
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .map(|c| [c[0], c[1], c[2]])
                     .collect()
             };
@@ -39,7 +43,9 @@ impl Mesh {
                 vec![[0.0, 0.0]; vertices.len()]
             } else {
                 mesh.texcoords
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|c| [c[0], c[1]])
                     .collect()
             };
@@ -131,7 +137,7 @@ impl Mesh {
         let mut tan1 = vec![glam::Vec3::ZERO; vertex_count];
         let mut tan2 = vec![glam::Vec3::ZERO; vertex_count];
 
-        for chunk in self.indices.chunks_exact(3) {
+        for chunk in self.indices.as_chunks::<3>().0 {
             let i1 = chunk[0] as usize;
             let i2 = chunk[1] as usize;
             let i3 = chunk[2] as usize;

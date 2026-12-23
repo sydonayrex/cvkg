@@ -373,10 +373,10 @@ impl<V: View> View for GeriDialog<V> {
 
     fn companion_states(&self) -> Vec<Box<dyn cvkg_core::Companion>> {
         let mut bundle = self.companions.clone();
-        if let Some(title) = &self.title {
-            if !title.is_empty() {
-                bundle = bundle.with_label(title.clone());
-            }
+        if let Some(title) = &self.title
+            && !title.is_empty()
+        {
+            bundle = bundle.with_label(title.clone());
         }
         bundle.to_vec()
     }

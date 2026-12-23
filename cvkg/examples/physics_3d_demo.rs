@@ -169,13 +169,13 @@ impl View for Physics3DDemo {
             let cubes = self.cubes.borrow();
             let mut scene = self.scene_graph.borrow_mut();
             for (idx, node_id) in self.cube_node_ids.borrow().iter().enumerate() {
-                if let Some(cube) = cubes.get(idx) {
-                    if let Some(node) = scene.nodes.get_mut(node_id) {
-                        node.position_3d = cube.position;
-                        node.rotation_3d = cube.rotation;
-                        node.is_3d = true;
-                        node.is_dirty = true;
-                    }
+                if let Some(cube) = cubes.get(idx)
+                    && let Some(node) = scene.nodes.get_mut(node_id)
+                {
+                    node.position_3d = cube.position;
+                    node.rotation_3d = cube.rotation;
+                    node.is_3d = true;
+                    node.is_dirty = true;
                 }
             }
         }

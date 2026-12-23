@@ -193,7 +193,7 @@ fn convert_image(index: usize, img: &gltf::image::Data) -> Result<LoadedTexture>
     let (data, format) = match img.format {
         gltf::image::Format::R8G8B8 => {
             let mut rgba = Vec::with_capacity((img.width * img.height * 4) as usize);
-            for chunk in img.pixels.chunks_exact(3) {
+            for chunk in img.pixels.as_chunks::<3>().0 {
                 rgba.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
             }
             (rgba, TextureFormat::Rgba8Srgb)

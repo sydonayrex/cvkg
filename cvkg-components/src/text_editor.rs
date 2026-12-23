@@ -1332,7 +1332,7 @@ impl View for TextEditor {
                 Arc::new(move |event| {
                     // Modal focus contract: command palette captures keyboard when open.
                     let spotlight_open = cvkg_core::load_system_state()
-                        .get_component_state::<bool>(0x5E1EC7_02E4_u64)
+                        .get_component_state::<bool>(0x005E_1EC7_02E4_u64)
                         .and_then(|v| v.read().ok().map(|g| *g))
                         .unwrap_or(false);
                     if spotlight_open {
@@ -2137,10 +2137,11 @@ mod multi_caret_tests {
     use super::*;
 
     fn state_with(text: &str) -> EditorState {
-        let mut st = EditorState::default();
-        st.text = text.to_string();
-        st.cursor_pos = text.len();
-        st
+        EditorState {
+            text: text.to_string(),
+            cursor_pos: text.len(),
+            ..EditorState::default()
+        }
     }
 
     #[test]

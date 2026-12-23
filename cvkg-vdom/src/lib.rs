@@ -712,10 +712,9 @@ impl VDom {
                     pointer_precision,
                     child_cumulative_x,
                     child_cumulative_y,
-                ) {
-                    if overlay_fallback.is_none() || hit_prox > overlay_fallback.unwrap().1 {
-                        overlay_fallback = Some((hit, hit_prox));
-                    }
+                ) && (overlay_fallback.is_none() || hit_prox > overlay_fallback.unwrap().1)
+                {
+                    overlay_fallback = Some((hit, hit_prox));
                 }
             }
         }
@@ -1006,7 +1005,10 @@ impl VDom {
 
     /// Pop the innermost focus trap; returns the removed order (or None).
     pub fn pop_focus_trap(&self) -> Option<Vec<NodeId>> {
-        self.focus_traps.lock().ok().and_then(|mut traps| traps.pop())
+        self.focus_traps
+            .lock()
+            .ok()
+            .and_then(|mut traps| traps.pop())
     }
 
     /// Number of active focus traps.
@@ -1022,10 +1024,10 @@ impl VDom {
         if let Some(root_id) = self.root {
             self.dfs_pre_order(root_id, &mut order);
         }
-        if let Ok(traps) = self.focus_traps.lock() {
-            if let Some(innermost) = traps.last() {
-                order.retain(|id| innermost.contains(id));
-            }
+        if let Ok(traps) = self.focus_traps.lock()
+            && let Some(innermost) = traps.last()
+        {
+            order.retain(|id| innermost.contains(id));
         }
         order
     }

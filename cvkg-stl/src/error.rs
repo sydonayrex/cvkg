@@ -93,7 +93,7 @@ impl StlMesh {
         self.normals = vec![[0.0, 0.0, 0.0]; self.vertices.len()];
         let mut counts = vec![0u32; self.vertices.len()];
 
-        for tri in self.indices.chunks_exact(3) {
+        for tri in self.indices.as_chunks::<3>().0 {
             let i0 = tri[0] as usize;
             let i1 = tri[1] as usize;
             let i2 = tri[2] as usize;

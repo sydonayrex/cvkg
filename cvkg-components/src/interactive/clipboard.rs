@@ -528,10 +528,10 @@ impl View for PasteButton {
                         // Try to read from clipboard
                         #[cfg(not(target_arch = "wasm32"))]
                         {
-                            if let Ok(mut clipboard) = arboard::Clipboard::new() {
-                                if let Ok(text) = clipboard.get_text() {
-                                    on_paste(text);
-                                }
+                            if let Ok(mut clipboard) = arboard::Clipboard::new()
+                                && let Ok(text) = clipboard.get_text()
+                            {
+                                on_paste(text);
                             }
                         }
                     }

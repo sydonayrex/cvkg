@@ -196,7 +196,7 @@ impl View for TypewriterEffect {
         );
         // Blinking cursor
         if self.show_cursor {
-            let cursor_visible = ((self.cursor_time * 2.0) as u32) % 2 == 0;
+            let cursor_visible = ((self.cursor_time * 2.0) as u32).is_multiple_of(2);
             if cursor_visible {
                 let (tw, _) = renderer.measure_text(visible, self.font_size);
                 renderer.fill_rect(

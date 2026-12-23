@@ -226,6 +226,8 @@ pub mod reflected_inspector;
 pub mod richtext;
 pub mod runestone_decoder;
 pub mod runestone_editor;
+// The PTY terminal needs portable-pty, vt100 and png, which are native-only.
+#[cfg(not(target_arch = "wasm32"))]
 pub mod terminal;
 pub use radial_menu::RadialMenu;
 pub mod scribing_stone;
@@ -260,6 +262,7 @@ pub use clipped_corner::*;
 pub use collaboration::*;
 pub use command::*;
 pub use command_palette::{Launcher, MimirSpotlight, PaletteCommand};
+#[cfg(not(target_arch = "wasm32"))]
 pub use terminal::PtyTerminal;
 
 /// Deprecated: Use `Launcher` instead.

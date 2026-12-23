@@ -33,7 +33,7 @@ use serde_json::Value;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 /// Authentication for backend requests.
@@ -349,7 +349,7 @@ fn connect_and_read(
             None => {
                 return ReadOutcome::Fatal(StreamError::Protocol(
                     "host did not resolve".to_string(),
-                ))
+                ));
             }
         },
         Err(e) => return ReadOutcome::Transport(e),
@@ -369,7 +369,10 @@ fn connect_and_read(
 
     let mut req = format!(
         "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n",
-        endpoint.path, endpoint.host, endpoint.port, body.len()
+        endpoint.path,
+        endpoint.host,
+        endpoint.port,
+        body.len()
     );
     if let Some(auth) = &config.auth {
         auth.apply(&mut req);
@@ -400,7 +403,7 @@ fn connect_and_read(
                 return ReadOutcome::Transport(std::io::Error::new(
                     std::io::ErrorKind::UnexpectedEof,
                     "connection closed before headers",
-                ))
+                ));
             }
             Ok(_) => {
                 buf.push(byte[0]);

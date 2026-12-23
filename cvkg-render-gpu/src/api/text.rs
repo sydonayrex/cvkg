@@ -376,7 +376,7 @@ fn glyph_image_to_rgba(image: cvkg_runic_text::GlyphImage) -> (Vec<u8>, u32, u32
         }
         3 => {
             let mut data = Vec::with_capacity(pixels * 4);
-            for rgb in image.data.chunks_exact(3) {
+            for rgb in image.data.as_chunks::<3>().0 {
                 let alpha = rgb.iter().copied().max().unwrap_or(0);
                 data.push(255);
                 data.push(255);
@@ -387,7 +387,7 @@ fn glyph_image_to_rgba(image: cvkg_runic_text::GlyphImage) -> (Vec<u8>, u32, u32
         }
         4 => {
             let mut data = image.data;
-            for chunk in data.chunks_exact_mut(4) {
+            for chunk in data.as_chunks_mut::<4>().0 {
                 if chunk[3] == 0 && (chunk[0] > 0 || chunk[1] > 0 || chunk[2] > 0) {
                     chunk[3] = chunk[0].max(chunk[1]).max(chunk[2]);
                 }
@@ -529,7 +529,11 @@ mod layout_tests {
                 time_offset: 0.0,
             });
             x += adv;
-            byte += text[text.char_indices().nth(i).map(|(b, _)| b).unwrap_or(text.len())..]
+            byte += text[text
+                .char_indices()
+                .nth(i)
+                .map(|(b, _)| b)
+                .unwrap_or(text.len())..]
                 .chars()
                 .next()
                 .map(|c| c.len_utf8())

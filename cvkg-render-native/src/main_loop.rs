@@ -93,13 +93,7 @@ pub struct App<V: View> {
     /// Initial window configuration for the primary window.
     pub(crate) window_config: cvkg_core::WindowConfig,
     /// Optional shortcut handler.
-    pub(crate) shortcut_handler: Option<
-        std::sync::Arc<
-            dyn Fn(&crate::renderer::ShortcutContext) -> crate::renderer::ShortcutDecision
-                + Send
-                + Sync,
-        >,
-    >,
+    pub(crate) shortcut_handler: Option<crate::renderer::ShortcutHandler>,
     /// Whether built-in default shortcuts are enabled.
     pub(crate) enable_default_shortcuts: bool,
 }

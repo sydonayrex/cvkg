@@ -121,12 +121,11 @@ impl ActionMap {
         }
         // Additionally, check chord bindings against the held-set.
         for (name, config) in &self.bindings {
-            if !triggered.contains(name) {
-                if let Binding::Chord(subs) = &config.binding {
-                    if subs.iter().all(|s| Self::sub_binding_held(s, state)) {
-                        triggered.push(name.clone());
-                    }
-                }
+            if !triggered.contains(name)
+                && let Binding::Chord(subs) = &config.binding
+                && subs.iter().all(|s| Self::sub_binding_held(s, state))
+            {
+                triggered.push(name.clone());
             }
         }
         triggered

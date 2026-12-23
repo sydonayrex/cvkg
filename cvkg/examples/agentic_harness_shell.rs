@@ -1,10 +1,10 @@
+use cvkg::components::PtyTerminal;
 use cvkg::components::agent_chat::AgentChat;
 use cvkg::components::command_palette::MimirSpotlight;
 use cvkg::components::file_tree::{FileItem, FileKind, YggdrasilTree};
 use cvkg::components::text_editor::TextEditor;
-use cvkg::components::PtyTerminal;
 use cvkg::core::{
-    load_system_state, update_system_state, FocusCookie, FocusManager, Rect, Renderer,
+    FocusCookie, FocusManager, Rect, Renderer, load_system_state, update_system_state,
 };
 use cvkg::prelude::*;
 use std::sync::mpsc;
@@ -115,10 +115,10 @@ fn restore_focus() {
             .unwrap_or_else(default_state);
         let mut fm = focus_manager(&mut ns);
         if let Some(cookie) = st.focus_cookies.pop() {
-            if fm.restore_focus(cookie) {
-                if let Some(f) = fm.focused() {
-                    st.focus_id = f.as_str().to_string();
-                }
+            if fm.restore_focus(cookie)
+                && let Some(f) = fm.focused()
+            {
+                st.focus_id = f.as_str().to_string();
             }
             st.status = format!("Focus restored: {}", st.focus_id);
         }
@@ -132,11 +132,11 @@ fn append_assistant_chunk(chunk: &str) {
     let chunk = chunk.to_string();
     set_state(move |st| {
         st.streaming = true;
-        if let Some((role, last)) = st.messages.last_mut() {
-            if role == "assistant_stream" {
-                last.push_str(&chunk);
-                return;
-            }
+        if let Some((role, last)) = st.messages.last_mut()
+            && role == "assistant_stream"
+        {
+            last.push_str(&chunk);
+            return;
         }
         st.messages.push(("assistant_stream".into(), chunk));
     });
@@ -151,10 +151,10 @@ fn finalize_stream(status: &str) {
     set_state(move |st| {
         st.streaming = false;
         st.cancel_requested = false;
-        if let Some((role, _)) = st.messages.last_mut() {
-            if role == "assistant_stream" {
-                *role = "assistant".into();
-            }
+        if let Some((role, _)) = st.messages.last_mut()
+            && role == "assistant_stream"
+        {
+            *role = "assistant".into();
         }
         st.status = status;
     });
@@ -171,7 +171,7 @@ fn finalize_stream(status: &str) {
 fn stream_backend_response(prompt: String, file: String) {
     std::thread::spawn(move || {
         use cvkg_components::streaming::{
-            stream, Auth, ReconnectPolicy, StreamConfig, StreamError, StreamEvent,
+            Auth, ReconnectPolicy, StreamConfig, StreamError, StreamEvent, stream,
         };
         let addr =
             std::env::var("CVKG_AGENT_SSE_ADDR").unwrap_or_else(|_| "127.0.0.1:11434".to_string());
@@ -265,10 +265,10 @@ fn mock_stream(prompt: &str, file: &str) {
     for chunk in [
         "(local mock stream) ",
         "Thinking about ",
-        &prompt.to_string(),
+        prompt,
         " ... ",
         "file=",
-        &file.to_string(),
+        file,
     ] {
         std::thread::sleep(Duration::from_millis(100));
         append_assistant_chunk(chunk);
@@ -420,10 +420,10 @@ impl View for HarnessApp {
         renderer.register_handler(
             "pointerdown",
             std::sync::Arc::new(move |event| {
-                if let cvkg_core::Event::PointerDown { x, y, .. } = event {
-                    if term_rect.contains(x, y) {
-                        set_state(|st| st.focus_id = "terminal".into());
-                    }
+                if let cvkg_core::Event::PointerDown { x, y, .. } = event
+                    && term_rect.contains(x, y)
+                {
+                    set_state(|st| st.focus_id = "terminal".into());
                 }
             }),
         );
@@ -557,5 +557,5 @@ impl View for HarnessApp {
 }
 
 fn main() {
-    cvkg::native::NativeRenderer::run(HarnessApp::default(), None);
+    cvkg::native::NativeRenderer::run(HarnessApp, None);
 }

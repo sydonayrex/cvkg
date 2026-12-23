@@ -61,11 +61,7 @@ fn line_col_to_byte(text: &str, line: usize, col: usize) -> usize {
             cur_col += 1;
         }
     }
-    if cur_line == line {
-        text.len()
-    } else {
-        text.len()
-    }
+    text.len()
 }
 fn byte_to_line_col(text: &str, pos: usize) -> (usize, usize) {
     let pos = pos.min(text.len());
@@ -87,7 +83,6 @@ fn byte_to_line_col(text: &str, pos: usize) -> (usize, usize) {
 #[allow(dead_code)]
 fn line_count(text: &str) -> usize {
     text.lines().count().max(1) + if text.ends_with('\n') { 1 } else { 0 }
-        - if text.ends_with('\n') { 0 } else { 0 }
 }
 fn get_line(text: &str, line: usize) -> String {
     text.split('\n')
@@ -119,7 +114,7 @@ impl View for Textarea {
             st.cursor_pos = st.text.len();
         }
         // scroll stored in preedit? no. use selection_anchor of a separate key not available; store scroll in component state by separate id
-        let scroll_id = state_id ^ 0x5C40_11u64;
+        let scroll_id = state_id ^ 0x005C_4011u64;
         let scroll_y: f32 = sys
             .get_component_state::<f32>(scroll_id)
             .and_then(|a| a.read().ok().map(|g| *g))
@@ -310,7 +305,7 @@ impl View for Textarea {
             Arc::new(move |event| {
                 let on_change = on_change.clone();
                 let spotlight_open = cvkg_core::load_system_state()
-                    .get_component_state::<bool>(0x5E1EC7_02E4_u64)
+                    .get_component_state::<bool>(0x005E_1EC7_02E4_u64)
                     .and_then(|v| v.read().ok().map(|g| *g))
                     .unwrap_or(false);
                 if spotlight_open {

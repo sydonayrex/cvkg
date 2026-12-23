@@ -1,8 +1,9 @@
 name: CVKG CI
 
 on:
-  # CI is manual-only: run explicitly via workflow_dispatch in the Actions tab.
-  # Push/PR triggers are intentionally disabled.
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
