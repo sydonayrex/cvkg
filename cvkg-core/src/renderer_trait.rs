@@ -17,6 +17,40 @@ pub enum TextHAlign {
     Right,
 }
 
+/// A single shaped glyph in a text run (scoped glyph-run model).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapedGlyph {
+    pub cluster: usize,
+    pub x_advance: f32,
+    pub x_offset: f32,
+    pub y_offset: f32,
+}
+
+/// A shaped text run (single direction/script segment for now).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GlyphRun {
+    pub text: String,
+    pub glyphs: Vec<ShapedGlyph>,
+    pub width: f32,
+    pub height: f32,
+    pub rtl: bool,
+}
+
+/// Result of text layout/hit-testing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextLayout {
+    pub runs: Vec<GlyphRun>,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl TextLayout {
+    pub fn simple(text: &str, width: f32, height: f32) -> Self {
+        let glyphs = text.chars().enumerate().map(|(i, _)| ShapedGlyph { cluster: i, x_advance: 0.0, x_offset: 0.0, y_offset: 0.0 }).collect();
+        Self { runs: vec![GlyphRun { text: text.to_string(), glyphs, width, height, rtl: false }], width, height }
+    }
+}
+
 pub trait ElapsedTime {
     /// Returns the cumulative time since the renderer started in seconds.
     fn elapsed_time(&self) -> f32;
@@ -334,6 +368,28 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
     /// device scale so `measure_text` and `measure_text_baseline` stay in logical pixels.
     fn text_scale_factor(&self) -> f32 {
         1.0
+    }
+
+    /// Scoped text-layout API (glyph-run model). Default falls back to width measurement.
+    fn layout_text(&mut self, text: &str, size: f32) -> TextLayout {
+        let (w, h) = self.measure_text(text, size);
+        TextLayout::simple(text, w, h)
+    }
+
+    /// Hit-test x offset within laid out text to a char/cluster index.
+    fn hit_test_text(&mut self, text: &str, size: f32, x: f32) -> usize {
+        let chars: Vec<char> = text.chars().collect();
+        if chars.is_empty() { return 0; }
+        let mut best = 0usize;
+        let mut best_dist = f32::MAX;
+        for i in 0..=chars.len() {
+            let prefix: String = chars.iter().take(i).collect();
+            let px = self.measure_text(&prefix, size).0;
+            let d = (px - x).abs();
+            if d < best_dist { best_dist = d; best = i; }
+        }
+        // convert char index to byte index
+        text.chars().take(best).map(|c| c.len_utf8()).sum()
     }
 
     fn shape_rich_text(
