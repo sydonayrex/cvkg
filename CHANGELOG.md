@@ -2,25 +2,6 @@
 
 ## Unreleased
 
-- **Real glyph-run layout on the GPU path:** `cvkg-render-gpu` now overrides
-  `Renderer::layout_text` with `shape_layout` from cvkg-runic-text
-  (rustybuzz + unicode-bidi). Editors persist and hit-test these layouts, so
-  caret placement and selection hit-testing on the native/GPU path now use
-  real shaped glyph positions (including bidi visual order) instead of
-  prefix-measurement estimates. Renderers without a shaping engine keep the
-  measurement-based core fallback (documented as such).
-- Warning cleanup: removed dead `PtySession::visible_lines` field and the
-  orphaned `strip_dcs_sequences` helper in `terminal.rs`; dropped the unused
-  `w` measurement in the editor's highlight tail path.
-- Dependency hygiene: `cvkg-themes` (cvkg-components) and `cvkg-render-gpu`
-  (cvkg-test) moved to `[dev-dependencies]` where their tests use them;
-  removed genuinely unused `cvkg-spatial` (cvkg-certification),
-  `cvkg-physics` (cvkg-vdom), and `cvkg-themes` (demos/adele-web) entries.
-  `tempfile` stays in cvkg-cli (used by test code the dependency linter
-  cannot see).
-- Removed the unused `LINE_H` constant from the editor interaction tests.
-  Workspace now builds with zero warnings across all targets.
-
 ## v0.4.7 - 2026-12-23
 
 Patch release. Closes the remaining open items of
@@ -70,6 +51,25 @@ graph, streaming, virtualization, test matrix).
   leftover).
 - Documentation: reconciled the nodal-coordinate migration status with the
   committed tree and corrected the CPU-fallback status in `docs/BENCHMARKS.md`.
+
+- **Real glyph-run layout on the GPU path:** `cvkg-render-gpu` now overrides
+  `Renderer::layout_text` with `shape_layout` from cvkg-runic-text
+  (rustybuzz + unicode-bidi). Editors persist and hit-test these layouts, so
+  caret placement and selection hit-testing on the native/GPU path now use
+  real shaped glyph positions (including bidi visual order) instead of
+  prefix-measurement estimates. Renderers without a shaping engine keep the
+  measurement-based core fallback (documented as such).
+- Warning cleanup: removed dead `PtySession::visible_lines` field and the
+  orphaned `strip_dcs_sequences` helper in `terminal.rs`; dropped the unused
+  `w` measurement in the editor's highlight tail path.
+- Dependency hygiene: `cvkg-themes` (cvkg-components) and `cvkg-render-gpu`
+  (cvkg-test) moved to `[dev-dependencies]` where their tests use them;
+  removed genuinely unused `cvkg-spatial` (cvkg-certification),
+  `cvkg-physics` (cvkg-vdom), and `cvkg-themes` (demos/adele-web) entries.
+  `tempfile` stays in cvkg-cli (used by test code the dependency linter
+  cannot see).
+- Removed the unused `LINE_H` constant from the editor interaction tests.
+  Workspace now builds with zero warnings across all targets.
 
 ## v0.4.6 - 2026-11-22
 
