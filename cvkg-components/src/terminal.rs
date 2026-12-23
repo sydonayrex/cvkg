@@ -33,6 +33,8 @@ struct PtySession {
     mouse_button_down: bool,
     mouse_last_col: i32,
     mouse_last_row: i32,
+    history_lines: Vec<String>,
+    history_max: usize,
     #[cfg(not(target_arch = "wasm32"))]
     parser: Option<Arc<Mutex<vt100::Parser>>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -62,6 +64,8 @@ impl Default for PtySession {
             mouse_button_down: false,
             mouse_last_col: -1,
             mouse_last_row: -1,
+            history_lines: Vec::new(),
+            history_max: 5000,
             #[cfg(not(target_arch = "wasm32"))]
             parser: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -258,19 +262,44 @@ impl PtyTerminal {
                         } else {
                             pending.clone()
                         };
-                        // Snapshot for scroll-drift estimation (device-mode anchor semantics).
-                        let (pre_row, pre_scrollback, screen_rows) = parser_for_thread
-                            .lock()
-                            .ok()
-                            .map(|p| {
-                                let sc = p.screen();
-                                (
-                                    sc.cursor_position().0 as i32,
-                                    sc.scrollback() as i32,
-                                    sc.size().0 as i32,
-                                )
-                            })
-                            .unwrap_or((0, 0, 24));
+                        // Snapshot for scroll-drift estimation and history capture.
+                        let (pre_row, pre_scrollback, _screen_rows, pre_top_lines) =
+                            parser_for_thread
+                                .lock()
+                                .ok()
+                                .map(|p| {
+                                    let sc = p.screen();
+                                    let rows_n = sc.size().0;
+                                    let cols_n = sc.size().1;
+                                    let mut lines = Vec::new();
+                                    for r in 0..rows_n {
+                                        let mut line = String::new();
+                                        let mut c = 0u16;
+                                        while c < cols_n {
+                                            if let Some(cell) = sc.cell(r, c) {
+                                                let t = cell.contents();
+                                                if t.is_empty() {
+                                                    line.push(' ');
+                                                } else {
+                                                    line.push_str(&t);
+                                                }
+                                                let w = if cell.is_wide() { 2u16 } else { 1u16 };
+                                                c += w.max(1);
+                                            } else {
+                                                line.push(' ');
+                                                c += 1;
+                                            }
+                                        }
+                                        lines.push(line.trim_end().to_string());
+                                    }
+                                    (
+                                        sc.cursor_position().0 as i32,
+                                        sc.scrollback() as i32,
+                                        rows_n as i32,
+                                        lines,
+                                    )
+                                })
+                                .unwrap_or((0, 0, 24, Vec::new()));
                         if let Ok(mut p) = parser_for_thread.lock() {
                             p.process(&to_process);
                         }
@@ -282,13 +311,10 @@ impl PtyTerminal {
                                 (sc.cursor_position().0 as i32, sc.scrollback() as i32)
                             })
                             .unwrap_or((pre_row, pre_scrollback));
-                        // Estimate content scroll: if cursor moved down by fewer rows than newlines implied,
-                        // or ended near bottom after newlines, content likely scrolled.
                         let newline_count =
                             to_process.iter().filter(|&&b| b == b'\n').count() as i32;
                         let row_delta = post_row - pre_row;
                         let estimated_scroll = if post_scrollback == pre_scrollback {
-                            // no user scrollback change; any extra newlines beyond visible row movement likely scrolled content
                             (newline_count - row_delta).max(0)
                         } else {
                             0
@@ -301,6 +327,14 @@ impl PtyTerminal {
                                     .and_then(|a| a.read().ok().map(|g| g.clone()))
                                     .unwrap_or_default();
                                 st.content_scroll_accum += estimated_scroll;
+                                let take = (estimated_scroll as usize).min(pre_top_lines.len());
+                                for line in pre_top_lines.iter().take(take) {
+                                    st.history_lines.push(line.clone());
+                                }
+                                if st.history_lines.len() > st.history_max {
+                                    let drain = st.history_lines.len() - st.history_max;
+                                    st.history_lines.drain(0..drain);
+                                }
                                 ns.set_component_state(state_id, st);
                                 ns
                             });
@@ -467,9 +501,8 @@ impl PtyTerminal {
             if st.cols != cols || st.rows != rows {
                 st.selection.dragging = false;
                 // Keep selection endpoints only if still inside visible range after clamp; otherwise clear.
-                let visible_ok = |p: Option<(i32,u16,u16)>| {
-                    p.map(|(_,r,_)| r <= max_row).unwrap_or(true)
-                };
+                let visible_ok =
+                    |p: Option<(i32, u16, u16)>| p.map(|(_, r, _)| r <= max_row).unwrap_or(true);
                 if !visible_ok(st.selection.start) || !visible_ok(st.selection.end) {
                     st.selection.start = None;
                     st.selection.end = None;
@@ -477,7 +510,9 @@ impl PtyTerminal {
                 for img in st.sixel_images.iter_mut() {
                     img.5 = img.5.min(max_col); // col
                     // anchor_row is logical; clamp fixed-position images to visible rows
-                    if !img.6 { img.4 = img.4.clamp(0, max_row as i32); }
+                    if !img.6 {
+                        img.4 = img.4.clamp(0, max_row as i32);
+                    }
                 }
             }
             st.cols = cols;
@@ -728,13 +763,17 @@ impl View for PtyTerminal {
                 .unwrap_or(0);
             #[cfg(target_arch = "wasm32")]
             let current_scrollback = 0i32;
-            for (name, png_bytes, pw, ph, anchor_row, col, scrolls_with_text) in st.sixel_images.iter().rev().take(4) {
+            for (name, png_bytes, pw, ph, anchor_row, col, scrolls_with_text) in
+                st.sixel_images.iter().rev().take(4)
+            {
                 let w = (*pw as f32).min(content.width).max(32.0);
                 let h = (*ph as f32).min(content.height / 2.0).max(16.0);
                 let x = content.x + (*col as f32 * char_w);
                 let y = if *scrolls_with_text {
                     // DEC 80h: scrolls with text flow; compensate for user scrollback and content scroll drift.
-                    content.y + ((*anchor_row + current_scrollback - st.content_scroll_accum) as f32 * line_h)
+                    content.y
+                        + ((*anchor_row + current_scrollback - st.content_scroll_accum) as f32
+                            * line_h)
                 } else {
                     // DEC 80l: fixed screen position (device-mode semantics).
                     content.y + (*anchor_row as f32 * line_h)
@@ -944,7 +983,7 @@ impl View for PtyTerminal {
                 if let Some(parser) = &sess.parser {
                     if let Ok(p) = parser.lock() {
                         let sb = p.screen().scrollback() as i32;
-                        let text = selected_text(&sess.selection, p.screen(), sb);
+                        let text = selected_text(&sess.selection, p.screen(), sb, &sess.history_lines);
                         if !text.is_empty() {
                             if let Ok(mut cb) = arboard::Clipboard::new() {
                                 let _ = cb.set_text(text);
@@ -981,10 +1020,18 @@ impl View for PtyTerminal {
                             )
                         };
                         if mode != vt100::MouseProtocolMode::None {
-                            let col = (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
-                            let row = (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
+                            let col =
+                                (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
+                            let row =
+                                (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
                             let bname = format!("{:?}", button);
-                            let b = if bname.contains("Middle") { 1 } else if bname.contains("Right") { 2 } else { 0 };
+                            let b = if bname.contains("Middle") {
+                                1
+                            } else if bname.contains("Right") {
+                                2
+                            } else {
+                                0
+                            };
                             let seq = encode_mouse(enc, b, col, row, false);
                             if let Some(w) = &sess.writer {
                                 if let Ok(mut w) = w.lock() {
@@ -994,7 +1041,10 @@ impl View for PtyTerminal {
                             }
                             update_system_state(|s| {
                                 let mut ns = s.clone();
-                                let mut st = ns.get_component_state::<PtySession>(state_id_mouse).and_then(|a| a.read().ok().map(|g| g.clone())).unwrap_or_default();
+                                let mut st = ns
+                                    .get_component_state::<PtySession>(state_id_mouse)
+                                    .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                    .unwrap_or_default();
                                 st.mouse_button_down = true;
                                 st.mouse_last_col = col;
                                 st.mouse_last_row = row;
@@ -1027,10 +1077,18 @@ impl View for PtyTerminal {
                             )
                         };
                         if mode != vt100::MouseProtocolMode::None {
-                            let col = (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
-                            let row = (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
+                            let col =
+                                (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
+                            let row =
+                                (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
                             let bname = format!("{:?}", button);
-                            let b = if bname.contains("Middle") { 1 } else if bname.contains("Right") { 2 } else { 0 };
+                            let b = if bname.contains("Middle") {
+                                1
+                            } else if bname.contains("Right") {
+                                2
+                            } else {
+                                0
+                            };
                             let seq = encode_mouse(enc, b, col, row, true);
                             if let Some(w) = &sess.writer {
                                 if let Ok(mut w) = w.lock() {
@@ -1040,7 +1098,10 @@ impl View for PtyTerminal {
                             }
                             update_system_state(|s| {
                                 let mut ns = s.clone();
-                                let mut st = ns.get_component_state::<PtySession>(state_id_mouse).and_then(|a| a.read().ok().map(|g| g.clone())).unwrap_or_default();
+                                let mut st = ns
+                                    .get_component_state::<PtySession>(state_id_mouse)
+                                    .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                    .unwrap_or_default();
                                 st.mouse_button_down = false;
                                 st.mouse_last_col = col;
                                 st.mouse_last_row = row;
@@ -1079,14 +1140,19 @@ impl View for PtyTerminal {
                             // ButtonMotion/AnyMotion and others
                             _ => {
                                 // AnyMotion reports all motion; button-motion modes report only while pressed.
-                                let any_motion = format!("{:?}", mode).to_lowercase().contains("any");
+                                let any_motion =
+                                    format!("{:?}", mode).to_lowercase().contains("any");
                                 any_motion || sess.mouse_button_down
                             }
                         };
                         if report && content_rect_mouse.contains(x, y) {
-                            let col = (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
-                            let row = (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
-                            if col == sess.mouse_last_col && row == sess.mouse_last_row { return; }
+                            let col =
+                                (((x - content_rect_mouse.x) / char_w_m).floor() as i32 + 1).max(1);
+                            let row =
+                                (((y - content_rect_mouse.y) / line_h_m).floor() as i32 + 1).max(1);
+                            if col == sess.mouse_last_col && row == sess.mouse_last_row {
+                                return;
+                            }
                             // motion: if button down report drag (button 0 + motion bit), else motion-no-button (32+3)
                             let base = if sess.mouse_button_down { 32 } else { 35 }; // 32 adds motion flag; +3 indicates no button in SGR motion
                             let seq = encode_mouse(enc, base, col, row, false);
@@ -1098,7 +1164,10 @@ impl View for PtyTerminal {
                             }
                             update_system_state(|s| {
                                 let mut ns = s.clone();
-                                let mut st = ns.get_component_state::<PtySession>(state_id_mouse).and_then(|a| a.read().ok().map(|g| g.clone())).unwrap_or_default();
+                                let mut st = ns
+                                    .get_component_state::<PtySession>(state_id_mouse)
+                                    .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                    .unwrap_or_default();
                                 st.mouse_last_col = col;
                                 st.mouse_last_row = row;
                                 ns.set_component_state(state_id_mouse, st);
@@ -1638,31 +1707,50 @@ fn hls_to_rgb(h: u32, l: u32, s: u32) -> (u8, u8, u8) {
     (r, g, b)
 }
 
-fn handle_csi_queries(buf: &[u8], writer: &Arc<Mutex<Box<dyn Write + Send>>>, parser: &Arc<Mutex<vt100::Parser>>) {
+fn handle_csi_queries(
+    buf: &[u8],
+    writer: &Arc<Mutex<Box<dyn Write + Send>>>,
+    parser: &Arc<Mutex<vt100::Parser>>,
+) {
     let s = String::from_utf8_lossy(buf);
     let mut responses: Vec<Vec<u8>> = Vec::new();
-    if s.contains("\x1b[5n") { responses.push(b"\x1b[0n".to_vec()); } // device status OK
+    if s.contains("\x1b[5n") {
+        responses.push(b"\x1b[0n".to_vec());
+    } // device status OK
     if s.contains("\x1b[6n") {
         if let Ok(p) = parser.lock() {
-            let (r,c) = p.screen().cursor_position();
+            let (r, c) = p.screen().cursor_position();
             responses.push(format!("\x1b[{};{}R", r + 1, c + 1).into_bytes());
         }
     }
-    if s.contains("\x1b[?6n") { // DECXCPR
+    if s.contains("\x1b[?6n") {
+        // DECXCPR
         if let Ok(p) = parser.lock() {
-            let (r,c) = p.screen().cursor_position();
+            let (r, c) = p.screen().cursor_position();
             responses.push(format!("\x1b[?{};{};1R", r + 1, c + 1).into_bytes());
         }
     }
-    if s.contains("\x1b[>c") || s.contains("\x1b[>0c") { // secondary DA
+    if s.contains("\x1b[>c") || s.contains("\x1b[>0c") {
+        // secondary DA
         responses.push(b"\x1b[>41;0;0c".to_vec());
     }
-    if s.contains("\x1b[14t") { responses.push(b"\x1b[4;480;800t".to_vec()); } // pixel size (approx)
-    if s.contains("\x1b[18t") { // text area size
-        if let Ok(p) = parser.lock() { let (r,c)=p.screen().size(); responses.push(format!("\x1b[8;{};{}t", r, c).into_bytes()); }
+    if s.contains("\x1b[14t") {
+        responses.push(b"\x1b[4;480;800t".to_vec());
+    } // pixel size (approx)
+    if s.contains("\x1b[18t") {
+        // text area size
+        if let Ok(p) = parser.lock() {
+            let (r, c) = p.screen().size();
+            responses.push(format!("\x1b[8;{};{}t", r, c).into_bytes());
+        }
     }
     if !responses.is_empty() {
-        if let Ok(mut w)=writer.lock() { for r in responses { let _=w.write_all(&r); } let _=w.flush(); }
+        if let Ok(mut w) = writer.lock() {
+            for r in responses {
+                let _ = w.write_all(&r);
+            }
+            let _ = w.flush();
+        }
     }
 }
 
@@ -1820,48 +1908,54 @@ fn selection_contains(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn selected_text(sel: &TermSelection, screen: &vt100::Screen, current_scrollback: i32) -> String {
+fn selected_text(sel: &TermSelection, screen: &vt100::Screen, current_scrollback: i32, history_lines: &[String]) -> String {
     let (Some((s_sb, sr, sc)), Some((e_sb, er, ec))) = (sel.start, sel.end) else {
         return String::new();
     };
-    let sr = (sr as i32 + (current_scrollback - s_sb)).max(0) as u16;
-    let er = (er as i32 + (current_scrollback - e_sb)).max(0) as u16;
-    let (a_r, a_c, b_r, b_c) = if (sr, sc) <= (er, ec) {
-        (sr, sc, er, ec)
+    // Normalize to current visible-screen coordinates (negative = above visible area).
+    let srn = sr as i32 + (current_scrollback - s_sb);
+    let ern = er as i32 + (current_scrollback - e_sb);
+    let (a_r, a_c, b_r, b_c) = if (srn, sc as i32) <= (ern, ec as i32) {
+        (srn, sc as i32, ern, ec as i32)
     } else {
-        (er, ec, sr, sc)
+        (ern, ec as i32, srn, sc as i32)
     };
+    let cols_n = screen.size().1 as i32;
     let mut out = String::new();
     for row in a_r..=b_r {
-        let start_col = if row == a_r { a_c } else { 0 };
-        let end_col = if row == b_r {
-            b_c
-        } else {
-            screen.size().1.saturating_sub(1)
-        };
-        let mut col = start_col;
-        while col <= end_col {
-            if let Some(cell) = screen.cell(row, col) {
-                let t = cell.contents();
-                if t.is_empty() {
-                    out.push(' ');
-                } else {
-                    out.push_str(&t);
-                }
-                let w = if cell.is_wide() { 2u16 } else { 1u16 };
-                if cell.is_wide_continuation() {
-                    col += 1;
-                    continue;
-                }
-                col += w;
+        let start_col = if row == a_r { a_c.max(0) as usize } else { 0usize };
+        let end_col = if row == b_r { b_c.max(0) as usize } else { cols_n.saturating_sub(1) as usize };
+        let line = if row < 0 {
+            // Map to logical history buffer when possible (reflow-stable history lines).
+            let idx = history_lines.len() as i32 + row;
+            if idx >= 0 && (idx as usize) < history_lines.len() {
+                history_lines[idx as usize].clone()
             } else {
-                out.push(' ');
-                col += 1;
+                String::new()
             }
-        }
-        if row != b_r {
-            out.push('\n');
-        }
+        } else {
+            let mut l = String::new();
+            let mut col = 0u16;
+            while (col as usize) <= end_col.min(u16::MAX as usize) {
+                if let Some(cell) = screen.cell(row as u16, col) {
+                    let t = cell.contents();
+                    if t.is_empty() { l.push(' '); } else { l.push_str(&t); }
+                    let w = if cell.is_wide() { 2u16 } else { 1u16 };
+                    col += w.max(1);
+                } else {
+                    l.push(' ');
+                    col += 1;
+                }
+                if col as i32 > cols_n { break; }
+            }
+            l
+        };
+        let chars: Vec<char> = line.chars().collect();
+        let sidx = start_col.min(chars.len());
+        let eidx = (end_col + 1).min(chars.len());
+        if sidx < eidx { out.extend(chars[sidx..eidx].iter()); }
+        if row != b_r { out.push('\n'); }
     }
     out.trim_end().to_string()
 }
+
