@@ -5,7 +5,8 @@
 ## v0.4.8 - 2026-12-23
 
 Feature release. Adds the generative-UI program layer, real glyph-run
-layout on the GPU path, and warning/dependency cleanup.
+layout on the GPU path, warning/dependency cleanup and a re-enabled
+automated CI gate.
 
 - **`cvkg-genui`:** new dependency-light crate (`serde`, `serde_json`,
   `cvkg-core`) with the generative UI language parser (fenced extraction,
@@ -64,6 +65,17 @@ layout on the GPU path, and warning/dependency cleanup.
   cannot see).
 - Removed the unused `LINE_H` constant from the editor interaction tests.
   Workspace now builds with zero warnings across all targets.
+- **Workspace lint gate:** every clippy lint in the workspace is fixed, so
+  `cargo clippy --workspace --all-targets -- -D warnings` passes, and the tree
+  is `cargo fmt -- --check` clean. Generated gallery Rust files are formatted
+  by their generator so regeneration stays clean.
+- **wasm32 build fixed:** the native-only PTY terminal module is gated behind
+  `cfg(not(target_arch = "wasm32"))`, so
+  `cargo check --workspace --target wasm32-unknown-unknown` passes.
+- **CI enabled:** the workflow now runs on pushes to `main` and on pull
+  requests instead of manual dispatch only, with the version-pin, MSRV,
+  tutorial-book, API-contract and `COMPONENTS.md` freshness checks ahead of
+  compilation.
 
 ## v0.4.7 - 2026-12-23
 
