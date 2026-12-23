@@ -434,11 +434,19 @@ impl View for Input {
             );
         }
 
-        // Persist scroll/boundaries for pointer handlers.
+        // Persist scroll/boundaries/layout for pointer handlers.
+        let input_layout = renderer.layout_text(&self.text, 14.0);
+        let sid = self.state_id;
         cvkg_core::update_system_state(|s| {
             let mut ns = s.clone();
             ns.set_component_state(scroll_id, scroll_x);
             ns.set_component_state(offsets_id, boundaries.clone());
+            let mut st2 = ns
+                .get_component_state::<cvkg_core::TextInputState>(sid)
+                .and_then(|a| a.read().ok().map(|g| g.clone()))
+                .unwrap_or_default();
+            st2.line_layouts = vec![input_layout.clone()];
+            ns.set_component_state(sid, st2);
             ns
         });
 
@@ -485,14 +493,20 @@ impl View for Input {
                                 .and_then(|a| a.read().ok().map(|g| g.clone()))
                                 .unwrap_or_else(|| vec![(0, 0.0)]);
                             let local_x = (x - text_rect_copy.x + scroll_x).max(0.0);
-                            // Pixel-precise: nearest char boundary.
-                            let mut best = 0usize;
-                            let mut best_dist = f32::MAX;
-                            for (byte_idx, bx) in &boundaries {
-                                let d = (bx - local_x).abs();
-                                if d < best_dist {
-                                    best_dist = d;
-                                    best = *byte_idx;
+                            let st_for_layout = sys
+                                .get_component_state::<cvkg_core::TextInputState>(state_id)
+                                .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                .unwrap_or_default();
+                            let mut best = st_for_layout.line_layouts.get(0).map(|l| l.hit_test_x(local_x)).unwrap_or(0usize);
+                            if st_for_layout.line_layouts.is_empty() {
+                                best = 0usize;
+                                let mut best_dist = f32::MAX;
+                                for (byte_idx, bx) in &boundaries {
+                                    let d = (bx - local_x).abs();
+                                    if d < best_dist {
+                                        best_dist = d;
+                                        best = *byte_idx;
+                                    }
                                 }
                             }
                             cvkg_core::update_system_state(|s| {
@@ -548,13 +562,20 @@ impl View for Input {
                                 .and_then(|a| a.read().ok().map(|g| g.clone()))
                                 .unwrap_or_else(|| vec![(0, 0.0)]);
                             let local_x = (x - text_rect_copy2.x + scroll_x).max(0.0);
-                            let mut best = 0usize;
-                            let mut best_dist = f32::MAX;
-                            for (byte_idx, bx) in &boundaries {
-                                let d = (bx - local_x).abs();
-                                if d < best_dist {
-                                    best_dist = d;
-                                    best = *byte_idx;
+                            let st_for_layout = sys
+                                .get_component_state::<cvkg_core::TextInputState>(state_id2)
+                                .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                .unwrap_or_default();
+                            let mut best = st_for_layout.line_layouts.get(0).map(|l| l.hit_test_x(local_x)).unwrap_or(0usize);
+                            if st_for_layout.line_layouts.is_empty() {
+                                best = 0usize;
+                                let mut best_dist = f32::MAX;
+                                for (byte_idx, bx) in &boundaries {
+                                    let d = (bx - local_x).abs();
+                                    if d < best_dist {
+                                        best_dist = d;
+                                        best = *byte_idx;
+                                    }
                                 }
                             }
                             cvkg_core::update_system_state(|s| {

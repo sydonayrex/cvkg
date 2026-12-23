@@ -203,6 +203,20 @@ impl View for Textarea {
             }
         }
 
+        // Persist per-line glyph-run layouts for hit-testing.
+        let layouts: Vec<cvkg_core::TextLayout> = st.text.split('\n').map(|l| renderer.layout_text(l, FONT_BASE)).collect();
+        let state_id_layout = self.state_id;
+        cvkg_core::update_system_state(|s| {
+            let mut ns = s.clone();
+            let mut st2 = ns
+                .get_component_state::<cvkg_core::TextInputState>(state_id_layout)
+                .and_then(|a| a.read().ok().map(|g| g.clone()))
+                .unwrap_or_default();
+            st2.line_layouts = layouts.clone();
+            ns.set_component_state(state_id_layout, st2);
+            ns
+        });
+
         // cursor
         let line_text = get_line(&st.text, cursor_line);
         let before: String = line_text.chars().take(cursor_col).collect();
