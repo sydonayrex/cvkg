@@ -454,6 +454,32 @@ impl PtyTerminal {
                 .get_component_state::<PtySession>(self.state_id)
                 .and_then(|a| a.read().ok().map(|g| g.clone()))
                 .unwrap_or_default();
+            // Reflow/resize: vt100 grid reflows; clamp selection and image anchors to new bounds.
+            let max_col = cols.saturating_sub(1);
+            let max_row = rows.saturating_sub(1);
+            if let Some((sb, r, c)) = st.selection.start {
+                st.selection.start = Some((sb, r.min(max_row), c.min(max_col)));
+            }
+            if let Some((sb, r, c)) = st.selection.end {
+                st.selection.end = Some((sb, r.min(max_row), c.min(max_col)));
+            }
+            // If size changed significantly, clear drag/selection to avoid stale reflowed mappings.
+            if st.cols != cols || st.rows != rows {
+                st.selection.dragging = false;
+                // Keep selection endpoints only if still inside visible range after clamp; otherwise clear.
+                let visible_ok = |p: Option<(i32,u16,u16)>| {
+                    p.map(|(_,r,_)| r <= max_row).unwrap_or(true)
+                };
+                if !visible_ok(st.selection.start) || !visible_ok(st.selection.end) {
+                    st.selection.start = None;
+                    st.selection.end = None;
+                }
+                for img in st.sixel_images.iter_mut() {
+                    img.5 = img.5.min(max_col); // col
+                    // anchor_row is logical; clamp fixed-position images to visible rows
+                    if !img.6 { img.4 = img.4.clamp(0, max_row as i32); }
+                }
+            }
             st.cols = cols;
             st.rows = rows;
             ns.set_component_state(self.state_id, st);
