@@ -1,3 +1,5 @@
+use crate::renderer_trait::TextLayout;
+
 /// Direction for cursor movement in text input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextDirection {
@@ -33,6 +35,8 @@ pub struct TextInputState {
     pub preedit: Option<String>,
     /// Last edit timestamp for undo coalescing.
     pub last_edit_time: f32,
+    /// Cached per-line layouts for hit-testing (visual/layout model).
+    pub line_layouts: Vec<TextLayout>,
 }
 
 impl TextInputState {
@@ -48,6 +52,7 @@ impl TextInputState {
             caret_visible: true,
             preedit: None,
             last_edit_time: 0.0,
+            line_layouts: Vec::new(),
         }
     }
 

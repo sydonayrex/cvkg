@@ -497,9 +497,13 @@ impl View for Textarea {
                     let lines: Vec<String> = st.text.split('\n').map(|s| s.to_string()).collect();
                     let line = line.min(lines.len().saturating_sub(1));
                     let line_text = lines.get(line).cloned().unwrap_or_default();
-                    let col = (((x - rect_copy.x - padding).max(0.0)) / 8.4).round() as usize;
-                    let col = col.min(line_text.chars().count());
-                    let pos = line_col_to_byte(&st.text, line, col);
+                    let local_x = (x - rect_copy.x - padding).max(0.0);
+                    let byte_in_line = st.line_layouts.get(line).map(|l| l.hit_test_x(local_x)).unwrap_or_else(|| {
+                        let col = (((local_x) / 8.4).round() as usize).min(line_text.chars().count());
+                        line_text.chars().take(col).map(|c| c.len_utf8()).sum()
+                    });
+                    let line_start = line_col_to_byte(&st.text, line, 0);
+                    let pos = (line_start + byte_in_line).min(st.text.len());
                     let shift = sys.modifiers_shift;
                     if shift {
                         if st.selection_anchor.is_none() {
