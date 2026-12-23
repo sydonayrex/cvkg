@@ -195,3 +195,42 @@ impl TextInputState {
         self.cursor_pos
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn insert_and_selection_replace() {
+        let mut s = TextInputState::new("hello");
+        s.select_all();
+        assert_eq!(s.selected_text(), "hello");
+        s.insert("world");
+        assert_eq!(s.text, "world");
+        assert_eq!(s.cursor_pos, 5);
+        assert!(s.selection_anchor.is_none());
+    }
+
+    #[test]
+    fn delete_backspace_and_forward() {
+        let mut s = TextInputState::new("abc");
+        let deleted = s.delete(true, 1);
+        assert_eq!(deleted, "c");
+        assert_eq!(s.text, "ab");
+        s.cursor_pos = 0;
+        let deleted = s.delete(false, 1);
+        assert_eq!(deleted, "a");
+        assert_eq!(s.text, "b");
+    }
+
+    #[test]
+    fn move_cursor_and_select() {
+        let mut s = TextInputState::new("hello");
+        s.cursor_pos = 5;
+        s.move_cursor(TextDirection::Backward, true);
+        assert_eq!(s.selected_text(), "o");
+        s.move_cursor(TextDirection::LineStart, false);
+        assert_eq!(s.cursor_pos, 0);
+        assert!(s.selection_anchor.is_none());
+    }
+}

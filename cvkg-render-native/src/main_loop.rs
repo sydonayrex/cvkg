@@ -90,6 +90,18 @@ pub struct App<V: View> {
     pub(crate) audio_engine: Option<Arc<dyn cvkg_core::AudioEngine>>,
     pub(crate) haptic_engine: Arc<dyn cvkg_core::HapticEngine>,
     pub(crate) pending_prewarm: Option<Vec<(String, Vec<u8>)>>,
+    /// Initial window configuration for the primary window.
+    pub(crate) window_config: cvkg_core::WindowConfig,
+    /// Optional shortcut handler.
+    pub(crate) shortcut_handler: Option<
+        std::sync::Arc<
+            dyn Fn(&crate::renderer::ShortcutContext) -> crate::renderer::ShortcutDecision
+                + Send
+                + Sync,
+        >,
+    >,
+    /// Whether built-in default shortcuts are enabled.
+    pub(crate) enable_default_shortcuts: bool,
 }
 
 impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
@@ -119,16 +131,7 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
 
             tracing::info!("[Native] App instance (resumed): {:p}", self);
 
-            let config = WindowConfig {
-                title: "CVKG Gallery".to_string(),
-                size: (1280.0, 720.0),
-                min_size: None,
-                max_size: None,
-                resizable: true,
-                transparent: true,
-                decorations: true,
-                level: cvkg_core::WindowLevel::Normal,
-            };
+            let config = self.window_config.clone();
 
             let handle = self.window_manager.create_window(
                 event_loop,
@@ -1004,7 +1007,19 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                             };
                             let is_shift = self.modifiers.shift_key();
 
-                            if is_cmd {
+                            let app_handled_shortcut = if let Some(handler) = &self.shortcut_handler
+                            {
+                                let ctx = crate::renderer::ShortcutContext {
+                                    key_code: format!("{:?}", code),
+                                    command: is_cmd,
+                                    shift: is_shift,
+                                    alt: self.modifiers.alt_key(),
+                                };
+                                handler(&ctx) == crate::renderer::ShortcutDecision::Handled
+                            } else {
+                                false
+                            };
+                            if is_cmd && self.enable_default_shortcuts && !app_handled_shortcut {
                                 match code {
                                     winit::keyboard::KeyCode::KeyZ => {
                                         if is_shift {
@@ -1206,22 +1221,64 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                         }
                     }
 
-                    if let Some(vdom) = &state.vdom
-                        && let Some(cvkg_event) = convert_keyboard_event(event, &self.modifiers)
-                    {
-                        if let cvkg_core::Event::KeyDown { key, modifiers } = &cvkg_event {
-                            let registry = cvkg_core::ActionRegistry::new(vec![]);
-                            let contexts = cvkg_core::KeyContextStack::new();
-                            let _ = cvkg_core::dispatch_key_event(
-                                &registry,
-                                &contexts,
-                                key,
-                                *modifiers,
-                                |key, modifiers| self.view.on_key_event(key, modifiers),
-                            );
+                    let consumed_shortcut =
+                        if let winit::keyboard::PhysicalKey::Code(code) = event.physical_key {
+                            let is_cmd = if cfg!(target_os = "macos") {
+                                self.modifiers.super_key()
+                            } else {
+                                self.modifiers.control_key()
+                            };
+                            let is_shift = self.modifiers.shift_key();
+                            let app_handled = self.shortcut_handler.as_ref().is_some_and(|h| {
+                                let ctx = crate::renderer::ShortcutContext {
+                                    key_code: format!("{:?}", code),
+                                    command: is_cmd,
+                                    shift: is_shift,
+                                    alt: self.modifiers.alt_key(),
+                                };
+                                h(&ctx) == crate::renderer::ShortcutDecision::Handled
+                            });
+                            let is_default = is_cmd
+                                && matches!(
+                                    code,
+                                    winit::keyboard::KeyCode::KeyZ
+                                        | winit::keyboard::KeyCode::KeyY
+                                        | winit::keyboard::KeyCode::KeyN
+                                        | winit::keyboard::KeyCode::KeyO
+                                        | winit::keyboard::KeyCode::KeyS
+                                        | winit::keyboard::KeyCode::KeyW
+                                        | winit::keyboard::KeyCode::KeyQ
+                                        | winit::keyboard::KeyCode::KeyC
+                                        | winit::keyboard::KeyCode::KeyV
+                                        | winit::keyboard::KeyCode::KeyX
+                                        | winit::keyboard::KeyCode::F11
+                                        | winit::keyboard::KeyCode::KeyA
+                                        | winit::keyboard::KeyCode::KeyF
+                                        | winit::keyboard::KeyCode::Tab
+                                );
+                            app_handled || (self.enable_default_shortcuts && is_default)
+                        } else {
+                            false
+                        };
+
+                    if !consumed_shortcut {
+                        if let Some(vdom) = &state.vdom
+                            && let Some(cvkg_event) = convert_keyboard_event(event, &self.modifiers)
+                        {
+                            if let cvkg_core::Event::KeyDown { key, modifiers } = &cvkg_event {
+                                let registry = cvkg_core::ActionRegistry::new(vec![]);
+                                let contexts = cvkg_core::KeyContextStack::new();
+                                let _ = cvkg_core::dispatch_key_event(
+                                    &registry,
+                                    &contexts,
+                                    key,
+                                    *modifiers,
+                                    |key, modifiers| self.view.on_key_event(key, modifiers),
+                                );
+                            }
+                            vdom.dispatch_event(cvkg_event);
+                            state.window.request_redraw();
                         }
-                        vdom.dispatch_event(cvkg_event);
-                        state.window.request_redraw();
                     }
                 }
                 WindowEvent::Ime(ime_event) => {

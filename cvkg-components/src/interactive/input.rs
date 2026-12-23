@@ -310,12 +310,42 @@ impl View for Input {
             height: rect.height,
         };
 
+        // Horizontal scroll state + pixel-precise char boundary map.
+        let scroll_id = self.state_id ^ 0x5C40_11u64;
+        let offsets_id = self.state_id ^ 0x0FF5_E75u64;
+        let mut scroll_x: f32 = cvkg_core::load_system_state()
+            .get_component_state::<f32>(scroll_id)
+            .and_then(|a| a.read().ok().map(|g| *g))
+            .unwrap_or(0.0);
+
+        // Build cumulative x offsets for each char boundary (pixel-precise hit-testing).
+        let mut boundaries: Vec<(usize, f32)> = Vec::new();
+        boundaries.push((0, 0.0));
+        let mut acc = String::new();
+        for (i, ch) in self.text.char_indices() {
+            acc.push(ch);
+            let w = renderer.measure_text(&acc, FONT_BASE).0;
+            boundaries.push((i + ch.len_utf8(), w));
+        }
+        let total_text_w = boundaries.last().map(|b| b.1).unwrap_or(0.0);
+        let cursor_x_offset = self.text_offset_for_pos(renderer, text_state.cursor_pos);
+        let max_scroll_x = (total_text_w - text_rect.width + 4.0).max(0.0);
+        if cursor_x_offset < scroll_x {
+            scroll_x = cursor_x_offset;
+        }
+        if cursor_x_offset > scroll_x + text_rect.width - 4.0 {
+            scroll_x = (cursor_x_offset - text_rect.width + 4.0).max(0.0);
+        }
+        scroll_x = scroll_x.clamp(0.0, max_scroll_x);
+
+        renderer.push_clip_rect(text_rect);
+
         // Render selection highlight
         if text_state.focused
             && let Some((sel_start, sel_end)) = text_state.selection_range()
         {
-            let x_start = self.text_offset_for_pos(renderer, sel_start);
-            let x_end = self.text_offset_for_pos(renderer, sel_end);
+            let x_start = self.text_offset_for_pos(renderer, sel_start) - scroll_x;
+            let x_end = self.text_offset_for_pos(renderer, sel_end) - scroll_x;
             let sel_rect = Rect {
                 x: text_rect.x + x_start,
                 y: rect.y + (rect.height - FONT_BASE) - 2.0,
@@ -328,20 +358,18 @@ impl View for Input {
         // Render text
         renderer.draw_text_raw(
             display_text,
-            text_rect.x,
+            text_rect.x - scroll_x,
             rect.y + (rect.height - FONT_BASE) / 2.0,
             FONT_BASE,
             text_color,
         );
 
-        // IME pre-edit: render the in-progress composition after the
-        // committed text, underlined so it is visually distinct. The caret
-        // is suppressed while composing.
+        // IME pre-edit
         let preedit_active = text_state.preedit.as_deref().is_some_and(|p| !p.is_empty());
         if let Some(preedit) = text_state.preedit.as_deref().filter(|p| !p.is_empty()) {
             let text_y = rect.y + (rect.height - FONT_BASE) / 2.0;
             let base_w = renderer.measure_text(&self.text, FONT_BASE).0;
-            let preedit_x = text_rect.x + base_w;
+            let preedit_x = text_rect.x + base_w - scroll_x;
             renderer.draw_text_raw(preedit, preedit_x, text_y, FONT_BASE, theme::text());
             let preedit_w = renderer.measure_text(preedit, FONT_BASE).0;
             let underline_y = text_y + FONT_BASE + 1.0;
@@ -355,10 +383,9 @@ impl View for Input {
             );
         }
 
-        // Render cursor (blinking), suppressed during IME composition.
+        // Cursor
         if text_state.focused && !is_disabled && !preedit_active {
-            let cursor_x_offset = self.text_offset_for_pos(renderer, text_state.cursor_pos);
-            let cursor_x = text_rect.x + cursor_x_offset;
+            let cursor_x = text_rect.x + cursor_x_offset - scroll_x;
             let cursor_y = rect.y + (rect.height - 16.0) / 2.0;
             let time = renderer.elapsed_time();
             let alpha = if (time * 2.0).sin() > 0.0 { 1.0 } else { 0.3 };
@@ -377,6 +404,44 @@ impl View for Input {
             );
         }
 
+        renderer.pop_clip_rect();
+
+        // Horizontal scrollbar when overflowing.
+        if max_scroll_x > 0.0 {
+            let sb_y = rect.y + rect.height - 4.0;
+            let sb_w = rect.width - 16.0;
+            let thumb_w = (sb_w * (text_rect.width / (total_text_w + 4.0))).clamp(20.0, sb_w);
+            let thumb_x = text_rect.x + (scroll_x / max_scroll_x) * (sb_w - thumb_w);
+            renderer.fill_rounded_rect(
+                Rect {
+                    x: text_rect.x,
+                    y: sb_y,
+                    width: sb_w,
+                    height: 3.0,
+                },
+                1.5,
+                theme::surface_elevated(),
+            );
+            renderer.fill_rounded_rect(
+                Rect {
+                    x: thumb_x,
+                    y: sb_y,
+                    width: thumb_w,
+                    height: 3.0,
+                },
+                1.5,
+                theme::text_dim(),
+            );
+        }
+
+        // Persist scroll/boundaries for pointer handlers.
+        cvkg_core::update_system_state(|s| {
+            let mut ns = s.clone();
+            ns.set_component_state(scroll_id, scroll_x);
+            ns.set_component_state(offsets_id, boundaries.clone());
+            ns
+        });
+
         // Error message
         if let Some(ref msg) = self.error_message {
             renderer.draw_text_raw(
@@ -393,6 +458,323 @@ impl View for Input {
 
         // === Interaction handlers ===
         if !is_disabled {
+            // Pointer handlers: pixel-precise caret placement + drag selection.
+            {
+                let state_id = self.state_id;
+                let rect_copy = rect;
+                let text_rect_copy = Rect {
+                    x: rect.x + 8.0,
+                    y: rect.y,
+                    width: rect.width - 16.0,
+                    height: rect.height,
+                };
+                renderer.register_handler(
+                    "pointerdown",
+                    Arc::new(move |event| {
+                        if let cvkg_core::Event::PointerDown { x, y, .. } = event {
+                            if !rect_copy.contains(x, y) {
+                                return;
+                            }
+                            let sys = cvkg_core::load_system_state();
+                            let scroll_x = sys
+                                .get_component_state::<f32>(state_id ^ 0x5C40_11u64)
+                                .and_then(|a| a.read().ok().map(|g| *g))
+                                .unwrap_or(0.0);
+                            let boundaries = sys
+                                .get_component_state::<Vec<(usize, f32)>>(state_id ^ 0x0FF5_E75u64)
+                                .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                .unwrap_or_else(|| vec![(0, 0.0)]);
+                            let local_x = (x - text_rect_copy.x + scroll_x).max(0.0);
+                            // Pixel-precise: nearest char boundary.
+                            let mut best = 0usize;
+                            let mut best_dist = f32::MAX;
+                            for (byte_idx, bx) in &boundaries {
+                                let d = (bx - local_x).abs();
+                                if d < best_dist {
+                                    best_dist = d;
+                                    best = *byte_idx;
+                                }
+                            }
+                            cvkg_core::update_system_state(|s| {
+                                let mut ns = s.clone();
+                                let mut st = ns
+                                    .get_component_state::<cvkg_core::TextInputState>(state_id)
+                                    .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                    .unwrap_or_default();
+                                let shift = ns.modifiers_shift;
+                                if shift {
+                                    if st.selection_anchor.is_none() {
+                                        st.selection_anchor = Some(st.cursor_pos);
+                                    }
+                                    st.cursor_pos = best;
+                                } else {
+                                    st.cursor_pos = best;
+                                    st.selection_anchor = Some(best);
+                                }
+                                st.focused = true;
+                                ns.set_component_state(state_id ^ 0xD4A6_u64, true);
+                                ns.set_component_state(state_id, st);
+                                ns
+                            });
+                        }
+                    }),
+                );
+
+                let state_id2 = self.state_id;
+                let text_rect_copy2 = Rect {
+                    x: rect.x + 8.0,
+                    y: rect.y,
+                    width: rect.width - 16.0,
+                    height: rect.height,
+                };
+                renderer.register_handler(
+                    "pointermove",
+                    Arc::new(move |event| {
+                        if let cvkg_core::Event::PointerMove { x, .. } = event {
+                            let sys = cvkg_core::load_system_state();
+                            let dragging = sys
+                                .get_component_state::<bool>(state_id2 ^ 0xD4A6_u64)
+                                .and_then(|a| a.read().ok().map(|g| *g))
+                                .unwrap_or(false);
+                            if !dragging {
+                                return;
+                            }
+                            let scroll_x = sys
+                                .get_component_state::<f32>(state_id2 ^ 0x5C40_11u64)
+                                .and_then(|a| a.read().ok().map(|g| *g))
+                                .unwrap_or(0.0);
+                            let boundaries = sys
+                                .get_component_state::<Vec<(usize, f32)>>(state_id2 ^ 0x0FF5_E75u64)
+                                .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                .unwrap_or_else(|| vec![(0, 0.0)]);
+                            let local_x = (x - text_rect_copy2.x + scroll_x).max(0.0);
+                            let mut best = 0usize;
+                            let mut best_dist = f32::MAX;
+                            for (byte_idx, bx) in &boundaries {
+                                let d = (bx - local_x).abs();
+                                if d < best_dist {
+                                    best_dist = d;
+                                    best = *byte_idx;
+                                }
+                            }
+                            cvkg_core::update_system_state(|s| {
+                                let mut ns = s.clone();
+                                if let Some(a) = ns
+                                    .get_component_state::<cvkg_core::TextInputState>(state_id2)
+                                    .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                {
+                                    let mut st = a;
+                                    st.cursor_pos = best;
+                                    ns.set_component_state(state_id2, st);
+                                }
+                                ns
+                            });
+                        }
+                    }),
+                );
+
+                let state_id3 = self.state_id;
+                renderer.register_handler(
+                    "pointerup",
+                    Arc::new(move |_event| {
+                        cvkg_core::update_system_state(|s| {
+                            let mut ns = s.clone();
+                            let dragging = ns
+                                .get_component_state::<bool>(state_id3 ^ 0xD4A6_u64)
+                                .and_then(|a| a.read().ok().map(|g| *g))
+                                .unwrap_or(false);
+                            if dragging {
+                                ns.set_component_state(state_id3 ^ 0xD4A6_u64, false);
+                                if let Some(a) = ns
+                                    .get_component_state::<cvkg_core::TextInputState>(state_id3)
+                                    .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                {
+                                    let mut st = a;
+                                    if st.selection_anchor == Some(st.cursor_pos) {
+                                        st.selection_anchor = None;
+                                    }
+                                    ns.set_component_state(state_id3, st);
+                                }
+                            }
+                            ns
+                        });
+                    }),
+                );
+
+                let scroll_id_w = self.state_id ^ 0x5C40_11u64;
+                renderer.register_handler(
+                    "wheel",
+                    Arc::new(move |event| {
+                        if let cvkg_core::Event::PointerWheel {
+                            delta_x, delta_y, ..
+                        } = event
+                        {
+                            cvkg_core::update_system_state(|s| {
+                                let mut ns = s.clone();
+                                let cur = ns
+                                    .get_component_state::<f32>(scroll_id_w)
+                                    .and_then(|a| a.read().ok().map(|g| *g))
+                                    .unwrap_or(0.0);
+                                let dx = if delta_x.abs() > 0.0 {
+                                    delta_x
+                                } else {
+                                    delta_y
+                                };
+                                ns.set_component_state(scroll_id_w, (cur - dx * 20.0).max(0.0));
+                                ns
+                            });
+                        }
+                    }),
+                );
+
+                // Paste/cut/copy/IME handlers
+                let state_id_pc = self.state_id;
+                let on_change_p = self.on_change.clone();
+                renderer.register_handler(
+                    "paste",
+                    Arc::new(move |event| {
+                        if let cvkg_core::Event::Paste(text) = event {
+                            if text.is_empty() {
+                                return;
+                            }
+                            let sys = cvkg_core::load_system_state();
+                            let old = sys
+                                .get_component_state::<cvkg_core::TextInputState>(state_id_pc)
+                                .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                .unwrap_or_default();
+                            let mut st = old.clone();
+                            st.insert(&text);
+                            let new_text = st.text.clone();
+                            let on1 = on_change_p.clone();
+                            let on2 = on_change_p.clone();
+                            cvkg_core::update_system_state(move |s| {
+                                let mut ns = s.clone();
+                                ns.set_component_state(state_id_pc, st.clone());
+                                let u = old.clone();
+                                let r = st.clone();
+                                ns.undo_manager.push_coalesceable(
+                                    "Paste",
+                                    move || {
+                                        cvkg_core::update_system_state(|s| {
+                                            let mut ns = s.clone();
+                                            ns.set_component_state(state_id_pc, u.clone());
+                                            ns
+                                        });
+                                        (on1)(u.text.clone());
+                                    },
+                                    move || {
+                                        cvkg_core::update_system_state(|s| {
+                                            let mut ns = s.clone();
+                                            ns.set_component_state(state_id_pc, r.clone());
+                                            ns
+                                        });
+                                        (on2)(r.text.clone());
+                                    },
+                                );
+                                ns
+                            });
+                            (on_change_p)(new_text);
+                        }
+                    }),
+                );
+                let state_id_cut = self.state_id;
+                let on_change_cut = self.on_change.clone();
+                renderer.register_handler(
+                    "cut",
+                    Arc::new(move |_event| {
+                        let sys = cvkg_core::load_system_state();
+                        let old = sys
+                            .get_component_state::<cvkg_core::TextInputState>(state_id_cut)
+                            .and_then(|a| a.read().ok().map(|g| g.clone()))
+                            .unwrap_or_default();
+                        if let Some((a, b)) = old.selection_range() {
+                            let selected = old.text[a..b].to_string();
+                            #[cfg(not(target_arch = "wasm32"))]
+                            if let Ok(mut cb) = arboard::Clipboard::new() {
+                                let _ = cb.set_text(&selected);
+                            }
+                            let mut st = old.clone();
+                            st.delete(true, 1);
+                            let new_text = st.text.clone();
+                            let on1 = on_change_cut.clone();
+                            let on2 = on_change_cut.clone();
+                            cvkg_core::update_system_state(move |s| {
+                                let mut ns = s.clone();
+                                ns.set_component_state(state_id_cut, st.clone());
+                                let u = old.clone();
+                                let r = st.clone();
+                                ns.undo_manager.push_coalesceable(
+                                    "Cut",
+                                    move || {
+                                        cvkg_core::update_system_state(|s| {
+                                            let mut ns = s.clone();
+                                            ns.set_component_state(state_id_cut, u.clone());
+                                            ns
+                                        });
+                                        (on1)(u.text.clone());
+                                    },
+                                    move || {
+                                        cvkg_core::update_system_state(|s| {
+                                            let mut ns = s.clone();
+                                            ns.set_component_state(state_id_cut, r.clone());
+                                            ns
+                                        });
+                                        (on2)(r.text.clone());
+                                    },
+                                );
+                                ns
+                            });
+                            (on_change_cut)(new_text);
+                        }
+                    }),
+                );
+                let state_id_copy = self.state_id;
+                renderer.register_handler(
+                    "copy",
+                    Arc::new(move |_event| {
+                        let sys = cvkg_core::load_system_state();
+                        let st = sys
+                            .get_component_state::<cvkg_core::TextInputState>(state_id_copy)
+                            .and_then(|a| a.read().ok().map(|g| g.clone()))
+                            .unwrap_or_default();
+                        let selected = st.selected_text();
+                        if !selected.is_empty() {
+                            #[cfg(not(target_arch = "wasm32"))]
+                            if let Ok(mut cb) = arboard::Clipboard::new() {
+                                let _ = cb.set_text(selected);
+                            }
+                        }
+                    }),
+                );
+                let state_id_ime = self.state_id;
+                let on_change_ime = self.on_change.clone();
+                renderer.register_handler(
+                    "ime",
+                    Arc::new(move |event| {
+                        if let cvkg_core::Event::Ime(text) = event {
+                            if text.is_empty() {
+                                return;
+                            }
+                            let sys = cvkg_core::load_system_state();
+                            let old = sys
+                                .get_component_state::<cvkg_core::TextInputState>(state_id_ime)
+                                .and_then(|a| a.read().ok().map(|g| g.clone()))
+                                .unwrap_or_default();
+                            let mut st = old.clone();
+                            st.insert(&text);
+                            st.preedit = None;
+                            let nt = st.text.clone();
+                            cvkg_core::update_system_state(|s| {
+                                let mut ns = s.clone();
+                                ns.set_component_state(state_id_ime, st.clone());
+                                ns
+                            });
+                            (on_change_ime)(nt);
+                        }
+                    }),
+                );
+            }
+
             // Keydown handler
             {
                 let on_change = self.on_change.clone();
@@ -401,6 +783,13 @@ impl View for Input {
                 renderer.register_handler(
                     "keydown",
                     Arc::new(move |event| {
+                        let spotlight_open = cvkg_core::load_system_state()
+                            .get_component_state::<bool>(0x5E1EC7_02E4_u64)
+                            .and_then(|v| v.read().ok().map(|g| *g))
+                            .unwrap_or(false);
+                        if spotlight_open {
+                            return;
+                        }
                         if let cvkg_core::Event::KeyDown { key, .. } = event {
                             let mut changed = false;
                             let mut commit = false;
@@ -431,20 +820,64 @@ impl View for Input {
                                     changed = true;
                                 }
                                 "ArrowLeft" => {
+                                    let select = cvkg_core::load_system_state().modifiers_shift;
                                     text_state
-                                        .move_cursor(cvkg_core::TextDirection::Backward, false);
+                                        .move_cursor(cvkg_core::TextDirection::Backward, select);
                                 }
                                 "ArrowRight" => {
+                                    let select = cvkg_core::load_system_state().modifiers_shift;
                                     text_state
-                                        .move_cursor(cvkg_core::TextDirection::Forward, false);
+                                        .move_cursor(cvkg_core::TextDirection::Forward, select);
                                 }
                                 "ArrowUp" | "Home" => {
+                                    let select = cvkg_core::load_system_state().modifiers_shift;
                                     text_state
-                                        .move_cursor(cvkg_core::TextDirection::LineStart, false);
+                                        .move_cursor(cvkg_core::TextDirection::LineStart, select);
                                 }
                                 "ArrowDown" | "End" => {
+                                    let select = cvkg_core::load_system_state().modifiers_shift;
                                     text_state
-                                        .move_cursor(cvkg_core::TextDirection::LineEnd, false);
+                                        .move_cursor(cvkg_core::TextDirection::LineEnd, select);
+                                }
+                                "a" | "A"
+                                    if cvkg_core::load_system_state().modifiers_ctrl
+                                        || cvkg_core::load_system_state().modifiers_logo =>
+                                {
+                                    text_state.select_all();
+                                }
+                                "z" | "Z"
+                                    if cvkg_core::load_system_state().modifiers_ctrl
+                                        || cvkg_core::load_system_state().modifiers_logo =>
+                                {
+                                    let mut action = None;
+                                    cvkg_core::update_system_state(|s| {
+                                        let mut ns = s.clone();
+                                        action = if cvkg_core::load_system_state().modifiers_shift {
+                                            ns.undo_manager.redo()
+                                        } else {
+                                            ns.undo_manager.undo()
+                                        };
+                                        ns
+                                    });
+                                    if let Some(a) = action {
+                                        a();
+                                    }
+                                    return;
+                                }
+                                "y" | "Y"
+                                    if cvkg_core::load_system_state().modifiers_ctrl
+                                        || cvkg_core::load_system_state().modifiers_logo =>
+                                {
+                                    let mut action = None;
+                                    cvkg_core::update_system_state(|s| {
+                                        let mut ns = s.clone();
+                                        action = ns.undo_manager.redo();
+                                        ns
+                                    });
+                                    if let Some(a) = action {
+                                        a();
+                                    }
+                                    return;
                                 }
                                 "Enter" | "Return" => {
                                     commit = true;

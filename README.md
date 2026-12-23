@@ -399,3 +399,23 @@ cargo run -p demos/berserker
 ## License
 
 Eclipse Public License 2.0 -- see [LICENSE](LICENSE).
+
+## Desktop harness quickstart (current)
+
+```rust
+use cvkg::prelude::*;
+use cvkg::native::{NativeRenderer, NativeRunConfig};
+
+fn main() {
+    let config = NativeRunConfig {
+        window: cvkg::core::WindowConfig { title: "My Harness".into(), size: (1400.0, 900.0), ..Default::default() },
+        ..Default::default()
+    };
+    NativeRenderer::run_with_config(MyApp::default(), config);
+}
+```
+
+- Example: `cargo run -p cvkg --features native --example agentic_harness_shell`
+- File open/save dialogs: `cvkg::core::FileDialog` / `FileDialogMode` (rfd-backed); see `cvkg/examples/file_dialog_demo.rs`.
+- Shortcut policy: `NativeRunConfig::shortcut_handler` / `enable_default_shortcuts`.
+- App-layer integrations (not provided by CVKG): PTY/terminal, LSP, syntax highlighting, diff/git workflow, packaging/signing.

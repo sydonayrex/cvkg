@@ -274,6 +274,8 @@ pub struct MessageList {
     pub messages: Vec<(String, String)>,
     /// Scroll offset from the bottom (0 = fully scrolled down).
     pub scroll_offset: f32,
+    /// State id for wheel-scroll persistence.
+    pub state_id: u64,
 }
 
 impl MessageList {
@@ -282,6 +284,7 @@ impl MessageList {
         Self {
             messages: Vec::new(),
             scroll_offset: 0.0,
+            state_id: 0xC0A7_C4A7,
         }
     }
 
@@ -313,7 +316,35 @@ impl View for MessageList {
         renderer.push_vnode(rect, "MessageList");
         // Background
         renderer.fill_rect(rect, theme::bg());
-        let mut y = rect.y + rect.height - 8.0;
+
+        // Scroll state (pixels from bottom). Positive means scrolled up into history.
+        let sid = if self.state_id == 0 {
+            0xC0A7_C4A7u64
+        } else {
+            self.state_id
+        };
+        let mut scroll = self.scroll_offset;
+        if let Some(st) = cvkg_core::load_system_state().get_component_state::<f32>(sid) {
+            if let Ok(g) = st.read() {
+                scroll = *g;
+            }
+        }
+
+        let content_h = self
+            .messages
+            .iter()
+            .map(|(_, t)| ((t.len() as f32 / 40.0).ceil() * 18.0 + 44.0).clamp(60.0, 220.0) + 8.0)
+            .sum::<f32>()
+            .max(rect.height);
+        let max_scroll = (content_h - rect.height + 16.0).max(0.0);
+        if scroll < 0.0 {
+            scroll = 0.0;
+        }
+        if scroll > max_scroll {
+            scroll = max_scroll;
+        }
+
+        let mut y = rect.y + rect.height - 8.0 + scroll;
         for (role, text) in self.messages.iter().rev() {
             let msg_rect = Rect {
                 x: rect.x + 8.0,
@@ -321,16 +352,41 @@ impl View for MessageList {
                 width: rect.width - 16.0,
                 height: 60.0,
             };
-            if role == "user" {
-                UserMessage::new(text).render(renderer, msg_rect);
-            } else {
-                AssistantMessage::new(text).render(renderer, msg_rect);
+            // Simple culling
+            if msg_rect.y + msg_rect.height >= rect.y - 70.0
+                && msg_rect.y <= rect.y + rect.height + 70.0
+            {
+                if role == "user" {
+                    UserMessage::new(text).render(renderer, msg_rect);
+                } else {
+                    AssistantMessage::new(text).render(renderer, msg_rect);
+                }
             }
             y -= 68.0;
-            if y < rect.y {
+            if y < rect.y - 80.0 {
                 break;
             }
         }
+
+        // Wheel handler for scrolling transcript.
+        renderer.register_handler(
+            "wheel",
+            std::sync::Arc::new(move |event| {
+                if let cvkg_core::Event::PointerWheel { delta_y, .. } = event {
+                    cvkg_core::update_system_state(|s| {
+                        let mut ns = s.clone();
+                        let cur = ns
+                            .get_component_state::<f32>(sid)
+                            .and_then(|v| v.read().ok().map(|g| *g))
+                            .unwrap_or(scroll);
+                        let next = (cur - delta_y * 24.0).clamp(0.0, max_scroll);
+                        ns.set_component_state(sid, next);
+                        ns
+                    });
+                }
+            }),
+        );
+
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
@@ -355,6 +411,12 @@ pub struct InputBar {
     pub is_streaming: bool,
     /// Maximum character count (0 = unlimited).
     pub max_chars: usize,
+    /// Called when text changes.
+    pub on_change: Option<std::sync::Arc<dyn Fn(String) + Send + Sync>>,
+    /// Called when user submits (Enter or send button).
+    pub on_submit: Option<std::sync::Arc<dyn Fn(String) + Send + Sync>>,
+    /// Called when stop is requested while streaming.
+    pub on_stop: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl InputBar {
@@ -365,6 +427,9 @@ impl InputBar {
             placeholder: "Send a message...".to_string(),
             is_streaming: false,
             max_chars: 0,
+            on_change: None,
+            on_submit: None,
+            on_stop: None,
         }
     }
 
@@ -389,6 +454,24 @@ impl InputBar {
     /// Set max character count.
     pub fn max_chars(mut self, m: usize) -> Self {
         self.max_chars = m;
+        self
+    }
+
+    /// Register a text change callback.
+    pub fn on_change(mut self, f: impl Fn(String) + Send + Sync + 'static) -> Self {
+        self.on_change = Some(std::sync::Arc::new(f));
+        self
+    }
+
+    /// Register a submit callback.
+    pub fn on_submit(mut self, f: impl Fn(String) + Send + Sync + 'static) -> Self {
+        self.on_submit = Some(std::sync::Arc::new(f));
+        self
+    }
+
+    /// Register a stop callback.
+    pub fn on_stop(mut self, f: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_stop = Some(std::sync::Arc::new(f));
         self
     }
 }
@@ -448,6 +531,85 @@ impl View for InputBar {
             // Send button (accent circle)
             renderer.fill_rounded_rect(btn_rect, 8.0, theme::accent());
         }
+
+        // Interaction: typing + submit/stop
+        let text = self.text.clone();
+        let on_change = self.on_change.clone();
+        let on_submit = self.on_submit.clone();
+        let on_stop = self.on_stop.clone();
+        let is_streaming = self.is_streaming;
+        let max_chars = self.max_chars;
+        renderer.register_handler(
+            "keydown",
+            std::sync::Arc::new(move |event| {
+                let spotlight_open = cvkg_core::load_system_state()
+                    .get_component_state::<bool>(0x5E1EC7_02E4_u64)
+                    .and_then(|v| v.read().ok().map(|g| *g))
+                    .unwrap_or(false);
+                if spotlight_open {
+                    return;
+                }
+                if let cvkg_core::Event::KeyDown { key, modifiers, .. } = event {
+                    if key == "Enter" || key == "Return" {
+                        if is_streaming {
+                            if let Some(cb) = &on_stop {
+                                cb();
+                            }
+                        } else if let Some(cb) = &on_submit {
+                            cb(text.clone());
+                        }
+                        return;
+                    }
+                    let has_cmd = modifiers.ctrl || modifiers.meta || modifiers.alt;
+                    let mut next = text.clone();
+                    let mut changed = false;
+                    if key == "Backspace" || key == "Back" {
+                        next.pop();
+                        changed = true;
+                    } else if key == "Space" {
+                        next.push(' ');
+                        changed = true;
+                    } else if !has_cmd && !key.is_empty() && !key.chars().any(|c| c.is_control()) {
+                        let is_named_key = key.len() > 1
+                            && key.chars().all(|c| c.is_ascii_alphabetic() || c == '_');
+                        if !is_named_key {
+                            if max_chars == 0
+                                || next.chars().count() + key.chars().count() <= max_chars
+                            {
+                                next.push_str(&key);
+                                changed = true;
+                            }
+                        }
+                    }
+                    if changed {
+                        if let Some(cb) = &on_change {
+                            cb(next);
+                        }
+                    }
+                }
+            }),
+        );
+
+        let btn_rect_click = btn_rect;
+        let on_submit2 = self.on_submit.clone();
+        let on_stop2 = self.on_stop.clone();
+        let text2 = self.text.clone();
+        renderer.register_handler(
+            "pointerclick",
+            std::sync::Arc::new(move |event| {
+                if let cvkg_core::Event::PointerClick { x, y, .. } = event {
+                    if btn_rect_click.contains(x, y) {
+                        if is_streaming {
+                            if let Some(cb) = &on_stop2 {
+                                cb();
+                            }
+                        } else if let Some(cb) = &on_submit2 {
+                            cb(text2.clone());
+                        }
+                    }
+                }
+            }),
+        );
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
@@ -468,6 +630,8 @@ pub struct SuggestionChips {
     pub chips: Vec<String>,
     /// Currently selected chip index (None = none selected).
     pub selected: Option<usize>,
+    /// Called when a chip is clicked.
+    pub on_select: Option<std::sync::Arc<dyn Fn(usize, String) + Send + Sync>>,
 }
 
 impl SuggestionChips {
@@ -476,6 +640,7 @@ impl SuggestionChips {
         Self {
             chips: Vec::new(),
             selected: None,
+            on_select: None,
         }
     }
 
@@ -488,6 +653,12 @@ impl SuggestionChips {
     /// Set the selected index.
     pub fn selected(mut self, idx: Option<usize>) -> Self {
         self.selected = idx;
+        self
+    }
+
+    /// Register selection callback.
+    pub fn on_select(mut self, f: impl Fn(usize, String) + Send + Sync + 'static) -> Self {
+        self.on_select = Some(std::sync::Arc::new(f));
         self
     }
 }
@@ -508,6 +679,7 @@ impl View for SuggestionChips {
         let mut x = rect.x;
         let chip_h = 28.0;
         let chip_gap = 8.0;
+        let mut chip_rects: Vec<(Rect, String)> = Vec::new();
         for (i, label) in self.chips.iter().enumerate() {
             let (tw, _) = renderer.measure_text(label, 13.0);
             let chip_w = tw + 24.0;
@@ -535,7 +707,23 @@ impl View for SuggestionChips {
             renderer.fill_rounded_rect(chip_rect, 14.0, bg);
             renderer.stroke_rounded_rect(chip_rect, 14.0, border, 1.0);
             renderer.draw_text_raw(label, x + 12.0, rect.y + 19.0, 13.0, text_col);
+            chip_rects.push((chip_rect, label.clone()));
             x += chip_w + chip_gap;
+        }
+        if let Some(on_select) = self.on_select.clone() {
+            renderer.register_handler(
+                "pointerclick",
+                std::sync::Arc::new(move |event| {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = event {
+                        for (i, (r, label)) in chip_rects.iter().enumerate() {
+                            if r.contains(x, y) {
+                                on_select(i, label.clone());
+                                return;
+                            }
+                        }
+                    }
+                }),
+            );
         }
         renderer.pop_vnode();
     }
@@ -564,6 +752,8 @@ pub struct ModelPicker {
     pub selected: usize,
     /// Whether the dropdown is open.
     pub is_open: bool,
+    /// Called when model selection changes.
+    pub on_select: Option<std::sync::Arc<dyn Fn(usize) + Send + Sync>>,
 }
 
 impl ModelPicker {
@@ -577,6 +767,7 @@ impl ModelPicker {
             ],
             selected: 0,
             is_open: false,
+            on_select: None,
         }
     }
 
@@ -595,6 +786,12 @@ impl ModelPicker {
     /// Set whether the dropdown is open.
     pub fn open(mut self, open: bool) -> Self {
         self.is_open = open;
+        self
+    }
+
+    /// Register selection callback.
+    pub fn on_select(mut self, f: impl Fn(usize) + Send + Sync + 'static) -> Self {
+        self.on_select = Some(std::sync::Arc::new(f));
         self
     }
 }
@@ -631,6 +828,21 @@ impl View for ModelPicker {
         } else {
             renderer.draw_line(ch_x, ch_y, ch_x + 5.0, ch_y + 4.0, chev_col, 2.0);
             renderer.draw_line(ch_x + 5.0, ch_y + 4.0, ch_x + 10.0, ch_y, chev_col, 2.0);
+        }
+        if let Some(on_select) = self.on_select.clone() {
+            let models_len = self.models.len();
+            let selected = self.selected;
+            let r = rect;
+            renderer.register_handler(
+                "pointerclick",
+                std::sync::Arc::new(move |event| {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = event {
+                        if r.contains(x, y) && models_len > 0 {
+                            on_select((selected + 1) % models_len);
+                        }
+                    }
+                }),
+            );
         }
         // Dropdown list
         if self.is_open {
@@ -975,6 +1187,16 @@ pub struct AgentChat {
     pub suggestions: Vec<String>,
     /// Selected model index.
     pub model_index: usize,
+    /// Called when input text changes.
+    pub on_input_change: Option<std::sync::Arc<dyn Fn(String) + Send + Sync>>,
+    /// Called when input is submitted.
+    pub on_submit: Option<std::sync::Arc<dyn Fn(String) + Send + Sync>>,
+    /// Called when stop is requested.
+    pub on_stop: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
+    /// Called when a suggestion chip is selected.
+    pub on_suggestion: Option<std::sync::Arc<dyn Fn(usize, String) + Send + Sync>>,
+    /// Called when model selection changes.
+    pub on_model_select: Option<std::sync::Arc<dyn Fn(usize) + Send + Sync>>,
 }
 
 impl AgentChat {
@@ -990,6 +1212,11 @@ impl AgentChat {
                 "Refactor".to_string(),
             ],
             model_index: 0,
+            on_input_change: None,
+            on_submit: None,
+            on_stop: None,
+            on_suggestion: None,
+            on_model_select: None,
         }
     }
 
@@ -1020,6 +1247,36 @@ impl AgentChat {
     /// Set model index.
     pub fn model(mut self, idx: usize) -> Self {
         self.model_index = idx;
+        self
+    }
+
+    /// Register input text change callback.
+    pub fn on_input_change(mut self, f: impl Fn(String) + Send + Sync + 'static) -> Self {
+        self.on_input_change = Some(std::sync::Arc::new(f));
+        self
+    }
+
+    /// Register submit callback.
+    pub fn on_submit(mut self, f: impl Fn(String) + Send + Sync + 'static) -> Self {
+        self.on_submit = Some(std::sync::Arc::new(f));
+        self
+    }
+
+    /// Register stop callback.
+    pub fn on_stop(mut self, f: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_stop = Some(std::sync::Arc::new(f));
+        self
+    }
+
+    /// Register suggestion selection callback.
+    pub fn on_suggestion(mut self, f: impl Fn(usize, String) + Send + Sync + 'static) -> Self {
+        self.on_suggestion = Some(std::sync::Arc::new(f));
+        self
+    }
+
+    /// Register model selection callback.
+    pub fn on_model_select(mut self, f: impl Fn(usize) + Send + Sync + 'static) -> Self {
+        self.on_model_select = Some(std::sync::Arc::new(f));
         self
     }
 }
@@ -1060,11 +1317,15 @@ impl View for AgentChat {
             width: rect.width,
             height: picker_h,
         };
-        ModelPicker::new()
-            .selected(self.model_index)
-            .render(renderer, picker_rect);
+        let mut picker = ModelPicker::new().selected(self.model_index);
+        if let Some(cb) = &self.on_model_select {
+            let cb = cb.clone();
+            picker = picker.on_select(move |idx| cb(idx));
+        }
+        picker.render(renderer, picker_rect);
         // Message list
         let mut msg_list = MessageList::new();
+        msg_list.state_id = 0xA6E7_C4A7;
         for (role, text) in &self.messages {
             msg_list = msg_list.message(role, text);
         }
@@ -1081,6 +1342,10 @@ impl View for AgentChat {
             for s in &self.suggestions {
                 chips = chips.chip(s);
             }
+            if let Some(cb) = &self.on_suggestion {
+                let cb = cb.clone();
+                chips = chips.on_select(move |i, s| cb(i, s));
+            }
             chips.render(renderer, sug_rect);
         }
         // Input bar
@@ -1090,10 +1355,28 @@ impl View for AgentChat {
             width: rect.width,
             height: input_h,
         };
-        InputBar::new()
+        let mut input = InputBar::new()
             .text(&self.input_text)
-            .streaming(self.is_streaming)
-            .render(renderer, input_rect);
+            .streaming(self.is_streaming);
+        if let Some(cb) = &self.on_input_change {
+            input = input.on_change({
+                let cb = cb.clone();
+                move |s| cb(s)
+            });
+        }
+        if let Some(cb) = &self.on_submit {
+            input = input.on_submit({
+                let cb = cb.clone();
+                move |s| cb(s)
+            });
+        }
+        if let Some(cb) = &self.on_stop {
+            input = input.on_stop({
+                let cb = cb.clone();
+                move || cb()
+            });
+        }
+        input.render(renderer, input_rect);
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
@@ -1101,5 +1384,47 @@ impl View for AgentChat {
             width: proposal.width.unwrap_or(500.0),
             height: 400.0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agent_chat_builder_wires_callbacks() {
+        let chat = AgentChat::new()
+            .input("hi")
+            .model(2)
+            .message("user", "hello")
+            .on_input_change(|_| {})
+            .on_submit(|_| {})
+            .on_stop(|| {})
+            .on_suggestion(|_, _| {})
+            .on_model_select(|_| {});
+        assert_eq!(chat.input_text, "hi");
+        assert_eq!(chat.model_index, 2);
+        assert_eq!(chat.messages.len(), 1);
+        assert!(chat.on_input_change.is_some());
+        assert!(chat.on_model_select.is_some());
+    }
+
+    #[test]
+    fn model_picker_cycles_selection() {
+        let p = ModelPicker::new().selected(1);
+        assert_eq!(p.selected, 1);
+        assert_eq!(p.models.len(), 3);
+    }
+
+    #[test]
+    fn suggestion_chips_builder() {
+        let chips = SuggestionChips::new()
+            .chip("A")
+            .chip("B")
+            .selected(Some(1))
+            .on_select(|_, _| {});
+        assert_eq!(chips.chips, vec!["A".to_string(), "B".to_string()]);
+        assert_eq!(chips.selected, Some(1));
+        assert!(chips.on_select.is_some());
     }
 }

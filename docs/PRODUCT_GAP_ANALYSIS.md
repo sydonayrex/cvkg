@@ -278,3 +278,7 @@ CVKG is an extraordinarily ambitious Rust UI framework with genuine GPU-first ar
 CVKG has **world-class rendering and animation foundations** that exceed most Rust UI frameworks and rival the GPU capabilities of Flutter/SwiftUI. The component library breadth (~170 components) is impressive for v0.2. However, the framework is currently **demo-grade, not app-grade**. The four P0 blockers (router, i18n, a11y, onboarding) must be resolved before any developer can ship a production application. The recommended 12-month roadmap prioritizes these foundations first, then builds toward competitive parity and differentiation.
 
 **Bottom line:** CVKG is a *platform* looking for its *killer app*. Ship the P0s, build a reference app that uses every feature, and the framework's genuine technical advantages (GPU rendering, physics, AI integration, node graphs) will sell themselves.
+
+## 2026-12 addendum (agentic harness)
+
+Progress: native run config, improved key text/shortcut handling, TextEditor/textarea basic typing, command palette live filtering, AgentChat callbacks/scrollable message list basics, and `agentic_harness_shell` mock example. Still missing for a full harness: robust text editing model (selection/caret/focus), real terminal/LSP/syntax/diff backends (app-layer), and documented shortcut/focus/platform contracts.

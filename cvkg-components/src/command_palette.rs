@@ -231,11 +231,12 @@ impl View for MimirSpotlight {
             selected_index.min(filtered_count - 1)
         };
 
-        // ── Register keyboard: ArrowUp / ArrowDown ──
+        // ── Register keyboard: navigation + typing + execute/close (single handler) ──
+        let selected_action = filtered.get(selected_index).map(|cmd| cmd.action.clone());
         renderer.register_handler(
             "keydown",
             Arc::new(move |event| {
-                if let Event::KeyDown { key, .. } = event {
+                if let Event::KeyDown { key, modifiers, .. } = event {
                     match key.as_str() {
                         "ArrowUp" => {
                             update_system_state(|s| {
@@ -269,53 +270,85 @@ impl View for MimirSpotlight {
                                 s
                             });
                         }
-                        _ => {}
-                    }
-                }
-            }),
-        );
-
-        // ── Register keyboard: Escape → close ──
-        renderer.register_handler(
-            "keydown",
-            Arc::new(move |event| {
-                if let Event::KeyDown { key, .. } = event
-                    && key == "Escape"
-                {
-                    update_system_state(|s| {
-                        let mut s = s.clone();
-                        s.set_component_state(SPOTLIGHT_OPEN_HASH, false);
-                        s.set_component_state(SPOTLIGHT_SELECTED_HASH, 0u64);
-                        s.set_component_state(SPOTLIGHT_SEARCH_HASH, String::new());
-                        s
-                    });
-                }
-            }),
-        );
-
-        // ── Register keyboard: Enter → execute selected command ──
-        // Capture the action Arc of the currently-selected command so the
-        // handler can invoke it without borrowing `self`.
-        if let Some(cmd) = filtered.get(selected_index) {
-            let action = cmd.action.clone();
-            renderer.register_handler(
-                "keydown",
-                Arc::new(move |event| {
-                    if let Event::KeyDown { key, .. } = event
-                        && (key == "Return" || key == "Enter")
-                    {
-                        let state = load_system_state();
-                        let open = state
-                            .get_component_state::<bool>(SPOTLIGHT_OPEN_HASH)
-                            .and_then(|v| v.read().ok().map(|g| *g))
-                            .unwrap_or(false);
-                        if open {
-                            (action)();
+                        "Escape" => {
+                            update_system_state(|s| {
+                                let mut s = s.clone();
+                                s.set_component_state(SPOTLIGHT_OPEN_HASH, false);
+                                s.set_component_state(SPOTLIGHT_SELECTED_HASH, 0u64);
+                                s.set_component_state(SPOTLIGHT_SEARCH_HASH, String::new());
+                                s
+                            });
+                        }
+                        "Return" | "Enter" => {
+                            let state = load_system_state();
+                            let open = state
+                                .get_component_state::<bool>(SPOTLIGHT_OPEN_HASH)
+                                .and_then(|v| v.read().ok().map(|g| *g))
+                                .unwrap_or(false);
+                            if open {
+                                if let Some(action) = &selected_action {
+                                    (action)();
+                                }
+                                update_system_state(|s| {
+                                    let mut s = s.clone();
+                                    s.set_component_state(SPOTLIGHT_OPEN_HASH, false);
+                                    s.set_component_state(SPOTLIGHT_SELECTED_HASH, 0u64);
+                                    s.set_component_state(SPOTLIGHT_SEARCH_HASH, String::new());
+                                    s
+                                });
+                            }
+                        }
+                        "Backspace" | "Back" => {
+                            update_system_state(|s| {
+                                let mut s = s.clone();
+                                let mut q = s
+                                    .get_component_state::<String>(SPOTLIGHT_SEARCH_HASH)
+                                    .and_then(|v| v.read().ok().map(|g| g.clone()))
+                                    .unwrap_or_default();
+                                q.pop();
+                                s.set_component_state(SPOTLIGHT_SEARCH_HASH, q);
+                                s.set_component_state(SPOTLIGHT_SELECTED_HASH, 0u64);
+                                s
+                            });
+                        }
+                        "Space" => {
+                            update_system_state(|s| {
+                                let mut s = s.clone();
+                                let mut q = s
+                                    .get_component_state::<String>(SPOTLIGHT_SEARCH_HASH)
+                                    .and_then(|v| v.read().ok().map(|g| g.clone()))
+                                    .unwrap_or_default();
+                                q.push(' ');
+                                s.set_component_state(SPOTLIGHT_SEARCH_HASH, q);
+                                s.set_component_state(SPOTLIGHT_SELECTED_HASH, 0u64);
+                                s
+                            });
+                        }
+                        _ => {
+                            let has_cmd = modifiers.ctrl || modifiers.meta || modifiers.alt;
+                            if !has_cmd && !key.is_empty() && !key.chars().any(|c| c.is_control()) {
+                                let is_named_key = key.len() > 1
+                                    && key.chars().all(|c| c.is_ascii_alphabetic() || c == '_');
+                                if !is_named_key {
+                                    let key = key.clone();
+                                    update_system_state(|s| {
+                                        let mut s = s.clone();
+                                        let mut q = s
+                                            .get_component_state::<String>(SPOTLIGHT_SEARCH_HASH)
+                                            .and_then(|v| v.read().ok().map(|g| g.clone()))
+                                            .unwrap_or_default();
+                                        q.push_str(&key);
+                                        s.set_component_state(SPOTLIGHT_SEARCH_HASH, q);
+                                        s.set_component_state(SPOTLIGHT_SELECTED_HASH, 0u64);
+                                        s
+                                    });
+                                }
+                            }
                         }
                     }
-                }),
-            );
-        }
+                }
+            }),
+        );
 
         // ── Calculate palette dimensions ──
         let palette_width = 480.0_f32;
@@ -347,6 +380,54 @@ impl View for MimirSpotlight {
         // Clone actions for the handler
         let actions: Vec<Arc<dyn Fn() + Send + Sync>> =
             filtered.iter().map(|cmd| cmd.action.clone()).collect();
+
+        // ── Paste into search query ──
+        renderer.register_handler(
+            "paste",
+            Arc::new(move |event| {
+                if let Event::Paste(ref text) = event {
+                    if text.is_empty() {
+                        return;
+                    }
+                    let paste = text.clone();
+                    update_system_state(|s| {
+                        let mut s = s.clone();
+                        let mut q = s
+                            .get_component_state::<String>(SPOTLIGHT_SEARCH_HASH)
+                            .and_then(|v| v.read().ok().map(|g| g.clone()))
+                            .unwrap_or_default();
+                        q.push_str(&paste);
+                        s.set_component_state(SPOTLIGHT_SEARCH_HASH, q);
+                        s.set_component_state(SPOTLIGHT_SELECTED_HASH, 0u64);
+                        s
+                    });
+                }
+            }),
+        );
+
+        // ── IME commit into search query ──
+        renderer.register_handler(
+            "ime",
+            Arc::new(move |event| {
+                if let Event::Ime(ref text) = event {
+                    if text.is_empty() {
+                        return;
+                    }
+                    let ime = text.clone();
+                    update_system_state(|s| {
+                        let mut s = s.clone();
+                        let mut q = s
+                            .get_component_state::<String>(SPOTLIGHT_SEARCH_HASH)
+                            .and_then(|v| v.read().ok().map(|g| g.clone()))
+                            .unwrap_or_default();
+                        q.push_str(&ime);
+                        s.set_component_state(SPOTLIGHT_SEARCH_HASH, q);
+                        s.set_component_state(SPOTLIGHT_SELECTED_HASH, 0u64);
+                        s
+                    });
+                }
+            }),
+        );
 
         // ── Single pointerdown handler on the root MimirSpotlight VNode ──
         // Borrowing the DropdownMenu pattern: pointerdown fires immediately on press,
@@ -614,5 +695,29 @@ impl LayoutView for Launcher {
         _subviews: &mut [&mut dyn LayoutView],
         _cache: &mut LayoutCache,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_palette_filters_by_search_text() {
+        let p = MimirSpotlight::new()
+            .command("Open File", Some("Cmd+O"), || {})
+            .command("Run Agent", None, || {});
+        let filtered = p.filtered_commands("run");
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].label, "Run Agent");
+    }
+
+    #[test]
+    fn command_palette_empty_search_returns_all() {
+        let p = MimirSpotlight::new()
+            .command("Open File", None, || {})
+            .command("Run Agent", None, || {});
+        let filtered = p.filtered_commands("");
+        assert_eq!(filtered.len(), 2);
     }
 }

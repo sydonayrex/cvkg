@@ -67,7 +67,7 @@ pub use cvkg_platform_native::NativePlatform;
 pub use events::{convert_ime_event, convert_keyboard_event, convert_mouse_event, load_icon};
 pub use main_loop::{AppEvent, ShieldWall};
 pub use regression::VisualRegressionTracker;
-pub use renderer::NativeRenderer;
+pub use renderer::{NativeRenderer, NativeRunConfig, ShortcutContext, ShortcutDecision};
 pub use window::{
     MonitorConfig, MultiMonitorManager, NativeWindowWrapper, ResizeHitTest, SafeAreaInsets,
     WindowCapabilityMatrix, WindowData, WindowManager, WindowState, WindowStateDetector,

@@ -42,12 +42,15 @@ pub struct EditorState {
     selection_anchor: Option<usize>,
     /// Scroll offset in lines.
     scroll_offset: u32,
+    /// Horizontal scroll offset in pixels.
+    scroll_x: f32,
     /// Cursor blink phase (0 or 1).
+    #[allow(dead_code)]
     blink_phase: u32,
     /// Last blink timestamp for animation.
+    #[allow(dead_code)]
     last_blink_time: f32,
     /// Whether the pointer is currently dragging for selection.
-    #[allow(dead_code)]
     is_dragging: bool,
     /// Current text content (persisted across renders for handler access).
     text: String,
@@ -64,6 +67,7 @@ impl Default for EditorState {
             cursor_pos: 0,
             selection_anchor: None,
             scroll_offset: 0,
+            scroll_x: 0.0,
             blink_phase: 0,
             last_blink_time: 0.0,
             is_dragging: false,
@@ -490,17 +494,40 @@ impl View for TextEditor {
         let content_rect = Rect {
             x: rect.x + pad,
             y: rect.y + pad,
-            width: rect.width - pad * 2.0,
-            height: editor_h - pad * 2.0,
+            width: rect.width - pad * 2.0 - 8.0, // reserve for vertical scrollbar
+            height: editor_h - pad * 2.0 - 8.0,  // reserve for horizontal scrollbar
         };
         renderer.push_clip_rect(content_rect);
 
         let lines = self.lines();
         let total_lines = lines.len().max(1);
+        let char_w = 7.8_f32; // fixed-width rendering metric used for hit-testing/caret
+        let max_line_cols = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f32;
+        let content_w_px = (max_line_cols * char_w + 16.0).max(content_rect.width);
+        let max_scroll_x = (content_w_px - content_rect.width).max(0.0);
+
+        // Keep cursor visible horizontally/vertically.
+        let (cursor_line_cur, cursor_col_cur) = self.pos_to_line_col(state.cursor_pos);
+        let cursor_x_px = cursor_col_cur as f32 * char_w;
+        if cursor_x_px < state.scroll_x {
+            state.scroll_x = cursor_x_px;
+        }
+        if cursor_x_px + char_w > state.scroll_x + content_rect.width {
+            state.scroll_x = (cursor_x_px + char_w - content_rect.width).max(0.0);
+        }
+        state.scroll_x = state.scroll_x.clamp(0.0, max_scroll_x);
+        if (cursor_line_cur as u32) < state.scroll_offset {
+            state.scroll_offset = cursor_line_cur as u32;
+        }
+        let visible_lines_usize = ((content_rect.height / line_h).floor().max(1.0)) as usize;
+        if (cursor_line_cur as u32) >= state.scroll_offset + visible_lines_usize as u32 {
+            state.scroll_offset =
+                (cursor_line_cur.saturating_sub(visible_lines_usize.saturating_sub(1))) as u32;
+        }
 
         // Render visible lines
         let start_line = state.scroll_offset as usize;
-        let end_line = (start_line + self.visible_lines as usize).min(total_lines);
+        let end_line = (start_line + visible_lines_usize).min(total_lines);
 
         for line_idx in start_line..end_line {
             let y = content_rect.y + (line_idx - start_line) as f32 * line_h;
@@ -508,26 +535,20 @@ impl View for TextEditor {
             if line_idx < lines.len() {
                 let line_text = lines[line_idx];
 
-                // Check if this line has selection
+                // Selection background
                 if let Some((sel_start, sel_end)) = self.selection_range(&state) {
                     let line_start_byte = self.line_col_to_pos(line_idx, 0);
                     let line_end_byte = line_start_byte + line_text.len();
-
-                    // Calculate selection overlap with this line
                     let sel_in_line_start = sel_start.max(line_start_byte);
                     let sel_in_line_end = sel_end.min(line_end_byte);
-
                     if sel_in_line_start < sel_in_line_end {
-                        // There's selection on this line
                         let pre_sel_col = self.pos_to_line_col(sel_in_line_start).1;
                         let post_sel_col = self
                             .pos_to_line_col(sel_in_line_end)
                             .1
                             .min(pre_sel_col + line_text.len());
-
-                        // Render selection background
-                        let sel_x = content_rect.x + pre_sel_col as f32 * 8.0;
-                        let sel_w = (post_sel_col - pre_sel_col) as f32 * 8.0;
+                        let sel_x = content_rect.x + pre_sel_col as f32 * char_w - state.scroll_x;
+                        let sel_w = (post_sel_col - pre_sel_col) as f32 * char_w;
                         renderer.fill_rect(
                             Rect {
                                 x: sel_x,
@@ -545,22 +566,21 @@ impl View for TextEditor {
                     }
                 }
 
-                // Render line text
                 if !line_text.is_empty() {
-                    renderer.draw_text_raw(line_text, content_rect.x, y + 3.0, 13.0, theme::text());
+                    renderer.draw_text_raw(
+                        line_text,
+                        content_rect.x - state.scroll_x,
+                        y + 3.0,
+                        13.0,
+                        theme::text(),
+                    );
                 }
 
-                // Render cursor on this line
+                // Cursor
                 if self.is_focused {
                     let (cursor_line, cursor_col) = self.pos_to_line_col(state.cursor_pos);
                     if cursor_line == line_idx {
-                        // Blink
-                        let t = renderer.elapsed_time();
-                        if t - state.last_blink_time > 0.5 {
-                            // Toggle blink -- in a real impl, we'd write this back
-                        }
-                        let cursor_alpha = if state.blink_phase == 0 { 1.0 } else { 0.0 };
-                        let cursor_x = content_rect.x + cursor_col as f32 * 8.0;
+                        let cursor_x = content_rect.x + cursor_col as f32 * char_w - state.scroll_x;
                         renderer.draw_line(
                             cursor_x,
                             y + 1.0,
@@ -570,7 +590,7 @@ impl View for TextEditor {
                                 theme::accent()[0],
                                 theme::accent()[1],
                                 theme::accent()[2],
-                                cursor_alpha,
+                                1.0,
                             ],
                             2.0,
                         );
@@ -579,11 +599,11 @@ impl View for TextEditor {
             }
         }
 
-        // Render placeholder if empty
-        if self.text.is_empty() && !self.placeholder.is_empty() {
+        // Placeholder
+        if state.text.is_empty() && !self.placeholder.is_empty() {
             renderer.draw_text_raw(
                 &self.placeholder,
-                content_rect.x,
+                content_rect.x - state.scroll_x,
                 content_rect.y + 3.0,
                 13.0,
                 theme::text_dim(),
@@ -592,16 +612,14 @@ impl View for TextEditor {
 
         renderer.pop_clip_rect();
 
-        // Scrollbar
-        if total_lines > self.visible_lines as usize {
+        // Vertical scrollbar
+        if total_lines > visible_lines_usize {
             let sb_x = rect.x + rect.width - 6.0;
-            let sb_h = editor_h - pad * 2.0;
-            let thumb_h = (sb_h * self.visible_lines as f32 / total_lines as f32).max(20.0);
-            let thumb_y = content_rect.y
-                + (state.scroll_offset as f32
-                    / (total_lines - self.visible_lines as usize).max(1) as f32)
-                    * (sb_h - thumb_h);
-
+            let sb_h = content_rect.height;
+            let thumb_h = (sb_h * visible_lines_usize as f32 / total_lines as f32).max(20.0);
+            let max_scroll = (total_lines - visible_lines_usize).max(1) as f32;
+            let thumb_y =
+                content_rect.y + (state.scroll_offset as f32 / max_scroll) * (sb_h - thumb_h);
             renderer.fill_rounded_rect(
                 Rect {
                     x: sb_x,
@@ -623,6 +641,33 @@ impl View for TextEditor {
                 theme::text_dim(),
             );
         }
+        // Horizontal scrollbar
+        if max_scroll_x > 0.0 {
+            let sb_y = rect.y + editor_h - 6.0;
+            let sb_w = content_rect.width;
+            let thumb_w = (sb_w * (content_rect.width / content_w_px)).clamp(24.0, sb_w);
+            let thumb_x = content_rect.x + (state.scroll_x / max_scroll_x) * (sb_w - thumb_w);
+            renderer.fill_rounded_rect(
+                Rect {
+                    x: content_rect.x,
+                    y: sb_y,
+                    width: sb_w,
+                    height: 4.0,
+                },
+                2.0,
+                theme::surface_elevated(),
+            );
+            renderer.fill_rounded_rect(
+                Rect {
+                    x: thumb_x,
+                    y: sb_y,
+                    width: thumb_w,
+                    height: 4.0,
+                },
+                2.0,
+                theme::text_dim(),
+            );
+        }
 
         // Register keyboard handler (OS-agnostic: cmd maps to Command on macOS, Ctrl elsewhere)
         if self.is_focused && self.state_id != 0 {
@@ -634,6 +679,14 @@ impl View for TextEditor {
             renderer.register_handler(
                 "keydown",
                 Arc::new(move |event| {
+                    // Modal focus contract: command palette captures keyboard when open.
+                    let spotlight_open = cvkg_core::load_system_state()
+                        .get_component_state::<bool>(0x5E1EC7_02E4_u64)
+                        .and_then(|v| v.read().ok().map(|g| *g))
+                        .unwrap_or(false);
+                    if spotlight_open {
+                        return;
+                    }
                     if let cvkg_core::Event::KeyDown {
                         ref key, modifiers, ..
                     } = event
@@ -858,6 +911,7 @@ impl View for TextEditor {
 
                             // ── Enter: Insert newline ──
                             "Enter" => {
+                                let mut changed_text: Option<String> = None;
                                 update_system_state(|s| {
                                     let mut ns = s.clone();
                                     if let Some(guard) =
@@ -866,15 +920,20 @@ impl View for TextEditor {
                                     {
                                         let mut st = (*guard).clone();
                                         insert_at_cursor(&mut st, "\n");
+                                        changed_text = Some(st.text.clone());
                                         ns.set_component_state(state_id, st);
                                     }
                                     ns
                                 });
+                                if let Some(t) = changed_text {
+                                    (on_change)(t);
+                                }
                             }
 
                             // ── Tab: Insert spaces ──
                             "Tab" => {
                                 let tab_text = "    "; // 4 spaces
+                                let mut changed_text: Option<String> = None;
                                 update_system_state(|s| {
                                     let mut ns = s.clone();
                                     if let Some(guard) =
@@ -883,13 +942,59 @@ impl View for TextEditor {
                                     {
                                         let mut st = (*guard).clone();
                                         insert_at_cursor(&mut st, tab_text);
+                                        changed_text = Some(st.text.clone());
                                         ns.set_component_state(state_id, st);
                                     }
                                     ns
                                 });
+                                if let Some(t) = changed_text {
+                                    (on_change)(t);
+                                }
                             }
 
-                            _ => {}
+                            // ── Printable text input (layout-aware key/text from native) ──
+                            _ => {
+                                let has_cmd = modifiers.ctrl || modifiers.meta || modifiers.alt;
+                                let insert_text = if key == "Space" {
+                                    Some(" ".to_string())
+                                } else if !has_cmd
+                                    && !key.is_empty()
+                                    && !key.chars().any(|c| c.is_control())
+                                    && key.chars().count() >= 1
+                                    && (key.chars().count() > 1
+                                        || key
+                                            .chars()
+                                            .next()
+                                            .map(|c| !c.is_control())
+                                            .unwrap_or(false))
+                                {
+                                    // Accept single chars and multi-char text payloads (e.g. pasted-like text events)
+                                    // but ignore named keys like ArrowLeft/Enter handled above.
+                                    let is_named_key = key.len() > 1
+                                        && key.chars().all(|c| c.is_ascii_alphabetic() || c == '_');
+                                    if is_named_key {
+                                        None
+                                    } else {
+                                        Some(key.clone())
+                                    }
+                                } else {
+                                    None
+                                };
+                                if let Some(insert_text) = insert_text {
+                                    update_system_state(|s| {
+                                        let mut ns = s.clone();
+                                        if let Some(guard) =
+                                            ns.get_component_state::<EditorState>(state_id)
+                                            && let Ok(guard) = guard.read()
+                                        {
+                                            let mut st = (*guard).clone();
+                                            insert_at_cursor(&mut st, &insert_text);
+                                            ns.set_component_state(state_id, st);
+                                        }
+                                        ns
+                                    });
+                                }
+                            }
                         }
                     }
                 }),
@@ -979,6 +1084,180 @@ impl View for TextEditor {
                             {
                                 let mut st = (*guard).clone();
                                 insert_at_cursor(&mut st, &paste_text);
+                                ns.set_component_state(state_id, st);
+                            }
+                            ns
+                        });
+                    }
+                }),
+            );
+
+            // ── IME commit handler (committed text from IME) ──
+            let on_change_ime = self.on_change.clone();
+            renderer.register_handler(
+                "ime",
+                Arc::new(move |event| {
+                    if let cvkg_core::Event::Ime(ref text) = event {
+                        if text.is_empty() {
+                            return;
+                        }
+                        let ime_text = text.clone();
+                        let mut changed_text: Option<String> = None;
+                        update_system_state(|s| {
+                            let mut ns = s.clone();
+                            if let Some(guard) = ns.get_component_state::<EditorState>(state_id)
+                                && let Ok(guard) = guard.read()
+                            {
+                                let mut st = (*guard).clone();
+                                insert_at_cursor(&mut st, &ime_text);
+                                changed_text = Some(st.text.clone());
+                                ns.set_component_state(state_id, st);
+                            }
+                            ns
+                        });
+                        if let Some(t) = changed_text {
+                            (on_change_ime)(t);
+                        }
+                    }
+                }),
+            );
+            // ── Pointer down: caret placement / start drag selection ──
+            let content_rect_for_mouse = Rect {
+                x: rect.x + 8.0,
+                y: rect.y + 8.0,
+                width: rect.width - 16.0 - 8.0,
+                height: editor_h - 16.0 - 8.0,
+            };
+            renderer.register_handler(
+                "pointerdown",
+                Arc::new(move |event| {
+                    if let cvkg_core::Event::PointerDown { x, y, .. } = event {
+                        if !content_rect_for_mouse.contains(x, y) {
+                            return;
+                        }
+                        update_system_state(|s| {
+                            let mut ns = s.clone();
+                            if let Some(guard) = ns.get_component_state::<EditorState>(state_id)
+                                && let Ok(guard) = guard.read()
+                            {
+                                let mut st = (*guard).clone();
+                                let line_h = 18.0_f32;
+                                let char_w = 7.8_f32;
+                                let visible =
+                                    ((content_rect_for_mouse.height / line_h).floor().max(1.0))
+                                        as usize;
+                                let line_idx =
+                                    ((y - content_rect_for_mouse.y) / line_h).floor().max(0.0)
+                                        as usize;
+                                let line_idx = (st.scroll_offset as usize + line_idx)
+                                    .min(st.text.split('\n').count().saturating_sub(1));
+                                let line_text =
+                                    st.text.split('\n').nth(line_idx).unwrap_or("").to_string();
+                                let col = (((x - content_rect_for_mouse.x + st.scroll_x) / char_w)
+                                    .round())
+                                .max(0.0) as usize;
+                                let col = col.min(line_text.chars().count());
+                                let pos = line_col_to_pos(&st.text, line_idx, col);
+                                let shift = ns.modifiers_shift;
+                                if shift && st.selection_anchor.is_none() {
+                                    st.selection_anchor = Some(st.cursor_pos);
+                                } else if !shift {
+                                    st.selection_anchor = Some(pos);
+                                }
+                                st.cursor_pos = pos;
+                                st.is_dragging = true;
+                                if !shift {
+                                    // start selection anchor at click; becomes caret if no drag
+                                    st.selection_anchor = Some(pos);
+                                }
+                                let _ = visible;
+                                ns.set_component_state(state_id, st);
+                            }
+                            ns
+                        });
+                    }
+                }),
+            );
+
+            // ── Pointer move: drag selection ──
+            renderer.register_handler(
+                "pointermove",
+                Arc::new(move |event| {
+                    if let cvkg_core::Event::PointerMove { x, y, .. } = event {
+                        update_system_state(|s| {
+                            let mut ns = s.clone();
+                            if let Some(guard) = ns.get_component_state::<EditorState>(state_id)
+                                && let Ok(guard) = guard.read()
+                            {
+                                let mut st = (*guard).clone();
+                                if !st.is_dragging {
+                                    return ns;
+                                }
+                                let line_h = 18.0_f32;
+                                let char_w = 7.8_f32;
+                                let line_idx =
+                                    ((y - content_rect_for_mouse.y) / line_h).floor().max(0.0)
+                                        as usize;
+                                let line_idx = (st.scroll_offset as usize + line_idx)
+                                    .min(st.text.split('\n').count().saturating_sub(1));
+                                let line_text =
+                                    st.text.split('\n').nth(line_idx).unwrap_or("").to_string();
+                                let col = (((x - content_rect_for_mouse.x + st.scroll_x) / char_w)
+                                    .round())
+                                .max(0.0) as usize;
+                                let col = col.min(line_text.chars().count());
+                                st.cursor_pos = line_col_to_pos(&st.text, line_idx, col);
+                                ns.set_component_state(state_id, st);
+                            }
+                            ns
+                        });
+                    }
+                }),
+            );
+
+            // ── Pointer up: end drag selection (collapse if no movement) ──
+            renderer.register_handler(
+                "pointerup",
+                Arc::new(move |_event| {
+                    update_system_state(|s| {
+                        let mut ns = s.clone();
+                        if let Some(guard) = ns.get_component_state::<EditorState>(state_id)
+                            && let Ok(guard) = guard.read()
+                        {
+                            let mut st = (*guard).clone();
+                            if st.is_dragging {
+                                st.is_dragging = false;
+                                if st.selection_anchor == Some(st.cursor_pos) {
+                                    st.selection_anchor = None;
+                                }
+                                ns.set_component_state(state_id, st);
+                            }
+                        }
+                        ns
+                    });
+                }),
+            );
+
+            // ── Wheel scroll (editor-local, vertical + horizontal) ──
+            renderer.register_handler(
+                "wheel",
+                Arc::new(move |event| {
+                    if let cvkg_core::Event::PointerWheel {
+                        delta_x, delta_y, ..
+                    } = event
+                    {
+                        update_system_state(|s| {
+                            let mut ns = s.clone();
+                            if let Some(guard) = ns.get_component_state::<EditorState>(state_id)
+                                && let Ok(guard) = guard.read()
+                            {
+                                let mut st = (*guard).clone();
+                                let max_scroll =
+                                    st.text.split('\n').count().saturating_sub(1) as i32;
+                                let next = (st.scroll_offset as i32 - (delta_y as i32))
+                                    .clamp(0, max_scroll);
+                                st.scroll_offset = next as u32;
+                                st.scroll_x = (st.scroll_x - delta_x * 20.0).max(0.0);
                                 ns.set_component_state(state_id, st);
                             }
                             ns

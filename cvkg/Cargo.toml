@@ -141,6 +141,16 @@ path = "examples/counter.rs"
 required-features = ["native"]
 
 [[example]]
+name = "agentic_harness_shell"
+path = "examples/agentic_harness_shell.rs"
+required-features = ["native"]
+
+[[example]]
+name = "file_dialog_demo"
+path = "examples/file_dialog_demo.rs"
+required-features = ["native"]
+
+[[example]]
 name = "interactive_daw"
 path = "examples/interactive_daw.rs"
 required-features = ["native"]

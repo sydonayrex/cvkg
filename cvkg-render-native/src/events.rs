@@ -17,17 +17,38 @@ pub fn convert_keyboard_event(
     modifiers: &ModifiersState,
 ) -> Option<cvkg_core::Event> {
     if let PhysicalKey::Code(code) = event.physical_key {
-        // P1-5: canonicalise winit physical codes ("KeyA", "Digit1") into the
-        // same logical names web/key handlers use ("a", "1"). Components that
-        // insert typed characters expect single-character keys on both targets.
-        let key_str = normalize_key_code(&format!("{:?}", code));
         let cvkg_mods = cvkg_core::KeyModifiers {
             shift: modifiers.shift_key(),
             ctrl: modifiers.control_key(),
             alt: modifiers.alt_key(),
             meta: modifiers.super_key(),
         };
-        if event.state == ElementState::Pressed {
+        let is_pressed = event.state == ElementState::Pressed;
+
+        // Prefer layout-aware text for printable input. This fixes shifted symbols
+        // and non-US layouts. Do not use it for command chords (ctrl/alt/meta),
+        // where components should see key names for shortcuts/navigation.
+        let key_str = if is_pressed {
+            let has_command_mod = cvkg_mods.ctrl || cvkg_mods.alt || cvkg_mods.meta;
+            let text = event
+                .text
+                .as_ref()
+                .map(|s| s.as_str())
+                .filter(|s| !s.is_empty() && !s.chars().any(|c| c.is_control()));
+            if !has_command_mod {
+                if let Some(text) = text {
+                    text.to_string()
+                } else {
+                    normalize_key_code(&format!("{:?}", code))
+                }
+            } else {
+                normalize_key_code(&format!("{:?}", code))
+            }
+        } else {
+            normalize_key_code(&format!("{:?}", code))
+        };
+
+        if is_pressed {
             Some(cvkg_core::Event::KeyDown {
                 key: key_str,
                 modifiers: cvkg_mods,

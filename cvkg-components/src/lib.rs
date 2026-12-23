@@ -226,6 +226,7 @@ pub mod reflected_inspector;
 pub mod richtext;
 pub mod runestone_decoder;
 pub mod runestone_editor;
+pub mod terminal;
 pub use radial_menu::RadialMenu;
 pub mod scribing_stone;
 pub mod semantic_memory_explorer;
@@ -259,6 +260,7 @@ pub use clipped_corner::*;
 pub use collaboration::*;
 pub use command::*;
 pub use command_palette::{Launcher, MimirSpotlight, PaletteCommand};
+pub use terminal::PtyTerminal;
 
 /// Deprecated: Use `Launcher` instead.
 #[deprecated(note = "Use `Launcher` instead")]

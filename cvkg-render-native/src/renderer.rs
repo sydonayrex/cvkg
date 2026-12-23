@@ -87,6 +87,62 @@ pub struct NativeRenderer {
     pub(crate) window: Arc<Window>,
 }
 
+/// Decision returned by a shortcut handler.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShortcutDecision {
+    /// Run the default native shortcut behavior (if any).
+    AllowDefault,
+    /// Consume the shortcut and skip default behavior.
+    Handled,
+}
+
+/// Context passed to a shortcut handler.
+#[derive(Clone, Debug)]
+pub struct ShortcutContext {
+    /// Winit key code debug name (e.g. "KeyC").
+    pub key_code: String,
+    /// Whether command/control chord modifier is active (Cmd on macOS, Ctrl elsewhere).
+    pub command: bool,
+    /// Whether shift is active.
+    pub shift: bool,
+    /// Whether alt/option is active.
+    pub alt: bool,
+}
+
+/// Configuration for launching a native CVKG application.
+#[derive(Clone)]
+pub struct NativeRunConfig {
+    /// Initial main-window configuration.
+    pub window: cvkg_core::WindowConfig,
+    /// Optional image assets to prewarm on first frame as (name, bytes).
+    pub prewarm_assets: Option<Vec<(String, Vec<u8>)>>,
+    /// Optional shortcut handler called before built-in native shortcuts.
+    pub shortcut_handler:
+        Option<std::sync::Arc<dyn Fn(&ShortcutContext) -> ShortcutDecision + Send + Sync>>,
+    /// When false, built-in default shortcuts are disabled (handler still runs).
+    pub enable_default_shortcuts: bool,
+}
+
+impl Default for NativeRunConfig {
+    fn default() -> Self {
+        Self {
+            window: cvkg_core::WindowConfig {
+                title: "CVKG App".to_string(),
+                size: (1280.0, 720.0),
+                min_size: None,
+                max_size: None,
+                resizable: true,
+                transparent: true,
+                decorations: true,
+                level: cvkg_core::WindowLevel::Normal,
+            },
+            prewarm_assets: None,
+            shortcut_handler: None,
+            enable_default_shortcuts: true,
+        }
+    }
+}
+
 impl NativeRenderer {
     /// Returns a reference to the GPU renderer.
     /// If GPU_FRAME_PTR is set (we're inside a locked render pass) uses that directly.
@@ -146,13 +202,8 @@ impl NativeRenderer {
         }
     }
 
-    /// Start the CVKG native application with the given view.
-    /// `prewarm_assets` is a list of (name, raw_bytes) pairs uploaded to the GPU
-    /// texture atlas on the first frame before any draw calls.
-    pub fn run<V: cvkg_core::View + 'static>(
-        view: V,
-        prewarm_assets: Option<Vec<(String, Vec<u8>)>>,
-    ) {
+    /// Start the CVKG native application with explicit run configuration.
+    pub fn run_with_config<V: cvkg_core::View + 'static>(view: V, config: NativeRunConfig) {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
             .format_timestamp_millis()
             .try_init()
@@ -179,12 +230,31 @@ impl NativeRenderer {
             modifiers: winit::keyboard::ModifiersState::default(),
             audio_engine: None,
             haptic_engine: Arc::new(VisualHapticEngine::new()),
-            pending_prewarm: prewarm_assets,
+            pending_prewarm: config.prewarm_assets,
+            window_config: config.window,
+            shortcut_handler: config.shortcut_handler,
+            enable_default_shortcuts: config.enable_default_shortcuts,
         };
 
         event_loop
             .run_app(&mut app)
             .expect("winit event loop terminated with error");
+    }
+
+    /// Start the CVKG native application with the given view.
+    /// `prewarm_assets` is a list of (name, raw_bytes) pairs uploaded to the GPU
+    /// texture atlas on the first frame before any draw calls.
+    pub fn run<V: cvkg_core::View + 'static>(
+        view: V,
+        prewarm_assets: Option<Vec<(String, Vec<u8>)>>,
+    ) {
+        Self::run_with_config(
+            view,
+            NativeRunConfig {
+                prewarm_assets,
+                ..Default::default()
+            },
+        );
     }
 
     /// Convenience: run with a single background image loaded from a file path.

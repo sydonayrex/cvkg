@@ -100,3 +100,7 @@ grep -n 'version' Cargo.toml | head                                  # 0.3.5 vs 
 ```
 
 To change the verdict in §1, close the fix-plan Section 6 exit criteria with evidence: CI shader validation logs, panic/unsafe review sign-off, numeric policy + tests, desktop/WebKit input+a11y manual matrix results, component parity scorecards, and reconciled version/license/MSRV metadata.
+
+## 2026-12 addendum (harness pass)
+
+Targeted desktop-harness fixes landed: configurable native window bootstrap (`NativeRunConfig`), layout-aware printable key input + shortcut double-dispatch guard, TextEditor printable/IME input, basic Textarea typing, command palette live typing/filtering, and a mock agentic harness shell example. Remaining gaps still include full text-editing UX (selection/caret/scroll/focus contract), production packaging, and app-layer PTY/LSP/syntax/diff integrations.

@@ -754,3 +754,19 @@ mod p1_46_47_49_51_tests {
         assert_eq!(&recovered[..5], &[1, 2, 3, 4, 5]);
     }
 }
+
+#[test]
+fn native_run_config_defaults_are_sane() {
+    let cfg = crate::renderer::NativeRunConfig::default();
+    assert_eq!(cfg.window.title, "CVKG App");
+    assert_eq!(cfg.window.size, (1280.0, 720.0));
+    assert!(cfg.enable_default_shortcuts);
+    assert!(cfg.shortcut_handler.is_none());
+}
+
+#[test]
+fn shortcut_decision_values_exist() {
+    let a = crate::renderer::ShortcutDecision::AllowDefault;
+    let b = crate::renderer::ShortcutDecision::Handled;
+    assert_ne!(format!("{:?}", a), format!("{:?}", b));
+}
