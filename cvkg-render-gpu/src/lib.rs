@@ -162,21 +162,21 @@ pub(crate) const WGSL_TONEMAP: &str = include_str!("shaders/tonemap.wgsl");
 pub(crate) const WGSL_PARTICLES: &str = include_str!("shaders/particles.wgsl");
 pub(crate) const WGSL_SKINNING: &str = include_str!("shaders/skinning.wgsl");
 
-/// Select the texture binding resource for the active target (P1-4).
+/// Select the texture binding resource for the active device capabilities.
 ///
-/// WebGPU on wasm has no `BINDING_INDEXING` extension, so the wasm bind group
-/// layout declares a *single* texture and must be given one `TextureView`.
-/// Native uses the 32-element binding array. Keeping the choice in one helper
-/// prevents a wasm-only panic in wgpu's web backend.
-pub(crate) fn texture_binding<'a>(views: &'a [&'a wgpu::TextureView]) -> wgpu::BindingResource<'a> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = views.len();
-        wgpu::BindingResource::TextureView(views[0])
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
+/// WebGPU on wasm (and native adapters without `TEXTURE_BINDING_ARRAY`, such
+/// as CI/llvmpipe) has no binding-array support: the bind group layout declares
+/// a *single* texture and must be given one `TextureView`. Devices with the
+/// feature use the array form. Keeping the choice in one helper prevents
+/// `create_bind_group` from panicking when the feature is unavailable.
+pub(crate) fn texture_binding<'a>(
+    use_binding_arrays: bool,
+    views: &'a [&'a wgpu::TextureView],
+) -> wgpu::BindingResource<'a> {
+    if use_binding_arrays {
         wgpu::BindingResource::TextureViewArray(views)
+    } else {
+        wgpu::BindingResource::TextureView(views[0])
     }
 }
 

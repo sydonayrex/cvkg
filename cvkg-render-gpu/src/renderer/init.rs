@@ -363,17 +363,27 @@ impl GpuRenderer {
             );
             None
         };
+        // Devices without TEXTURE_BINDING_ARRAY (wasm32, software/llvmpipe
+        // adapters in CI) must use the single-texture layout and WGSL set;
+        // using the array form there panics inside wgpu's create_bind_group.
+        let use_texture_binding_arrays = cfg!(not(target_arch = "wasm32"))
+            && device
+                .features()
+                .contains(wgpu::Features::TEXTURE_BINDING_ARRAY);
         // P0-1: generating the builtin material WGSL must never panic at
         // runtime. The lossy variant logs and skips any builtin that fails to
         // compile instead of unwrapping the Result. P0-3: the texture-binding
         // form is selected from the same shader set the tests validate.
-        let shader_set = crate::shader_composition::active_shader_set();
+        let shader_set = crate::shader_composition::shader_set_for(use_texture_binding_arrays);
         let materials_generated = crate::shader_composition::generated_materials_for(&shader_set);
 
         // P0-3: compose all shader programs through the shared module. The
         // composed-shader validation tests use this exact function, so the
         // strings validated in CI are byte-for-byte the strings compiled here.
-        let variants = crate::shader_composition::composed_variants(&materials_generated);
+        let variants = crate::shader_composition::composed_variants_for(
+            use_texture_binding_arrays,
+            &materials_generated,
+        );
         let wgsl_src = &variants[0].source;
         let wgsl_opaque = &variants[1].source;
         let wgsl_glass = &variants[2].source;
@@ -385,11 +395,11 @@ impl GpuRenderer {
             source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(wgsl_src.as_str())),
         });
 
-        #[cfg(target_arch = "wasm32")]
-        let texture_array_count: Option<std::num::NonZeroU32> = None;
-        #[cfg(not(target_arch = "wasm32"))]
-        let texture_array_count: Option<std::num::NonZeroU32> =
-            std::num::NonZeroU32::new(tier.texture_array_count);
+        let texture_array_count: Option<std::num::NonZeroU32> = if use_texture_binding_arrays {
+            std::num::NonZeroU32::new(tier.texture_array_count)
+        } else {
+            None
+        };
 
         let texture_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -791,7 +801,7 @@ impl GpuRenderer {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: crate::texture_binding(&views_refs),
+                    resource: crate::texture_binding(use_texture_binding_arrays, &views_refs),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -808,7 +818,7 @@ impl GpuRenderer {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: crate::texture_binding(&dummy_views_refs),
+                    resource: crate::texture_binding(use_texture_binding_arrays, &dummy_views_refs),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -1087,6 +1097,7 @@ impl GpuRenderer {
                 scale_factor,
                 msaa_sample_count,
                 tier.texture_array_count,
+                use_texture_binding_arrays,
                 &mut registry,
             );
             surfaces.insert(window_id, ctx);
@@ -1100,6 +1111,7 @@ impl GpuRenderer {
                 &env_bind_group_layout,
                 &texture_bind_group_layout,
                 tier.texture_array_count,
+                use_texture_binding_arrays,
                 &mut registry,
                 msaa_sample_count,
             ));
@@ -1196,6 +1208,7 @@ impl GpuRenderer {
             mega_heim_bind_group,
             config: crate::subsystems::RendererConfig::default(),
             capability_tier: tier.clone(),
+            use_texture_binding_arrays,
             text: crate::types::TextSubsystem::forge(nonzero_capacity(8192)),
             heim_packer: SkylinePacker::new(tier.mega_heim_size, tier.mega_heim_size),
             image_uv_registry: {

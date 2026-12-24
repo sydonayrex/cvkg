@@ -242,6 +242,7 @@ impl GpuRenderer {
             window.scale_factor() as f32,
             self.quality_level.msaa_sample_count(),
             self.capability_tier.texture_array_count,
+            self.use_texture_binding_arrays,
             &mut self.registry,
         );
 

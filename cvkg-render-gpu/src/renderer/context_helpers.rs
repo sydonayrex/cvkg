@@ -50,6 +50,7 @@ pub(crate) fn create_surface_context(
     scale_factor: f32,
     msaa_sample_count: u32,
     texture_array_count: u32,
+    use_texture_binding_arrays: bool,
     registry: &mut crate::kvasir::registry::ResourceRegistry,
 ) -> SurfaceContext {
     let width = config.width;
@@ -319,14 +320,18 @@ pub(crate) fn create_surface_context(
         ],
     });
 
-    let scene_views: Vec<&wgpu::TextureView> =
-        (0..texture_array_count).map(|_| &scene_texture).collect();
+    let view_count = if use_texture_binding_arrays {
+        texture_array_count.max(1)
+    } else {
+        1
+    };
+    let scene_views: Vec<&wgpu::TextureView> = (0..view_count).map(|_| &scene_texture).collect();
     let scene_texture_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         layout: texture_bind_group_layout,
         entries: &[
             wgpu::BindGroupEntry {
                 binding: 0,
-                resource: crate::texture_binding(&scene_views),
+                resource: crate::texture_binding(use_texture_binding_arrays, &scene_views),
             },
             wgpu::BindGroupEntry {
                 binding: 1,
@@ -377,6 +382,7 @@ pub(crate) fn create_headless_context(
     env_bind_group_layout: &wgpu::BindGroupLayout,
     texture_bind_group_layout: &wgpu::BindGroupLayout,
     texture_array_count: u32,
+    use_texture_binding_arrays: bool,
     registry: &mut crate::kvasir::registry::ResourceRegistry,
     msaa_sample_count: u32,
 ) -> HeadlessContext {
@@ -658,14 +664,18 @@ pub(crate) fn create_headless_context(
         ],
     });
 
-    let scene_views: Vec<&wgpu::TextureView> =
-        (0..texture_array_count).map(|_| &scene_texture).collect();
+    let view_count = if use_texture_binding_arrays {
+        texture_array_count.max(1)
+    } else {
+        1
+    };
+    let scene_views: Vec<&wgpu::TextureView> = (0..view_count).map(|_| &scene_texture).collect();
     let scene_texture_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         layout: texture_bind_group_layout,
         entries: &[
             wgpu::BindGroupEntry {
                 binding: 0,
-                resource: crate::texture_binding(&scene_views),
+                resource: crate::texture_binding(use_texture_binding_arrays, &scene_views),
             },
             wgpu::BindGroupEntry {
                 binding: 1,

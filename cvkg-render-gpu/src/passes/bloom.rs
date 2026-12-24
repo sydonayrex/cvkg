@@ -69,7 +69,7 @@ impl KvasirNode for BloomExtractNode {
             &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: crate::texture_binding(&vec![
+                    resource: ctx.renderer.texture_binding(&vec![
                         &scene_view;
                         ctx.renderer.capability_tier.texture_array_count
                             as usize

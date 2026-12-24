@@ -1109,7 +1109,7 @@ impl cvkg_core::Renderer for GpuRenderer {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: crate::texture_binding(&vec![
+                    resource: self.texture_binding(&vec![
                         &view;
                         self.capability_tier.texture_array_count
                             as usize

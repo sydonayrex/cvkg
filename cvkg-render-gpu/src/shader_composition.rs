@@ -143,9 +143,30 @@ pub(crate) fn generated_materials_for(set: &ShaderSet) -> String {
     crate::material::generate_builtins_wgsl_lossy_for(set.name == "wasm")
 }
 
+/// Select the shader set for runtime device capabilities.
+///
+/// Devices with `TEXTURE_BINDING_ARRAY` use the native binding-array WGSL;
+/// everything else (wasm32 and native software/downlevel adapters) uses the
+/// single-texture wasm WGSL set.
+pub(crate) fn shader_set_for(use_binding_arrays: bool) -> ShaderSet {
+    if use_binding_arrays {
+        native_shader_set()
+    } else {
+        wasm_shader_set()
+    }
+}
+
 /// Compose the variants for the active target, as used by `init.rs`.
 pub(crate) fn composed_variants(materials_generated: &str) -> [ComposedVariant; 5] {
     compose(&active_shader_set(), materials_generated)
+}
+
+/// Compose the variants for an explicit runtime binding-array capability.
+pub(crate) fn composed_variants_for(
+    use_binding_arrays: bool,
+    materials_generated: &str,
+) -> [ComposedVariant; 5] {
+    compose(&shader_set_for(use_binding_arrays), materials_generated)
 }
 
 #[cfg(test)]

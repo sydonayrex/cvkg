@@ -450,6 +450,10 @@ pub struct GpuRenderer {
     /// startup, then threaded into every buffer/texture/atlas size.
     /// See `renderer/capability.rs` for the detection logic.
     pub(crate) capability_tier: GpuCapabilityTier,
+    /// Whether the wgpu device exposes `TEXTURE_BINDING_ARRAY`. Devices
+    /// without it (wasm, software/Cpu adapters) use the single-texture binding
+    /// form and the single-texture shader variants.
+    pub(crate) use_texture_binding_arrays: bool,
     /// Thread-safe bind group cache to avoid per-frame allocations during render passes.
     pub(crate) bind_group_cache: std::sync::Mutex<
         std::collections::HashMap<
@@ -881,6 +885,14 @@ impl GpuRenderer {
     /// WHY: Recreates the bind group binding the Mega-Heim atlas and texture array after
     /// VRAM compaction or new textures are loaded.
     /// CONTRACT: Re-binds all texture views and the text sampler.
+    /// Select the texture binding form matching this device's capabilities.
+    pub(crate) fn texture_binding<'a>(
+        &self,
+        views: &'a [&'a wgpu::TextureView],
+    ) -> wgpu::BindingResource<'a> {
+        crate::texture_binding(self.use_texture_binding_arrays, views)
+    }
+
     pub(crate) fn rebuild_texture_array_bind_group(&mut self) {
         let views: Vec<&wgpu::TextureView> = self.texture_views.iter().collect();
         self.mega_heim_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -888,7 +900,7 @@ impl GpuRenderer {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: crate::texture_binding(&views),
+                    resource: self.texture_binding(&views),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -952,6 +964,7 @@ impl GpuRenderer {
         height: u32,
         scale_factor: f32,
     ) {
+        let use_texture_binding_arrays = self.use_texture_binding_arrays;
         if width > 0
             && height > 0
             && let Some(ctx) = self.surfaces.get_mut(&window_id)
@@ -1167,7 +1180,10 @@ impl GpuRenderer {
                     entries: &[
                         wgpu::BindGroupEntry {
                             binding: 0,
-                            resource: crate::texture_binding(&scene_views),
+                            resource: crate::texture_binding(
+                                use_texture_binding_arrays,
+                                &scene_views,
+                            ),
                         },
                         wgpu::BindGroupEntry {
                             binding: 1,
