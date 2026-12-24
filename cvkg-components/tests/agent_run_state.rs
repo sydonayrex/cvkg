@@ -1,5 +1,5 @@
 use cvkg_components::agent_run::{AgentRunState, RunEventReducer, ToolRunState};
-use cvkg_components::streaming::StreamEvent;
+use cvkg_components::streaming::{StreamError, StreamEvent};
 
 #[test]
 fn stream_events_drive_run_state() {
@@ -45,4 +45,28 @@ fn delta_creates_assistant_text_block() {
     assert!(
         matches!(r.blocks().last(), Some(TranscriptBlock::AssistantText(t)) if t == "hello world")
     );
+}
+
+#[test]
+fn tool_call_event_appends_tool_call_block() {
+    let mut r = RunEventReducer::default();
+    r.apply(&StreamEvent::ToolCall {
+        id: "t1".into(),
+        name: "shell".into(),
+        args: serde_json::json!({"cmd":"ls"}),
+    });
+    assert!(matches!(
+        r.blocks().last(),
+        Some(TranscriptBlock::ToolCall { id }) if id == "t1"
+    ));
+}
+
+#[test]
+fn error_event_appends_system_notice_block() {
+    let mut r = RunEventReducer::default();
+    r.apply(&StreamEvent::Error(StreamError::Cancelled));
+    assert!(matches!(
+        r.blocks().last(),
+        Some(TranscriptBlock::SystemNotice(_))
+    ));
 }
