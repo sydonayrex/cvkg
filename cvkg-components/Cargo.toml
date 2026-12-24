@@ -119,6 +119,10 @@ name = "streaming_tests"
 path = "tests/streaming_tests.rs"
 
 [[test]]
+name = "overlay_menu"
+path = "tests/overlay_menu.rs"
+
+[[test]]
 name = "editor_interaction"
 path = "tests/editor_interaction.rs"
 

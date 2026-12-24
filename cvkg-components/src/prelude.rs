@@ -81,6 +81,9 @@ pub use crate::{DPadControl, DPadDirection, HealthBar, MapMarker, MiniMap};
 // === P1.2 Integrated form validation ===
 pub use crate::{Form, FormBinder, FormBinding, FormField, ValidationRule};
 
+// === Overlay primitives ===
+pub use crate::overlay::{OverlayAnchor, OverlayPlacement, resolve_overlay_rect};
+
 // === Agent run state ===
 pub use crate::agent_run::{
     AgentRunState, ApprovalRequest, RiskLevel, RunEventReducer, ToolRunState,
