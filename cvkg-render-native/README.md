@@ -218,7 +218,7 @@ This crate has no optional Cargo features. All dependencies are always compiled.
 - `RUST_LOG`: controls log output; set to `cvkg_render_gpu=debug` for renderer diagnostics.
 
 **Build requirements:**
-- Rust 2024 edition (`rustc` >= 1.85).
+- Rust 2024 edition (`rustc` >= 1.101).
 - `winit 0.30` requires a working display server on Linux (X11 or Wayland).
 - `rodio 0.21` requires a working audio output device (gracefully degrades to `None` if unavailable).
 

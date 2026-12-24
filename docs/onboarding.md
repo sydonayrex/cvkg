@@ -11,7 +11,7 @@ cd cvkg
 
 ## 2. Install Rust Toolchain
 
-Requires Rust 1.95 or later (Edition 2024; see `rust-version` in `Cargo.toml`):
+Requires Rust 1.101 or later (Edition 2024; 2026 Cargo toolchain; see `rust-version` in `Cargo.toml`):
 
 ```bash
 rustup toolchain install stable

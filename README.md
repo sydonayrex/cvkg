@@ -67,7 +67,7 @@ cargo run -p cvkg --features native --example counter
 
 ## Prerequisites
 
-- Rust 1.95 or later (Edition 2024; `rust-version` in `Cargo.toml`).
+- Rust 1.101 or later (Edition 2024; 2026 Cargo toolchain; `rust-version` in `Cargo.toml`).
 - A Vulkan, Metal or DX12 capable GPU for native targets, or the software renderer.
 - Linux system libraries: `libfontconfig1-dev`, `pkg-config`, `libx11-dev`, `libwayland-dev`, `libxkbcommon-dev`, `libasound2-dev`.
 - For the web target: `rustup target add wasm32-unknown-unknown`.

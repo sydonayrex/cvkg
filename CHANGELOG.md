@@ -2,7 +2,17 @@
 
 ## Unreleased
 
-- **Optical text alignment:** shaped line boxes now place the baseline with
+## v0.5.0 - 2026-12-24
+
+Minor release. Adds shaped text and bundled fonts, app-shell layout primitives,
+software-renderer parity, desktop/CLI UI replicas, and updates the required
+2026 Cargo/Rust toolchain.
+
+- **Toolchain:** declared MSRV moved to Rust 1.101 (2026 Cargo toolchain,
+  Edition 2024) across the workspace and user-facing docs; Cargo 1.101 adds
+  configurable default compilation profiles (`build.profile`/`install.profile`)
+  and `trim-paths` support in profiles.
+- **Optical text alignment: shaped line boxes now place the baseline with
   half-leading and report `n * line_height` as their height instead of counting
   ascent twice. Icons and labels in HStack/VStack menu rows, buttons, badges
   and pills now center on the same visual axis; 2D/SDF menu rows measured
@@ -47,6 +57,8 @@
   circles with centered labels, and wrapped text no longer re-flows the final
   word onto a phantom line because of subpixel width rounding. The framework
   gaps fixed above were found by building these screens.
+- **Cleanup:** removed the stray tracked root screenshots `screen-new.png` and
+  `screennew2.png` and temp render/debug artifacts.
 
 ## v0.4.8 - 2026-12-23
 

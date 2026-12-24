@@ -23,7 +23,7 @@ Deeper reference material lives beside this book:
 
 ## Prerequisites
 
-- Rust 1.95 or later (`rust-version` in `Cargo.toml`).
+- Rust 1.101 or later (`rust-version` in `Cargo.toml`).
 - Linux system libraries for the native backend; see
   [Getting started](getting-started.md).
 
