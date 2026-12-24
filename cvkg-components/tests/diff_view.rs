@@ -1,4 +1,5 @@
 use cvkg_components::diff::{DiffLineKind, FileStatus, parse_unified_diff};
+use cvkg_components::diff_view::DiffView;
 
 #[test]
 fn parses_unified_diff_file_and_hunk() {
@@ -15,4 +16,12 @@ fn parses_unified_diff_file_and_hunk() {
         doc.files[0].hunks[0].lines[1].kind,
         DiffLineKind::Add
     ));
+}
+
+#[test]
+fn diff_view_builds_from_document() {
+    let src = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-old\n+new\n";
+    let doc = parse_unified_diff(src);
+    let view = DiffView::new(doc);
+    assert_eq!(view.file_count(), 1);
 }

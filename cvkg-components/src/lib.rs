@@ -46,6 +46,7 @@ pub enum FontWeight {
 
 pub use code_block_view::CodeBlockView;
 pub use cvkg_core::Color;
+pub use diff_view::DiffView;
 
 // =============================================================================
 // TYPOGRAPHY SYSTEM -- Centralized design tokens for text sizing
@@ -196,6 +197,7 @@ pub mod container;
 pub mod data_grid;
 pub mod devtools;
 pub mod diff;
+pub mod diff_view;
 pub mod docking_workspace;
 pub mod dropdown_menu;
 pub mod effects;

@@ -105,3 +105,6 @@ pub use crate::diff::{
 
 // === Code block view ===
 pub use crate::code_block_view::CodeBlockView;
+
+// === Diff view ===
+pub use crate::diff_view::DiffView;
