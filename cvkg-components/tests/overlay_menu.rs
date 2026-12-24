@@ -11,3 +11,15 @@ fn overlay_flips_when_near_bottom_edge() {
     assert!(r.y < 380.0);
     assert!(r.x >= 0.0 && r.x + r.width <= 800.0);
 }
+
+use cvkg_components::menu_list::{MenuItem, MenuState};
+
+#[test]
+fn typeahead_selects_matching_item() {
+    let mut s = MenuState::new(vec![
+        MenuItem::action("copy", "Copy"),
+        MenuItem::action("delete", "Delete"),
+    ]);
+    s.typeahead('d');
+    assert_eq!(s.selected_id(), Some("delete"));
+}

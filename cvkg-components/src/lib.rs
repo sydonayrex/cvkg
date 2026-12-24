@@ -210,6 +210,7 @@ pub mod infinite_canvas;
 pub mod integration;
 pub mod interactive;
 pub mod memory;
+pub mod menu_list;
 pub mod mjolnir_frame;
 pub mod mjolnir_slider;
 pub mod multi_agent_orchestrator;
