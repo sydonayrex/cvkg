@@ -1323,11 +1323,7 @@ fn draw_inline_spans(
         }
     }
 
-    if (cursor_x - x).abs() < 0.5 {
-        cursor_y + line_h
-    } else {
-        cursor_y + line_h
-    }
+    cursor_y + line_h
 }
 
 fn render_markdown_block(

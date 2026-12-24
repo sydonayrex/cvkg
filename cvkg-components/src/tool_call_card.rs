@@ -144,19 +144,14 @@ impl View for ToolCallCard {
 
         // Args summary.
         let summary = self.args_summary();
-        renderer.draw_text_raw(
-            "Args:",
-            content_x,
-            y + 13.0,
-            12.0,
-            theme::text_muted(),
-        );
+        renderer.draw_text_raw("Args:", content_x, y + 13.0, 12.0, theme::text_muted());
         renderer.draw_text_raw(&summary, content_x + 42.0, y + 13.0, 12.0, theme::text());
         y += 22.0;
 
         if !self.collapsed {
-            if let Some(output) = &self.run.output {
-                if !output.is_empty() {
+            if let Some(output) = &self.run.output
+                && !output.is_empty()
+            {
                     renderer.draw_text_raw(
                         "Output:",
                         content_x,
@@ -184,7 +179,6 @@ impl View for ToolCallCard {
                     );
                     y += output_h + 8.0;
                 }
-            }
 
             if let Some(exit_code) = self.run.exit_code {
                 let exit_text = format!("Exit code: {exit_code}");
@@ -219,7 +213,11 @@ impl View for ToolCallCard {
         renderer.pop_vnode();
     }
 
-    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: cvkg_core::layout::SizeProposal) -> Size {
+    fn intrinsic_size(
+        &self,
+        _renderer: &mut dyn Renderer,
+        proposal: cvkg_core::layout::SizeProposal,
+    ) -> Size {
         let width = proposal.width.unwrap_or(420.0);
         let mut height = 16.0 + 30.0 + 22.0 + 16.0;
         if !self.collapsed {

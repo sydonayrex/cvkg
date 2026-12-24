@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
+use cvkg_core::layout::SizeProposal;
 use cvkg_core::{Event, Never, Rect, Renderer, Size, View};
 
 use crate::agent_run::{ApprovalRequest, RiskLevel};
