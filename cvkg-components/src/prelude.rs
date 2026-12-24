@@ -114,3 +114,6 @@ pub use crate::code_block_view::CodeBlockView;
 
 // === Diff view ===
 pub use crate::diff_view::DiffView;
+
+// === Session list ===
+pub use crate::session_list::{SessionEntry, SessionList, SessionStatus};

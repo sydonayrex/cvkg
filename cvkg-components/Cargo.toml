@@ -228,3 +228,7 @@ path = "tests/approval_card.rs"
 [[test]]
 name = "tool_call_card"
 path = "tests/tool_call_card.rs"
+
+[[test]]
+name = "session_list"
+path = "tests/session_list.rs"

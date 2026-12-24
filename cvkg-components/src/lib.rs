@@ -47,6 +47,7 @@ pub enum FontWeight {
 pub use code_block_view::CodeBlockView;
 pub use cvkg_core::Color;
 pub use diff_view::DiffView;
+pub use session_list::{SessionEntry, SessionList, SessionStatus};
 pub use tool_call_card::ToolCallCard;
 
 // =============================================================================
@@ -224,7 +225,6 @@ pub mod multi_agent_orchestrator;
 pub mod navigation;
 pub mod niflheim_demo;
 pub mod node_graph_editor;
-pub mod tool_call_card;
 pub mod oracle_orb;
 pub mod ornamental;
 pub mod overlay;
@@ -237,12 +237,14 @@ pub mod reflected_inspector;
 pub mod richtext;
 pub mod runestone_decoder;
 pub mod runestone_editor;
+pub mod tool_call_card;
 // The PTY terminal needs portable-pty, vt100 and png, which are native-only.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod terminal;
 pub use radial_menu::RadialMenu;
 pub mod scribing_stone;
 pub mod semantic_memory_explorer;
+pub mod session_list;
 pub mod shapes;
 pub mod shield_wall;
 pub mod valkyrie_indicator;
