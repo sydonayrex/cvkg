@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.5.1 - 2026-12-24
+
+- **Agentic UI design-system components (foundation):** added UI view-state models (`AgentRunState`, `ToolRun`, `TranscriptBlock`, `ContextUsage`, `RunController`), overlay/menu primitives, markdown parser + `CodeBlockView` + Markdown block rendering, and diff parser + `DiffView`.
+- **Demo fonts:** bundled G.I. font family for UI replicas and updated demo screens.
+
 - **Issues board replica:** added `cvkg_issues` (2000x1005) in
   `demos/ui-replicas/src/cvkg_issues.rs`, a light Issues board with sidebar,
   breadcrumb, filter tabs, six status columns, eleven cards, the open assign
