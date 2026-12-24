@@ -42,3 +42,24 @@ fn preserves_mode_marker_status() {
     assert_eq!(doc.files.len(), 1);
     assert_eq!(doc.files[0].status, FileStatus::Added);
 }
+
+#[test]
+fn parses_added_and_deleted_files() {
+    let added = "diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+hi\n";
+    let doc = parse_unified_diff(added);
+    assert_eq!(doc.files[0].status, FileStatus::Added);
+    assert_eq!(doc.files[0].hunks[0].lines[0].new_no, Some(1));
+    assert_eq!(doc.files[0].hunks[0].lines[0].old_no, None);
+
+    let deleted = "diff --git a/old.txt b/old.txt\ndeleted file mode 100644\n--- a/old.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n";
+    let doc = parse_unified_diff(deleted);
+    assert_eq!(doc.files[0].status, FileStatus::Deleted);
+    assert_eq!(doc.files[0].hunks[0].lines[0].kind, DiffLineKind::Remove);
+}
+
+#[test]
+fn diff_view_counts_multiple_files() {
+    let src = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/c b/c\n--- a/c\n+++ b/c\n@@ -1 +1 @@\n-c\n+d\n";
+    let view = DiffView::new(parse_unified_diff(src));
+    assert_eq!(view.file_count(), 2);
+}
