@@ -580,9 +580,16 @@ impl TextEngine {
             spans,
         );
 
-        // Compute total dimensions
+        // Compute total dimensions. The line box spans from the first
+        // baseline minus its leading to the last baseline plus the line
+        // height; counting ascent twice made every Text box ~ascent taller
+        // than its ink and pushed text upward inside centered stacks.
         let mut total_width = 0.0f32;
-        let total_height = lines.last().map(|l| l.baseline_y + l.height).unwrap_or(0.0);
+        let first_baseline = lines.first().map(|l| l.baseline_y).unwrap_or(0.0);
+        let total_height = lines
+            .last()
+            .map(|l| l.baseline_y - first_baseline + l.height)
+            .unwrap_or(0.0);
 
         for line in &lines {
             if line.width > total_width {
@@ -620,7 +627,7 @@ impl TextEngine {
         align: TextAlign,
         overflow: TextOverflow,
         ascent: f32,
-        _descent: f32,
+        descent: f32,
         _line_gap: f32,
         line_height_px: f32,
         path: Option<&TextPath>,
@@ -628,7 +635,11 @@ impl TextEngine {
         spans: &[TextSpan],
     ) -> Vec<LineInfo> {
         let mut lines = Vec::new();
-        let mut current_y = ascent;
+        // Half-leading baseline placement: centers the font's ascent+descent
+        // box inside the line box so text optically centers against icons in
+        // HStacks and button rows regardless of font metrics.
+        let baseline_offset = (line_height_px - (ascent + descent)) * 0.5 + ascent;
+        let mut current_y = baseline_offset;
 
         if glyphs.is_empty() {
             return lines;

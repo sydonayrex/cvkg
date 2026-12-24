@@ -669,11 +669,35 @@ impl View for Button {
                 );
             }
         } else {
-            // Label text centered
-            let (tw, _th) = renderer.measure_text(&self.label, font_size);
+            // Label text centered on its shaped line box (the baseline already
+            // includes the font's half-leading). Falls back to the estimate on
+            // renderers without shaping.
+            let style = cvkg_runic_text::TextStyle::new("SF Pro Text", font_size).with_color(
+                (text_color[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (text_color[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (text_color[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+                (text_color[3].clamp(0.0, 1.0) * 255.0).round() as u8,
+            );
+            let span = cvkg_runic_text::TextSpan::new(&self.label, style);
+            let shaped_opt = renderer.shape_rich_text(
+                &[span],
+                None,
+                cvkg_runic_text::TextAlign::Start,
+                cvkg_runic_text::TextOverflow::Clip,
+            );
+            let sf = renderer.text_scale_factor();
+            let (tw, th) = if let Some(ref shaped) = shaped_opt {
+                (shaped.width / sf, shaped.height / sf)
+            } else {
+                renderer.measure_text(&self.label, font_size)
+            };
             let text_x = final_rect.x + (final_rect.width - tw) / 2.0;
-            let text_y = final_rect.y + (final_rect.height - font_size) / 2.0;
-            renderer.draw_text_raw(&self.label, text_x, text_y, font_size, text_color);
+            let text_y = final_rect.y + (final_rect.height - th) / 2.0;
+            if let Some(shaped) = shaped_opt {
+                renderer.draw_shaped_text(&shaped, text_x, text_y);
+            } else {
+                renderer.draw_text_raw(&self.label, text_x, text_y, font_size, text_color);
+            }
         }
 
         // Register interaction handlers

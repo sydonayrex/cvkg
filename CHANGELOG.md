@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Optical text alignment:** shaped line boxes now place the baseline with
+  half-leading and report `n * line_height` as their height instead of counting
+  ascent twice. Icons and labels in HStack/VStack menu rows, buttons, badges
+  and pills now center on the same visual axis; 2D/SDF menu rows measured
+  within ±2px ink-center delta. `Button` and `Badge` center their shaped line
+  box rather than estimating from `font_size`.
 - **Readable default typography:** `cvkg-runic-text` now bundles and loads
   Noto Sans (Regular/Bold), Noto Sans Mono, and Noto Serif synchronously, so
   headless, software, wasm, and native renders share a modern font family

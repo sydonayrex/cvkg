@@ -61,15 +61,17 @@ fn pi() -> impl View + Clone {
     let sidebar = ScrollView::new(side).scroll_id(0x9001);
 
     let composer = Surface::new(
-        vstack(14.0)
+        vstack(0.0)
             .child(t("Message Pi...", 20.0, hex(0x8a8a85)))
+            .child(spacer().flex(1.0))
             .child(
                 between(8.0)
                     .child(icon("add", 18.0, hex(0xb8b8b2)))
                     .child(icon("send", 18.0, hex(0x70706c))),
             ),
     )
-    .padding_xy(16.0, 14.0)
+    .padding_xy(16.0, 16.0)
+    .height(110.0)
     .radius(4.0)
     .background(hex(0x272725))
     .border(hex(0x464642), 1.0);
@@ -89,11 +91,11 @@ fn pi() -> impl View + Clone {
         .padding(14.0);
     let detail = vstack(0.0)
         .child(top)
-        .child(gap(46.0))
+        .child(gap(71.0))
         .child(hcenter(0.0).child(pi_mark(66.0)))
         .child(gap(12.0))
         .child(hcenter(0.0).child(t("What do you want to do?", 30.0, hex(0xf0f0ec)).bold()))
-        .child(gap(10.0))
+        .child(gap(30.0))
         .child(
             hcenter(0.0).child(
                 hstack(6.0)
@@ -102,17 +104,17 @@ fn pi() -> impl View + Clone {
                     .child(icon("chevron-down", 10.0, hex(0xb9b9b3))),
             ),
         )
-        .child(gap(16.0))
+        .child(gap(21.0))
         .child(
             vstack(0.0)
                 .child(composer)
-                .child(gap(10.0))
+                .child(gap(12.0))
                 .child(hstack(16.0).child(t(
                     "Z.ai: GLM Latest (free) (OpenRouter)     medium",
                     16.0,
                     hex(0xc8c8c2),
                 )))
-                .child(gap(18.0))
+                .child(gap(22.0))
                 .child(hcenter(0.0).child(show_me))
                 .padding_sides(0.0, 112.0, 0.0, 112.0),
         );
@@ -1271,7 +1273,8 @@ fn t3_code() -> impl View + Clone {
         .child(spacer().flex(1.0))
         .child(composer)
         .child(gap(20.0))
-        .padding_sides(0.0, 174.0, 0.0, 174.0);
+        .padding_sides(0.0, 174.0, 0.0, 174.0)
+        .flex(1.0);
 
     let detail = vstack(0.0)
         .child(header)

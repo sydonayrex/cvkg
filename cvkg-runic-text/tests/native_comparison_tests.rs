@@ -23,7 +23,9 @@ impl MockPlatformMetrics {
         Self {
             platform: platform.to_string(),
             expected_latin_char_width: 6.0,
-            expected_line_height: 34.0,
+            // One line box for 16px text (1.25x leading). The previous 34px
+            // reference encoded the old double-counted ascent bug.
+            expected_line_height: 20.0,
         }
     }
 }
