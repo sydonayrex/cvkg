@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.5.3 - 2026-12-24
+
+- **Tool call card component:** added `ToolCallCard` design-system component for agent tool-run status.
+
 ## v0.5.2 - 2026-12-24
 
 - **Agent transcript UI components:** added `ApprovalCard` component with typed decision actions.

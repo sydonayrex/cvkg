@@ -13,7 +13,7 @@
 rust-version.workspace = true
 edition = "2024"
 name = "cvkg-themes"
-version = "0.5.2"
+version = "0.5.3"
 build = false
 autolib = false
 autobins = false
@@ -35,13 +35,13 @@ name = "themes_tests"
 path = "tests/themes_tests.rs"
 
 [dependencies.cvkg-anim]
-version = "0.5.2"
+version = "0.5.3"
 [dependencies.tracing]
 workspace = true
 
 
 [dependencies.cvkg-core]
-version = "0.5.2"
+version = "0.5.3"
 
 [dependencies.serde]
 version = "1.0"
