@@ -18,7 +18,7 @@ software clipping/transforms/SVG), not in app-specific hacks.
 | `hermes_chat` | Hermes Agent chat workspace with Chats list, thread and Overview rail | `screenshots/hermes_chat.png` |
 | `cvkg_issues` | CVKG Issues board (light) with status columns, cards and open assign menu | `screenshots/cvkg_issues.png` |
 | `cvkg_agent_components` | Agent workflow components showcase (approval, tool-call, session list, activity, diff, code block) | `screenshots/cvkg_agent_components.png` |
-| `cvkg_agent_liquid` | Liquid-glass agent workspace (inbox + utility dock, composer with model/service, policy dropdown, context hover, attachments, kanban board, diff and code review) | `screenshots/cvkg_agent_liquid.png` |
+| `cvkg_agent_liquid` | Liquid-glass agent workspace (inbox + utility dock, composer with focused input box, inline attachments/send, model/service, policy dropdown, context hover, kanban board, diff and code review) | `screenshots/cvkg_agent_liquid.png` |
 | `cli_opencode` | OpenCode terminal TUI session with sidebar, prompt card and status bar | `screenshots/cli_opencode.png` |
 | `cli_grok` | Grok CLI agent screen with explore list, task timeline and command prompt | `screenshots/cli_grok.png` |
 | `cli_crush` | Crush terminal editor with title bar, code pane and chat message | `screenshots/cli_crush.png` |

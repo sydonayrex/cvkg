@@ -38,6 +38,8 @@ const SERVICE_NAME: &str = "via CVKG Cloud";
 const CONTEXT_USED_K: f32 = 48.0;
 const CONTEXT_AVAILABLE_K: f32 = 80.0;
 const CONTEXT_TOTAL_K: f32 = 128.0;
+/// Idle screenshots keep the hover card hidden; enable to preview the hover state.
+const SHOW_CONTEXT_TOOLTIP: bool = false;
 
 pub fn scene_spec() -> SceneSpec {
     SceneSpec {
@@ -871,120 +873,115 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
         Rect::new(ix + 16.0, ty + 12.0, follow_w - 32.0, 18.0),
     );
 
-    // Composer (glass control layer pinned to panel bottom).
-    let composer_h = 114.0;
+    // Composer: one obvious focused text box with send/attach controls inside
+    // it, plus a quiet model/service/policy row underneath.
+    let composer_h = 112.0;
     let composer_y = y + h - composer_h - 20.0;
     let composer = Rect::new(ix, composer_y, iw, composer_h);
     r.fill_rounded_rect(composer, 18.0, alpha(hex(0x0e1620), 0.80));
     r.fill_rounded_rect(
-        Rect::new(ix + 1.0, composer_y + 1.0, iw - 2.0, 26.0),
+        Rect::new(ix + 1.0, composer_y + 1.0, iw - 2.0, 22.0),
         17.0,
-        alpha(hex(0xffffff), 0.055),
+        alpha(hex(0xffffff), 0.045),
     );
     r.fill_rounded_rect(
         Rect::new(ix + 20.0, composer_y, iw - 40.0, 1.2),
         0.6,
-        alpha(hex(0xffffff), 0.36),
+        alpha(hex(0xffffff), 0.34),
     );
     r.stroke_rounded_rect(composer, 18.0, alpha(hex(0xffffff), 0.16), 1.0);
-    view_at(
-        r,
-        t(
-            "Ask the agents to build, review, or ship...",
-            14.0,
-            hex(MUTED),
-        ),
-        Rect::new(ix + 20.0, composer_y + 11.0, iw - 140.0, 18.0),
-    );
 
-    // Attached media chip + explicit attach-media button.
-    let att_y = composer_y + 36.0;
-    let file_name = "diff-preview.png";
-    let file_meta = "PNG · 248 KB";
-    let name_w = text_width(file_name, 12.0, true);
-    let meta_w = text_width(file_meta, 10.5, false);
-    let chip_w = 6.0 + 22.0 + 8.0 + name_w + 6.0 + meta_w + 6.0 + 14.0 + 8.0;
-    let chip = Rect::new(ix + 16.0, att_y, chip_w, 30.0);
-    r.fill_rounded_rect(chip, 10.0, alpha(hex(0x05090f), 0.5));
-    r.stroke_rounded_rect(chip, 10.0, alpha(hex(0xffffff), 0.15), 1.0);
-    // Thumbnail tile with image glyph.
-    let thumb = Rect::new(chip.x + 6.0, att_y + 4.0, 22.0, 22.0);
-    r.fill_rounded_rect(thumb, 5.0, alpha(hex(0x6e94b3), 0.45));
-    r.fill_rounded_rect(
-        Rect::new(thumb.x + 1.0, thumb.y + 1.0, thumb.width - 2.0, 10.0),
-        4.0,
-        alpha(hex(0xcfe4fb), 0.40),
-    );
-    svg_icon(
-        r,
-        ICON_IMAGE,
-        thumb.x + 4.0,
-        thumb.y + 4.0,
-        14.0,
-        hex(0xdce8f3),
-    );
-    view_at(
-        r,
-        strong(file_name, 12.0, hex(TEXT)),
-        Rect::new(thumb.x + 30.0, att_y + 7.0, name_w + 2.0, 15.0),
-    );
-    view_at(
-        r,
-        t(file_meta, 10.5, hex(MUTED)),
+    // Chat input field: clearly bounded, focused, with a visible caret.
+    let input_x = ix + 12.0;
+    let input_y = composer_y + 12.0;
+    let input_w = iw - 24.0;
+    let input_h = 52.0;
+    let input = Rect::new(input_x, input_y, input_w, input_h);
+    // Soft focus halo.
+    r.stroke_rounded_rect(
         Rect::new(
-            thumb.x + 30.0 + name_w + 6.0,
-            att_y + 8.5,
-            meta_w + 2.0,
-            14.0,
+            input.x - 2.5,
+            input.y - 2.5,
+            input.width + 5.0,
+            input.height + 5.0,
         ),
+        15.5,
+        alpha(hex(ACCENT), 0.18),
+        2.0,
     );
-    svg_icon(
+    r.fill_rounded_rect(input, 13.0, alpha(hex(0x05090f), 0.72));
+    r.fill_rounded_rect(
+        Rect::new(input.x + 1.0, input.y + 1.0, input.width - 2.0, 16.0),
+        12.0,
+        alpha(hex(0xffffff), 0.035),
+    );
+    r.stroke_rounded_rect(input, 13.0, alpha(hex(ACCENT), 0.72), 1.3);
+
+    // Draft message + caret make the entry field unmistakable.
+    let draft = "Review the diff and queue the next task.";
+    let draft_size = 14.5;
+    let draft_top = input_y + (input_h - draft_size * 1.2) * 0.5;
+    view_at(
         r,
-        r#"<path d="M6 6l12 12M18 6 6 18"/>"#,
-        chip.x + chip_w - 24.0,
-        att_y + 8.0,
-        14.0,
-        hex(MUTED),
+        t(draft, draft_size, hex(TEXT)),
+        Rect::new(input_x + 16.0, draft_top, 360.0, 20.0),
+    );
+    let draft_w = text_width(draft, draft_size, false);
+    r.fill_rounded_rect(
+        Rect::new(input_x + 16.0 + draft_w + 4.0, input_y + 16.0, 2.0, 20.0),
+        1.0,
+        alpha(hex(ACCENT), 0.95),
     );
 
-    // Attach media button next to the chip.
+    // Controls inside the input bar: secondary attach button + primary send.
+    let send_w = 84.0;
+    let send_x = input_x + input_w - 8.0 - send_w;
+    let send_y = input_y + (input_h - 34.0) * 0.5;
+    chrome_pill(r, send_x, send_y, send_w, 34.0, "Send", 12.5);
+
     let attach_label = "Attach media";
     let attach_tw = text_width(attach_label, 11.5, true);
-    let attach_w = 12.0 + 14.0 + 6.0 + attach_tw + 12.0;
-    let attach_x = chip.x + chip_w + 8.0;
-    let attach = Rect::new(attach_x, att_y, attach_w, 30.0);
-    r.fill_rounded_rect(attach, 10.0, alpha(hex(0x05090f), 0.5));
-    r.stroke_rounded_rect(attach, 10.0, alpha(hex(0xffffff), 0.15), 1.0);
+    let attach_w = 10.0 + 14.0 + 6.0 + attach_tw + 10.0;
+    let attach_x = send_x - 8.0 - attach_w;
+    let attach_y = send_y;
+    r.fill_rounded_rect(
+        Rect::new(attach_x, attach_y, attach_w, 34.0),
+        10.0,
+        alpha(hex(0xffffff), 0.055),
+    );
+    r.stroke_rounded_rect(
+        Rect::new(attach_x, attach_y, attach_w, 34.0),
+        10.0,
+        alpha(hex(0xffffff), 0.14),
+        1.0,
+    );
     svg_icon(
         r,
         ICON_IMAGE,
-        attach_x + 12.0,
-        att_y + 8.0,
+        attach_x + 10.0,
+        attach_y + 10.0,
         14.0,
         hex(ACCENT),
     );
     view_at(
         r,
         strong(attach_label, 11.5, hex(TEXT)),
-        Rect::new(attach_x + 32.0, att_y + 7.5, attach_tw + 2.0, 15.0),
+        Rect::new(attach_x + 30.0, attach_y + 9.5, attach_tw + 2.0, 15.0),
     );
 
-    // Footer row incorporated into the composer: model/service selector on
-    // the left; context ring, policy dropdown, and send control on the right.
-    let footer_y = composer_y + 74.0;
-    let send_w = 96.0;
-    let send_x = ix + iw - 16.0 - send_w;
-    draw_model_selector(r, ix + 16.0, footer_y);
+    // Quiet metadata row below the input: model/service left, context ring and
+    // policy dropdown right. Hovering the ring reveals used/available context.
+    let meta_y = composer_y + 74.0;
+    draw_model_selector(r, ix + 16.0, meta_y);
 
-    // Policy dropdown: compact control showing only the active policy.
+    let policy_y = meta_y;
     let policy_w = policy_dropdown_width();
-    let policy_x = send_x - 8.0 - policy_w;
-    draw_policy_dropdown(r, policy_x, footer_y, policy_w);
+    let policy_x = ix + iw - 16.0 - policy_w;
+    draw_policy_dropdown(r, policy_x, policy_y, policy_w);
 
-    // Context ring icon; hovering it reveals used/available context.
-    let ring_size = 22.0;
+    let ring_size = 20.0;
     let ring_x = policy_x - 10.0 - ring_size;
-    let ring_y = footer_y + 5.0;
+    let ring_y = meta_y + 3.0;
     context_ring_icon(
         r,
         ring_x,
@@ -992,9 +989,9 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
         ring_size,
         CONTEXT_USED_K / CONTEXT_TOTAL_K,
     );
-    draw_context_tooltip(r, ring_x + ring_size * 0.5, composer_y - 2.0);
-
-    chrome_pill(r, send_x, footer_y, send_w, 32.0, "Send", 13.0);
+    if SHOW_CONTEXT_TOOLTIP {
+        draw_context_tooltip(r, ring_x + ring_size * 0.5, composer_y - 2.0);
+    }
 }
 
 /// Inline model + service selector (no boxed chip, sits in the composer bar).
@@ -1003,12 +1000,13 @@ fn draw_model_selector(r: &mut dyn Renderer, x: f32, y: f32) {
     let service = SERVICE_NAME;
     let name_size = 12.0;
     let service_size = 11.5;
-    let text_y = y + (32.0 - name_size * 1.2) * 0.5;
+    let row_h = 26.0;
+    let text_y = y + (row_h - name_size * 1.2) * 0.5;
 
     view_at(
         r,
         icon("sparkles", 14.0, hex(ACCENT)),
-        Rect::new(x, y + 9.0, 14.0, 14.0),
+        Rect::new(x, y + (row_h - 14.0) * 0.5, 14.0, 14.0),
     );
     let mut tx = x + 14.0 + 6.0;
     let nw = text_width(name, name_size, true);
@@ -1021,20 +1019,20 @@ fn draw_model_selector(r: &mut dyn Renderer, x: f32, y: f32) {
     view_at(
         r,
         t("·", service_size, hex(DIM)),
-        Rect::new(tx, y + (32.0 - service_size * 1.2) * 0.5, 8.0, 15.0),
+        Rect::new(tx, y + (row_h - service_size * 1.2) * 0.5, 8.0, 15.0),
     );
     tx += 7.0;
     let sw = text_width(service, service_size, false);
     view_at(
         r,
         t(service, service_size, hex(MUTED)),
-        Rect::new(tx, y + (32.0 - service_size * 1.2) * 0.5, sw + 2.0, 15.0),
+        Rect::new(tx, y + (row_h - service_size * 1.2) * 0.5, sw + 2.0, 15.0),
     );
     tx += sw + 6.0;
     view_at(
         r,
         icon("chevron-down", 11.0, hex(MUTED)),
-        Rect::new(tx, y + 10.5, 11.0, 11.0),
+        Rect::new(tx, y + (row_h - 11.0) * 0.5, 11.0, 11.0),
     );
 }
 
@@ -1044,20 +1042,20 @@ fn policy_dropdown_width() -> f32 {
 
 /// Compact glass dropdown showing the active policy ("Autopilot").
 fn draw_policy_dropdown(r: &mut dyn Renderer, x: f32, y: f32, w: f32) {
-    let rect = Rect::new(x, y, w, 32.0);
-    r.fill_rounded_rect(rect, 10.0, alpha(hex(0x05090f), 0.55));
-    r.stroke_rounded_rect(rect, 10.0, alpha(hex(0xffffff), 0.14), 1.0);
-    svg_icon(r, ICON_SHIELD, x + 11.0, y + 9.5, 13.0, hex(MUTED));
+    let rect = Rect::new(x, y, w, 26.0);
+    r.fill_rounded_rect(rect, 9.0, alpha(hex(0x05090f), 0.45));
+    r.stroke_rounded_rect(rect, 9.0, alpha(hex(0xffffff), 0.13), 1.0);
+    svg_icon(r, ICON_SHIELD, x + 10.0, y + 6.5, 13.0, hex(MUTED));
     let tw = text_width(POLICY_SELECTED, 11.5, false);
     view_at(
         r,
         t(POLICY_SELECTED, 11.5, hex(TEXT)),
-        Rect::new(x + 30.0, y + (32.0 - 11.5 * 1.2) * 0.5, tw + 2.0, 15.0),
+        Rect::new(x + 29.0, y + (26.0 - 11.5 * 1.2) * 0.5, tw + 2.0, 15.0),
     );
     view_at(
         r,
         icon("chevron-down", 11.0, hex(MUTED)),
-        Rect::new(x + w - 21.0, y + 10.5, 11.0, 11.0),
+        Rect::new(x + w - 21.0, y + 7.5, 11.0, 11.0),
     );
 }
 
