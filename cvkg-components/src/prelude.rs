@@ -96,6 +96,9 @@ pub use crate::agent_run::{
 // === Approval card ===
 pub use crate::approval_card::{ApprovalCard, ApprovalDecision};
 
+// === Tool call card ===
+pub use crate::tool_call_card::ToolCallCard;
+
 // === Markdown parser ===
 pub use crate::markdown::{
     Inline, ListBlock, ListItem, MarkdownBlock, MarkdownDocument, TableBlock, parse_markdown,
