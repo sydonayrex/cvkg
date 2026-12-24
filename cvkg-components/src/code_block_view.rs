@@ -285,6 +285,17 @@ fn render_line_segments(
     }
 }
 
+fn span_width(code: &str, start: usize, end: usize, char_w: f32) -> f32 {
+    let Some(segment) = code.get(start..end) else {
+        return (end.saturating_sub(start) as f32) * char_w;
+    };
+    if segment.contains('\t') {
+        segment.replace('\t', "    ").chars().count() as f32 * char_w
+    } else {
+        segment.chars().count() as f32 * char_w
+    }
+}
+
 fn draw_text_span(
     renderer: &mut dyn Renderer,
     code: &str,
@@ -300,7 +311,8 @@ fn draw_text_span(
         return x;
     }
     let Some(segment) = code.get(start..end) else {
-        return x;
+        // Invalid UTF-8 boundary from provider: keep layout in sync.
+        return x + span_width(code, start, end, char_w);
     };
     if segment.is_empty() {
         return x;
