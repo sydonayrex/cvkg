@@ -89,5 +89,6 @@ pub use crate::menu_list::{MenuAction, MenuItem, MenuKey, MenuList, MenuSection,
 
 // === Agent run state ===
 pub use crate::agent_run::{
-    AgentRunState, ApprovalRequest, RiskLevel, RunEventReducer, ToolRunState,
+    AgentRunState, ApprovalRequest, ContextUsage, RiskLevel, RunController, RunEventReducer,
+    ToolRun, ToolRunState, TranscriptBlock,
 };

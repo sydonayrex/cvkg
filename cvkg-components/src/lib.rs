@@ -409,7 +409,8 @@ pub mod tree_view;
 pub use a11y_beacon::{A11yBeacon, A11yBeaconExt};
 pub use a11y_inspector::{A11yInspector, A11yNode};
 pub use agent_run::{
-    AgentRunState, ApprovalRequest, RiskLevel, RunEventReducer, ToolRun, ToolRunState,
+    AgentRunState, ApprovalRequest, ContextUsage, RiskLevel, RunController, RunEventReducer,
+    ToolRun, ToolRunState, TranscriptBlock,
 };
 pub use autocomplete::*;
 pub use await_veil::AwaitVeil;
