@@ -31,9 +31,30 @@ fn activity_center_empty_and_levels() {
     assert_eq!(empty.unread_count(), 0);
 
     let c = ActivityCenter::new(vec![
-        ActivityItem { id:"1".into(), kind:ActivityKind::Approval, level:ActivityLevel::Warning, title:"Approve".into(), detail:"cmd".into(), unread:true },
-        ActivityItem { id:"2".into(), kind:ActivityKind::BackgroundTask, level:ActivityLevel::Success, title:"Done".into(), detail:"ok".into(), unread:false },
-        ActivityItem { id:"3".into(), kind:ActivityKind::Info, level:ActivityLevel::Info, title:"Note".into(), detail:"x".into(), unread:true },
+        ActivityItem {
+            id: "1".into(),
+            kind: ActivityKind::Approval,
+            level: ActivityLevel::Warning,
+            title: "Approve".into(),
+            detail: "cmd".into(),
+            unread: true,
+        },
+        ActivityItem {
+            id: "2".into(),
+            kind: ActivityKind::BackgroundTask,
+            level: ActivityLevel::Success,
+            title: "Done".into(),
+            detail: "ok".into(),
+            unread: false,
+        },
+        ActivityItem {
+            id: "3".into(),
+            kind: ActivityKind::Info,
+            level: ActivityLevel::Info,
+            title: "Note".into(),
+            detail: "x".into(),
+            unread: true,
+        },
     ]);
     assert_eq!(c.unread_count(), 2);
     assert_eq!(c.items()[0].kind, ActivityKind::Approval);

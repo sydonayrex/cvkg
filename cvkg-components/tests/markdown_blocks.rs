@@ -56,7 +56,11 @@ fn parses_task_list_state_and_inline_code() {
     }
     match &doc.blocks[1] {
         cvkg_components::markdown::MarkdownBlock::Paragraph(inlines) => {
-            assert!(inlines.iter().any(|i| matches!(i, cvkg_components::markdown::Inline::Code(c) if c == "code")));
+            assert!(
+                inlines.iter().any(
+                    |i| matches!(i, cvkg_components::markdown::Inline::Code(c) if c == "code")
+                )
+            );
             assert!(inlines.iter().any(|i| matches!(i, cvkg_components::markdown::Inline::Link { url, .. } if url == "https://example.com")));
         }
         _ => panic!("expected paragraph"),

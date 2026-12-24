@@ -126,80 +126,102 @@ impl View for ActivityCenter {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ActivityCenter");
 
-        renderer.fill_rounded_rect(rect, 8.0, theme::surface());
-        renderer.stroke_rounded_rect(rect, 8.0, theme::border(), 1.0);
+        renderer.fill_rounded_rect(rect, 10.0, theme::surface());
+        renderer.stroke_rounded_rect(rect, 10.0, theme::border(), 1.0);
 
-        let padding_x = 12.0;
         let row_h = 52.0;
         let mut y = rect.y + 8.0;
 
         for item in &self.items {
+            if y + row_h - 4.0 > rect.y + rect.height + 0.5 {
+                break;
+            }
             let row_rect = Rect {
                 x: rect.x + 6.0,
                 y,
-                width: if rect.width > 12.0 {
-                    rect.width - 12.0
-                } else {
-                    rect.width
-                },
+                width: (rect.width - 12.0).max(0.0),
                 height: row_h - 4.0,
             };
-            renderer.fill_rounded_rect(row_rect, 6.0, theme::surface_elevated());
-            renderer.stroke_rounded_rect(row_rect, 6.0, theme::border(), 1.0);
+            renderer.fill_rounded_rect(row_rect, 8.0, theme::surface_elevated());
+            renderer.stroke_rounded_rect(row_rect, 8.0, theme::border(), 1.0);
 
-            let content_x = row_rect.x + padding_x;
-            let title_y = row_rect.y + 20.0;
-            let detail_y = row_rect.y + 36.0;
+            let left = row_rect.x + 12.0;
+            let right = row_rect.x + row_rect.width - 12.0;
 
-            // Unread marker.
-            let mut text_x = content_x;
-            if item.unread {
-                let dot_rect = Rect {
-                    x: content_x,
-                    y: row_rect.y + 14.0,
-                    width: 8.0,
-                    height: 8.0,
-                };
-                renderer.fill_rounded_rect(dot_rect, 4.0, theme::accent());
-                text_x += 14.0;
-            }
-
-            // Kind/level indicator badge.
+            // Line 1 right: kind badge with colored dot + label.
             let level_color = item.level.color();
             let kind_label = item.kind.label();
-            let right_edge = row_rect.x + row_rect.width - 8.0;
-            let badge_w = (kind_label.chars().count() as f32 * 7.0 + 16.0).max(44.0);
-            let badge_w = badge_w.min((right_edge - text_x).max(0.0));
+            let badge_size = 10.5;
+            let kind_w = renderer.measure_text(kind_label, badge_size).0;
+            let badge_w = (kind_w + 28.0).max(48.0).min(row_rect.width - 24.0);
             let badge_rect = Rect {
-                x: text_x,
-                y: row_rect.y + 8.0,
+                x: right - badge_w,
+                y: row_rect.y + 7.0,
                 width: badge_w,
-                height: 18.0,
+                height: 19.0,
             };
-            let badge_bg = [level_color[0], level_color[1], level_color[2], 0.18];
-            renderer.fill_rounded_rect(badge_rect, 5.0, badge_bg);
-            renderer.stroke_rounded_rect(badge_rect, 5.0, level_color, 1.0);
-            if badge_w > 16.0 {
-                renderer.draw_text_raw(
-                    kind_label,
-                    badge_rect.x + 8.0,
-                    badge_rect.y + 13.0,
-                    11.0,
-                    level_color,
-                );
-            }
+            renderer.fill_rounded_rect(
+                badge_rect,
+                9.5,
+                [level_color[0], level_color[1], level_color[2], 0.16],
+            );
+            renderer.stroke_rounded_rect(
+                badge_rect,
+                9.5,
+                [level_color[0], level_color[1], level_color[2], 0.55],
+                1.0,
+            );
+            renderer.fill_rounded_rect(
+                Rect {
+                    x: badge_rect.x + 8.0,
+                    y: badge_rect.y + 6.5,
+                    width: 6.0,
+                    height: 6.0,
+                },
+                3.0,
+                level_color,
+            );
+            let kind_fit = fit_label(renderer, kind_label, badge_size, badge_rect.width - 25.0);
+            renderer.draw_text_raw(
+                &kind_fit,
+                badge_rect.x + 19.0,
+                badge_rect.y + (badge_rect.height - badge_size * 1.2) * 0.5,
+                badge_size,
+                level_color,
+            );
 
-            // Title and detail.
-            let title_x = (text_x + badge_w + 10.0).min(right_edge);
-            if title_x < right_edge {
-                renderer.draw_text_raw(&item.title, title_x, title_y, 14.0, theme::text());
-                renderer.draw_text_raw(&item.detail, title_x, detail_y, 12.0, theme::text_muted());
+            // Line 1 left: unread marker + truncated title.
+            let mut text_x = left;
+            if item.unread {
+                renderer.fill_rounded_rect(
+                    Rect {
+                        x: left,
+                        y: row_rect.y + 12.0,
+                        width: 7.0,
+                        height: 7.0,
+                    },
+                    3.5,
+                    theme::accent(),
+                );
+                text_x += 12.0;
             }
+            let title_size = 14.0;
+            let title_max = (badge_rect.x - text_x - 8.0).max(24.0);
+            let title = fit_label(renderer, &item.title, title_size, title_max);
+            renderer.draw_text_raw(&title, text_x, row_rect.y + 8.0, title_size, theme::text());
+
+            // Line 2: detail clamped to the full row width.
+            let detail_size = 12.0;
+            let detail = fit_label(renderer, &item.detail, detail_size, right - text_x);
+            renderer.draw_text_raw(
+                &detail,
+                text_x,
+                row_rect.y + 27.0,
+                detail_size,
+                theme::text_muted(),
+            );
 
             y += row_h;
-            if y > rect.y + rect.height {
-                break;
-            }
         }
 
         renderer.pop_vnode();
@@ -217,5 +239,27 @@ impl View for ActivityCenter {
             width: w,
             height: h,
         }
+    }
+}
+
+/// Clamp a single-line label to `max_width`, appending an ellipsis when cut.
+fn fit_label(renderer: &mut dyn Renderer, text: &str, size: f32, max_width: f32) -> String {
+    if renderer.measure_text(text, size).0 <= max_width {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for ch in text.chars() {
+        let mut candidate = out.clone();
+        candidate.push(ch);
+        candidate.push('…');
+        if renderer.measure_text(&candidate, size).0 > max_width {
+            break;
+        }
+        out.push(ch);
+    }
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("{out}…")
     }
 }

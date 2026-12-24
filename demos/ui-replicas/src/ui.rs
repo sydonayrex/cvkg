@@ -433,3 +433,17 @@ pub fn gap(height: f32) -> Shape {
 pub fn hspace(width: f32) -> Shape {
     Shape::new(width, 0.0, 0.0, [0.0, 0.0, 0.0, 0.0])
 }
+
+/// Render a view at an absolute screen rectangle.
+///
+/// CVKG renderers track the current node origin on a translation stack:
+/// `push_vnode(rect)` shifts that origin, and the view itself must then render
+/// in local coordinates starting at `(0, 0)`. Passing an absolute rect straight
+/// to a view that pushes its own vnode (Text, Surface, cards, lists) would apply
+/// the offset twice. This helper keeps the two conventions aligned for scenes
+/// that place views by hand.
+pub fn view_at<V: View>(r: &mut dyn Renderer, view: V, rect: Rect) {
+    r.push_vnode(rect, "ReplicaView");
+    view.render(r, Rect::new(0.0, 0.0, rect.width, rect.height));
+    r.pop_vnode();
+}

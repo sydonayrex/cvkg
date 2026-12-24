@@ -111,8 +111,8 @@ impl View for ToolCallCard {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ToolCallCard");
 
-        renderer.fill_rounded_rect(rect, 10.0, theme::surface_elevated());
-        renderer.stroke_rounded_rect(rect, 10.0, theme::border(), 1.0);
+        renderer.fill_rounded_rect(rect, 12.0, theme::surface_elevated());
+        renderer.stroke_rounded_rect(rect, 12.0, theme::border(), 1.0);
 
         let padding = 16.0;
         let content_x = rect.x + padding;
@@ -123,55 +123,86 @@ impl View for ToolCallCard {
         };
         let mut y = rect.y + padding;
 
-        // Header row: tool name + state badge.
-        renderer.draw_text_raw(&self.run.name, content_x, y + 16.0, 15.0, theme::text());
+        // Header row: tool name + state badge (dot + label + border).
+        let header_h = 24.0;
+        let name_size = 15.0;
+        let name = fit_label(renderer, &self.run.name, name_size, content_w - 150.0);
+        renderer.draw_text_raw(
+            &name,
+            content_x,
+            y + (header_h - name_size * 1.2) * 0.5,
+            name_size,
+            theme::text(),
+        );
 
         let label = state_label(self.run.state);
-        let badge_w = (label.chars().count() as f32 * 7.0 + 16.0).max(64.0);
-        let badge_x = (content_x + content_w - badge_w).max(content_x);
+        let badge_size = 12.0;
+        let label_w = renderer.measure_text(label, badge_size).0;
+        let badge_w = (label_w + 32.0).max(84.0).min(content_w);
         let badge_rect = Rect {
-            x: badge_x,
+            x: content_x + content_w - badge_w,
             y,
             width: badge_w,
-            height: 22.0,
+            height: header_h,
         };
         let s_color = state_color(self.run.state);
-        let badge_bg = [s_color[0], s_color[1], s_color[2], 0.18];
-        renderer.fill_rounded_rect(badge_rect, 6.0, badge_bg);
-        renderer.stroke_rounded_rect(badge_rect, 6.0, s_color, 1.0);
-        renderer.draw_text_raw(label, badge_x + 8.0, y + 15.0, 12.0, s_color);
-        y += 30.0;
+        let badge_bg = [s_color[0], s_color[1], s_color[2], 0.16];
+        renderer.fill_rounded_rect(badge_rect, 12.0, badge_bg);
+        renderer.stroke_rounded_rect(badge_rect, 12.0, s_color, 1.0);
+        renderer.fill_rounded_rect(
+            Rect {
+                x: badge_rect.x + 10.0,
+                y: badge_rect.y + (header_h - 6.0) * 0.5,
+                width: 6.0,
+                height: 6.0,
+            },
+            3.0,
+            s_color,
+        );
+        renderer.draw_text_raw(
+            label,
+            badge_rect.x + 22.0,
+            badge_rect.y + (header_h - badge_size * 1.2) * 0.5,
+            badge_size,
+            s_color,
+        );
+        y += header_h + 8.0;
 
-        // Args summary.
-        let summary = self.args_summary();
-        renderer.draw_text_raw("Args:", content_x, y + 13.0, 12.0, theme::text_muted());
-        renderer.draw_text_raw(&summary, content_x + 42.0, y + 13.0, 12.0, theme::text());
-        y += 22.0;
+        // Args summary, width-aware so it never spills past the card edge.
+        let args_size = 12.0;
+        renderer.draw_text_raw("Args", content_x, y, args_size, theme::text_muted());
+        let summary = fit_label(renderer, &self.args_summary(), args_size, content_w - 40.0);
+        renderer.draw_text_raw(&summary, content_x + 40.0, y, args_size, theme::text());
+        y += args_size * 1.2 + 10.0;
 
         if !self.collapsed {
             if let Some(output) = &self.run.output
                 && !output.is_empty()
             {
-                renderer.draw_text_raw("Output:", content_x, y + 13.0, 12.0, theme::text_muted());
-                y += 18.0;
-                let output_h = 44.0;
+                let label_size = 12.0;
+                renderer.draw_text_raw("Output", content_x, y, label_size, theme::text_muted());
+                y += label_size * 1.2 + 6.0;
+
+                let output_h = 46.0;
                 let output_rect = Rect {
                     x: content_x,
                     y,
                     width: content_w,
                     height: output_h,
                 };
-                renderer.fill_rounded_rect(output_rect, 6.0, theme::surface());
-                renderer.stroke_rounded_rect(output_rect, 6.0, theme::border(), 1.0);
-                let output_summary = truncate_summary(output, 120);
+                renderer.fill_rounded_rect(output_rect, 7.0, theme::surface());
+                renderer.stroke_rounded_rect(output_rect, 7.0, theme::border(), 1.0);
+                let out_size = 12.0;
+                let max_chars = ((content_w - 24.0) / (out_size * 0.62)).max(8.0) as usize;
+                let output_summary = truncate_summary(output, max_chars);
                 renderer.draw_text_raw(
                     &output_summary,
-                    content_x + 10.0,
-                    y + 20.0,
-                    12.0,
+                    content_x + 12.0,
+                    y + (output_h - out_size * 1.2) * 0.5,
+                    out_size,
                     theme::text(),
                 );
-                y += output_h + 8.0;
+                y += output_h + 10.0;
             }
 
             if let Some(exit_code) = self.run.exit_code {
@@ -181,8 +212,9 @@ impl View for ToolCallCard {
                 } else {
                     theme::error_color()
                 };
-                renderer.draw_text_raw(&exit_text, content_x, y + 13.0, 12.0, exit_color);
-                y += 20.0;
+                let exit_size = 12.0;
+                renderer.draw_text_raw(&exit_text, content_x, y, exit_size, exit_color);
+                y += exit_size * 1.2 + 6.0;
             }
         }
 
@@ -213,7 +245,9 @@ impl View for ToolCallCard {
         proposal: cvkg_core::layout::SizeProposal,
     ) -> Size {
         let width = proposal.width.unwrap_or(420.0);
-        let mut height = 16.0 + 30.0 + 22.0 + 16.0;
+        // Mirrors the render cursor: top pad + header + gap + args line + gap
+        // + optional output block + optional exit line + bottom pad.
+        let mut height = 16.0 + 24.0 + 8.0 + 12.0 * 1.2 + 10.0 + 16.0;
         if !self.collapsed {
             if self
                 .run
@@ -221,12 +255,34 @@ impl View for ToolCallCard {
                 .as_ref()
                 .is_some_and(|output| !output.is_empty())
             {
-                height += 18.0 + 44.0 + 8.0;
+                height += 12.0 * 1.2 + 6.0 + 46.0 + 10.0;
             }
             if self.run.exit_code.is_some() {
-                height += 20.0;
+                height += 12.0 * 1.2 + 6.0;
             }
         }
         Size { width, height }
+    }
+}
+
+/// Clamp a single-line label to `max_width`, appending an ellipsis when cut.
+fn fit_label(renderer: &mut dyn Renderer, text: &str, size: f32, max_width: f32) -> String {
+    if renderer.measure_text(text, size).0 <= max_width {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for ch in text.chars() {
+        let mut candidate = out.clone();
+        candidate.push(ch);
+        candidate.push('…');
+        if renderer.measure_text(&candidate, size).0 > max_width {
+            break;
+        }
+        out.push(ch);
+    }
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("{out}…")
     }
 }

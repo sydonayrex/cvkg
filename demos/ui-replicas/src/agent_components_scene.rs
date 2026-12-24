@@ -1,6 +1,6 @@
 //! Agent components showcase scene for visual QA.
 
-use cvkg::core::{Never, Rect, Renderer, View};
+use cvkg::core::{Never, Rect, Renderer, View, clear_current_theme};
 use cvkg_components::activity_center::{ActivityCenter, ActivityItem, ActivityKind, ActivityLevel};
 use cvkg_components::agent_run::{ApprovalRequest, RiskLevel, ToolRun, ToolRunState};
 use cvkg_components::approval_card::ApprovalCard;
@@ -9,20 +9,23 @@ use cvkg_components::diff_view::DiffView;
 use cvkg_components::session_list::{SessionEntry, SessionList, SessionStatus};
 use cvkg_components::tool_call_card::ToolCallCard;
 
+use crate::agent_liquid_scene::install_liquid_theme;
 use crate::scenes::SceneSpec;
-use crate::ui::hex;
+use crate::ui::{alpha, gi_strong, hex, t, view_at};
 
 pub fn scene_spec() -> SceneSpec {
     SceneSpec {
         name: "cvkg_agent_components",
         width: 1400,
-        height: 900,
+        height: 940,
         render: render_agent_components,
     }
 }
 
 fn render_agent_components(renderer: &mut dyn Renderer, rect: Rect) {
+    install_liquid_theme();
     AgentComponentsScene.render(renderer, rect);
+    clear_current_theme();
 }
 
 #[derive(Clone)]
@@ -36,41 +39,58 @@ impl View for AgentComponentsScene {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        let bg = hex(0x0f1115);
-        let panel = hex(0x171a21);
-        let border = hex(0x2a2f3a);
-        let title = hex(0xf3f4f6);
-        let muted = hex(0x9aa3b2);
+        let bg = hex(0x06080b);
+        let panel = hex(0x141a21);
+        let border = hex(0x3b4957);
+        let title = hex(0xf1f6fb);
+        let muted = hex(0xa7b6c5);
 
         renderer.fill_rect(rect, bg);
+        renderer.fill_ellipse(
+            Rect::new(rect.x + 80.0, rect.y - 80.0, 720.0, 320.0),
+            alpha(hex(0x6f93b3), 0.14),
+        );
+        renderer.fill_ellipse(
+            Rect::new(rect.x + 980.0, rect.y + 30.0, 520.0, 300.0),
+            alpha(hex(0xc9a56c), 0.08),
+        );
 
         // Header
-        let header = Rect::new(rect.x + 24.0, rect.y + 20.0, rect.width - 48.0, 56.0);
-        renderer.fill_rounded_rect(header, 10.0, panel);
-        renderer.stroke_rounded_rect(header, 10.0, border, 1.0);
-        renderer.draw_text_raw(
-            "CVKG Agent Components",
-            header.x + 18.0,
-            header.y + 35.0,
-            24.0,
-            title,
+        let header = Rect::new(rect.x + 24.0, rect.y + 20.0, rect.width - 48.0, 72.0);
+        renderer.fill_rounded_rect(header, 16.0, panel);
+        renderer.fill_rounded_rect(
+            Rect::new(header.x + 1.0, header.y + 1.0, header.width - 2.0, 30.0),
+            15.0,
+            alpha(hex(0x6c7e91), 0.36),
         );
-        renderer.draw_text_raw(
-            "ApprovalCard / ToolCallCard / SessionList / ActivityCenter / DiffView",
-            header.x + 320.0,
-            header.y + 34.0,
-            14.0,
-            muted,
+        renderer.stroke_rounded_rect(header, 16.0, border, 1.2);
+        view_at(
+            renderer,
+            gi_strong("CVKG Agent Components", 22.0, title),
+            Rect::new(header.x + 20.0, header.y + 12.0, 400.0, 28.0),
+        );
+        view_at(
+            renderer,
+            t(
+                "ApprovalCard · ToolCallCard · SessionList · ActivityCenter · DiffView",
+                13.0,
+                muted,
+            ),
+            Rect::new(header.x + 20.0, header.y + 42.0, 700.0, 17.0),
         );
 
         let left_x = rect.x + 24.0;
         let col_gap = 20.0;
-        let left_w = 640.0;
+        let left_w = 660.0;
         let right_x = left_x + left_w + col_gap;
         let right_w = rect.width - 48.0 - left_w - col_gap;
-        let top_y = rect.y + 96.0;
+        let top_y = rect.y + 112.0;
 
-        // ApprovalCard
+        let caption = |r: &mut dyn Renderer, text: &str, x: f32, y: f32| {
+            view_at(r, t(text, 12.0, muted), Rect::new(x, y, 420.0, 16.0));
+        };
+
+        // ApprovalCard (with command preview).
         let approval = ApprovalCard::new(ApprovalRequest {
             id: "apr-1".to_string(),
             title: "Run cargo test -p cvkg-components".to_string(),
@@ -78,35 +98,39 @@ impl View for AgentComponentsScene {
             reason: "The agent wants to verify the new components before finishing.".to_string(),
             risk: RiskLevel::Low,
         });
-        let approval_rect = Rect::new(left_x, top_y, left_w, 190.0);
-        approval.render(renderer, approval_rect);
-        label(
+        caption(
             renderer,
-            "ApprovalCard (Low risk)",
+            "ApprovalCard · Low risk · Allow once / Always allow / Deny",
             left_x,
-            top_y - 8.0,
-            muted,
+            top_y,
+        );
+        view_at(
+            renderer,
+            approval,
+            Rect::new(left_x, top_y + 22.0, left_w, 218.0),
         );
 
-        // ToolCallCard
+        // ToolCallCard (expanded with output).
         let tool_run = ToolRun {
             id: "tool-1".to_string(),
             name: "shell".to_string(),
             args: serde_json::json!({"command": "cargo check -p ui-replicas"}),
             state: ToolRunState::Running,
-            output: Some("Compiling ui-replicas v0.5.4...\nChecking components...".to_string()),
+            output: Some("Compiling ui-replicas v0.5.4... Checking components...".to_string()),
             exit_code: None,
             approval_id: None,
         };
-        let tool_card = ToolCallCard::new(tool_run).collapsed(false);
-        let tool_rect = Rect::new(left_x, top_y + 220.0, left_w, 180.0);
-        tool_card.render(renderer, tool_rect);
-        label(
+        let tool_top = top_y + 262.0;
+        caption(
             renderer,
-            "ToolCallCard (Running, expanded)",
+            "ToolCallCard · Running · expanded output",
             left_x,
-            top_y + 212.0,
-            muted,
+            tool_top,
+        );
+        view_at(
+            renderer,
+            ToolCallCard::new(tool_run).collapsed(false),
+            Rect::new(left_x, tool_top + 22.0, left_w, 170.0),
         );
 
         // DiffView
@@ -123,12 +147,15 @@ index 1111111..2222222 100644
  pub mod session_list;
 "#;
         let diff_doc = parse_unified_diff(diff_src);
-        let diff_view = DiffView::new(diff_doc);
-        let diff_rect = Rect::new(left_x, top_y + 430.0, left_w, 330.0);
-        diff_view.render(renderer, diff_rect);
-        label(renderer, "DiffView", left_x, top_y + 422.0, muted);
+        let diff_top = tool_top + 214.0;
+        caption(renderer, "DiffView · parsed unified diff", left_x, diff_top);
+        view_at(
+            renderer,
+            DiffView::new(diff_doc),
+            Rect::new(left_x, diff_top + 22.0, left_w, 190.0),
+        );
 
-        // SessionList
+        // SessionList (selected row included).
         let sessions = SessionList::new(vec![
             SessionEntry {
                 id: "ses-1".to_string(),
@@ -151,15 +178,18 @@ index 1111111..2222222 100644
                 updated_label: "1h".to_string(),
                 unread: false,
             },
-        ]);
-        let session_rect = Rect::new(right_x, top_y, right_w, 210.0);
-        sessions.render(renderer, session_rect);
-        label(
+        ])
+        .selected("ses-1");
+        caption(
             renderer,
-            "SessionList (3 entries)",
+            "SessionList · selected, unread, waiting approval",
             right_x,
-            top_y - 8.0,
-            muted,
+            top_y,
+        );
+        view_at(
+            renderer,
+            sessions,
+            Rect::new(right_x, top_y + 22.0, right_w, 196.0),
         );
 
         // ActivityCenter
@@ -189,27 +219,28 @@ index 1111111..2222222 100644
                 unread: false,
             },
         ]);
-        let activity_rect = Rect::new(right_x, top_y + 240.0, right_w, 260.0);
-        activity.render(renderer, activity_rect);
-        label(
+        let activity_top = top_y + 242.0;
+        caption(
             renderer,
-            "ActivityCenter (3 items)",
+            "ActivityCenter · unread, warning, error",
             right_x,
-            top_y + 232.0,
-            muted,
+            activity_top,
+        );
+        view_at(
+            renderer,
+            activity,
+            Rect::new(right_x, activity_top + 22.0, right_w, 172.0),
         );
 
         // Footer note
-        renderer.draw_text_raw(
-            "Rendered by ui-replicas (software renderer) for visual QA.",
-            rect.x + 24.0,
-            rect.y + rect.height - 18.0,
-            12.0,
-            muted,
+        view_at(
+            renderer,
+            t(
+                "Rendered by ui-replicas (software renderer) for visual QA.",
+                12.0,
+                alpha(muted, 0.85),
+            ),
+            Rect::new(rect.x + 24.0, rect.y + rect.height - 34.0, 520.0, 16.0),
         );
     }
-}
-
-fn label(renderer: &mut dyn Renderer, text: &str, x: f32, y: f32, color: [f32; 4]) {
-    renderer.draw_text_raw(text, x, y, 12.0, color);
 }

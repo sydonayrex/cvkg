@@ -32,9 +32,15 @@ fn approval_card_risk_and_command_preview() {
     };
     let card = ApprovalCard::new(req.clone());
     assert_eq!(card.request().risk, RiskLevel::High);
-    assert_eq!(card.request().command_preview.as_deref(), Some("rm -rf /tmp/x"));
+    assert_eq!(
+        card.request().command_preview.as_deref(),
+        Some("rm -rf /tmp/x")
+    );
 
-    let no_cmd = ApprovalCard::new(ApprovalRequest { command_preview: None, ..req });
+    let no_cmd = ApprovalCard::new(ApprovalRequest {
+        command_preview: None,
+        ..req
+    });
     assert!(no_cmd.request().command_preview.is_none());
 }
 

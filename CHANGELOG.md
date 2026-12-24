@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- **Workspace UI components:** added `SessionList` and `ActivityCenter` design-system components with typed status/level models and unread indicators.
-- **Agent components demo:** added `cvkg_agent_components` UI replica scene showcasing approval, tool-call, session, activity, and diff components.
-- **Tests:** expanded coverage for approval, tool-call, session, activity, diff, and markdown component behavior.
+- **Liquid-metal workspace demo:** rebuilt `cvkg_agent_liquid` on a polished-metal visual system (chrome pills with horizon reflections, brushed metal frames, calm solid content surfaces) and fixed the readable layout: selected inbox row, two-line session rows, explicit kanban counts/cards, labeled orchestration steps, and a "Waiting on you" next-action callout.
+- **Workspace UI components:** added `SessionList` and `ActivityCenter` design-system components with typed status/level models and unread indicators. `SessionList` now supports a selected row, renders two-line rows with width-clamped titles/badges, and measures labels instead of estimating character widths. `ApprovalCard` and `ToolCallCard` now position text inside their controls, clamp long labels, and match their intrinsic heights to the rendered content.
+- **Agent components demo:** added `cvkg_agent_components` UI replica scene showcasing approval, tool-call, session, activity, and diff components; scene rendering now uses the shared `view_at` placement helper so nested views are not offset twice.
+- **Tests:** expanded coverage for approval, tool-call, session, activity, diff, and markdown component behavior, including `SessionList` selection.
 
 ## v0.5.4 - 2026-12-24
 
