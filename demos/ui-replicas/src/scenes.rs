@@ -1087,11 +1087,11 @@ fn t3_code() -> impl View + Clone {
                             ),
                     )
                     .child(gi_strong("Implementation status and gaps", 15.0, text))
-                    .child(between(6.0).child(gi("syd-beast2", 12.5, muted)).child(icon(
-                        "book",
-                        13.0,
-                        hex(0x707070),
-                    ))),
+                    .child(
+                        between(6.0)
+                            .child(gi("syd-beast2", 12.5, muted))
+                            .child(icon("book", 13.0, hex(0x707070))),
+                    ),
             )
             .padding_xy(12.0, 10.0)
             .radius(10.0)

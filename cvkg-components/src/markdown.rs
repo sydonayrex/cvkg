@@ -340,7 +340,12 @@ fn parse_list_item(line: &str) -> Option<ParsedListMarker> {
 }
 
 fn parse_task_prefix(s: &str) -> (Option<bool>, &str) {
-    if let Some(rest) = s.strip_prefix("[x] ").or_else(|| s.strip_prefix("[X] ")).or_else(|| s.strip_prefix("[x]")).or_else(|| s.strip_prefix("[X]")) {
+    if let Some(rest) = s
+        .strip_prefix("[x] ")
+        .or_else(|| s.strip_prefix("[X] "))
+        .or_else(|| s.strip_prefix("[x]"))
+        .or_else(|| s.strip_prefix("[X]"))
+    {
         return (Some(true), rest);
     }
     if let Some(rest) = s.strip_prefix("[ ] ").or_else(|| s.strip_prefix("[ ]")) {
