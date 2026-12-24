@@ -167,7 +167,9 @@ impl View for ActivityCenter {
             // Kind/level indicator badge.
             let level_color = item.level.color();
             let kind_label = item.kind.label();
+            let right_edge = row_rect.x + row_rect.width - 8.0;
             let badge_w = (kind_label.chars().count() as f32 * 7.0 + 16.0).max(44.0);
+            let badge_w = badge_w.min((right_edge - text_x).max(0.0));
             let badge_rect = Rect {
                 x: text_x,
                 y: row_rect.y + 8.0,
@@ -177,18 +179,22 @@ impl View for ActivityCenter {
             let badge_bg = [level_color[0], level_color[1], level_color[2], 0.18];
             renderer.fill_rounded_rect(badge_rect, 5.0, badge_bg);
             renderer.stroke_rounded_rect(badge_rect, 5.0, level_color, 1.0);
-            renderer.draw_text_raw(
-                kind_label,
-                badge_rect.x + 8.0,
-                badge_rect.y + 13.0,
-                11.0,
-                level_color,
-            );
+            if badge_w > 16.0 {
+                renderer.draw_text_raw(
+                    kind_label,
+                    badge_rect.x + 8.0,
+                    badge_rect.y + 13.0,
+                    11.0,
+                    level_color,
+                );
+            }
 
             // Title and detail.
-            let title_x = text_x + badge_w + 10.0;
-            renderer.draw_text_raw(&item.title, title_x, title_y, 14.0, theme::text());
-            renderer.draw_text_raw(&item.detail, title_x, detail_y, 12.0, theme::text_muted());
+            let title_x = (text_x + badge_w + 10.0).min(right_edge);
+            if title_x < right_edge {
+                renderer.draw_text_raw(&item.title, title_x, title_y, 14.0, theme::text());
+                renderer.draw_text_raw(&item.detail, title_x, detail_y, 12.0, theme::text_muted());
+            }
 
             y += row_h;
             if y > rect.y + rect.height {
