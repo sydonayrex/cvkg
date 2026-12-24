@@ -130,8 +130,13 @@ impl MenuState {
             self.selected = None;
             return;
         }
-        let start = self.selected.unwrap_or(0);
-        let mut idx = start as i32;
+        let mut idx = match self.selected {
+            Some(i) => i as i32,
+            // Start one step before the first candidate so the first increment
+            // lands on the first enabled item in the movement direction.
+            None if dir >= 0 => -1,
+            None => 0,
+        };
         for _ in 0..len {
             idx = (idx + dir).rem_euclid(len as i32);
             let u = idx as usize;
@@ -202,4 +207,49 @@ fn starts_with_char_ci(s: &str, needle_lower: char) -> bool {
         .next()
         .and_then(|c| c.to_lowercase().next())
         .is_some_and(|c| c == needle_lower)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MenuItem, MenuState};
+
+    #[test]
+    fn move_from_none_lands_on_first_enabled_in_direction() {
+        // Construct a state with no current selection but with enabled items.
+        let mut s = MenuState {
+            items: vec![
+                MenuItem::action("a", "A"),
+                MenuItem::action("b", "B"),
+                MenuItem::action("c", "C"),
+            ],
+            selected: None,
+        };
+
+        s.move_next();
+        assert_eq!(s.selected_id(), Some("a"));
+
+        // Reset to None and move up: should land on last enabled (first in up direction).
+        s.selected = None;
+        s.move_prev();
+        assert_eq!(s.selected_id(), Some("c"));
+    }
+
+    #[test]
+    fn move_from_none_skips_disabled_in_direction() {
+        let mut s = MenuState {
+            items: vec![
+                MenuItem::action("a", "A").disabled(),
+                MenuItem::action("b", "B"),
+                MenuItem::action("c", "C").disabled(),
+            ],
+            selected: None,
+        };
+
+        s.move_next();
+        assert_eq!(s.selected_id(), Some("b"));
+
+        s.selected = None;
+        s.move_prev();
+        assert_eq!(s.selected_id(), Some("b"));
+    }
 }
