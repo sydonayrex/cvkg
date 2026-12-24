@@ -30,3 +30,14 @@ fn code_block_view_builds() {
     assert_eq!(v.language_label(), "rs");
     assert_eq!(v.code(), "fn x() {}");
 }
+
+#[test]
+fn fenced_code_block_present_after_paragraph() {
+    let doc = parse_markdown("before\n\n```txt\nhello\n```\n\nafter\n");
+    assert!(doc.blocks.iter().any(|b| matches!(b, cvkg_components::markdown::MarkdownBlock::CodeFence{ lang, code } if lang == "txt" && code.contains("hello"))));
+    assert!(
+        doc.blocks
+            .iter()
+            .any(|b| matches!(b, cvkg_components::markdown::MarkdownBlock::Paragraph(_)))
+    );
+}

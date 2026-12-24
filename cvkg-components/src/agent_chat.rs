@@ -1161,6 +1161,373 @@ impl Markdown {
     }
 }
 
+#[derive(Clone, Copy)]
+struct InlineStyle {
+    color: [f32; 4],
+    font_size: f32,
+    bold: bool,
+    italic: bool,
+    code: bool,
+    link: bool,
+}
+
+impl InlineStyle {
+    fn normal(font_size: f32) -> Self {
+        Self {
+            color: theme::text(),
+            font_size,
+            bold: false,
+            italic: false,
+            code: false,
+            link: false,
+        }
+    }
+}
+
+fn flatten_inlines(
+    inlines: &[crate::markdown::Inline],
+    style: InlineStyle,
+    out: &mut Vec<(String, InlineStyle)>,
+) {
+    for inline in inlines {
+        match inline {
+            crate::markdown::Inline::Text(t) => out.push((t.clone(), style)),
+            crate::markdown::Inline::Code(t) => {
+                let mut s = style;
+                s.code = true;
+                s.color = theme::accent();
+                out.push((t.clone(), s));
+            }
+            crate::markdown::Inline::Bold(children) => {
+                let mut s = style;
+                s.bold = true;
+                flatten_inlines(children, s, out);
+            }
+            crate::markdown::Inline::Italic(children) => {
+                let mut s = style;
+                s.italic = true;
+                s.color = if s.link {
+                    theme::accent()
+                } else {
+                    theme::text_dim()
+                };
+                flatten_inlines(children, s, out);
+            }
+            crate::markdown::Inline::Link { text, .. } => {
+                let mut s = style;
+                s.link = true;
+                s.color = theme::accent();
+                flatten_inlines(text, s, out);
+            }
+        }
+    }
+}
+
+fn inline_plain_text(inlines: &[crate::markdown::Inline]) -> String {
+    let mut out = String::new();
+    for inline in inlines {
+        match inline {
+            crate::markdown::Inline::Text(t) | crate::markdown::Inline::Code(t) => out.push_str(t),
+            crate::markdown::Inline::Bold(children) | crate::markdown::Inline::Italic(children) => {
+                out.push_str(&inline_plain_text(children))
+            }
+            crate::markdown::Inline::Link { text, .. } => out.push_str(&inline_plain_text(text)),
+        }
+    }
+    out
+}
+
+fn draw_inline_spans(
+    renderer: &mut dyn Renderer,
+    inlines: &[crate::markdown::Inline],
+    x: f32,
+    y: f32,
+    max_width: f32,
+    font_size: f32,
+    line_h: f32,
+) -> f32 {
+    let mut spans: Vec<(String, InlineStyle)> = Vec::new();
+    flatten_inlines(inlines, InlineStyle::normal(font_size), &mut spans);
+
+    let mut cursor_x = x;
+    let mut cursor_y = y;
+    let max_x = x + max_width.max(40.0);
+
+    for (text, style) in spans {
+        let mut remaining = text.as_str();
+        while !remaining.is_empty() {
+            // Split by whitespace but keep spaces as separators.
+            let mut take_chars = remaining.chars().count();
+            let mut candidate = remaining.to_string();
+            // Shrink until it fits or we're down to a single char.
+            loop {
+                let w = renderer.measure_text(&candidate, style.font_size).0;
+                let fits = cursor_x + w <= max_x || (cursor_x - x).abs() < 0.5;
+                if fits || take_chars <= 1 {
+                    // If it doesn't fit but we're at line start, allow overflow to avoid infinite loop.
+                    if !fits && (cursor_x - x).abs() < 0.5 && take_chars > 1 {
+                        take_chars -= 1;
+                        candidate = remaining.chars().take(take_chars).collect();
+                        continue;
+                    }
+                    break;
+                }
+                take_chars -= 1;
+                candidate = remaining.chars().take(take_chars).collect();
+            }
+
+            let draw_w = renderer.measure_text(&candidate, style.font_size).0;
+            if cursor_x + draw_w > max_x && (cursor_x - x).abs() > 0.5 {
+                cursor_x = x;
+                cursor_y += line_h;
+                continue;
+            }
+
+            if style.code {
+                let pad_x = 4.0;
+                let bg_rect = Rect {
+                    x: cursor_x - 1.0,
+                    y: cursor_y - style.font_size - 2.0,
+                    width: draw_w + pad_x * 2.0,
+                    height: style.font_size + 6.0,
+                };
+                renderer.fill_rounded_rect(bg_rect, 4.0, theme::surface_elevated());
+            }
+
+            renderer.draw_text_raw(&candidate, cursor_x, cursor_y, style.font_size, style.color);
+            if style.bold {
+                renderer.draw_text_raw(
+                    &candidate,
+                    cursor_x + 0.6,
+                    cursor_y,
+                    style.font_size,
+                    style.color,
+                );
+            }
+            if style.link {
+                let underline_y = cursor_y + 3.0;
+                renderer.fill_rounded_rect(
+                    Rect {
+                        x: cursor_x,
+                        y: underline_y,
+                        width: draw_w,
+                        height: 1.0,
+                    },
+                    0.0,
+                    theme::accent(),
+                );
+            }
+
+            cursor_x += draw_w;
+            remaining = &remaining[candidate.len()..];
+        }
+    }
+
+    if (cursor_x - x).abs() < 0.5 {
+        cursor_y + line_h
+    } else {
+        cursor_y + line_h
+    }
+}
+
+fn render_markdown_block(
+    renderer: &mut dyn Renderer,
+    block: &crate::markdown::MarkdownBlock,
+    rect: Rect,
+    y: &mut f32,
+) {
+    let content_x = rect.x + 8.0;
+    let content_w = (rect.width - 16.0).max(40.0);
+    match block {
+        crate::markdown::MarkdownBlock::Heading { level, inlines } => {
+            let font_size = match level {
+                1 => 24.0,
+                2 => 20.0,
+                3 => 17.0,
+                4 => 15.0,
+                _ => 14.0,
+            };
+            let line_h = font_size + 10.0;
+            let next = draw_inline_spans(
+                renderer,
+                inlines,
+                content_x,
+                *y + font_size,
+                content_w,
+                font_size,
+                line_h,
+            );
+            *y = next + 4.0;
+        }
+        crate::markdown::MarkdownBlock::Paragraph(inlines) => {
+            let next = draw_inline_spans(
+                renderer,
+                inlines,
+                content_x,
+                *y + 16.0,
+                content_w,
+                14.0,
+                22.0,
+            );
+            *y = next + 4.0;
+        }
+        crate::markdown::MarkdownBlock::CodeFence { lang, code } => {
+            let code_view = crate::code_block_view::CodeBlockView::new(code, Some(lang.as_str()));
+            let proposal = SizeProposal {
+                width: Some(content_w),
+                height: None,
+            };
+            let size = code_view.intrinsic_size(renderer, proposal);
+            let code_rect = Rect {
+                x: content_x,
+                y: *y,
+                width: content_w,
+                height: size.height,
+            };
+            code_view.render(renderer, code_rect);
+            *y += size.height + 8.0;
+        }
+        crate::markdown::MarkdownBlock::List(list) => {
+            render_list(renderer, list, content_x, y, content_w, 0);
+            *y += 4.0;
+        }
+        crate::markdown::MarkdownBlock::Quote(children) => {
+            let quote_x = content_x + 10.0;
+            let quote_w = (content_w - 14.0).max(30.0);
+            let start_y = *y;
+            for child in children {
+                let child_rect = Rect {
+                    x: quote_x,
+                    y: *y,
+                    width: quote_w,
+                    height: rect.height,
+                };
+                render_markdown_block(renderer, child, child_rect, y);
+            }
+            let bar_h = (*y - start_y).max(18.0);
+            renderer.fill_rounded_rect(
+                Rect {
+                    x: content_x,
+                    y: start_y,
+                    width: 3.0,
+                    height: bar_h,
+                },
+                1.5,
+                theme::accent(),
+            );
+            *y += 4.0;
+        }
+        crate::markdown::MarkdownBlock::Table(table) => {
+            render_table(renderer, table, content_x, y, content_w);
+            *y += 6.0;
+        }
+        crate::markdown::MarkdownBlock::Rule => {
+            renderer.fill_rounded_rect(
+                Rect {
+                    x: content_x,
+                    y: *y + 6.0,
+                    width: content_w,
+                    height: 1.0,
+                },
+                0.0,
+                theme::border(),
+            );
+            *y += 16.0;
+        }
+    }
+}
+
+fn render_list(
+    renderer: &mut dyn Renderer,
+    list: &crate::markdown::ListBlock,
+    x: f32,
+    y: &mut f32,
+    width: f32,
+    depth: usize,
+) {
+    let indent = depth as f32 * 16.0;
+    let marker_w = 22.0;
+    for (idx, item) in list.items.iter().enumerate() {
+        let marker = if let Some(checked) = item.checked {
+            if checked { "[x]" } else { "[ ]" }.to_string()
+        } else if list.ordered {
+            format!("{}.", idx + 1)
+        } else {
+            "-".to_string()
+        };
+        let marker_x = x + indent;
+        let text_x = marker_x + marker_w;
+        let text_w = (width - indent - marker_w).max(20.0);
+        renderer.draw_text_raw(&marker, marker_x, *y + 16.0, 14.0, theme::text_muted());
+        let next = draw_inline_spans(
+            renderer,
+            &item.inlines,
+            text_x,
+            *y + 16.0,
+            text_w,
+            14.0,
+            22.0,
+        );
+        *y = next;
+    }
+}
+
+fn render_table(
+    renderer: &mut dyn Renderer,
+    table: &crate::markdown::TableBlock,
+    x: f32,
+    y: &mut f32,
+    width: f32,
+) {
+    let col_count = table
+        .headers
+        .len()
+        .max(table.rows.iter().map(|r| r.len()).max().unwrap_or(0))
+        .max(1);
+    let col_w = (width / col_count as f32).max(40.0);
+
+    // Header row
+    if !table.headers.is_empty() {
+        renderer.fill_rounded_rect(
+            Rect {
+                x,
+                y: *y,
+                width: width.min(col_w * col_count as f32),
+                height: 24.0,
+            },
+            4.0,
+            theme::surface_elevated(),
+        );
+        for (c, cell) in table.headers.iter().enumerate() {
+            let cell_x = x + c as f32 * col_w + 6.0;
+            let text = inline_plain_text(cell);
+            renderer.draw_text_raw(&text, cell_x, *y + 16.0, 13.0, theme::text());
+        }
+        *y += 26.0;
+    }
+
+    // Body rows
+    for row in &table.rows {
+        for (c, cell) in row.iter().enumerate() {
+            let cell_x = x + c as f32 * col_w + 6.0;
+            let text = inline_plain_text(cell);
+            renderer.draw_text_raw(&text, cell_x, *y + 16.0, 13.0, theme::text_dim());
+        }
+        // row divider
+        renderer.fill_rounded_rect(
+            Rect {
+                x,
+                y: *y + 20.0,
+                width: width.min(col_w * col_count as f32),
+                height: 1.0,
+            },
+            0.0,
+            theme::border(),
+        );
+        *y += 24.0;
+    }
+}
+
 impl View for Markdown {
     type Body = Never;
     fn body(self) -> Self::Body {
@@ -1168,59 +1535,90 @@ impl View for Markdown {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "Markdown");
+        let doc = crate::markdown::parse_markdown(&self.source);
         let mut y = rect.y + 4.0;
-        for line in self.source.lines() {
-            if let Some(rest) = line.strip_prefix("# ") {
-                renderer.draw_text_raw(rest, rect.x + 8.0, y + 24.0, 24.0, theme::text());
-                y += 32.0;
-            } else if let Some(rest) = line.strip_prefix("## ") {
-                renderer.draw_text_raw(rest, rect.x + 8.0, y + 20.0, 20.0, theme::text());
-                y += 28.0;
-            } else if line.starts_with("```") {
-                continue;
-            } else if let Some(rest) = line.strip_prefix("- ") {
-                renderer.draw_text_raw(
-                    &format!("  {}", rest),
-                    rect.x + 8.0,
-                    y + 16.0,
-                    14.0,
-                    theme::text(),
-                );
-                y += 22.0;
-            } else if line.starts_with("[") && line.contains("](") {
-                // Link
-                if let Some(bracket_end) = line.find(']') {
-                    let link_text = &line[1..bracket_end];
-                    renderer.draw_text_raw(
-                        link_text,
-                        rect.x + 8.0,
-                        y + 16.0,
-                        14.0,
-                        theme::accent(),
-                    );
-                    y += 22.0;
-                } else {
-                    renderer.draw_text_raw(line, rect.x + 8.0, y + 16.0, 14.0, theme::text());
-                    y += 22.0;
-                }
-            } else if !line.trim().is_empty() {
-                renderer.draw_text_raw(line, rect.x + 8.0, y + 16.0, 14.0, theme::text());
-                y += 22.0;
-            } else {
-                y += 8.0;
-            }
-            if y > rect.y + rect.height {
+        for block in &doc.blocks {
+            if y > rect.y + rect.height + 200.0 {
                 break;
             }
+            render_markdown_block(renderer, block, rect, &mut y);
         }
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        let line_count = self.source.lines().count().max(1);
-        Size {
-            width: proposal.width.unwrap_or(400.0),
-            height: line_count as f32 * 22.0 + 16.0,
+        let width = proposal.width.unwrap_or(400.0);
+        let doc = crate::markdown::parse_markdown(&self.source);
+        // Rough but safe estimate without renderer text measurement: count blocks/lines.
+        let mut height: f32 = 8.0;
+        for block in &doc.blocks {
+            height += estimate_block_height(block, width);
         }
+        Size {
+            width,
+            height: height.max(22.0),
+        }
+    }
+}
+
+fn estimate_inline_text_len(inlines: &[crate::markdown::Inline]) -> usize {
+    inline_plain_text(inlines).chars().count()
+}
+
+fn estimate_block_height(block: &crate::markdown::MarkdownBlock, width: f32) -> f32 {
+    match block {
+        crate::markdown::MarkdownBlock::Heading { level, inlines } => {
+            let font = match level {
+                1 => 24.0,
+                2 => 20.0,
+                3 => 17.0,
+                _ => 14.0,
+            };
+            let chars = estimate_inline_text_len(inlines).max(1);
+            let lines = ((chars as f32 * font * 0.55) / (width - 16.0).max(40.0))
+                .ceil()
+                .max(1.0);
+            lines * (font + 10.0) + 6.0
+        }
+        crate::markdown::MarkdownBlock::Paragraph(inlines) => {
+            let chars = estimate_inline_text_len(inlines).max(1);
+            let lines = ((chars as f32 * 8.0) / (width - 16.0).max(40.0))
+                .ceil()
+                .max(1.0);
+            lines * 22.0 + 6.0
+        }
+        crate::markdown::MarkdownBlock::CodeFence { code, .. } => {
+            let line_count = if code.is_empty() {
+                1
+            } else {
+                code.as_bytes().iter().filter(|&&b| b == b'\n').count() + 1
+            };
+            28.0 + 10.0 + (line_count as f32 * 18.0) + 18.0
+        }
+        crate::markdown::MarkdownBlock::List(list) => {
+            let mut h = 4.0;
+            for item in &list.items {
+                let chars = estimate_inline_text_len(&item.inlines).max(1);
+                let lines = ((chars as f32 * 8.0) / (width - 40.0).max(30.0))
+                    .ceil()
+                    .max(1.0);
+                h += lines * 22.0;
+            }
+            h.max(22.0)
+        }
+        crate::markdown::MarkdownBlock::Quote(children) => {
+            let inner_w = (width - 30.0).max(40.0);
+            let mut h = 4.0;
+            for child in children {
+                h += estimate_block_height(child, inner_w);
+            }
+            h.max(22.0)
+        }
+        crate::markdown::MarkdownBlock::Table(table) => {
+            let rows = table.rows.len() as f32;
+            let header = if table.headers.is_empty() { 0.0 } else { 26.0 };
+            header + rows * 24.0 + 8.0
+        }
+        crate::markdown::MarkdownBlock::Rule => 18.0,
     }
 }
 
