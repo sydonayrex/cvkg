@@ -44,6 +44,7 @@ pub enum FontWeight {
     Italic,
 }
 
+pub use activity_center::{ActivityCenter, ActivityItem, ActivityKind, ActivityLevel};
 pub use code_block_view::CodeBlockView;
 pub use cvkg_core::Color;
 pub use diff_view::DiffView;
@@ -406,6 +407,7 @@ pub mod sonner;
 pub mod toggle_group;
 
 // ── New HIGH priority components from cvkg-com-pool ──
+pub mod activity_center;
 pub mod agent_chat;
 pub mod agent_run;
 pub mod approval_card;

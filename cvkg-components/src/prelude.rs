@@ -96,6 +96,9 @@ pub use crate::agent_run::{
 // === Approval card ===
 pub use crate::approval_card::{ApprovalCard, ApprovalDecision};
 
+// === Activity center ===
+pub use crate::activity_center::{ActivityCenter, ActivityItem, ActivityKind, ActivityLevel};
+
 // === Tool call card ===
 pub use crate::tool_call_card::ToolCallCard;
 
