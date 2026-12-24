@@ -1,12 +1,11 @@
 #![allow(clippy::too_many_arguments)]
-//! Liquid-metal agentic coding workspace demo.
+//! Liquid-glass agentic coding workspace demo over a dark backdrop.
 //!
-//! Combines a chat inbox, conversation, a single fused plan surface (workflow
-//! chain + kanban board + selected-task inspector), and a bottom-left dock for
-//! settings, git branch, issues, usage, and theme. The visual language follows
-//! the liquid-metal references: polished chrome pills with a bright horizon
-//! band and faint iridescent rim glints, fused dock surfaces, and calm solid
-//! content surfaces for readable work.
+//! Combines a chat inbox, conversation, a single kanban plan surface with a
+//! selected-task inspector, and a bottom-left utility dock for settings, git
+//! branch, issues, usage, and theme. Translucent glass panels pick up soft
+//! colored light from the dark backdrop; bright glass pills carry primary
+//! actions and every icon sits on the same surface as its label.
 
 use cvkg::core::{
     Never, Rect, Renderer, SemanticColors, View, clear_current_theme, set_current_theme,
@@ -29,8 +28,6 @@ const ACCENT: u32 = 0xbfdcf2;
 const GREEN: u32 = 0x9be3c0;
 const GOLD: u32 = 0xf0cd82;
 const RED: u32 = 0xff9f98;
-const CARD: u32 = 0x161d25;
-const WELL: u32 = 0x0f141a;
 
 /// Action policy selected in the comfort toggle.
 const COMFORT_OPTIONS: [&str; 3] = [
@@ -39,6 +36,8 @@ const COMFORT_OPTIONS: [&str; 3] = [
     "Autopilot",
 ];
 const COMFORT_SELECTED: usize = 0;
+const MODEL_NAME: &str = "CVKG Forge 2";
+const SERVICE_NAME: &str = "via CVKG Cloud";
 
 pub fn scene_spec() -> SceneSpec {
     SceneSpec {
@@ -56,18 +55,24 @@ fn render_liquid_agent(renderer: &mut dyn Renderer, rect: Rect) {
 }
 
 /// Theme context consumed by the shared component library so cards, lists,
-/// badges, and decision buttons match the liquid-metal workspace palette.
+/// badges, and decision buttons match the liquid-glass workspace palette.
 pub(crate) fn install_liquid_theme() {
     let color = |value: u32| {
         let [r, g, b, _] = hex(value);
         Color::new(r, g, b, 1.0)
     };
+    let surface = Color::new(
+        0x10 as f32 / 255.0,
+        0x19 as f32 / 255.0,
+        0x23 as f32 / 255.0,
+        0.92,
+    );
     set_current_theme(SemanticColors {
         primary: color(0xdbe8f4),
         secondary: color(0x93a6b8),
         accent: color(ACCENT),
-        background: color(0x07090c),
-        surface: color(0x121a22),
+        background: color(0x05070b),
+        surface,
         error: color(RED),
         warning: color(GOLD),
         success: color(GREEN),
@@ -97,7 +102,7 @@ impl View for LiquidAgentScene {
         let body_y = oy + pad + top_h + gap;
         let body_h = rect.height - (body_y - oy) - pad;
 
-        metal_frame(r, ox + pad, oy + pad, rect.width - pad * 2.0, top_h, 18.0);
+        glass_panel(r, ox + pad, oy + pad, rect.width - pad * 2.0, top_h, 18.0);
         draw_topbar(r, ox + pad, oy + pad, rect.width - pad * 2.0, top_h);
 
         let left_w = 316.0;
@@ -107,10 +112,10 @@ impl View for LiquidAgentScene {
         let mid_w = rect.width - pad * 2.0 - left_w - right_w - gap * 2.0;
         let right_x = mid_x + mid_w + gap;
 
-        // Control frame (metal) on left/right; reading content on a calm surface.
-        metal_frame(r, left_x, body_y, left_w, body_h, 22.0);
+        // Glass control frames on left/right; calmer dark glass in the middle.
+        glass_panel(r, left_x, body_y, left_w, body_h, 22.0);
         content_surface(r, mid_x, body_y, mid_w, body_h, 22.0);
-        metal_frame(r, right_x, body_y, right_w, body_h, 22.0);
+        glass_panel(r, right_x, body_y, right_w, body_h, 22.0);
 
         draw_inbox(r, left_x, body_y, left_w, body_h);
         draw_chat(r, mid_x, body_y, mid_w, body_h);
@@ -119,145 +124,201 @@ impl View for LiquidAgentScene {
 }
 
 // ============================================================================
-// Liquid-metal visual primitives
+// Liquid-glass visual primitives over a dark backdrop
 // ============================================================================
+
+/// Soft multi-layer glow blob behind the glass.
+fn glow_blob(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, color: [f32; 4], outer: f32) {
+    r.fill_ellipse(Rect::new(x, y, w, h), alpha(color, outer));
+    r.fill_ellipse(
+        Rect::new(x + w * 0.18, y + h * 0.18, w * 0.64, h * 0.64),
+        alpha(color, outer * 0.7),
+    );
+    r.fill_ellipse(
+        Rect::new(x + w * 0.34, y + h * 0.34, w * 0.32, h * 0.32),
+        alpha(color, outer * 0.6),
+    );
+}
 
 fn draw_backdrop(r: &mut dyn Renderer, rect: Rect) {
     let ox = rect.x;
     let oy = rect.y;
-    r.fill_rect(rect, hex(0x06080b));
-    // Two-tone studio reflection: cool sky above, warmer ground below.
-    r.fill_ellipse(
-        Rect::new(ox + 140.0, oy - 120.0, 760.0, 360.0),
-        alpha(hex(0x6f93b3), 0.16),
+    r.fill_rect(rect, hex(0x05070b));
+    // Saturated ambient light that the translucent glass panels pick up.
+    glow_blob(r, ox + 40.0, oy - 160.0, 760.0, 520.0, hex(0x3b82f6), 0.28);
+    glow_blob(r, ox + 1140.0, oy + 20.0, 620.0, 500.0, hex(0x8b5cf6), 0.24);
+    glow_blob(
+        r,
+        ox + 1280.0,
+        oy + 420.0,
+        520.0,
+        460.0,
+        hex(0xec4899),
+        0.12,
     );
-    r.fill_ellipse(
-        Rect::new(ox + 1180.0, oy + 40.0, 560.0, 340.0),
-        alpha(hex(0xc9a56c), 0.10),
-    );
-    r.fill_ellipse(
-        Rect::new(ox + 520.0, oy + 720.0, 760.0, 320.0),
-        alpha(hex(0x4f8b93), 0.12),
-    );
-    r.fill_rounded_rect(
-        Rect::new(ox + 80.0, oy + 14.0, rect.width - 160.0, 1.0),
-        0.5,
-        alpha(hex(0xdfeaf5), 0.07),
-    );
+    glow_blob(r, ox + 420.0, oy + 660.0, 900.0, 520.0, hex(0x14b8a6), 0.20);
+    glow_blob(r, ox - 120.0, oy + 620.0, 520.0, 520.0, hex(0xf59e0b), 0.12);
 }
 
-/// Brushed-metal panel: reflective top band, bright horizon glint, dark ground.
-fn metal_frame(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32) {
+/// Frosted dark-glass panel with rim highlights and faint prismatic glints.
+fn glass_panel(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32) {
     let rect = Rect::new(x, y, w, h);
-    r.fill_rounded_rect(rect, radius, hex(0x141a21));
-    let sheen_h = (h * 0.16).clamp(26.0, 74.0);
-    // Lit sky band.
+    // Base smoked glass; the backdrop glow reads through the alpha.
+    r.fill_rounded_rect(rect, radius, alpha(hex(0x0c1320), 0.56));
+    // Broad top reflection (soft, not a separate band).
     r.fill_rounded_rect(
-        Rect::new(x + 1.0, y + 1.0, w - 2.0, sheen_h),
+        Rect::new(x + 1.0, y + 1.0, w - 2.0, (h * 0.26).clamp(40.0, 130.0)),
         radius - 1.0,
-        alpha(hex(0x6c7e91), 0.42),
+        alpha(hex(0xffffff), 0.085),
     );
-    // Specular top strip.
+    // Bottom inner bounce light.
     r.fill_rounded_rect(
-        Rect::new(x + 3.0, y + 3.0, w - 6.0, (sheen_h * 0.36).max(8.0)),
-        (radius - 3.0).max(1.0),
-        alpha(hex(0xe7f0f8), 0.12),
+        Rect::new(x + 1.0, y + h - 32.0, w - 2.0, 31.0),
+        radius - 1.0,
+        alpha(hex(0xcfe4fb), 0.055),
     );
-    // Bright horizon line at the edge of the sheen.
+    // Left inner glass thickness highlight.
     r.fill_rounded_rect(
-        Rect::new(x + 14.0, y + sheen_h.min(h - 4.0), w - 28.0, 1.5),
+        Rect::new(x + 1.4, y + radius, 1.2, (h - radius * 2.0).max(0.0)),
+        0.6,
+        alpha(hex(0xffffff), 0.10),
+    );
+    // Glass thickness: bright top rim, dark underside.
+    r.fill_rounded_rect(
+        Rect::new(x + radius, y, w - radius * 2.0, 1.4),
+        0.7,
+        alpha(hex(0xffffff), 0.52),
+    );
+    r.fill_rounded_rect(
+        Rect::new(x + radius, y + h - 1.2, w - radius * 2.0, 1.2),
+        0.6,
+        alpha(hex(0x000000), 0.35),
+    );
+    // Prismatic edge glints.
+    r.fill_rounded_rect(
+        Rect::new(x + radius + 6.0, y, 54.0, 1.5),
         0.75,
-        alpha(hex(0xe9f2fb), 0.34),
+        alpha(hex(0x7dd3fc), 0.55),
     );
-    // Ground shade toward the bottom.
-    let shade_h = (h * 0.14).clamp(20.0, 64.0);
     r.fill_rounded_rect(
-        Rect::new(x + 1.0, y + h - shade_h - 1.0, w - 2.0, shade_h),
-        radius - 1.0,
-        alpha(hex(0x02040a), 0.32),
+        Rect::new(x + w - radius - 60.0, y, 54.0, 1.5),
+        0.75,
+        alpha(hex(0xf0abfc), 0.45),
     );
-    // Rim: cool outer edge plus dark inner keyline for depth.
-    r.stroke_rounded_rect(rect, radius, alpha(hex(0x4c5b69), 0.9), 1.2);
+    // Outer hairline and inner edge.
+    r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.17), 1.0);
     r.stroke_rounded_rect(
-        Rect::new(x + 1.5, y + 1.5, w - 3.0, h - 3.0),
-        radius - 1.5,
-        alpha(hex(0xb7c9da), 0.18),
+        Rect::new(x + 1.2, y + 1.2, w - 2.4, h - 2.4),
+        radius - 1.2,
+        alpha(hex(0xffffff), 0.08),
         1.0,
     );
 }
 
-/// Calm, solid reading surface for the conversation column.
+/// Calmer, darker glass reading surface for the conversation column.
 fn content_surface(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32) {
     let rect = Rect::new(x, y, w, h);
-    r.fill_rounded_rect(rect, radius, hex(0x0c1116));
+    r.fill_rounded_rect(rect, radius, alpha(hex(0x080d15), 0.68));
     r.fill_rounded_rect(
-        Rect::new(x + 1.0, y + 1.0, w - 2.0, 40.0),
+        Rect::new(x + 1.0, y + 1.0, w - 2.0, 56.0),
         radius - 1.0,
-        alpha(hex(0x8ea6bb), 0.06),
+        alpha(hex(0xffffff), 0.06),
     );
-    r.stroke_rounded_rect(rect, radius, alpha(hex(0x33404d), 0.9), 1.2);
+    r.fill_rounded_rect(
+        Rect::new(x + radius, y, w - radius * 2.0, 1.2),
+        0.6,
+        alpha(hex(0xffffff), 0.34),
+    );
+    r.fill_rounded_rect(
+        Rect::new(x + radius + 6.0, y, 62.0, 1.5),
+        0.75,
+        alpha(hex(0x7dd3fc), 0.5),
+    );
+    r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.11), 1.0);
 }
 
-fn card(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32, fill: [f32; 4]) {
+/// Light glass card elevated over a panel.
+fn glass_card(
+    r: &mut dyn Renderer,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+    fill: [f32; 4],
+    border: [f32; 4],
+) {
     let rect = Rect::new(x, y, w, h);
     r.fill_rounded_rect(rect, radius, fill);
-    r.stroke_rounded_rect(rect, radius, alpha(hex(0x3b4957), 0.85), 1.0);
+    r.stroke_rounded_rect(rect, radius, border, 1.0);
+    r.fill_rounded_rect(
+        Rect::new(x + radius * 0.8, y, (w - radius * 1.6).max(0.0), 1.0),
+        0.5,
+        alpha(hex(0xffffff), 0.16),
+    );
 }
 
-fn mix(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
-    [
-        a[0] * (1.0 - t) + b[0] * t,
-        a[1] * (1.0 - t) + b[1] * t,
-        a[2] * (1.0 - t) + b[2] * t,
-        a[3],
-    ]
+/// Recessed dark-glass well (board columns, inspector, callout).
+fn glass_well(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32) {
+    let rect = Rect::new(x, y, w, h);
+    r.fill_rounded_rect(rect, radius, alpha(hex(0x060b12), 0.30));
+    r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.12), 1.0);
+    r.fill_rounded_rect(
+        Rect::new(
+            x + radius * 0.8,
+            y + h - 1.0,
+            (w - radius * 1.6).max(0.0),
+            1.0,
+        ),
+        0.5,
+        alpha(hex(0xffffff), 0.06),
+    );
 }
 
-/// Polished chrome pill: five-stop matcap-inspired vertical ramp, bright
-/// horizon line, and faint cyan/rose rim glints. Dark text for WCAG contrast.
+/// Bright frosted-glass pill: icy vertical ramp, horizon glint, prismatic rim.
 fn chrome_pill(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, label: &str, font_size: f32) {
     let rect = Rect::new(x, y, w, h);
     let radius = h * 0.5;
-    r.fill_rounded_rect(rect, radius, hex(0x4e5c69));
+    r.fill_rounded_rect(rect, radius, hex(0x6d8195));
     // Sky / horizon light.
     r.fill_rounded_rect(
         Rect::new(x + 1.0, y + 1.0, w - 2.0, (h - 2.0) * 0.58),
         (radius - 1.0).max(1.0),
-        hex(0xb4c4d3),
+        hex(0xc9deee),
     );
     // Compressed specular highlight.
     r.fill_rounded_rect(
         Rect::new(x + 6.0, y + 2.0, w - 12.0, (h * 0.26).clamp(4.0, h - 8.0)),
         (h * 0.13).max(2.0),
-        alpha(hex(0xf6fbff), 0.88),
+        alpha(hex(0xf8fcff), 0.9),
     );
     // Dark horizon band and bright glint.
     r.fill_rounded_rect(
         Rect::new(x + 4.0, y + h * 0.56, w - 8.0, 1.5),
         0.75,
-        alpha(hex(0x27313b), 0.6),
+        alpha(hex(0x27313b), 0.5),
     );
     r.fill_rounded_rect(
         Rect::new(x + h * 0.55, y + h * 0.47, (w - h * 1.1).max(2.0), 1.5),
         0.75,
-        alpha(hex(0xffffff), 0.9),
+        alpha(hex(0xffffff), 0.92),
     );
-    // Iridescent rim hints.
+    // Prismatic rim hints.
     r.fill_rounded_rect(
         Rect::new(x + 3.0, y + h * 0.6, 2.5, h * 0.22),
         1.25,
-        alpha(hex(0xffb4d6), 0.7),
+        alpha(hex(0xffb4d6), 0.75),
     );
     r.fill_rounded_rect(
         Rect::new(x + w - 5.5, y + h * 0.2, 2.5, h * 0.22),
         1.25,
-        alpha(hex(0xa9e4ff), 0.7),
+        alpha(hex(0xa9e4ff), 0.75),
     );
-    r.stroke_rounded_rect(rect, radius, alpha(hex(0xf0f7ff), 0.55), 1.0);
+    r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.6), 1.0);
     r.stroke_rounded_rect(
         Rect::new(x + 1.5, y + 1.5, w - 3.0, h - 3.0),
         (radius - 1.5).max(1.0),
-        alpha(hex(0x1b232c), 0.35),
+        alpha(hex(0x1b232c), 0.28),
         1.0,
     );
 
@@ -273,28 +334,28 @@ fn chrome_pill(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, label: &str
 fn chrome_mark(r: &mut dyn Renderer, x: f32, y: f32, size: f32, glyph: &str) {
     let rect = Rect::new(x, y, size, size);
     let radius = size * 0.3;
-    r.fill_rounded_rect(rect, radius, hex(0x4e5c69));
+    r.fill_rounded_rect(rect, radius, hex(0x6d8195));
     r.fill_rounded_rect(
         Rect::new(x + 1.0, y + 1.0, size - 2.0, (size - 2.0) * 0.58),
         radius - 1.0,
-        hex(0xb4c4d3),
+        hex(0xc9deee),
     );
     r.fill_rounded_rect(
         Rect::new(x + 4.0, y + 2.5, size - 8.0, (size * 0.26).max(4.0)),
         size * 0.12,
-        alpha(hex(0xf6fbff), 0.88),
+        alpha(hex(0xf8fcff), 0.9),
     );
     r.fill_rounded_rect(
         Rect::new(x + 3.0, y + size * 0.56, size - 6.0, 1.5),
         0.75,
-        alpha(hex(0x27313b), 0.6),
+        alpha(hex(0x27313b), 0.5),
     );
     r.fill_rounded_rect(
         Rect::new(x + 3.0, y + size * 0.62, 2.5, size * 0.22),
         1.25,
-        alpha(hex(0xffb4d6), 0.7),
+        alpha(hex(0xffb4d6), 0.75),
     );
-    r.stroke_rounded_rect(rect, radius, alpha(hex(0xf0f7ff), 0.55), 1.0);
+    r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.6), 1.0);
     let tw = text_width(glyph, 15.0, true);
     view_at(
         r,
@@ -378,12 +439,14 @@ fn svg_icon(r: &mut dyn Renderer, body: &str, x: f32, y: f32, size: f32, color: 
     r.draw_svg_with_offset(&svg, Rect::new(x, y, size, size), 0.0);
 }
 
+const ICON_GEAR: &str = r#"<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7V20a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>"#;
 const ICON_BRANCH: &str = r#"<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>"#;
 const ICON_ISSUE: &str = r#"<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/>"#;
 const ICON_USAGE: &str =
     r#"<path d="M4 20V11"/><path d="M10 20V5"/><path d="M16 20v-7"/><path d="M21 20H3"/>"#;
-const ICON_GEAR: &str = r#"<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7V20a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>"#;
 const ICON_IMAGE: &str = r#"<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 15-4.5-4.5L9 18"/><path d="m13 14-2-2-5 5"/>"#;
+const ICON_SHIELD: &str = r#"<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/>"#;
+const ICON_MOON: &str = r#"<path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"/>"#;
 
 // ============================================================================
 // Top bar
@@ -400,7 +463,7 @@ fn draw_topbar(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     view_at(
         r,
         t(
-            "Liquid-metal control layer for building, reviewing, and shipping.",
+            "Liquid-glass control layer for building, reviewing, and shipping.",
             12.0,
             hex(MUTED),
         ),
@@ -417,8 +480,8 @@ fn draw_topbar(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
         let cw = tw + 32.0;
         cx -= cw;
         let chip = Rect::new(cx, y + (h - 28.0) * 0.5, cw, 28.0);
-        r.fill_rounded_rect(chip, 14.0, alpha(hex(0x0b1016), 0.85));
-        r.stroke_rounded_rect(chip, 14.0, alpha(hex(0x6b7d8f), 0.55), 1.0);
+        r.fill_rounded_rect(chip, 14.0, alpha(hex(0x05090f), 0.55));
+        r.stroke_rounded_rect(chip, 14.0, alpha(hex(0xffffff), 0.16), 1.0);
         r.fill_rounded_rect(Rect::new(cx + 11.0, chip.y + 11.0, 6.0, 6.0), 3.0, color);
         view_at(
             r,
@@ -430,7 +493,7 @@ fn draw_topbar(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
 }
 
 // ============================================================================
-// Left column: Inbox + bottom-left dock
+// Left column: Inbox + bottom-left utility dock
 // ============================================================================
 
 fn draw_inbox(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
@@ -438,9 +501,9 @@ fn draw_inbox(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     let iw = w - 36.0;
     section_title(r, ix, y + 20.0, "Inbox", "Threads and agent runs");
 
-    // Search field (solid dark well).
+    // Search field (dark glass well).
     let search_y = y + 78.0;
-    card(r, ix, search_y, iw, 38.0, 12.0, hex(0x0c1116));
+    glass_well(r, ix, search_y, iw, 38.0, 12.0);
     view_at(
         r,
         icon("search", 15.0, hex(MUTED)),
@@ -509,119 +572,134 @@ fn draw_inbox(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
             updated_label: "1d".into(),
             unread: false,
         },
-        SessionEntry {
-            id: "s9".into(),
-            title: "Settings cleanup".into(),
-            status: SessionStatus::Idle,
-            updated_label: "2d".into(),
-            unread: false,
-        },
     ];
     let list_y = y + 128.0;
-    let list_h = 16.0 + 9.0 * 56.0 + 8.0 * 6.0;
+    let list_h = 16.0 + 8.0 * 56.0 + 7.0 * 6.0;
     view_at(
         r,
         SessionList::new(entries).selected("s1"),
         Rect::new(ix, list_y, iw, list_h),
     );
 
-    // Shortcut hint above the dock.
-    view_at(
-        r,
-        t("Enter send  ·  /plan  ·  @files", 11.5, hex(DIM)),
-        Rect::new(ix, y + h - 18.0 - 60.0 - 24.0, iw, 15.0),
-    );
-
-    draw_dock(r, ix, y + h - 18.0 - 60.0, iw, 60.0);
+    draw_dock(r, ix, y + h - 18.0 - 174.0, iw, 174.0);
 }
 
-/// Bottom-left dock fused onto the inbox frame: settings, git branch, issues,
-/// usage/telemetry, and dark/light theme toggle.
+/// Bottom-left utility dock. One uniform glass surface; every row keeps its
+/// icon and label together on the same surface, with values aligned right.
 fn draw_dock(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     let rect = Rect::new(x, y, w, h);
-    // Fused metal dock surface with the same horizon language as the frames.
-    r.fill_rounded_rect(rect, 16.0, hex(0x111821));
+    r.fill_rounded_rect(rect, 16.0, alpha(hex(0x0b131d), 0.74));
     r.fill_rounded_rect(
-        Rect::new(x + 1.0, y + 1.0, w - 2.0, 26.0),
+        Rect::new(x + 1.0, y + 1.0, w - 2.0, 20.0),
         15.0,
-        alpha(hex(0x7f95ab), 0.26),
+        alpha(hex(0xffffff), 0.045),
     );
     r.fill_rounded_rect(
-        Rect::new(x + 10.0, y + 26.0, w - 20.0, 1.2),
+        Rect::new(x + 16.0, y, w - 32.0, 1.2),
         0.6,
-        alpha(hex(0xe9f2fb), 0.22),
+        alpha(hex(0xffffff), 0.40),
     );
-    r.stroke_rounded_rect(rect, 16.0, alpha(hex(0x5f7387), 0.9), 1.1);
-    r.stroke_rounded_rect(
-        Rect::new(x + 1.4, y + 1.4, w - 2.8, h - 2.8),
-        14.8,
-        alpha(hex(0xdfeaf5), 0.12),
-        1.0,
+    r.fill_rounded_rect(
+        Rect::new(x + 22.0, y, 50.0, 1.4),
+        0.7,
+        alpha(hex(0x7dd3fc), 0.5),
     );
+    r.stroke_rounded_rect(rect, 16.0, alpha(hex(0xffffff), 0.14), 1.0);
 
-    let slots = 5.0;
-    let slot_w = (w - 8.0) / slots;
-    let icon_y = y + 8.0;
-    let label_y = y + 37.0;
-    let label_color = hex(0xd3dfea);
+    let row_h = 30.0;
+    let row_gap = 2.0;
+    let mut ry = y + 8.0;
+    let icon_x = x + 14.0;
+    let label_x = x + 40.0;
+    let right = x + w - 14.0;
 
     // 1. Settings
-    let s1x = x + 4.0 + slot_w * 0.5;
-    svg_icon(r, ICON_GEAR, s1x - 8.5, icon_y, 17.0, hex(0xc8d7e5));
-    centered_label(r, "Settings", s1x, label_y, 10.0, label_color);
-
-    // 2. Git branch
-    let s2x = x + 4.0 + slot_w * 1.5;
-    svg_icon(r, ICON_BRANCH, s2x - 8.5, icon_y, 17.0, hex(GREEN));
-    centered_label(r, "main", s2x, label_y, 10.0, label_color);
-
-    // 3. Issues with count badge
-    let s3x = x + 4.0 + slot_w * 2.5;
-    svg_icon(r, ICON_ISSUE, s3x - 10.0, icon_y + 1.0, 15.0, hex(GOLD));
-    r.fill_rounded_rect(
-        Rect::new(s3x + 1.0, icon_y - 4.0, 14.0, 14.0),
-        7.0,
-        hex(0x111821),
-    );
-    r.fill_rounded_rect(
-        Rect::new(s3x + 2.0, icon_y - 3.0, 12.0, 12.0),
-        6.0,
-        hex(GOLD),
-    );
+    svg_icon(r, ICON_GEAR, icon_x, ry + 7.0, 16.0, hex(0xc8d7e5));
+    row_label(r, "Settings", label_x, ry, row_h, 11.5, hex(TEXT));
     view_at(
         r,
-        strong("3", 9.0, hex(0x0a0f14)),
-        Rect::new(s3x + 5.6, icon_y - 0.5, 8.0, 11.0),
+        icon("chevron-right", 12.0, hex(DIM)),
+        Rect::new(right - 12.0, ry + 9.0, 12.0, 12.0),
     );
-    centered_label(r, "Issues", s3x, label_y, 10.0, label_color);
+    ry += row_h + row_gap;
 
-    // 4. Usage / telemetry
-    let s4x = x + 4.0 + slot_w * 3.5;
-    svg_icon(r, ICON_USAGE, s4x - 8.5, icon_y, 17.0, hex(ACCENT));
-    centered_label(r, "Usage 72%", s4x, label_y, 9.5, label_color);
+    // 2. Git branch with working-tree status
+    svg_icon(r, ICON_BRANCH, icon_x, ry + 7.0, 16.0, hex(GREEN));
+    row_label(r, "main", label_x, ry, row_h, 11.5, hex(TEXT));
+    let clean_w = text_width("clean", 10.5, false);
+    view_at(
+        r,
+        t("clean", 10.5, hex(GREEN)),
+        Rect::new(right - clean_w, ry + 8.5, clean_w + 2.0, 14.0),
+    );
+    ry += row_h + row_gap;
+
+    // 3. Issues with count badge
+    svg_icon(r, ICON_ISSUE, icon_x, ry + 7.0, 16.0, hex(GOLD));
+    row_label(r, "Issues", label_x, ry, row_h, 11.5, hex(TEXT));
+    let badge = Rect::new(right - 24.0, ry + 6.0, 24.0, 18.0);
+    r.fill_rounded_rect(badge, 9.0, alpha(hex(GOLD), 0.18));
+    r.stroke_rounded_rect(badge, 9.0, alpha(hex(GOLD), 0.55), 1.0);
+    let bw = text_width("3", 10.5, false);
+    view_at(
+        r,
+        strong("3", 10.5, hex(GOLD)),
+        Rect::new(badge.x + (24.0 - bw) * 0.5, ry + 9.0, bw + 2.0, 13.0),
+    );
+    ry += row_h + row_gap;
+
+    // 4. Usage / telemetry with inline meter and value
+    svg_icon(r, ICON_USAGE, icon_x, ry + 7.0, 16.0, hex(ACCENT));
+    row_label(r, "Usage", label_x, ry, row_h, 11.5, hex(TEXT));
+    let pct_w = text_width("72%", 10.5, false);
+    view_at(
+        r,
+        t("72%", 10.5, hex(MUTED)),
+        Rect::new(right - pct_w, ry + 8.5, pct_w + 2.0, 14.0),
+    );
+    let bar_w = 54.0;
+    let bar_x = right - pct_w - 8.0 - bar_w;
+    r.fill_rounded_rect(
+        Rect::new(bar_x, ry + 13.5, bar_w, 5.0),
+        2.5,
+        alpha(hex(0xffffff), 0.12),
+    );
+    r.fill_rounded_rect(
+        Rect::new(bar_x, ry + 13.5, bar_w * 0.72, 5.0),
+        2.5,
+        hex(ACCENT),
+    );
+    ry += row_h + row_gap;
 
     // 5. Dark / light mode toggle
-    let s5x = x + 4.0 + slot_w * 4.5;
-    draw_theme_toggle(r, s5x - 15.0, icon_y + 1.0, 30.0, 15.0);
-    centered_label(r, "Theme", s5x, label_y, 10.0, label_color);
+    svg_icon(r, ICON_MOON, icon_x, ry + 7.0, 16.0, hex(ACCENT));
+    row_label(r, "Theme", label_x, ry, row_h, 11.5, hex(TEXT));
+    draw_theme_toggle(r, right - 32.0, ry + 7.0, 32.0, 16.0);
 }
 
-fn centered_label(r: &mut dyn Renderer, text: &str, cx: f32, y: f32, size: f32, color: [f32; 4]) {
-    let tw = text_width(text, size, false);
+fn row_label(
+    r: &mut dyn Renderer,
+    text: &str,
+    x: f32,
+    row_y: f32,
+    row_h: f32,
+    size: f32,
+    color: [f32; 4],
+) {
     view_at(
         r,
         t(text, size, color),
-        Rect::new(cx - tw * 0.5, y, tw + 2.0, size * 1.35),
+        Rect::new(x, row_y + (row_h - size * 1.2) * 0.5, 160.0, size * 1.3),
     );
 }
 
 /// Mini sun/moon switch showing the active dark mode (knob on the moon side).
 fn draw_theme_toggle(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     let rect = Rect::new(x, y, w, h);
-    r.fill_rounded_rect(rect, h * 0.5, alpha(hex(0x0a0f14), 0.9));
+    r.fill_rounded_rect(rect, h * 0.5, alpha(hex(0x05090f), 0.75));
     r.stroke_rounded_rect(rect, h * 0.5, alpha(hex(ACCENT), 0.55), 1.0);
     // Sun hint on the left.
-    let sun = Rect::new(x + 4.0, y + h * 0.5 - 3.0, 6.0, 6.0);
+    let sun = Rect::new(x + 4.5, y + h * 0.5 - 3.0, 6.0, 6.0);
     r.fill_rounded_rect(sun, 3.0, alpha(hex(GOLD), 0.85));
     // Moon-side knob (dark mode active).
     let knob = Rect::new(x + w - h + 1.5, y + 1.5, h - 3.0, h - 3.0);
@@ -634,7 +712,7 @@ fn draw_theme_toggle(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
 }
 
 // ============================================================================
-// Center column: conversation, toolbar, composer
+// Center column: conversation, composer with integrated controls
 // ============================================================================
 
 fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
@@ -655,12 +733,12 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     r.fill_rounded_rect(
         Rect::new(share_x, share_y, share_w, 30.0),
         15.0,
-        hex(0x161d25),
+        alpha(hex(0x0b131d), 0.55),
     );
     r.stroke_rounded_rect(
         Rect::new(share_x, share_y, share_w, 30.0),
         15.0,
-        alpha(hex(0x5a6b7c), 0.8),
+        alpha(hex(0xffffff), 0.16),
         1.0,
     );
     let share_tw = text_width("Share", 12.0, false);
@@ -684,17 +762,14 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
         12.0,
     );
 
-    // Toolbar: model/provider selector on the left, comfort toggle on the right.
-    draw_chat_toolbar(r, ix, y + 84.0, iw);
-
-    // 1. User message (right aligned bubble).
-    let mut ty = y + 134.0;
+    // 1. User message (right aligned glass bubble).
+    let mut ty = y + 92.0;
     let user_w = 520.0;
     let user_x = ix + iw - user_w;
     let user_h = 60.0;
     let user_bubble = Rect::new(user_x, ty, user_w, user_h);
-    r.fill_rounded_rect(user_bubble, 16.0, hex(0x1a2836));
-    r.stroke_rounded_rect(user_bubble, 16.0, alpha(hex(0x5e7d99), 0.85), 1.0);
+    r.fill_rounded_rect(user_bubble, 16.0, alpha(hex(0x7fb2e8), 0.14));
+    r.stroke_rounded_rect(user_bubble, 16.0, alpha(hex(0xbfdcf2), 0.42), 1.0);
     view_at(
         r,
         t("You", 11.0, hex(MUTED)),
@@ -712,7 +787,7 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     ty += user_h + 14.0;
 
     // 2. Assistant identity row + message bubble.
-    r.fill_rounded_rect(Rect::new(ix, ty + 1.0, 18.0, 18.0), 9.0, hex(0x5f7387));
+    r.fill_rounded_rect(Rect::new(ix, ty + 1.0, 18.0, 18.0), 9.0, hex(0x7b8fa3));
     r.fill_rounded_rect(
         Rect::new(ix + 4.0, ty + 4.0, 10.0, 6.0),
         3.0,
@@ -733,8 +808,8 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     ty += 20.0 + 8.0;
 
     let agent_bubble = Rect::new(ix, ty, iw, 42.0);
-    r.fill_rounded_rect(agent_bubble, 14.0, hex(0x161e27));
-    r.stroke_rounded_rect(agent_bubble, 14.0, alpha(hex(0x44566a), 0.8), 1.0);
+    r.fill_rounded_rect(agent_bubble, 14.0, alpha(hex(0xffffff), 0.055));
+    r.stroke_rounded_rect(agent_bubble, 14.0, alpha(hex(0xffffff), 0.13), 1.0);
     view_at(
         r,
         t(
@@ -787,17 +862,22 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
         Rect::new(ix + 16.0, ty + 12.0, follow_w - 32.0, 18.0),
     );
 
-    // Composer (metal control layer, pinned to panel bottom).
+    // Composer (glass control layer pinned to panel bottom).
     let composer_h = 114.0;
     let composer_y = y + h - composer_h - 20.0;
     let composer = Rect::new(ix, composer_y, iw, composer_h);
-    r.fill_rounded_rect(composer, 18.0, hex(0x151d26));
+    r.fill_rounded_rect(composer, 18.0, alpha(hex(0x0e1620), 0.80));
     r.fill_rounded_rect(
-        Rect::new(ix + 1.0, composer_y + 1.0, iw - 2.0, 24.0),
+        Rect::new(ix + 1.0, composer_y + 1.0, iw - 2.0, 26.0),
         17.0,
-        alpha(hex(0x9db2c6), 0.10),
+        alpha(hex(0xffffff), 0.055),
     );
-    r.stroke_rounded_rect(composer, 18.0, alpha(hex(0x4d6073), 0.9), 1.2);
+    r.fill_rounded_rect(
+        Rect::new(ix + 20.0, composer_y, iw - 40.0, 1.2),
+        0.6,
+        alpha(hex(0xffffff), 0.36),
+    );
+    r.stroke_rounded_rect(composer, 18.0, alpha(hex(0xffffff), 0.16), 1.0);
     view_at(
         r,
         t(
@@ -816,15 +896,15 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     let meta_w = text_width(file_meta, 10.5, false);
     let chip_w = 6.0 + 22.0 + 8.0 + name_w + 6.0 + meta_w + 6.0 + 14.0 + 8.0;
     let chip = Rect::new(ix + 16.0, att_y, chip_w, 30.0);
-    r.fill_rounded_rect(chip, 10.0, hex(0x10171f));
-    r.stroke_rounded_rect(chip, 10.0, alpha(hex(0x566b80), 0.8), 1.0);
+    r.fill_rounded_rect(chip, 10.0, alpha(hex(0x05090f), 0.5));
+    r.stroke_rounded_rect(chip, 10.0, alpha(hex(0xffffff), 0.15), 1.0);
     // Thumbnail tile with image glyph.
     let thumb = Rect::new(chip.x + 6.0, att_y + 4.0, 22.0, 22.0);
-    r.fill_rounded_rect(thumb, 5.0, hex(0x243544));
+    r.fill_rounded_rect(thumb, 5.0, alpha(hex(0x6e94b3), 0.45));
     r.fill_rounded_rect(
         Rect::new(thumb.x + 1.0, thumb.y + 1.0, thumb.width - 2.0, 10.0),
         4.0,
-        alpha(hex(0x6e94b3), 0.45),
+        alpha(hex(0xcfe4fb), 0.40),
     );
     svg_icon(
         r,
@@ -864,8 +944,8 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     let attach_w = 12.0 + 14.0 + 6.0 + attach_tw + 12.0;
     let attach_x = chip.x + chip_w + 8.0;
     let attach = Rect::new(attach_x, att_y, attach_w, 30.0);
-    r.fill_rounded_rect(attach, 10.0, hex(0x10171f));
-    r.stroke_rounded_rect(attach, 10.0, alpha(hex(0x6a7f93), 0.85), 1.0);
+    r.fill_rounded_rect(attach, 10.0, alpha(hex(0x05090f), 0.5));
+    r.stroke_rounded_rect(attach, 10.0, alpha(hex(0xffffff), 0.15), 1.0);
     svg_icon(
         r,
         ICON_IMAGE,
@@ -880,157 +960,119 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
         Rect::new(attach_x + 32.0, att_y + 7.5, attach_tw + 2.0, 15.0),
     );
 
-    // Bottom row: context chips on the left, chrome Send CTA on the right.
-    let chip_y = composer_y + 76.0;
-    let mut ax = ix + 20.0;
-    for label in ["@ file", "/ plan"] {
-        let tw = text_width(label, 11.5, false);
-        let cw = tw + 22.0;
-        r.fill_rounded_rect(Rect::new(ax, chip_y, cw, 28.0), 14.0, hex(0x0e141a));
-        r.stroke_rounded_rect(
-            Rect::new(ax, chip_y, cw, 28.0),
-            14.0,
-            alpha(hex(0x5b6c7d), 0.7),
-            1.0,
-        );
-        view_at(
-            r,
-            t(label, 11.5, hex(0xd7e3ee)),
-            Rect::new(ax + 11.0, chip_y + 6.5, tw + 2.0, 15.0),
-        );
-        ax += cw + 8.0;
-    }
-
+    // Footer row incorporated into the composer: model/service selector and
+    // policy toggle on the left, send button on the right.
+    let footer_y = composer_y + 74.0;
     let send_w = 96.0;
     let send_x = ix + iw - 16.0 - send_w;
-    chrome_pill(r, send_x, composer_y + 72.0, send_w, 34.0, "Send", 13.0);
+    let model_end = draw_model_selector(r, ix + 16.0, footer_y);
+
+    let mut policy_font = 10.5_f32;
+    while policy_font > 9.0 && send_x - 10.0 - policy_group_width(policy_font) < model_end + 12.0 {
+        policy_font -= 0.5;
+    }
+    let pgw = policy_group_width(policy_font);
+    draw_policy_group(r, send_x - 10.0 - pgw, footer_y, policy_font);
+
+    chrome_pill(r, send_x, footer_y, send_w, 32.0, "Send", 13.0);
 }
 
-/// Model/provider chip on the left and the three-state comfort toggle on the
-/// right, sharing one toolbar row under the chat header.
-fn draw_chat_toolbar(r: &mut dyn Renderer, x: f32, y: f32, w: f32) {
-    let model_name = "CVKG Forge 2";
-    let provider_name = "CVKG Cloud";
-    let model_size = 11.5;
-    let label_size = 10.0;
-
-    let w_model_label = text_width("Model", label_size, false);
-    let w_model = text_width(model_name, model_size, true);
-    let w_prov_label = text_width("Provider", label_size, false);
-    let w_prov = text_width(provider_name, model_size, false);
-    let chip_w = 11.0
-        + 14.0
+fn model_selector_width() -> f32 {
+    14.0 + 6.0
+        + text_width("CVKG Forge 2", 12.0, true)
+        + 5.0
+        + text_width("· CVKG Cloud", 11.5, false)
         + 6.0
-        + w_model_label
-        + 5.0
-        + w_model
-        + 8.0
-        + w_prov_label
-        + 5.0
-        + w_prov
-        + 14.0
-        + 10.0;
+        + 11.0
+}
 
-    // Model / provider chip.
-    let chip = Rect::new(x, y, chip_w, 34.0);
-    r.fill_rounded_rect(chip, 11.0, hex(0x10171f));
-    r.stroke_rounded_rect(chip, 11.0, alpha(hex(0x4a5d70), 0.9), 1.0);
+/// Inline model + service selector (no boxed chip, sits in the composer bar).
+fn draw_model_selector(r: &mut dyn Renderer, x: f32, y: f32) -> f32 {
+    let name = MODEL_NAME;
+    let service = SERVICE_NAME;
+    let name_size = 12.0;
+    let service_size = 11.5;
+    let text_y = y + (32.0 - name_size * 1.2) * 0.5;
+
     view_at(
         r,
         icon("sparkles", 14.0, hex(ACCENT)),
-        Rect::new(x + 11.0, y + 10.0, 14.0, 14.0),
+        Rect::new(x, y + 9.0, 14.0, 14.0),
     );
-    let mut tx = x + 11.0 + 14.0 + 6.0;
-    let top = y + (34.0 - model_size * 1.25) * 0.5;
+    let mut tx = x + 14.0 + 6.0;
+    let nw = text_width(name, name_size, true);
     view_at(
         r,
-        t("Model", label_size, hex(MUTED)),
-        Rect::new(tx, y + 10.0, w_model_label + 2.0, 14.0),
+        strong(name, name_size, hex(TEXT)),
+        Rect::new(tx, text_y, nw + 2.0, 16.0),
     );
-    tx += w_model_label + 5.0;
+    tx += nw + 5.0;
+    let sw = text_width(service, service_size, false);
     view_at(
         r,
-        strong(model_name, model_size, hex(TEXT)),
-        Rect::new(tx, top, w_model + 2.0, 16.0),
+        t("·", service_size, hex(DIM)),
+        Rect::new(tx, y + (32.0 - service_size * 1.2) * 0.5, 8.0, 15.0),
     );
-    tx += w_model + 8.0;
+    tx += 7.0;
     view_at(
         r,
-        t("Provider", label_size, hex(MUTED)),
-        Rect::new(tx, y + 10.0, w_prov_label + 2.0, 14.0),
+        t(service, service_size, hex(MUTED)),
+        Rect::new(tx, y + (32.0 - service_size * 1.2) * 0.5, sw + 2.0, 15.0),
     );
-    tx += w_prov_label + 5.0;
+    tx += sw + 6.0;
     view_at(
         r,
-        t(provider_name, model_size, hex(TEXT)),
-        Rect::new(tx, top, w_prov + 2.0, 16.0),
+        icon("chevron-down", 11.0, hex(MUTED)),
+        Rect::new(tx, y + 10.5, 11.0, 11.0),
     );
-    view_at(
-        r,
-        icon("chevron-down", 12.0, hex(MUTED)),
-        Rect::new(x + chip_w - 22.0, y + 11.0, 12.0, 12.0),
-    );
+    model_selector_width()
+}
 
-    // Comfort / autonomy segmented control, right aligned.
-    let seg_font = 10.5;
-    let seg_pad = 10.0;
-    let seg_widths: Vec<f32> = COMFORT_OPTIONS
+fn policy_group_width(font: f32) -> f32 {
+    let segs: f32 = COMFORT_OPTIONS
         .iter()
-        .map(|label| text_width(label, seg_font, false) + seg_pad * 2.0)
-        .collect();
-    let seg_total: f32 = seg_widths.iter().sum::<f32>() + 6.0;
-    let policy_w = 13.0 + 5.0 + text_width("Policy", 11.0, false);
-    let group_x = x + w - seg_total;
-    let policy_x = group_x - 10.0 - policy_w;
+        .map(|label| text_width(label, font, false) + 20.0)
+        .sum();
+    13.0 + 6.0 + segs + 6.0
+}
 
-    view_at(
-        r,
-        icon("shield", 13.0, hex(MUTED)),
-        Rect::new(policy_x, y + 10.5, 13.0, 13.0),
-    );
-    view_at(
-        r,
-        t("Policy", 11.0, hex(MUTED)),
-        Rect::new(policy_x + 18.0, y + 10.0, 60.0, 14.0),
-    );
+/// Shield icon + three-state comfort toggle: Review All, Review only
+/// Destructive Commands, Autopilot.
+fn draw_policy_group(r: &mut dyn Renderer, x: f32, y: f32, font: f32) {
+    svg_icon(r, ICON_SHIELD, x, y + 9.5, 13.0, hex(MUTED));
+    let seg_x = x + 19.0;
+    let seg_w: f32 = COMFORT_OPTIONS
+        .iter()
+        .map(|label| text_width(label, font, false) + 20.0)
+        .sum::<f32>()
+        + 6.0;
+    let container = Rect::new(seg_x, y, seg_w, 32.0);
+    r.fill_rounded_rect(container, 10.0, alpha(hex(0x05090f), 0.55));
+    r.stroke_rounded_rect(container, 10.0, alpha(hex(0xffffff), 0.14), 1.0);
 
-    let seg_rect = Rect::new(group_x, y, seg_total, 34.0);
-    r.fill_rounded_rect(seg_rect, 11.0, hex(0x0e141a));
-    r.stroke_rounded_rect(seg_rect, 11.0, alpha(hex(0x4a5d70), 0.9), 1.0);
-    let mut sx = group_x + 3.0;
+    let mut sx = seg_x + 3.0;
     for (i, label) in COMFORT_OPTIONS.iter().enumerate() {
-        let sw = seg_widths[i];
-        let seg = Rect::new(sx, y + 3.0, sw, 28.0);
-        let selected = i == COMFORT_SELECTED;
-        if selected {
-            r.fill_rounded_rect(seg, 8.0, hex(ACCENT));
+        let sw = text_width(label, font, false) + 20.0;
+        let seg = Rect::new(sx, y + 3.0, sw, 26.0);
+        let tw = text_width(label, font, false);
+        let text_y = seg.y + (26.0 - font * 1.2) * 0.5;
+        if i == COMFORT_SELECTED {
+            r.fill_rounded_rect(seg, 8.0, alpha(hex(ACCENT), 0.96));
             r.fill_rounded_rect(
-                Rect::new(seg.x + 1.0, seg.y + 1.0, seg.width - 2.0, 11.0),
+                Rect::new(seg.x + 1.0, seg.y + 1.0, seg.width - 2.0, 10.0),
                 7.0,
                 alpha(hex(0xffffff), 0.45),
             );
-            let tw = text_width(label, seg_font, false);
             view_at(
                 r,
-                strong(*label, seg_font, hex(0x0a0f14)),
-                Rect::new(
-                    seg.x + (sw - tw) * 0.5,
-                    seg.y + (28.0 - seg_font * 1.2) * 0.5,
-                    tw + 2.0,
-                    14.0,
-                ),
+                strong(*label, font, hex(0x0a0f14)),
+                Rect::new(seg.x + (sw - tw) * 0.5, text_y, tw + 2.0, 14.0),
             );
         } else {
-            let tw = text_width(label, seg_font, false);
             view_at(
                 r,
-                t(*label, seg_font, hex(0xc2d0dd)),
-                Rect::new(
-                    seg.x + (sw - tw) * 0.5,
-                    seg.y + (28.0 - seg_font * 1.2) * 0.5,
-                    tw + 2.0,
-                    14.0,
-                ),
+                t(*label, font, hex(0xc2d0dd)),
+                Rect::new(seg.x + (sw - tw) * 0.5, text_y, tw + 2.0, 14.0),
             );
         }
         sx += sw;
@@ -1038,60 +1080,24 @@ fn draw_chat_toolbar(r: &mut dyn Renderer, x: f32, y: f32, w: f32) {
 }
 
 // ============================================================================
-// Right column: fused plan surface (workflow chain + board + inspector)
+// Right column: kanban board + selected task inspector
 // ============================================================================
 
 fn draw_board(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     let ix = x + 18.0;
     let iw = w - 36.0;
-    section_title(
-        r,
-        ix,
-        y + 20.0,
-        "Plan",
-        "Workflow, board, and owners in one place",
-    );
+    section_title(r, ix, y + 20.0, "Plan", "Kanban board and selected task");
 
-    // Compact workflow chain replaces the separate orchestration lane.
-    let chain_y = y + 82.0;
-    let chain_h = 58.0;
-    let chain_gap = 8.0;
-    let tile_w = (iw - chain_gap * 3.0) / 4.0;
-    let stages = [
-        ("Plan", "Planner · done", "✓", hex(GREEN), false),
-        ("Build", "Builder · running", "2", hex(ACCENT), true),
-        ("Review", "Reviewer · queued", "3", hex(GOLD), false),
-        ("Ship", "Release · queued", "4", hex(DIM), false),
-    ];
-    for (i, (title, owner, badge, color, running)) in stages.into_iter().enumerate() {
-        let tx = ix + i as f32 * (tile_w + chain_gap);
-        if i > 0 {
-            r.fill_rounded_rect(
-                Rect::new(
-                    tx - chain_gap,
-                    chain_y + chain_h * 0.5 - 0.75,
-                    chain_gap,
-                    1.5,
-                ),
-                0.75,
-                alpha(hex(0x66798b), 0.7),
-            );
-        }
-        chain_tile(
-            r, tx, chain_y, tile_w, chain_h, title, owner, badge, color, running,
-        );
-    }
-
-    // Kanban board: task columns only, so it no longer repeats the workflow.
+    // Kanban board only: the workflow stages are not repeated as separate rows.
     let columns = [
         ("Todo", hex(0x9cc4e8), "2"),
-        ("Doing", hex(ACCENT), "2"),
+        ("Doing", hex(ACCENT), "3"),
         ("Review", hex(GOLD), "2"),
     ];
     let gap = 10.0;
     let col_w = (iw - gap * 2.0) / 3.0;
-    let col_y = y + 154.0;
-    let col_h = 212.0;
+    let col_y = y + 84.0;
+    let col_h = 316.0;
     type BoardCard = (
         &'static str,
         &'static str,
@@ -1125,6 +1131,13 @@ fn draw_board(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
                 hex(ACCENT),
                 "BU",
             ),
+            (
+                "Activity strip",
+                "Unread + warnings",
+                "Live",
+                hex(ACCENT),
+                "BU",
+            ),
         ],
         &[
             ("Narrow layout", "320px column check", "QA", hex(GOLD), "RE"),
@@ -1134,13 +1147,7 @@ fn draw_board(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
 
     for (i, (name, color, count)) in columns.iter().enumerate() {
         let cx = ix + i as f32 * (col_w + gap);
-        r.fill_rounded_rect(Rect::new(cx, col_y, col_w, col_h), 14.0, hex(WELL));
-        r.stroke_rounded_rect(
-            Rect::new(cx, col_y, col_w, col_h),
-            14.0,
-            alpha(hex(0x34414f), 0.85),
-            1.0,
-        );
+        glass_well(r, cx, col_y, col_w, col_h, 14.0);
         r.fill_rounded_rect(Rect::new(cx + 12.0, col_y + 15.0, 7.0, 7.0), 3.5, *color);
         view_at(
             r,
@@ -1174,15 +1181,15 @@ fn draw_board(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     }
 
     // "Waiting on you" callout tells the user the next action.
-    let callout_y = y + 380.0;
+    let callout_y = y + 416.0;
     let callout_h = 50.0;
     let callout = Rect::new(ix, callout_y, iw, callout_h);
-    r.fill_rounded_rect(callout, 16.0, alpha(hex(GOLD), 0.08));
-    r.stroke_rounded_rect(callout, 16.0, alpha(hex(GOLD), 0.45), 1.0);
+    r.fill_rounded_rect(callout, 16.0, alpha(hex(GOLD), 0.10));
+    r.stroke_rounded_rect(callout, 16.0, alpha(hex(GOLD), 0.48), 1.0);
     view_at(
         r,
         strong("WAITING ON YOU", 11.0, hex(GOLD)),
-        Rect::new(ix + 16.0, callout_y + 10.0, 200.0, 14.0),
+        Rect::new(ix + 16.0, callout_y + 9.0, 200.0, 14.0),
     );
     view_at(
         r,
@@ -1191,86 +1198,17 @@ fn draw_board(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
             12.5,
             hex(TEXT),
         ),
-        Rect::new(ix + 16.0, callout_y + 28.0, iw - 32.0, 32.0),
+        Rect::new(ix + 16.0, callout_y + 26.0, iw - 32.0, 20.0),
     );
 
     // Selected task inspector gives the board detail (with its code preview)
     // without adding another panel.
-    draw_task_inspector(r, ix, y + 444.0, iw, 304.0);
+    draw_task_inspector(r, ix, y + 480.0, iw, 304.0);
 
     view_at(
         r,
         t("Click a card to inspect · drag to re-plan", 12.0, hex(DIM)),
         Rect::new(ix, y + h - 32.0, iw, 15.0),
-    );
-}
-
-fn chain_tile(
-    r: &mut dyn Renderer,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    title: &str,
-    owner: &str,
-    badge: &str,
-    color: [f32; 4],
-    running: bool,
-) {
-    let rect = Rect::new(x, y, w, h);
-    let fill = if running {
-        mix(hex(WELL), hex(ACCENT), 0.10)
-    } else {
-        hex(WELL)
-    };
-    r.fill_rounded_rect(rect, 13.0, fill);
-    r.stroke_rounded_rect(
-        rect,
-        13.0,
-        if running {
-            alpha(hex(ACCENT), 0.7)
-        } else {
-            alpha(hex(0x34414f), 0.85)
-        },
-        if running { 1.2 } else { 1.0 },
-    );
-
-    // Step badge: check for done, number for pending/active.
-    let b = Rect::new(x + 10.0, y + 10.0, 18.0, 18.0);
-    let done = badge == "✓";
-    if done {
-        r.fill_rounded_rect(b, 9.0, color);
-        let tw = text_width("✓", 10.0, true);
-        view_at(
-            r,
-            strong("✓", 10.0, hex(0x0a0f14)),
-            Rect::new(b.x + (18.0 - tw) * 0.5, b.y + 2.0, tw + 2.0, 12.0),
-        );
-    } else {
-        r.fill_rounded_rect(b, 9.0, alpha(color, 0.16));
-        r.stroke_rounded_rect(b, 9.0, alpha(color, 0.7), 1.0);
-        let tw = text_width(badge, 10.0, true);
-        view_at(
-            r,
-            strong(badge, 10.0, color),
-            Rect::new(b.x + (18.0 - tw) * 0.5, b.y + 2.0, tw + 2.0, 12.0),
-        );
-    }
-
-    view_at(
-        r,
-        strong(title, 12.5, hex(TEXT)),
-        Rect::new(x + 34.0, y + 12.0, w - 40.0, 16.0),
-    );
-    let owner_fit = fit_label(owner, 10.0, false, w - 18.0);
-    view_at(
-        r,
-        t(
-            owner_fit,
-            10.0,
-            if running { hex(ACCENT) } else { hex(MUTED) },
-        ),
-        Rect::new(x + 10.0, y + 36.0, w - 18.0, 13.0),
     );
 }
 
@@ -1287,12 +1225,28 @@ fn kanban_card(
     selected: bool,
 ) {
     let h = 76.0;
-    let rect = Rect::new(x, y, w, h);
     if selected {
-        r.fill_rounded_rect(rect, 12.0, mix(hex(CARD), hex(ACCENT), 0.10));
-        r.stroke_rounded_rect(rect, 12.0, alpha(hex(ACCENT), 0.85), 1.3);
+        glass_card(
+            r,
+            x,
+            y,
+            w,
+            h,
+            12.0,
+            alpha(hex(ACCENT), 0.14),
+            alpha(hex(ACCENT), 0.72),
+        );
     } else {
-        card(r, x, y, w, h, 12.0, hex(CARD));
+        glass_card(
+            r,
+            x,
+            y,
+            w,
+            h,
+            12.0,
+            alpha(hex(0xffffff), 0.075),
+            alpha(hex(0xffffff), 0.16),
+        );
     }
     let title_fit = fit_label(title, 12.5, true, w - 20.0);
     view_at(
@@ -1337,9 +1291,7 @@ fn kanban_card(
 }
 
 fn draw_task_inspector(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
-    let rect = Rect::new(x, y, w, h);
-    r.fill_rounded_rect(rect, 16.0, hex(WELL));
-    r.stroke_rounded_rect(rect, 16.0, alpha(hex(0x34414f), 0.85), 1.0);
+    glass_well(r, x, y, w, h, 16.0);
 
     let px = x + 16.0;
     let right = x + w - 16.0;
@@ -1412,8 +1364,18 @@ fn draw_task_inspector(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
         let tw = text_width(label, 11.5, true);
         let bw = tw + 28.0;
         let b = Rect::new(bx, by, bw, 30.0);
-        r.fill_rounded_rect(b, 9.0, hex(if i == 0 { 0x18222d } else { 0x121922 }));
-        r.stroke_rounded_rect(b, 9.0, alpha(hex(0x55697d), 0.9), 1.0);
+        let fill = if i == 0 {
+            alpha(hex(ACCENT), 0.18)
+        } else {
+            alpha(hex(0xffffff), 0.06)
+        };
+        let border = if i == 0 {
+            alpha(hex(ACCENT), 0.55)
+        } else {
+            alpha(hex(0xffffff), 0.16)
+        };
+        r.fill_rounded_rect(b, 9.0, fill);
+        r.stroke_rounded_rect(b, 9.0, border, 1.0);
         view_at(
             r,
             strong(label, 11.5, hex(TEXT)),

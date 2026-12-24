@@ -2,12 +2,10 @@
 
 ## Unreleased
 
-- **Liquid-metal workspace demo:** rebuilt `cvkg_agent_liquid` on a polished-metal visual system (chrome pills with horizon reflections, brushed metal frames, calm solid content surfaces) and fixed the readable layout: selected inbox row, two-line session rows, explicit kanban counts/cards, labeled workflow stages, and a "Waiting on you" next-action callout.
-- **Common agent workspace controls:** added a fused bottom-left dock (settings, git branch, issues with count, usage/telemetry, dark/light toggle) and a chat toolbar with model/provider info, attach-media chip + button, and a three-state comfort toggle (Review All / Review only Destructive Commands / Autopilot).
-- **Plan surface consolidation:** replaced the redundant agents roster, separate orchestration lane, and board with one fused Plan surface: compact workflow chain, task board with owners, slim next-action callout, and a selected-task inspector showing a code preview.
+- **Liquid-glass workspace demo:** rebuilt `cvkg_agent_liquid` with translucent glass panels over a dark ambient backdrop (soft blue/violet/teal glow reading through the glass), bright frosted-glass primary pills, readable selected inbox rows, and prismatic edge highlights.
+- **Common agent workspace controls:** added a bottom-left utility dock as one uniform glass surface where every row keeps its icon and label together (settings, git branch with `clean` status, issues count, usage meter/value, dark/light theme toggle). The chat composer now incorporates the model/service selector (`CVKG Forge 2 · via CVKG Cloud`) and the three-state comfort toggle (Review All / Review only Destructive Commands / Autopilot) below the send/input row.
+- **Kanban-only plan surface:** removed the redundant four-step workflow chain and agents roster; the right panel is a single kanban board (Todo / Doing / Review) with owners, a next-action callout, and a selected-task inspector.
 - **Diff and code review:** embedded `DiffView` in the conversation review flow and `CodeBlockView` in the selected-task inspector; fixed row text vertical placement in both components so lines sit centered in their row boxes.
-- **Workspace UI components:** added `SessionList` and `ActivityCenter` design-system components with typed status/level models and unread indicators. `SessionList` now supports a selected row, renders two-line rows with width-clamped titles/badges, and measures labels instead of estimating character widths. `ApprovalCard` and `ToolCallCard` now position text inside their controls, clamp long labels, and match their intrinsic heights to the rendered content.
-- **Agent components demo:** added `cvkg_agent_components` UI replica scene showcasing approval, tool-call, session, activity, and diff components; scene rendering now uses the shared `view_at` placement helper so nested views are not offset twice.
 - **Tests:** expanded coverage for approval, tool-call, session, activity, diff, and markdown component behavior, including `SessionList` selection.
 
 ## v0.5.4 - 2026-12-24
