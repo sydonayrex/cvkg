@@ -152,33 +152,27 @@ impl View for ToolCallCard {
             if let Some(output) = &self.run.output
                 && !output.is_empty()
             {
-                    renderer.draw_text_raw(
-                        "Output:",
-                        content_x,
-                        y + 13.0,
-                        12.0,
-                        theme::text_muted(),
-                    );
-                    y += 18.0;
-                    let output_h = 44.0;
-                    let output_rect = Rect {
-                        x: content_x,
-                        y,
-                        width: content_w,
-                        height: output_h,
-                    };
-                    renderer.fill_rounded_rect(output_rect, 6.0, theme::surface());
-                    renderer.stroke_rounded_rect(output_rect, 6.0, theme::border(), 1.0);
-                    let output_summary = truncate_summary(output, 120);
-                    renderer.draw_text_raw(
-                        &output_summary,
-                        content_x + 10.0,
-                        y + 20.0,
-                        12.0,
-                        theme::text(),
-                    );
-                    y += output_h + 8.0;
-                }
+                renderer.draw_text_raw("Output:", content_x, y + 13.0, 12.0, theme::text_muted());
+                y += 18.0;
+                let output_h = 44.0;
+                let output_rect = Rect {
+                    x: content_x,
+                    y,
+                    width: content_w,
+                    height: output_h,
+                };
+                renderer.fill_rounded_rect(output_rect, 6.0, theme::surface());
+                renderer.stroke_rounded_rect(output_rect, 6.0, theme::border(), 1.0);
+                let output_summary = truncate_summary(output, 120);
+                renderer.draw_text_raw(
+                    &output_summary,
+                    content_x + 10.0,
+                    y + 20.0,
+                    12.0,
+                    theme::text(),
+                );
+                y += output_h + 8.0;
+            }
 
             if let Some(exit_code) = self.run.exit_code {
                 let exit_text = format!("Exit code: {exit_code}");
