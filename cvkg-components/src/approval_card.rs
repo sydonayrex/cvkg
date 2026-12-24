@@ -7,7 +7,8 @@
 
 use std::sync::Arc;
 
-use cvkg_core::{Never, Rect, Renderer, Size, SizeProposal, View};
+use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
+use cvkg_core::{Event, Never, Rect, Renderer, Size, View};
 
 use crate::agent_run::{ApprovalRequest, RiskLevel};
 use crate::theme;
@@ -216,6 +217,21 @@ impl View for ApprovalCard {
             let label = decision.label();
             let label_x = bx + 12.0;
             renderer.draw_text_raw(label, label_x, y + 20.0, 13.0, theme::chat_text_user());
+            if let Some(on_decision) = &self.on_decision {
+                let on_decision = on_decision.clone();
+                let hit = button_rect;
+                let decision = *decision;
+                renderer.register_handler(
+                    "pointerclick",
+                    Arc::new(move |event| {
+                        if let Event::PointerClick { x, y, .. } = event
+                            && hit.contains(x, y)
+                        {
+                            on_decision(decision);
+                        }
+                    }),
+                );
+            }
         }
 
         renderer.pop_vnode();
