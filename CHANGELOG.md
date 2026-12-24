@@ -2,11 +2,16 @@
 
 ## Unreleased
 
-- **Liquid-glass workspace demo:** rebuilt `cvkg_agent_liquid` with smoked-glass panels over a smooth dark vertical gradient, one ice-blue accent for rim glints and glass highlights, bright frosted-glass primary pills, and readable selected inbox rows. Removed the multicolor backdrop blobs so no stray light bubbles show through the glass.
-- **Common agent workspace controls:** added a bottom-left utility dock as one uniform glass surface where every row keeps its icon and label together (settings, git branch with `clean` status, issues count, usage meter/value, dark/light theme toggle). The chat composer is now a clearly bounded, focused input box with a visible caret, inline `Attach media` and `Send` controls, and a quiet row underneath for the model/service selector (`CVKG Forge 2 · via CVKG Cloud`), a context ring icon whose hover card shows context used/available (`48k used · 80k available` of `128k total`), and a compact policy dropdown showing `Autopilot`.
-- **Kanban-only plan surface:** removed the redundant four-step workflow chain and agents roster; the right panel is a single kanban board (Todo / Doing / Review) with owners, a next-action callout, and a selected-task inspector.
-- **Diff and code review:** embedded `DiffView` in the conversation review flow and `CodeBlockView` in the selected-task inspector; fixed row text vertical placement in both components so lines sit centered in their row boxes.
+- **CVKG liquid interface prototype (`cvkg_agent_liquid`):** built out the interface prototype with smoked-glass panels over a smooth dark vertical gradient, one ice-blue accent for rim glints and glass highlights, bright frosted-glass primary pills, and high-contrast content surfaces. Removed the multicolor backdrop blobs so no stray light bubbles show through the glass.
+  - **Inbox and dock:** selected two-line session rows plus a bottom-left utility dock on one uniform glass surface, with each icon and label kept together: settings, git branch (`main`, `clean`), issues count (`3`), usage meter (`72%`), and dark/light theme toggle.
+  - **Composer:** clearly bounded focused text input with draft text, visible caret, inline `Attach media` and `Send` controls, and a quiet row underneath for the model/service selector (`CVKG Forge 2 · via CVKG Cloud`), a context usage ring whose hover card shows `48k used` / `80k available` of `128k total`, and a compact policy dropdown showing `Autopilot`.
+  - **Plan board:** removed the redundant four-step workflow chain and separate agents roster; kept a kanban board (`Todo` / `Doing` / `Review`) with owner initials, a next-action callout, and a selected-task inspector.
+  - **Review surfaces:** embedded `DiffView` in the conversation above the approval card and `CodeBlockView` in the selected-task inspector; corrected row text vertical centering in both components.
+- **Scene placement helper:** added `view_at` in `demos/ui-replicas/src/ui.rs` to render views at absolute rects without double-applying the vnode translation stack.
+- **Workspace UI components:** `SessionList` gained `.selected(id)` / `.selected_id()`, two-line rows, measured label truncation, and clamped badge widths; `ApprovalCard`, `ToolCallCard`, and `ActivityCenter` now align text inside their controls and match intrinsic heights to rendered content.
+- **Component showcase:** updated `cvkg_agent_components` with the shared placement helper, revised card heights, and a `CodeBlockView` example.
 - **Tests:** expanded coverage for approval, tool-call, session, activity, diff, and markdown component behavior, including `SessionList` selection.
+- **Docs:** updated `demos/ui-replicas/README.md` scene descriptions for the interface prototype and component showcase.
 
 ## v0.5.4 - 2026-12-24
 
