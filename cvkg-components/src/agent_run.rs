@@ -125,6 +125,52 @@ pub struct RunEventReducer {
 }
 
 impl RunEventReducer {
+    /// Forces the reducer into the [`AgentRunState::Cancelled`] state.
+    ///
+    /// This is used by [`RunController`] to reflect a user-initiated cancel.
+    pub fn mark_cancelled(&mut self) {
+        self.state = AgentRunState::Cancelled;
+    }
+}
+
+/// Controls an agent run, wrapping a [`RunEventReducer`] with cancel/retry hooks.
+///
+/// The controller owns the reducer and exposes a small control surface. `cancel()`
+/// forces the reported state to [`AgentRunState::Cancelled`].
+#[derive(Debug, Clone, Default)]
+pub struct RunController {
+    reducer: RunEventReducer,
+    cancelled: bool,
+}
+
+impl RunController {
+    /// Returns a shared reference to the inner reducer.
+    pub fn reducer(&self) -> &RunEventReducer {
+        &self.reducer
+    }
+
+    /// Returns a mutable reference to the inner reducer.
+    pub fn reducer_mut(&mut self) -> &mut RunEventReducer {
+        &mut self.reducer
+    }
+
+    /// Cancels the run, causing [`Self::state`] to report [`AgentRunState::Cancelled`].
+    pub fn cancel(&mut self) {
+        self.cancelled = true;
+        self.reducer.mark_cancelled();
+    }
+
+    /// Returns the current run state, honoring cancellation.
+    pub fn state(&self) -> AgentRunState {
+        if self.cancelled {
+            AgentRunState::Cancelled
+        } else {
+            self.reducer.state()
+        }
+    }
+}
+
+impl RunEventReducer {
     /// Returns the current run state.
     pub fn state(&self) -> AgentRunState {
         self.state

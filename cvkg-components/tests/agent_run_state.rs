@@ -86,3 +86,12 @@ fn context_usage_reports_percent() {
     assert_eq!(u.percent_used(), 25);
     assert!(!u.is_full());
 }
+
+use cvkg_components::agent_run::RunController;
+
+#[test]
+fn controller_cancel_sets_cancelled() {
+    let mut c = RunController::default();
+    c.cancel();
+    assert_eq!(c.state(), AgentRunState::Cancelled);
+}
