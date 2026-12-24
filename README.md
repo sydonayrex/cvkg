@@ -2,7 +2,7 @@
 
 CVKG is a hardware-accelerated UI framework for Rust. You describe an interface as a tree of views; CVKG lays it out with flexbox/grid, animates it with spring physics, and draws it through `wgpu` (Vulkan, Metal, DirectX 12, WebGPU) or a software fallback.
 
-It ships a design system (OKLCH themes, semantic tokens, density, APCA contrast checks), a large component library, an accessibility layer, and a generative UI runtime for model-written interfaces.
+It ships a design system (OKLCH themes, semantic tokens, density, APCA contrast checks), a large component library, an accessibility layer, and a generative UI runtime for model-written interfaces. Recent additions include agentic UI view-state models and components (tool-call/approval cards, session/activity lists, diff review, markdown/code blocks) for agent workflow surfaces.
 
 ## Build your first app
 
@@ -140,7 +140,7 @@ The workspace has 47 members. Each crate has its own README with its purpose, bo
 | cvkg-gltf | glTF 2.0 loader |
 | cvkg-stl | STL parser |
 | cvkg-inputs | Gamepad, keyboard, mouse and touch input |
-| cvkg-components | Widget library and English component aliases |
+| cvkg-components | Widget library, English aliases, and agentic UI workflow components |
 | cvkg-themes | OKLCH color model, semantic tokens, themes |
 | cvkg-icons | Icon registry and icon component |
 | cvkg-charts | Chart data contracts |
@@ -165,7 +165,7 @@ The workspace has 47 members. Each crate has its own README with its purpose, bo
 | demos/berserker | Native tactical HUD demo |
 | demos/adele-web | Web design system explorer (WASM) |
 | demos/niflheim-wasi | Headless WASI validation target |
-| demos/ui-replicas | Thirteen desktop and CLI/TUI UI replicas built with CVKG, rendered headlessly |
+| demos/ui-replicas | Desktop and CLI/TUI UI replicas built with CVKG, rendered headlessly |
 
 ## Problem and audience
 

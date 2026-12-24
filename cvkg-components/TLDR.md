@@ -1,7 +1,7 @@
 # cvkg-components TLDR.md
 
 ## Purpose
-Own all UI components: interactive (Button, Input, Toggle, etc.), navigation (Menubar, List, etc.), display (Toast, HoverCard, etc.), and composite widgets.
+Own all UI components: interactive controls, navigation, display, data, and agentic workflow UI components.
 
 ## Ownership
 - `src/lib.rs` — module declarations and public re-exports
@@ -10,6 +10,12 @@ Own all UI components: interactive (Button, Input, Toggle, etc.), navigation (Me
 - `src/breadcrumb.rs`, `src/toggle_group.rs`, `src/hover_card.rs`
 - `src/theme_switch.rs` — dark/light/system mode toggle widget
 - `src/text_editor.rs` — text editing with undo/redo and keyboard nav
+- `src/agent_run.rs` — UI view-state models for agent runs, tools, approvals, and context
+- `src/overlay.rs`, `src/menu_list.rs` — overlay anchoring and keyboard menu primitives
+- `src/markdown.rs`, `src/code_block_view.rs` — markdown block model/rendering and code block view
+- `src/diff.rs`, `src/diff_view.rs` — unified diff model and diff review component
+- `src/approval_card.rs`, `src/tool_call_card.rs` — agent action/review UI components
+- `src/session_list.rs`, `src/activity_center.rs` — workspace session/activity UI components
 
 ## Local Contracts
 - Every interactive component must have keyboard event handlers via `renderer.register_handler("keydown", ...)`.

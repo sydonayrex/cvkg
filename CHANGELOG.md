@@ -2,28 +2,28 @@
 
 ## Unreleased
 
+- **Workspace UI components:** added `SessionList` and `ActivityCenter` design-system components with typed status/level models and unread indicators.
+- **Agent components demo:** added `cvkg_agent_components` UI replica scene showcasing approval, tool-call, session, activity, and diff components.
+- **Tests:** expanded coverage for approval, tool-call, session, activity, diff, and markdown component behavior.
+
 ## v0.5.4 - 2026-12-24
 
 - **Diff review component:** added unified diff parser/model and `DiffView` design-system component.
+- **Tool call card component:** added `ToolCallCard` design-system component for agent tool-run status.
 
 ## v0.5.3 - 2026-12-24
 
-- **Tool call card component:** added `ToolCallCard` design-system component for agent tool-run status.
+- **Release packaging:** version bump for the agent UI component slice.
 
 ## v0.5.2 - 2026-12-24
 
-- **Agent transcript UI components:** added `ApprovalCard` component with typed decision actions.
+- **Approval card component:** added `ApprovalCard` with typed decision actions.
 
 ## v0.5.1 - 2026-12-24
 
-- **Agentic UI design-system components (foundation):** added UI view-state models (`AgentRunState`, `ToolRun`, `TranscriptBlock`, `ContextUsage`, `RunController`), overlay/menu primitives, markdown parser + `CodeBlockView` + Markdown block rendering, and diff parser + `DiffView`.
+- **Agentic UI design-system foundation:** added UI view-state models (`AgentRunState`, `ToolRun`, `TranscriptBlock`, `ContextUsage`, `RunController`), overlay anchor/menu primitives, markdown parser + `CodeBlockView`, Markdown fenced-block rendering, and diff parser groundwork.
 - **Demo fonts:** bundled G.I. font family for UI replicas and updated demo screens.
-
-- **Issues board replica:** added `cvkg_issues` (2000x1005) in
-  `demos/ui-replicas/src/cvkg_issues.rs`, a light Issues board with sidebar,
-  breadcrumb, filter tabs, six status columns, eleven cards, the open assign
-  menu with clipped last row, and its tooltip. The replica renders purely
-  through CVKG text, SVG icons, shapes and panels.
+- **Issues board replica:** added `cvkg_issues` (2000x1005) in `demos/ui-replicas/src/cvkg_issues.rs`.
 
 ## v0.5.0 - 2026-12-24
 
