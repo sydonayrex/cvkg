@@ -219,40 +219,15 @@ pub(crate) const BUNDLED_GI_400: &[u8] = include_bytes!("../Fonts/G.I.-400.ttf")
 pub(crate) const BUNDLED_GI_530: &[u8] = include_bytes!("../Fonts/G.I.-530.ttf");
 pub(crate) const BUNDLED_GI_750: &[u8] = include_bytes!("../Fonts/G.I.-750.ttf");
 
-fn load_bundled_ui_fonts(db: &mut Database) {
-    db.load_font_data(BUNDLED_NOTO_REGULAR.to_vec());
-    db.load_font_data(BUNDLED_NOTO_BOLD.to_vec());
-    db.load_font_data(BUNDLED_NOTO_MONO.to_vec());
-    db.load_font_data(BUNDLED_NOTO_SERIF.to_vec());
-    db.load_font_data(BUNDLED_GI_400.to_vec());
-    db.load_font_data(BUNDLED_GI_530.to_vec());
-    db.load_font_data(BUNDLED_GI_750.to_vec());
-    db.load_font_data(include_bytes!("../Fonts/Jupiteroid.ttf").to_vec());
-}
-
-fn bundled_font_data(db: &Database, font_data: &mut HashMap<fontdb::ID, FontData>) {
-    // fontdb IDs are assigned per face in load order. Re-derive by matching
-    // family names from the loaded tuples so we don't depend on IDs.
-    for face in db.faces() {
-        let bytes: Vec<u8> = match face.families.first().map(|(name, _)| name.as_str()) {
-            Some("Noto Sans Mono") => BUNDLED_NOTO_MONO.to_vec(),
-            Some("Noto Serif") => BUNDLED_NOTO_SERIF.to_vec(),
-            Some("G.I. 400") => BUNDLED_GI_400.to_vec(),
-            Some("G.I. 530") => BUNDLED_GI_530.to_vec(),
-            Some("G.I. 750") => BUNDLED_GI_750.to_vec(),
-            Some("Jupiteroid") => include_bytes!("../Fonts/Jupiteroid.ttf").to_vec(),
-            Some("Noto Sans") if face.weight.0 >= 600 => BUNDLED_NOTO_BOLD.to_vec(),
-            Some("Noto Sans") => BUNDLED_NOTO_REGULAR.to_vec(),
-            _ => {
-                // Fall back by suffix order; first matching family wins above.
-                BUNDLED_NOTO_REGULAR.to_vec()
-            }
-        };
-        font_data
-            .entry(face.id)
-            .or_insert_with(|| FontData::new(bytes, face.index));
-    }
-}
+const BUNDLED_UI_FONTS: &[&[u8]] = &[
+    BUNDLED_NOTO_REGULAR,
+    BUNDLED_NOTO_BOLD,
+    BUNDLED_NOTO_MONO,
+    BUNDLED_NOTO_SERIF,
+    BUNDLED_GI_400,
+    BUNDLED_GI_530,
+    BUNDLED_GI_750,
+];
 
 impl TextEngine {
     /// Create a new text engine with system fonts and user fonts loaded asynchronously.
@@ -263,34 +238,36 @@ impl TextEngine {
     /// Only bundled fonts (Jupiteroid) are loaded by default.
     /// Call `load_system_fonts()` explicitly if system font discovery is needed.
     pub fn new() -> Self {
-        let mut db = Database::new();
-        load_bundled_ui_fonts(&mut db);
-        let mut font_data = HashMap::new();
-        bundled_font_data(&db, &mut font_data);
-
+        let mut engine = Self::new_light();
         // System/user font discovery is optional and stays off the hot path.
         // Callers that need it invoke `load_system_fonts()` explicitly.
-        TextEngine {
-            db,
-            font_data,
-            scale_context: ScaleContext::new(),
-            bg_db: None,
-        }
+        engine
     }
 
     /// Create a light text engine for deterministic/headless rendering.
-    /// Loads the bundled UI fonts synchronously (Noto Sans + monospace + Jupiteroid).
+    /// Loads bundled UI fonts synchronously (Noto, G.I., Jupiteroid).
     pub fn new_light() -> Self {
-        let mut db = Database::new();
-        load_bundled_ui_fonts(&mut db);
-        let mut font_data = HashMap::new();
-        bundled_font_data(&db, &mut font_data);
-        TextEngine {
-            db,
-            font_data,
+        let mut engine = TextEngine {
+            db: Database::new(),
+            font_data: HashMap::new(),
             scale_context: ScaleContext::new(),
             bg_db: None,
+        };
+        engine.load_bundled_ui_fonts();
+        engine
+    }
+
+    /// Load the built-in bundled UI fonts.
+    pub fn load_bundled_ui_fonts(&mut self) {
+        for bytes in BUNDLED_UI_FONTS {
+            self.load_font_bytes(bytes);
         }
+        self.load_font_bytes(include_bytes!("../Fonts/Jupiteroid.ttf"));
+    }
+
+    /// Load a font from owned bytes (convenience wrapper for [`load_font_data`]).
+    pub fn load_font_bytes(&mut self, bytes: &[u8]) {
+        self.load_font_data(bytes.to_vec());
     }
 
     /// Checks if the background font database has completed indexing and swaps it into the active state.
