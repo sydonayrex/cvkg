@@ -404,6 +404,7 @@ pub mod toggle_group;
 // ── New HIGH priority components from cvkg-com-pool ──
 pub mod agent_chat;
 pub mod agent_run;
+pub mod approval_card;
 pub mod dialog;
 pub mod display;
 pub mod form_controls;

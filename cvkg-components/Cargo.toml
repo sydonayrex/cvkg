@@ -220,3 +220,7 @@ path = "tests/markdown_blocks.rs"
 [[test]]
 name = "diff_view"
 path = "tests/diff_view.rs"
+
+[[test]]
+name = "approval_card"
+path = "tests/approval_card.rs"

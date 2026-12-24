@@ -93,6 +93,9 @@ pub use crate::agent_run::{
     ToolRun, ToolRunState, TranscriptBlock,
 };
 
+// === Approval card ===
+pub use crate::approval_card::{ApprovalCard, ApprovalDecision};
+
 // === Markdown parser ===
 pub use crate::markdown::{
     Inline, ListBlock, ListItem, MarkdownBlock, MarkdownDocument, TableBlock, parse_markdown,
