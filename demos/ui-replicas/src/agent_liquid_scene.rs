@@ -127,61 +127,70 @@ impl View for LiquidAgentScene {
 // Liquid-glass visual primitives over a dark backdrop
 // ============================================================================
 
-/// Soft multi-layer glow blob behind the glass.
-fn glow_blob(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, color: [f32; 4], outer: f32) {
-    r.fill_ellipse(Rect::new(x, y, w, h), alpha(color, outer));
-    r.fill_ellipse(
-        Rect::new(x + w * 0.18, y + h * 0.18, w * 0.64, h * 0.64),
-        alpha(color, outer * 0.7),
-    );
-    r.fill_ellipse(
-        Rect::new(x + w * 0.34, y + h * 0.34, w * 0.32, h * 0.32),
-        alpha(color, outer * 0.6),
-    );
-}
-
 fn draw_backdrop(r: &mut dyn Renderer, rect: Rect) {
     let ox = rect.x;
     let oy = rect.y;
-    r.fill_rect(rect, hex(0x05070b));
-    // Saturated ambient light that the translucent glass panels pick up.
-    glow_blob(r, ox + 40.0, oy - 160.0, 760.0, 520.0, hex(0x3b82f6), 0.28);
-    glow_blob(r, ox + 1140.0, oy + 20.0, 620.0, 500.0, hex(0x8b5cf6), 0.24);
-    glow_blob(
-        r,
-        ox + 1280.0,
-        oy + 420.0,
-        520.0,
-        460.0,
-        hex(0xec4899),
-        0.12,
-    );
-    glow_blob(r, ox + 420.0, oy + 660.0, 900.0, 520.0, hex(0x14b8a6), 0.20);
-    glow_blob(r, ox - 120.0, oy + 620.0, 520.0, 520.0, hex(0xf59e0b), 0.12);
+    let w = rect.width;
+    let h = rect.height;
+    // Smooth vertical studio falloff: slightly lit at the top, darker below.
+    // Per-row interpolation keeps the gradient free of visible bands, and
+    // there are no blobs or radial glows to show through the glass.
+    let top = [
+        0x10 as f32 / 255.0,
+        0x17 as f32 / 255.0,
+        0x22 as f32 / 255.0,
+    ];
+    let mid = [
+        0x0a as f32 / 255.0,
+        0x0e as f32 / 255.0,
+        0x15 as f32 / 255.0,
+    ];
+    let bot = [
+        0x05 as f32 / 255.0,
+        0x07 as f32 / 255.0,
+        0x0b as f32 / 255.0,
+    ];
+    let rows = h.max(1.0) as u32;
+    for row in 0..rows {
+        let t = row as f32 / (rows - 1).max(1) as f32;
+        let (from, to, k) = if t < 0.5 {
+            (top, mid, t * 2.0)
+        } else {
+            (mid, bot, (t - 0.5) * 2.0)
+        };
+        let color = [
+            from[0] + (to[0] - from[0]) * k,
+            from[1] + (to[1] - from[1]) * k,
+            from[2] + (to[2] - from[2]) * k,
+            1.0,
+        ];
+        r.fill_rect(Rect::new(ox, oy + row as f32, w, 1.0), color);
+    }
+    r.fill_rect(Rect::new(ox, oy, w, 1.0), alpha(hex(0xbfdcf2), 0.06));
 }
 
 /// Frosted dark-glass panel with rim highlights and faint prismatic glints.
 fn glass_panel(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32) {
     let rect = Rect::new(x, y, w, h);
-    // Base smoked glass; the backdrop glow reads through the alpha.
-    r.fill_rounded_rect(rect, radius, alpha(hex(0x0c1320), 0.56));
+    // Smoked glass over the dark backdrop.
+    r.fill_rounded_rect(rect, radius, alpha(hex(0x0e1622), 0.78));
     // Broad top reflection (soft, not a separate band).
     r.fill_rounded_rect(
         Rect::new(x + 1.0, y + 1.0, w - 2.0, (h * 0.26).clamp(40.0, 130.0)),
         radius - 1.0,
-        alpha(hex(0xffffff), 0.085),
+        alpha(hex(0xffffff), 0.05),
     );
     // Bottom inner bounce light.
     r.fill_rounded_rect(
         Rect::new(x + 1.0, y + h - 32.0, w - 2.0, 31.0),
         radius - 1.0,
-        alpha(hex(0xcfe4fb), 0.055),
+        alpha(hex(0xbfdcf2), 0.03),
     );
     // Left inner glass thickness highlight.
     r.fill_rounded_rect(
         Rect::new(x + 1.4, y + radius, 1.2, (h - radius * 2.0).max(0.0)),
         0.6,
-        alpha(hex(0xffffff), 0.10),
+        alpha(hex(0xffffff), 0.08),
     );
     // Glass thickness: bright top rim, dark underside.
     r.fill_rounded_rect(
@@ -194,19 +203,19 @@ fn glass_panel(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32
         0.6,
         alpha(hex(0x000000), 0.35),
     );
-    // Prismatic edge glints.
+    // Edge glints stay in one accent hue (ice blue) plus white.
     r.fill_rounded_rect(
         Rect::new(x + radius + 6.0, y, 54.0, 1.5),
         0.75,
-        alpha(hex(0x7dd3fc), 0.55),
+        alpha(hex(0x8fd8ff), 0.45),
     );
     r.fill_rounded_rect(
         Rect::new(x + w - radius - 60.0, y, 54.0, 1.5),
         0.75,
-        alpha(hex(0xf0abfc), 0.45),
+        alpha(hex(0xbfdcf2), 0.35),
     );
     // Outer hairline and inner edge.
-    r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.17), 1.0);
+    r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.15), 1.0);
     r.stroke_rounded_rect(
         Rect::new(x + 1.2, y + 1.2, w - 2.4, h - 2.4),
         radius - 1.2,
@@ -218,21 +227,21 @@ fn glass_panel(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32
 /// Calmer, darker glass reading surface for the conversation column.
 fn content_surface(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32) {
     let rect = Rect::new(x, y, w, h);
-    r.fill_rounded_rect(rect, radius, alpha(hex(0x080d15), 0.68));
+    r.fill_rounded_rect(rect, radius, alpha(hex(0x090e15), 0.82));
     r.fill_rounded_rect(
         Rect::new(x + 1.0, y + 1.0, w - 2.0, 56.0),
         radius - 1.0,
-        alpha(hex(0xffffff), 0.06),
+        alpha(hex(0xffffff), 0.045),
     );
     r.fill_rounded_rect(
         Rect::new(x + radius, y, w - radius * 2.0, 1.2),
         0.6,
-        alpha(hex(0xffffff), 0.34),
+        alpha(hex(0xffffff), 0.32),
     );
     r.fill_rounded_rect(
         Rect::new(x + radius + 6.0, y, 62.0, 1.5),
         0.75,
-        alpha(hex(0x7dd3fc), 0.5),
+        alpha(hex(0x8fd8ff), 0.45),
     );
     r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.11), 1.0);
 }
@@ -261,8 +270,8 @@ fn glass_card(
 /// Recessed dark-glass well (board columns, inspector, callout).
 fn glass_well(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32) {
     let rect = Rect::new(x, y, w, h);
-    r.fill_rounded_rect(rect, radius, alpha(hex(0x060b12), 0.30));
-    r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.12), 1.0);
+    r.fill_rounded_rect(rect, radius, alpha(hex(0x070c13), 0.42));
+    r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.11), 1.0);
     r.fill_rounded_rect(
         Rect::new(
             x + radius * 0.8,
@@ -303,16 +312,16 @@ fn chrome_pill(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, label: &str
         0.75,
         alpha(hex(0xffffff), 0.92),
     );
-    // Prismatic rim hints.
+    // Cool ice-blue rim hints (single accent hue).
     r.fill_rounded_rect(
         Rect::new(x + 3.0, y + h * 0.6, 2.5, h * 0.22),
         1.25,
-        alpha(hex(0xffb4d6), 0.75),
+        alpha(hex(0xa9e4ff), 0.7),
     );
     r.fill_rounded_rect(
         Rect::new(x + w - 5.5, y + h * 0.2, 2.5, h * 0.22),
         1.25,
-        alpha(hex(0xa9e4ff), 0.75),
+        alpha(hex(0xffffff), 0.55),
     );
     r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.6), 1.0);
     r.stroke_rounded_rect(
@@ -353,7 +362,7 @@ fn chrome_mark(r: &mut dyn Renderer, x: f32, y: f32, size: f32, glyph: &str) {
     r.fill_rounded_rect(
         Rect::new(x + 3.0, y + size * 0.62, 2.5, size * 0.22),
         1.25,
-        alpha(hex(0xffb4d6), 0.75),
+        alpha(hex(0xa9e4ff), 0.7),
     );
     r.stroke_rounded_rect(rect, radius, alpha(hex(0xffffff), 0.6), 1.0);
     let tw = text_width(glyph, 15.0, true);
@@ -602,7 +611,7 @@ fn draw_dock(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
     r.fill_rounded_rect(
         Rect::new(x + 22.0, y, 50.0, 1.4),
         0.7,
-        alpha(hex(0x7dd3fc), 0.5),
+        alpha(hex(0x8fd8ff), 0.45),
     );
     r.stroke_rounded_rect(rect, 16.0, alpha(hex(0xffffff), 0.14), 1.0);
 
