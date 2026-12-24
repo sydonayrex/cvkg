@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.5.2 - 2026-12-24
+
+- **Agent transcript UI components:** added `ApprovalCard` component with typed decision actions.
+
 ## v0.5.1 - 2026-12-24
 
 - **Agentic UI design-system components (foundation):** added UI view-state models (`AgentRunState`, `ToolRun`, `TranscriptBlock`, `ContextUsage`, `RunController`), overlay/menu primitives, markdown parser + `CodeBlockView` + Markdown block rendering, and diff parser + `DiffView`.
