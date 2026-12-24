@@ -33,6 +33,8 @@ pub enum Alignment {
     Trailing,
     Top,
     Bottom,
+    /// Stretch children across the cross axis to fill the container.
+    Stretch,
 }
 /// Main-axis distribution for linear layout containers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

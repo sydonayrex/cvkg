@@ -144,6 +144,36 @@ pub trait View: Sized + Send {
         self.modifier(PaddingModifier { amount })
     }
 
+    /// Add independent horizontal and vertical padding.
+    fn padding_xy(
+        self,
+        horizontal: f32,
+        vertical: f32,
+    ) -> ModifiedView<Self, PaddingSidesModifier> {
+        self.modifier(PaddingSidesModifier {
+            top: vertical,
+            right: horizontal,
+            bottom: vertical,
+            left: horizontal,
+        })
+    }
+
+    /// Add independent top/right/bottom/left padding.
+    fn padding_sides(
+        self,
+        top: f32,
+        right: f32,
+        bottom: f32,
+        left: f32,
+    ) -> ModifiedView<Self, PaddingSidesModifier> {
+        self.modifier(PaddingSidesModifier {
+            top,
+            right,
+            bottom,
+            left,
+        })
+    }
+
     /// Set the opacity (alpha) of this view in the range [0.0, 1.0].
     fn opacity(self, opacity: f32) -> ModifiedView<Self, OpacityModifier> {
         self.modifier(OpacityModifier {

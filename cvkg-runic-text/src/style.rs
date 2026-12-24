@@ -182,6 +182,12 @@ impl Default for TextStyle {
         TextStyle {
             family: "Jupiteroid".to_string(),
             fallback_families: vec![
+                "Noto Sans".to_string(),
+                "Inter".to_string(),
+                "SF Pro Text".to_string(),
+                "Helvetica Neue".to_string(),
+                "Arial".to_string(),
+                "sans-serif".to_string(),
                 "Operation Napalm".to_string(),
                 "OSerif".to_string(),
                 "Lanix Ox".to_string(),

@@ -231,7 +231,7 @@ impl ViewModifier for FrameModifier {
         let mut child_y = rect.y;
 
         match self.alignment {
-            Alignment::Leading => {
+            Alignment::Leading | Alignment::Stretch => {
                 child_y = rect.y + (rect.height - child_size.height) / 2.0;
             }
             Alignment::Trailing => {
@@ -333,7 +333,7 @@ impl ViewModifier for OverlayModifier {
         let mut overlay_y;
 
         match self.alignment {
-            Alignment::Leading => {
+            Alignment::Leading | Alignment::Stretch => {
                 overlay_x = rect.x - overlay_size.width;
                 overlay_y = rect.y + (rect.height - overlay_size.height) / 2.0;
             }

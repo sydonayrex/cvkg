@@ -78,6 +78,7 @@ pub fn taffy_alignment(alignment: cvkg_core::Alignment) -> Option<taffy::AlignIt
         cvkg_core::Alignment::Trailing => Some(taffy::AlignItems::END),
         cvkg_core::Alignment::Top => Some(taffy::AlignItems::START),
         cvkg_core::Alignment::Bottom => Some(taffy::AlignItems::END),
+        cvkg_core::Alignment::Stretch => Some(taffy::AlignItems::STRETCH),
     }
 }
 
@@ -214,16 +215,21 @@ pub fn compute_taffy_flex(
     let engine = TaffyLayoutEngine::get_or_insert_engine(cache);
     let mut child_nodes = Vec::with_capacity(subviews.len());
 
+    let is_row = matches!(
+        params.dir,
+        taffy::FlexDirection::Row | taffy::FlexDirection::RowReverse
+    );
+    let stretch_cross = params.alignment == cvkg_core::Alignment::Stretch;
     for ((&hash, &flex_weight), &size) in hashes.iter().zip(&flex_weights).zip(&sizes) {
         let style = if flex_weight > 0.0 {
             taffy::Style {
                 size: taffy::Size {
-                    width: if params.dir == taffy::FlexDirection::Row {
+                    width: if is_row || stretch_cross {
                         taffy::Dimension::auto()
                     } else {
                         taffy::Dimension::length(size.width)
                     },
-                    height: if params.dir == taffy::FlexDirection::Column {
+                    height: if !is_row || stretch_cross {
                         taffy::Dimension::auto()
                     } else {
                         taffy::Dimension::length(size.height)
@@ -236,8 +242,18 @@ pub fn compute_taffy_flex(
         } else {
             taffy::Style {
                 size: taffy::Size {
-                    width: taffy::Dimension::length(size.width),
-                    height: taffy::Dimension::length(size.height),
+                    // Under Stretch the cross-axis size is omitted so the parent
+                    // align-items: stretch can fill the container width/height.
+                    width: if stretch_cross && !is_row {
+                        taffy::Dimension::auto()
+                    } else {
+                        taffy::Dimension::length(size.width)
+                    },
+                    height: if stretch_cross && is_row {
+                        taffy::Dimension::auto()
+                    } else {
+                        taffy::Dimension::length(size.height)
+                    },
                 },
                 ..Default::default()
             }

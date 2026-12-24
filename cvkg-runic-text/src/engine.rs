@@ -208,6 +208,43 @@ pub struct TextEngine {
     pub(crate) bg_db: Option<std::sync::Arc<std::sync::Mutex<Option<Database>>>>,
 }
 
+/// Bundled UI fonts: a neutral sans family (regular/bold) plus a monospace face.
+/// Loaded synchronously by `new()` and `new_light()` so deterministic renders
+/// (headless, software, wasm) have a readable modern font without system fonts.
+pub(crate) const BUNDLED_NOTO_REGULAR: &[u8] = include_bytes!("../Fonts/NotoSans-Regular.ttf");
+pub(crate) const BUNDLED_NOTO_BOLD: &[u8] = include_bytes!("../Fonts/NotoSans-Bold.ttf");
+pub(crate) const BUNDLED_NOTO_MONO: &[u8] = include_bytes!("../Fonts/NotoSansMono-Regular.ttf");
+pub(crate) const BUNDLED_NOTO_SERIF: &[u8] = include_bytes!("../Fonts/NotoSerif-Regular.ttf");
+
+fn load_bundled_ui_fonts(db: &mut Database) {
+    db.load_font_data(BUNDLED_NOTO_REGULAR.to_vec());
+    db.load_font_data(BUNDLED_NOTO_BOLD.to_vec());
+    db.load_font_data(BUNDLED_NOTO_MONO.to_vec());
+    db.load_font_data(BUNDLED_NOTO_SERIF.to_vec());
+    db.load_font_data(include_bytes!("../Fonts/Jupiteroid.ttf").to_vec());
+}
+
+fn bundled_font_data(db: &Database, font_data: &mut HashMap<fontdb::ID, FontData>) {
+    // fontdb IDs are assigned per face in load order. Re-derive by matching
+    // family names from the loaded tuples so we don't depend on IDs.
+    for face in db.faces() {
+        let bytes: Vec<u8> = match face.families.first().map(|(name, _)| name.as_str()) {
+            Some("Noto Sans Mono") => BUNDLED_NOTO_MONO.to_vec(),
+            Some("Noto Serif") => BUNDLED_NOTO_SERIF.to_vec(),
+            Some("Jupiteroid") => include_bytes!("../Fonts/Jupiteroid.ttf").to_vec(),
+            Some("Noto Sans") if face.weight.0 >= 600 => BUNDLED_NOTO_BOLD.to_vec(),
+            Some("Noto Sans") => BUNDLED_NOTO_REGULAR.to_vec(),
+            _ => {
+                // Fall back by suffix order; first matching family wins above.
+                BUNDLED_NOTO_REGULAR.to_vec()
+            }
+        };
+        font_data
+            .entry(face.id)
+            .or_insert_with(|| FontData::new(bytes, face.index));
+    }
+}
+
 impl TextEngine {
     /// Create a new text engine with system fonts and user fonts loaded asynchronously.
     ///
@@ -218,64 +255,30 @@ impl TextEngine {
     /// Call `load_system_fonts()` explicitly if system font discovery is needed.
     pub fn new() -> Self {
         let mut db = Database::new();
-        let jupiteroid_data = include_bytes!("../Fonts/Jupiteroid.ttf").to_vec();
-        db.load_font_data(jupiteroid_data.clone());
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let bg_db_arc = std::sync::Arc::new(std::sync::Mutex::new(None));
-        #[cfg(not(target_arch = "wasm32"))]
-        let bg_db_clone = bg_db_arc.clone();
-
-        // P1-4: `std::thread::spawn` is unsupported on wasm32-unknown-unknown.
-        // The bundled font is already loaded synchronously above, so the
-        // background warm-up adds nothing on wasm and must be skipped.
-        #[cfg(not(target_arch = "wasm32"))]
-        std::thread::spawn(move || {
-            let mut bg_db = Database::new();
-            bg_db.load_font_data(jupiteroid_data);
-
-            if let Ok(mut guard) = bg_db_clone.lock() {
-                *guard = Some(bg_db);
-            }
-        });
-
+        load_bundled_ui_fonts(&mut db);
         let mut font_data = HashMap::new();
-        for face in db.faces() {
-            let id = face.id;
-            let face_index = face.index;
-            font_data.insert(
-                id,
-                FontData::new(
-                    include_bytes!("../Fonts/Jupiteroid.ttf").to_vec(),
-                    face_index,
-                ),
-            );
-        }
+        bundled_font_data(&db, &mut font_data);
 
+        // System/user font discovery is optional and stays off the hot path.
+        // Callers that need it invoke `load_system_fonts()` explicitly.
         TextEngine {
             db,
             font_data,
             scale_context: ScaleContext::new(),
-            // No background loader on wasm, so no handle to poll.
-            bg_db: {
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    Some(bg_db_arc)
-                }
-                #[cfg(target_arch = "wasm32")]
-                {
-                    None
-                }
-            },
+            bg_db: None,
         }
     }
 
-    /// Create a light text engine for testing -- no system/user font loading.
-    /// Only bundled fonts (loaded via `load_font_data()`) are available.
+    /// Create a light text engine for deterministic/headless rendering.
+    /// Loads the bundled UI fonts synchronously (Noto Sans + monospace + Jupiteroid).
     pub fn new_light() -> Self {
+        let mut db = Database::new();
+        load_bundled_ui_fonts(&mut db);
+        let mut font_data = HashMap::new();
+        bundled_font_data(&db, &mut font_data);
         TextEngine {
-            db: Database::new(),
-            font_data: HashMap::new(),
+            db,
+            font_data,
             scale_context: ScaleContext::new(),
             bg_db: None,
         }

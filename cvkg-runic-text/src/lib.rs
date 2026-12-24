@@ -52,6 +52,7 @@ pub use types::{
 };
 
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
 
 /// Load a font from a file path and register it with the global font system.
 ///
@@ -137,3 +138,29 @@ pub fn test_engine() -> &'static Arc<TextEngine> {
 
 #[cfg(test)]
 mod tests;
+
+/// Measure a single-style run of text with the bundled UI fonts.
+///
+/// Returns `(width, height)` in logical pixels. When `max_width` is set the
+/// text is word-wrapped to that width (pass `None` for an unwrapped single
+/// line). This uses the same shaping path as the renderers, so layout code can
+/// size buttons, pills and labels accurately without a renderer handle.
+pub fn measure_text(
+    text: &str,
+    family: &str,
+    size: f32,
+    weight: u16,
+    max_width: Option<f32>,
+) -> (f32, f32) {
+    static ENGINE: OnceLock<Mutex<TextEngine>> = OnceLock::new();
+    let engine = ENGINE.get_or_init(|| Mutex::new(TextEngine::new_light()));
+    let style = TextStyle::new(family, size).with_weight(weight);
+    let span = TextSpan::new(text, style);
+    let Ok(mut guard) = engine.lock() else {
+        return (text.chars().count() as f32 * size * 0.55, size * 1.2);
+    };
+    match guard.shape_layout(&[span], max_width, TextAlign::Start, TextOverflow::Clip) {
+        Ok(shaped) => (shaped.width, shaped.height),
+        Err(_) => (text.chars().count() as f32 * size * 0.55, size * 1.2),
+    }
+}

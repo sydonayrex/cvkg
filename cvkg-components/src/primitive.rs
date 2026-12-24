@@ -4,7 +4,7 @@ use crate::{FONT_SM, FONT_XS, FontWeight, Orientation, SPACE_SM, SPACE_XS};
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
 use cvkg_core::{BidiDirection, Never, Rect, Renderer, Size, View};
 use cvkg_runic_text as runic;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Text view for displaying strings
 #[derive(Clone)]
@@ -14,6 +14,18 @@ pub struct Text {
     pub(crate) font_weight: FontWeight,
     pub(crate) color: [f32; 4],
     pub(crate) direction: BidiDirection,
+    /// Wrap lines to the available layout width (default true).
+    pub(crate) wrap: bool,
+    /// Single-line ellipsis truncation when the text exceeds the width.
+    pub(crate) truncate: bool,
+    /// Horizontal alignment within the available width.
+    pub(crate) text_align: runic::TextAlign,
+    /// Extra letter spacing in pixels.
+    pub(crate) letter_spacing: f32,
+    /// Optional line-height multiple (e.g. 1.4).
+    pub(crate) line_height: Option<f32>,
+    /// Optional font family override (e.g. `Noto Sans Mono`).
+    pub(crate) family: Option<String>,
     /// VDOM companion bundle — ARIA text semantics.
     pub companions: CompanionBundle,
     /// Optional 3D world-space placement.
@@ -31,6 +43,12 @@ impl Text {
             font_weight: FontWeight::Regular,
             color: theme::text(),
             direction: BidiDirection::Auto,
+            wrap: true,
+            truncate: false,
+            text_align: runic::TextAlign::Start,
+            letter_spacing: 0.0,
+            line_height: None,
+            family: None,
             companions: CompanionBundle::focusable()
                 .with_role("text")
                 .with_label(content_str),
@@ -49,6 +67,61 @@ impl Text {
 
     pub fn font_size(mut self, size: f32) -> Self {
         self.font_size = size;
+        self
+    }
+
+    /// Enable or disable wrapping to the available width (default: true).
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    /// Truncate to a single line with an ellipsis when width is exceeded.
+    pub fn truncate(mut self, truncate: bool) -> Self {
+        self.truncate = truncate;
+        if truncate {
+            self.wrap = false;
+        }
+        self
+    }
+
+    /// Set horizontal alignment within the layout bounds.
+    pub fn text_align(mut self, align: runic::TextAlign) -> Self {
+        self.text_align = align;
+        self
+    }
+
+    /// Set extra letter spacing in pixels.
+    pub fn letter_spacing(mut self, spacing: f32) -> Self {
+        self.letter_spacing = spacing;
+        self
+    }
+
+    /// Set line-height as a multiple of the font size.
+    pub fn line_height(mut self, multiple: f32) -> Self {
+        self.line_height = Some(multiple);
+        self
+    }
+
+    /// Set the font family explicitly.
+    pub fn family(mut self, family: impl Into<String>) -> Self {
+        self.family = Some(family.into());
+        self
+    }
+
+    /// Use the bundled monospace face (Noto Sans Mono).
+    pub fn monospace(mut self) -> Self {
+        self.family = Some("Noto Sans Mono".to_string());
+        self
+    }
+
+    /// Apply a raw font weight (100-900).
+    pub fn weight(mut self, weight: u16) -> Self {
+        self.font_weight = if weight >= 600 {
+            FontWeight::Bold
+        } else {
+            FontWeight::Regular
+        };
         self
     }
 
@@ -98,6 +171,104 @@ impl Text {
     }
 }
 
+/// Shared deterministic text engine used for layout measurement so the
+/// flexbox layout and the renderer agree on text dimensions.
+fn text_measure_engine() -> &'static Mutex<runic::TextEngine> {
+    static ENGINE: OnceLock<Mutex<runic::TextEngine>> = OnceLock::new();
+    ENGINE.get_or_init(|| Mutex::new(runic::TextEngine::new_light()))
+}
+
+impl Text {
+    fn runic_style(&self) -> runic::TextStyle {
+        let family = self.family.as_deref().unwrap_or("Inter");
+        let mut style = runic::TextStyle::new(family, self.font_size);
+        if let FontWeight::Bold = self.font_weight {
+            style = style.with_weight(700);
+        }
+        style.color = [
+            (self.color[0] * 255.0) as u8,
+            (self.color[1] * 255.0) as u8,
+            (self.color[2] * 255.0) as u8,
+            (self.color[3] * 255.0) as u8,
+        ];
+        style.letter_spacing = self.letter_spacing;
+        if let Some(multiple) = self.line_height {
+            style = style.with_line_height_multiple(multiple);
+        }
+        style
+    }
+
+    fn overflow_mode(&self) -> runic::TextOverflow {
+        if self.truncate {
+            runic::TextOverflow::Ellipsis
+        } else {
+            runic::TextOverflow::Clip
+        }
+    }
+
+    /// Effective text content after single-line ellipsis truncation for `max_width`.
+    fn display_text(&self, max_width: Option<f32>) -> String {
+        if !self.truncate {
+            return self.content.clone();
+        }
+        let Some(max_width) = max_width.filter(|w| *w > 0.0) else {
+            return self.content.clone();
+        };
+        let style = self.runic_style();
+        let mut engine = text_measure_engine()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let measure = |text: &str, engine: &mut runic::TextEngine| -> f32 {
+            let span = runic::TextSpan::new(text, style.clone());
+            engine
+                .shape_layout(
+                    &[span],
+                    None,
+                    runic::TextAlign::Start,
+                    runic::TextOverflow::Clip,
+                )
+                .map(|s| s.width)
+                .unwrap_or(0.0)
+        };
+        if measure(&self.content, &mut engine) <= max_width {
+            return self.content.clone();
+        }
+        let ellipsis = "…";
+        let chars: Vec<char> = self.content.chars().collect();
+        let mut lo = 0usize;
+        let mut hi = chars.len();
+        while lo < hi {
+            let mid = (lo + hi).div_ceil(2);
+            let candidate: String = chars[..mid].iter().collect::<String>() + ellipsis;
+            if measure(&candidate, &mut engine) <= max_width {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        let mut out: String = chars[..lo].iter().collect();
+        out.push_str(ellipsis);
+        out
+    }
+
+    /// Measure the text for a concrete width proposal using the real shaper.
+    fn measure_for_width(&self, max_width: Option<f32>) -> (f32, f32) {
+        let style = self.runic_style();
+        let display = self.display_text(max_width);
+        let span = runic::TextSpan::new(&display, style);
+        let mut engine = text_measure_engine()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match engine.shape_layout(&[span], max_width, self.text_align, self.overflow_mode()) {
+            Ok(shaped) => (shaped.width, shaped.height),
+            Err(_) => (
+                self.content.chars().count() as f32 * self.font_size * 0.55,
+                self.font_size * self.line_height.unwrap_or(1.2),
+            ),
+        }
+    }
+}
+
 impl View for Text {
     type Body = Never;
     fn body(self) -> Self::Body {
@@ -128,28 +299,20 @@ impl View for Text {
 
         self.world.begin(renderer, world_id);
 
-        let mut style = runic::TextStyle::new("SF Pro Text", self.font_size);
-        if let FontWeight::Bold = self.font_weight {
-            style = style.with_weight(700);
-        }
-        style.color = [
-            (self.color[0] * 255.0) as u8,
-            (self.color[1] * 255.0) as u8,
-            (self.color[2] * 255.0) as u8,
-            (self.color[3] * 255.0) as u8,
-        ];
-        let span = runic::TextSpan::new(&self.content, style);
-        if let Some(shaped) = renderer.shape_rich_text(
-            &[span],
-            None, // Do not hard-wrap: size_that_fits uses a constant approximation that is
-            // narrower than real shaped metrics, so passing rect.width forces each
-            // character onto its own line (vertical text). Natural width is correct here.
-            runic::TextAlign::Start,
-            runic::TextOverflow::Clip,
-        ) {
+        let style = self.runic_style();
+        let max_width = if self.wrap || self.truncate {
+            Some(rect.width)
+        } else {
+            None
+        };
+        let display = self.display_text(max_width);
+        let span = runic::TextSpan::new(&display, style);
+        if let Some(shaped) =
+            renderer.shape_rich_text(&[span], max_width, self.text_align, self.overflow_mode())
+        {
             renderer.draw_shaped_text(&shaped, rect.x, rect.y);
         } else {
-            renderer.draw_text_raw(&self.content, rect.x, rect.y, self.font_size, self.color);
+            renderer.draw_text_raw(&display, rect.x, rect.y, self.font_size, self.color);
         }
 
         if self.world.is_enabled() {
@@ -159,34 +322,24 @@ impl View for Text {
         renderer.pop_vnode();
     }
 
-    fn intrinsic_size(&self, renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
-        let mut style = runic::TextStyle::new("SF Pro Text", self.font_size);
-        if let FontWeight::Bold = self.font_weight {
-            style = style.with_weight(700);
-        }
-        let clr = self.color;
-        style.color = [
-            (clr[0] * 255.0) as u8,
-            (clr[1] * 255.0) as u8,
-            (clr[2] * 255.0) as u8,
-            (clr[3] * 255.0) as u8,
-        ];
-        let span = runic::TextSpan::new(&self.content, style);
-        if let Some(shaped) = renderer.shape_rich_text(
-            &[span],
-            None, // Natural (unwrapped) width — same rationale as Text::render.
-            // Passing proposal.width wraps text to the container width, so
-            // intrinsic_size returns the full panel width and centering
-            // produces zero offset (text lands at the left edge).
-            runic::TextAlign::Start,
-            runic::TextOverflow::Clip,
-        ) {
+    fn intrinsic_size(&self, renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        let max_width = if self.wrap || self.truncate {
+            proposal.width
+        } else {
+            None
+        };
+        let style = self.runic_style();
+        let display = self.display_text(max_width);
+        let span = runic::TextSpan::new(&display, style);
+        if let Some(shaped) =
+            renderer.shape_rich_text(&[span], max_width, self.text_align, self.overflow_mode())
+        {
             Size {
                 width: shaped.width / renderer.text_scale_factor(),
                 height: shaped.height / renderer.text_scale_factor(),
             }
         } else {
-            let (w, h) = renderer.measure_text(&self.content, self.font_size);
+            let (w, h) = self.measure_for_width(max_width);
             Size {
                 width: w,
                 height: h,
@@ -202,13 +355,19 @@ impl View for Text {
 impl LayoutView for Text {
     fn size_that_fits(
         &self,
-        _proposal: SizeProposal,
+        proposal: SizeProposal,
         _subviews: &[&dyn LayoutView],
         _cache: &mut LayoutCache,
     ) -> Size {
+        let max_width = if self.wrap || self.truncate {
+            proposal.width
+        } else {
+            None
+        };
+        let (w, h) = self.measure_for_width(max_width);
         Size {
-            width: self.content.len() as f32 * self.font_size * 0.55,
-            height: self.font_size * 1.2,
+            width: w,
+            height: h,
         }
     }
 

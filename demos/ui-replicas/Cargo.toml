@@ -1,0 +1,16 @@
+[package]
+name = "ui-replicas"
+version = "0.4.8"
+edition = "2024"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+cvkg = { workspace = true, features = ["headless"] }
+cvkg-core = { workspace = true }
+cvkg-components = { workspace = true }
+cvkg-icons = { workspace = true }
+cvkg-runic-text = { workspace = true }
+cvkg-render-software = { workspace = true }
+cvkg-export-raster = { workspace = true }
+anyhow = { workspace = true }

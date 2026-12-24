@@ -14,7 +14,8 @@
 //! registry.register("close", IconData::Svg("M6 6 L18 18 M18 6 L6 18".into()));
 //! ```
 
-use cvkg_core::{AriaProperties, AriaRole, Never, Rect, Renderer, View};
+use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
+use cvkg_core::{AriaProperties, AriaRole, Never, Rect, Renderer, Size, View};
 use std::collections::HashMap;
 
 // --- Icon Data ---
@@ -168,6 +169,220 @@ impl IconRegistry {
             "mail",
             IconData::Svg("M3 5 L21 5 L21 19 L3 19 Z M3 5 L12 13 L21 5".into()),
         );
+
+        // App-shell / productivity icons (24x24 stroke grid)
+        self.register(
+            "folder",
+            IconData::Svg("M3 7 L3 19 L21 19 L21 8 L12 8 L10 5 L3 5 Z".into()),
+        );
+        self.register(
+            "book",
+            IconData::Svg("M4 5 L4 19 M4 5 L11 5 L11 19 M20 5 L20 19 M20 5 L13 5 L13 19".into()),
+        );
+        self.register(
+            "compass",
+            IconData::Svg(
+                "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M15 9 L13 13 L9 15 L11 11 Z".into(),
+            ),
+        );
+        self.register(
+            "puzzle",
+            IconData::Svg(
+                "M4 9 L8 9 L8 5 L12 5 L12 8 L16 8 L16 12 L20 12 L20 16 L16 16 L16 20 L8 20 L8 16 L4 16 Z".into(),
+            ),
+        );
+        self.register(
+            "sparkles",
+            IconData::Svg(
+                "M12 3 L14 9 L20 11 L14 13 L12 19 L10 13 L4 11 L10 9 Z M19 4 L19 8 M17 6 L21 6"
+                    .into(),
+            ),
+        );
+        self.register(
+            "paperclip",
+            IconData::Svg("M8 12 L15 5 A3 3 0 0 1 19 9 L10 18 A5 5 0 0 1 3 11 L12 3".into()),
+        );
+        self.register(
+            "mic",
+            IconData::Svg("M9 5 A3 3 0 0 1 15 5 L15 11 A3 3 0 0 1 9 11 Z M5 11 A7 7 0 0 0 19 11 M12 18 L12 21".into()),
+        );
+        self.register(
+            "send",
+            IconData::Svg("M12 19 L12 5 M6 11 L12 5 L18 11".into()),
+        );
+        self.register(
+            "pin",
+            IconData::Svg("M9 4 L15 4 L14 10 L17 13 L7 13 L10 10 Z M12 13 L12 21".into()),
+        );
+        self.register(
+            "clock",
+            IconData::Svg("M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 M12 8 L12 12 L15 14".into()),
+        );
+        self.register(
+            "more",
+            IconData::Svg("M5 12 L5.2 12 M12 12 L12.2 12 M19 12 L19.2 12".into()),
+        );
+        self.register(
+            "sidebar",
+            IconData::Svg("M3 5 L21 5 L21 19 L3 19 Z M9 5 L9 19".into()),
+        );
+        self.register(
+            "panel-right",
+            IconData::Svg("M3 5 L21 5 L21 19 L3 19 Z M15 5 L15 19".into()),
+        );
+        self.register(
+            "terminal",
+            IconData::Svg("M4 7 L9 12 L4 17 M11 17 L20 17".into()),
+        );
+        self.register(
+            "code",
+            IconData::Svg("M9 7 L4 12 L9 17 M15 7 L20 12 L15 17".into()),
+        );
+        self.register(
+            "globe",
+            IconData::Svg("M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M3 12 L21 12 M12 3 A12 12 0 0 1 12 21 A12 12 0 0 1 12 3".into()),
+        );
+        self.register(
+            "layers",
+            IconData::Svg(
+                "M12 3 L21 8 L12 13 L3 8 Z M3 12 L12 17 L21 12 M3 16 L12 21 L21 16".into(),
+            ),
+        );
+        self.register(
+            "grid",
+            IconData::Svg("M4 4 L10 4 L10 10 L4 10 Z M14 4 L20 4 L20 10 L14 10 Z M4 14 L10 14 L10 20 L4 20 Z M14 14 L20 14 L20 20 L14 20 Z".into()),
+        );
+        self.register(
+            "list",
+            IconData::Svg(
+                "M8 6 L20 6 M8 12 L20 12 M8 18 L20 18 M4 6 L4.2 6 M4 12 L4.2 12 M4 18 L4.2 18"
+                    .into(),
+            ),
+        );
+        self.register(
+            "inbox",
+            IconData::Svg(
+                "M4 12 L7 5 L17 5 L20 12 L20 19 L4 19 Z M4 12 L9 12 L10 15 L14 15 L15 12 L20 12"
+                    .into(),
+            ),
+        );
+        self.register(
+            "bell",
+            IconData::Svg(
+                "M6 17 L18 17 L16 14 L16 10 A4 4 0 0 0 8 10 L8 14 Z M10 18 A2 2 0 0 0 14 18".into(),
+            ),
+        );
+        self.register(
+            "shield",
+            IconData::Svg("M12 3 L20 6 L20 12 A8 8 0 0 1 12 21 A8 8 0 0 1 4 12 L4 6 Z".into()),
+        );
+        self.register(
+            "refresh",
+            IconData::Svg("M20 12 A8 8 0 1 1 16 5 M16 3 L16 6 L19 6".into()),
+        );
+        self.register(
+            "file",
+            IconData::Svg("M6 3 L14 3 L19 8 L19 21 L6 21 Z M14 3 L14 8 L19 8".into()),
+        );
+        self.register(
+            "filter",
+            IconData::Svg("M4 6 L20 6 L14 12 L14 19 L10 17 L10 12 Z".into()),
+        );
+        self.register(
+            "chevrons",
+            IconData::Svg("M7 9 L12 4 L17 9 M7 15 L12 20 L17 15".into()),
+        );
+        self.register(
+            "external",
+            IconData::Svg("M14 4 L20 4 L20 10 M20 4 L11 13 M8 6 L4 6 L4 20 L18 20 L18 16".into()),
+        );
+        self.register(
+            "lock",
+            IconData::Svg("M6 11 L18 11 L18 20 L6 20 Z M8 11 L8 8 A4 4 0 0 1 16 8 L16 11".into()),
+        );
+        self.register(
+            "eye",
+            IconData::Svg(
+                "M3 12 A10 7 0 0 1 21 12 A10 7 0 0 1 3 12 M12 9 A3 3 0 1 0 12 15 A3 3 0 1 0 12 9"
+                    .into(),
+            ),
+        );
+        self.register(
+            "warn",
+            IconData::Svg("M12 4 L21 20 L3 20 Z M12 10 L12 14 M12 17 L12 17.4".into()),
+        );
+        self.register(
+            "check-square",
+            IconData::Svg("M4 4 L20 4 L20 20 L4 20 Z M8 12 L11 15 L16 9".into()),
+        );
+        self.register(
+            "panel-left",
+            IconData::Svg("M3 5 L21 5 L21 19 L3 19 Z M9 5 L9 19".into()),
+        );
+        self.register(
+            "circle",
+            IconData::Svg("M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4".into()),
+        );
+        self.register(
+            "dot",
+            IconData::Svg("M10 12 A2 2 0 1 0 14 12 A2 2 0 1 0 10 12".into()),
+        );
+        self.register(
+            "zap",
+            IconData::Svg("M13 3 L4 14 L11 14 L10 21 L20 9 L13 9 Z".into()),
+        );
+        self.register(
+            "wand",
+            IconData::Svg("M4 20 L16 8 M14 4 L14 8 M14 4 L18 4 M18 10 L20 10 M11 4 L11 5".into()),
+        );
+        self.register(
+            "graduation",
+            IconData::Svg("M3 9 L12 5 L21 9 L12 13 Z M7 11 L7 16 A5 3 0 0 0 17 16 L17 11".into()),
+        );
+        self.register(
+            "coffee",
+            IconData::Svg("M5 9 L17 9 L17 16 A3 3 0 0 1 14 19 L8 19 A3 3 0 0 1 5 16 Z M17 11 L19 11 A2 2 0 0 1 19 15 L17 15".into()),
+        );
+        self.register(
+            "cloud",
+            IconData::Svg("M7 18 A4 4 0 0 1 7 10 A5 5 0 0 1 17 10 A4 4 0 0 1 17 18 Z".into()),
+        );
+        self.register(
+            "chat",
+            IconData::Svg("M4 5 L20 5 L20 16 L10 16 L6 20 L6 16 L4 16 Z".into()),
+        );
+        self.register(
+            "chip",
+            IconData::Svg("M7 7 L17 7 L17 17 L7 17 Z M10 10 L14 10 L14 14 L10 14 Z M12 3 L12 7 M12 17 L12 21 M3 12 L7 12 M17 12 L21 12".into()),
+        );
+        self.register(
+            "kanban",
+            IconData::Svg(
+                "M4 4 L9 4 L9 20 L4 20 Z M10 4 L15 4 L15 14 L10 14 Z M16 4 L20 4 L20 17 L16 17 Z"
+                    .into(),
+            ),
+        );
+        self.register(
+            "snowflake",
+            IconData::Svg("M12 3 L12 21 M4 7.5 L20 16.5 M4 16.5 L20 7.5 M9.5 5 L12 7.5 L14.5 5 M9.5 19 L12 16.5 L14.5 19".into()),
+        );
+        self.register(
+            "monitor",
+            IconData::Svg("M3 5 L21 5 L21 17 L3 17 Z M8 21 L16 21 M12 17 L12 21".into()),
+        );
+        self.register(
+            "bot",
+            IconData::Svg(
+                "M5 9 L19 9 L19 19 L5 19 Z M12 4 L12 9 M9 13 L9.3 13 M15 13 L15.3 13 M9 16 L15 16"
+                    .into(),
+            ),
+        );
+        self.register(
+            "plug",
+            IconData::Svg(
+                "M9 3 L9 8 M15 3 L15 8 M6 8 L18 8 L18 12 A6 6 0 0 1 6 12 Z M12 18 L12 21".into(),
+            ),
+        );
     }
 }
 
@@ -187,6 +402,7 @@ pub struct Icon<'a> {
     registry: &'a IconRegistry,
     name: &'a str,
     color: [f32; 4],
+    size: f32,
     aria_label: Option<&'a str>,
     aria_hidden: bool,
 }
@@ -198,9 +414,16 @@ impl<'a> Icon<'a> {
             registry,
             name,
             color: [1.0, 1.0, 1.0, 1.0],
+            size: 20.0,
             aria_label: None,
             aria_hidden: false,
         }
+    }
+
+    /// Set the square layout size in logical pixels (default 20).
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = size.max(0.0);
+        self
     }
 
     /// Sets the icon color (RGBA, 0.0-1.0 range).
@@ -238,15 +461,13 @@ impl<'a> View for Icon<'a> {
             IconData::Svg(path_data) => {
                 // Build a minimal SVG string from the path data.
                 // The SVG viewBox is 24x24 (standard icon grid).
+                let r = (self.color[0].clamp(0.0, 1.0) * 255.0).round() as u8;
+                let g = (self.color[1].clamp(0.0, 1.0) * 255.0).round() as u8;
+                let b = (self.color[2].clamp(0.0, 1.0) * 255.0).round() as u8;
+                let a = self.color[3].clamp(0.0, 1.0);
                 let svg = format!(
-                    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="{}" height="{}"><path d="{}" fill="none" stroke="rgba({},{},{},{})" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#,
-                    rect.width,
-                    rect.height,
-                    path_data,
-                    self.color[0],
-                    self.color[1],
-                    self.color[2],
-                    self.color[3],
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="{}" height="{}"><path d="{}" fill="none" stroke="#{:02x}{:02x}{:02x}" stroke-opacity="{}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"##,
+                    rect.width, rect.height, path_data, r, g, b, a,
                 );
                 renderer.draw_svg_with_offset(&svg, rect, 0.0);
             }
@@ -269,6 +490,39 @@ impl<'a> View for Icon<'a> {
         }
         self.aria_label
             .map(|label| AriaProperties::new(AriaRole::Img, label))
+    }
+
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
+        Size {
+            width: self.size,
+            height: self.size,
+        }
+    }
+
+    fn layout(&self) -> Option<&dyn LayoutView> {
+        Some(self)
+    }
+}
+
+impl LayoutView for Icon<'_> {
+    fn size_that_fits(
+        &self,
+        _proposal: SizeProposal,
+        _subviews: &[&dyn LayoutView],
+        _cache: &mut LayoutCache,
+    ) -> Size {
+        Size {
+            width: self.size,
+            height: self.size,
+        }
+    }
+
+    fn place_subviews(
+        &self,
+        _bounds: Rect,
+        _subviews: &mut [&mut dyn LayoutView],
+        _cache: &mut LayoutCache,
+    ) {
     }
 }
 

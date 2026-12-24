@@ -56,7 +56,8 @@
       "adele-web-demo",
       "niflheim-wasi-demo",
       "niflheim-web-demo",
-      "berserker"
+      "berserker",
+      "ui-replicas"
     ]
   },
   "stable_symbols": [

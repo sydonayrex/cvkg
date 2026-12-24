@@ -165,6 +165,7 @@ The workspace has 47 members. Each crate has its own README with its purpose, bo
 | demos/berserker | Native tactical HUD demo |
 | demos/adele-web | Web design system explorer (WASM) |
 | demos/niflheim-wasi | Headless WASI validation target |
+| demos/ui-replicas | Six desktop UI replicas built with CVKG, rendered headlessly |
 
 ## Problem and audience
 

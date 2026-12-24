@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- **Readable default typography:** `cvkg-runic-text` now bundles and loads
+  Noto Sans (Regular/Bold), Noto Sans Mono, and Noto Serif synchronously, so
+  headless, software, wasm, and native renders share a modern font family
+  without system fonts. `Text` exposes `.wrap()`, `.truncate()`, `.text_align()`,
+  `.letter_spacing()`, `.line_height()`, `.family()`, `.monospace()`, and
+  `.weight()`; measurement now uses the real shaper (with accurate wrapping and
+  single-line ellipsis) instead of a character-count estimate, and the
+  multi-byte word-wrap bug after non-ASCII characters (em dashes, etc.) is
+  fixed. `cvkg_runic_text::measure_text` exposes deterministic metrics to
+  layout code.
+- **Layout primitives for app shells:** `Alignment::Stretch` stretches children
+  across the cross axis; `View::padding_xy` / `View::padding_sides` allow
+  independent horizontal/vertical/side insets; `Surface<V>` is a reusable rounded
+  surface with background, border, padding, fixed width/height and click
+  handler; `NavigationSplitView` gained custom sidebar/detail backgrounds,
+  divider color/width and a `chrome(false)` mode for fixed app shells.
+- **Software renderer parity:** the software backend now supports a clip-rect
+  stack, 2D translate/scale transforms (for `ScrollView`), raw SVG rendering
+  via `usvg`/`tiny-skia`, and a corrected rounded-rect stroke SDF (borders
+  previously never drew). The `Icon` component now implements layout sizing
+  and its SVG stroke color is emitted as valid `#rrggbb`, so icons render in
+  stacks on both software and GPU paths. Expanded the bundled default icon set
+  with app-shell glyphs (folder, book, compass, puzzle, sparkles, paperclip,
+  mic, terminal, code, layers, kanban, etc.).
+- **Telemetry:** `average_fps()` no longer flaps to `0.0` when frames are
+  recorded within clock resolution.
+- **UI replication bar:** new `demos/ui-replicas` crate builds six desktop UI
+  replicas (Pi, Claude, Codex, Hermes Kanban, T3 Code, Hermes Chat) purely from
+  CVKG views and renders them headlessly to `demos/ui-replicas/screenshots/`.
+  The framework gaps fixed above were found by building these screens.
+
 ## v0.4.8 - 2026-12-23
 
 Feature release. Adds the generative-UI program layer, real glyph-run

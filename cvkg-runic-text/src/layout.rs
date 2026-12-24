@@ -643,19 +643,17 @@ impl TextEngine {
 
             for i in 0..glyphs.len() {
                 let glyph = &glyphs[i];
-                let char_at_cluster = text.chars().nth(glyph.cluster as usize).unwrap_or(' ');
-                let is_space = char_at_cluster.is_ascii_whitespace();
+                let is_space = text
+                    .as_bytes()
+                    .get(glyph.cluster as usize)
+                    .is_some_and(|b| b.is_ascii_whitespace());
 
                 if is_space && i > line_start_glyph {
                     last_word_break_glyph = i + 1;
-                    let mut byte_pos = 0;
-                    let mut ci = 0u32;
-                    let text_bytes = text.as_bytes();
-                    while byte_pos < text_bytes.len() && ci <= glyph.cluster {
-                        byte_pos += Self::utf8_len(text_bytes[byte_pos]);
-                        ci += 1;
-                    }
-                    last_word_break_byte = byte_pos;
+                    last_word_break_byte = glyphs
+                        .get(i + 1)
+                        .map(|g| g.cluster as usize)
+                        .unwrap_or(text.len());
                 }
 
                 // Query constraints for the current line
@@ -675,24 +673,10 @@ impl TextEngine {
                 let line_content_width = glyph_right_edge - line_left;
 
                 if line_content_width > line_max_w && i > line_start_glyph {
-                    let break_glyph = if last_word_break_glyph > line_start_glyph {
-                        last_word_break_glyph
+                    let (break_glyph, break_byte) = if last_word_break_glyph > line_start_glyph {
+                        (last_word_break_glyph, last_word_break_byte)
                     } else {
-                        i
-                    };
-                    let break_byte = if last_word_break_byte > line_start_byte {
-                        last_word_break_byte
-                    } else {
-                        let mut bp = 0;
-                        let mut ci2 = 0u32;
-                        let tb = text.as_bytes();
-                        while bp < tb.len()
-                            && ci2 < glyphs[break_glyph.min(glyphs.len() - 1)].cluster
-                        {
-                            bp += Self::utf8_len(tb[bp]);
-                            ci2 += 1;
-                        }
-                        bp
+                        (i, glyph.cluster as usize)
                     };
 
                     let line_width: f32 = glyphs[line_start_glyph..break_glyph]
@@ -795,6 +779,8 @@ impl TextEngine {
                     current_y += line_height_px;
                     line_start_glyph = break_glyph;
                     line_start_byte = break_byte;
+                    last_word_break_glyph = 0;
+                    last_word_break_byte = 0;
                 }
             }
 
@@ -1037,19 +1023,6 @@ impl TextEngine {
                     (0.0, 0.0)
                 }
             }
-        }
-    }
-
-    /// UTF-8 char length helper.
-    fn utf8_len(first_byte: u8) -> usize {
-        if first_byte < 0x80 {
-            1
-        } else if first_byte < 0xE0 {
-            2
-        } else if first_byte < 0xF0 {
-            3
-        } else {
-            4
         }
     }
 }

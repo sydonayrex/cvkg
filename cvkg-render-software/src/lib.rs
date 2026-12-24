@@ -55,6 +55,8 @@ pub struct Framebuffer {
     height: u32,
     pixels: Vec<u32>, // RGBA8 packed (R in lowest byte on little-endian)
     depth: Vec<f32>,  // depth buffer (unused by 2D API, reserved for 3D)
+    /// Active clip rectangle in framebuffer pixels (x0, y0, x1, y1 exclusive).
+    clip: Option<(u32, u32, u32, u32)>,
 }
 
 impl Framebuffer {
@@ -67,7 +69,13 @@ impl Framebuffer {
             height,
             pixels: vec![0; size],
             depth: vec![0.0; size],
+            clip: None,
         }
+    }
+
+    /// Restrict subsequent pixel writes to `clip` (framebuffer pixels).
+    pub(crate) fn set_clip(&mut self, clip: Option<(u32, u32, u32, u32)>) {
+        self.clip = clip;
     }
 
     /// Creates a new framebuffer filled with a solid color.
@@ -110,6 +118,11 @@ impl Framebuffer {
     /// Blends a single pixel using Porter-Duff "over" compositing.
     fn blend_pixel(&mut self, x: u32, y: u32, color: [f32; 4]) {
         if x >= self.width || y >= self.height {
+            return;
+        }
+        if let Some((x0, y0, x1, y1)) = self.clip
+            && (x < x0 || y < y0 || x >= x1 || y >= y1)
+        {
             return;
         }
         let idx = (y * self.width + x) as usize;
@@ -159,6 +172,46 @@ fn unpack_rgba(packed: u32) -> [f32; 4] {
 ///
 /// All drawing operations write into an internal RGBA8 framebuffer.
 /// The framebuffer can be read back via `framebuffer()` or `into_framebuffer()`.
+/// 2D affine transform (x' = a*x + c*y + e, y' = b*x + d*y + f).
+#[derive(Clone, Copy)]
+pub(crate) struct Affine2D {
+    pub a: f32,
+    pub b: f32,
+    pub c: f32,
+    pub d: f32,
+    pub e: f32,
+    pub f: f32,
+}
+
+impl Affine2D {
+    pub const IDENTITY: Self = Self {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        e: 0.0,
+        f: 0.0,
+    };
+
+    fn compose(self, other: Self) -> Self {
+        Self {
+            a: self.a * other.a + self.c * other.b,
+            b: self.b * other.a + self.d * other.b,
+            c: self.a * other.c + self.c * other.d,
+            d: self.b * other.c + self.d * other.d,
+            e: self.a * other.e + self.c * other.f + self.e,
+            f: self.b * other.e + self.d * other.f + self.f,
+        }
+    }
+
+    fn apply(self, x: f32, y: f32) -> (f32, f32) {
+        (
+            self.a * x + self.c * y + self.e,
+            self.b * x + self.d * y + self.f,
+        )
+    }
+}
+
 pub struct SoftwareRenderer {
     fb: Framebuffer,
     start_time: TimeStamp,
@@ -171,6 +224,135 @@ pub struct SoftwareRenderer {
     memoize_cache: Option<(u64, u64)>,
     /// Absolute origin of each pushed VDOM node (nodal translation stack).
     vnode_stack: Vec<(f32, f32)>,
+    /// Active clip rectangles in screen coordinates (nested via intersection).
+    clip_stack: Vec<Rect>,
+    /// Active 2D transforms (translation + scale, composed outermost first).
+    transform_stack: Vec<Affine2D>,
+}
+
+fn convert_usvg_path(
+    data: &usvg::tiny_skia_path::Path,
+    transform: usvg::Transform,
+) -> Option<tiny_skia::Path> {
+    let mut builder = tiny_skia::PathBuilder::new();
+    let p = |pt: usvg::tiny_skia_path::Point, tx: &usvg::Transform| -> (f32, f32) {
+        let mut point = pt;
+        tx.map_point(&mut point);
+        (point.x, point.y)
+    };
+    for seg in data.segments() {
+        match seg {
+            usvg::tiny_skia_path::PathSegment::MoveTo(pt) => {
+                let (x, y) = p(pt, &transform);
+                builder.move_to(x, y);
+            }
+            usvg::tiny_skia_path::PathSegment::LineTo(pt) => {
+                let (x, y) = p(pt, &transform);
+                builder.line_to(x, y);
+            }
+            usvg::tiny_skia_path::PathSegment::QuadTo(p1, p2) => {
+                let (x1, y1) = p(p1, &transform);
+                let (x, y) = p(p2, &transform);
+                builder.quad_to(x1, y1, x, y);
+            }
+            usvg::tiny_skia_path::PathSegment::CubicTo(p1, p2, p3) => {
+                let (x1, y1) = p(p1, &transform);
+                let (x2, y2) = p(p2, &transform);
+                let (x, y) = p(p3, &transform);
+                builder.cubic_to(x1, y1, x2, y2, x, y);
+            }
+            usvg::tiny_skia_path::PathSegment::Close => builder.close(),
+        }
+    }
+    builder.finish()
+}
+
+fn render_usvg_node(node: &usvg::Node, fit: usvg::Transform, pixmap: &mut tiny_skia::Pixmap) {
+    match node {
+        usvg::Node::Group(group) => {
+            for child in group.children() {
+                render_usvg_node(child, fit, pixmap);
+            }
+        }
+        usvg::Node::Path(path) => {
+            let abs = path.abs_transform();
+            // abs is usvg (tiny-skia-path 0.12) transform; compose scale/translate fit.
+            let composed = usvg::Transform::from_row(
+                abs.sx * fit.sx,
+                abs.ky * fit.sx,
+                abs.kx * fit.sy,
+                abs.sy * fit.sy,
+                abs.tx * fit.sx + fit.tx,
+                abs.ty * fit.sy + fit.ty,
+            );
+            let Some(ts_path) = convert_usvg_path(path.data(), composed) else {
+                return;
+            };
+            if let Some(fill) = path.fill() {
+                let paint = match fill.paint() {
+                    usvg::Paint::Color(c) => tiny_skia::Color::from_rgba8(
+                        c.red,
+                        c.green,
+                        c.blue,
+                        (fill.opacity().get() * 255.0).round() as u8,
+                    ),
+                    _ => tiny_skia::Color::TRANSPARENT,
+                };
+                let rule = match fill.rule() {
+                    usvg::FillRule::NonZero => tiny_skia::FillRule::Winding,
+                    usvg::FillRule::EvenOdd => tiny_skia::FillRule::EvenOdd,
+                };
+                let mut paint_sk = tiny_skia::Paint::default();
+                paint_sk.set_color(paint);
+                paint_sk.anti_alias = true;
+                pixmap.fill_path(
+                    &ts_path,
+                    &paint_sk,
+                    rule,
+                    tiny_skia::Transform::identity(),
+                    None,
+                );
+            }
+            if let Some(stroke) = path.stroke() {
+                let paint = match stroke.paint() {
+                    usvg::Paint::Color(c) => tiny_skia::Color::from_rgba8(
+                        c.red,
+                        c.green,
+                        c.blue,
+                        (stroke.opacity().get() * 255.0).round() as u8,
+                    ),
+                    _ => tiny_skia::Color::TRANSPARENT,
+                };
+                let mut paint_sk = tiny_skia::Paint::default();
+                paint_sk.set_color(paint);
+                paint_sk.anti_alias = true;
+                let tiny_stroke = tiny_skia::Stroke {
+                    width: stroke.width().get(),
+                    miter_limit: stroke.miterlimit().get(),
+                    line_cap: match stroke.linecap() {
+                        usvg::LineCap::Butt => tiny_skia::LineCap::Butt,
+                        usvg::LineCap::Round => tiny_skia::LineCap::Round,
+                        usvg::LineCap::Square => tiny_skia::LineCap::Square,
+                    },
+                    line_join: match stroke.linejoin() {
+                        usvg::LineJoin::Miter => tiny_skia::LineJoin::Miter,
+                        usvg::LineJoin::MiterClip => tiny_skia::LineJoin::MiterClip,
+                        usvg::LineJoin::Round => tiny_skia::LineJoin::Round,
+                        usvg::LineJoin::Bevel => tiny_skia::LineJoin::Bevel,
+                    },
+                    dash: None,
+                };
+                pixmap.stroke_path(
+                    &ts_path,
+                    &paint_sk,
+                    &tiny_stroke,
+                    tiny_skia::Transform::identity(),
+                    None,
+                );
+            }
+        }
+        _ => {}
+    }
 }
 
 impl SoftwareRenderer {
@@ -182,13 +364,11 @@ impl SoftwareRenderer {
             start_time: now,
             last_frame: now,
             #[cfg(feature = "text")]
-            text_engine: {
-                let mut engine = cvkg_runic_text::TextEngine::new_light();
-                engine.load_font_data(include_bytes!("../Fonts/Jupiteroid.ttf").to_vec());
-                engine
-            },
+            text_engine: cvkg_runic_text::TextEngine::new_light(),
             memoize_cache: None,
             vnode_stack: Vec::new(),
+            clip_stack: Vec::new(),
+            transform_stack: Vec::new(),
         }
     }
 
@@ -200,13 +380,11 @@ impl SoftwareRenderer {
             start_time: now,
             last_frame: now,
             #[cfg(feature = "text")]
-            text_engine: {
-                let mut engine = cvkg_runic_text::TextEngine::new_light();
-                engine.load_font_data(include_bytes!("../Fonts/Jupiteroid.ttf").to_vec());
-                engine
-            },
+            text_engine: cvkg_runic_text::TextEngine::new_light(),
             memoize_cache: None,
             vnode_stack: Vec::new(),
+            clip_stack: Vec::new(),
+            transform_stack: Vec::new(),
         }
     }
 
@@ -235,14 +413,42 @@ impl SoftwareRenderer {
         self.vnode_stack.last().copied().unwrap_or((0.0, 0.0))
     }
 
-    /// Translate a rect by the current VDOM translation.
-    fn offset_rect(&self, rect: Rect) -> Rect {
+    fn current_affine(&self) -> Affine2D {
+        self.transform_stack
+            .last()
+            .copied()
+            .unwrap_or(Affine2D::IDENTITY)
+    }
+
+    /// Map a local point through vnode translation and the active transform.
+    fn transform_point(&self, x: f32, y: f32) -> (f32, f32) {
         let (dx, dy) = self.translation();
+        self.current_affine().apply(x + dx, y + dy)
+    }
+
+    fn apply_fb_clip(&mut self) {
+        let clip = self.clip_stack.last().copied().map(|r| {
+            (
+                r.x.max(0.0).floor() as u32,
+                r.y.max(0.0).floor() as u32,
+                (r.x + r.width).max(0.0).ceil() as u32,
+                (r.y + r.height).max(0.0).ceil() as u32,
+            )
+        });
+        self.fb.set_clip(clip);
+    }
+
+    /// Translate + transform a rect by the current VDOM translation and 2D affine.
+    fn offset_rect(&self, rect: Rect) -> Rect {
+        let affine = self.current_affine();
+        let (dx, dy) = self.translation();
+        let (x0, y0) = affine.apply(rect.x + dx, rect.y + dy);
+        let (x1, y1) = affine.apply(rect.x + dx + rect.width, rect.y + dy + rect.height);
         Rect {
-            x: rect.x + dx,
-            y: rect.y + dy,
-            width: rect.width,
-            height: rect.height,
+            x: x0.min(x1),
+            y: y0.min(y1),
+            width: (x1 - x0).abs(),
+            height: (y1 - y0).abs(),
         }
     }
 
@@ -330,6 +536,78 @@ impl Renderer for SoftwareRenderer {
 
     fn pop_vnode(&mut self) {
         self.vnode_stack.pop();
+    }
+
+    fn push_clip_rect(&mut self, rect: Rect) {
+        let screen = self.offset_rect(rect);
+        let previous = self.clip_stack.last().copied().unwrap_or(Rect {
+            x: 0.0,
+            y: 0.0,
+            width: self.fb.width() as f32,
+            height: self.fb.height() as f32,
+        });
+        let x0 = previous.x.max(screen.x).max(0.0);
+        let y0 = previous.y.max(screen.y).max(0.0);
+        let x1 = (previous.x + previous.width)
+            .min(screen.x + screen.width)
+            .min(self.fb.width() as f32);
+        let y1 = (previous.y + previous.height)
+            .min(screen.y + screen.height)
+            .min(self.fb.height() as f32);
+        let clipped = Rect {
+            x: x0,
+            y: y0,
+            width: (x1 - x0).max(0.0),
+            height: (y1 - y0).max(0.0),
+        };
+        self.clip_stack.push(clipped);
+        self.apply_fb_clip();
+    }
+
+    fn pop_clip_rect(&mut self) {
+        self.clip_stack.pop();
+        self.apply_fb_clip();
+    }
+
+    fn current_clip_rect(&self) -> Rect {
+        self.clip_stack.last().copied().unwrap_or(Rect {
+            x: 0.0,
+            y: 0.0,
+            width: self.fb.width() as f32,
+            height: self.fb.height() as f32,
+        })
+    }
+
+    fn push_transform(&mut self, translation: [f32; 2], scale: [f32; 2], rotation: f32) {
+        let (sin, cos) = rotation.sin_cos();
+        let local = Affine2D {
+            a: scale[0] * cos,
+            b: scale[0] * sin,
+            c: -scale[1] * sin,
+            d: scale[1] * cos,
+            e: translation[0],
+            f: translation[1],
+        };
+        let composed = self.current_affine().compose(local);
+        self.transform_stack.push(composed);
+    }
+
+    fn push_affine(&mut self, transform: [f32; 6]) {
+        // [m11, m12, m21, m22, tx, ty] -> a, b, c, d, e, f
+        let local = Affine2D {
+            a: transform[0],
+            b: transform[1],
+            c: transform[2],
+            d: transform[3],
+            e: transform[4],
+            f: transform[5],
+        };
+        let composed = self.current_affine().compose(local);
+        self.transform_stack.push(composed);
+    }
+
+    fn pop_transform(&mut self) {
+        self.transform_stack.pop();
     }
 
     fn fill_rect(&mut self, rect: Rect, color: [f32; 4]) {
@@ -450,28 +728,32 @@ impl Renderer for SoftwareRenderer {
         let sw = stroke_width.max(0.5);
         let x0 = rect.x.max(0.0) as u32;
         let y0 = rect.y.max(0.0) as u32;
-        let x1 = (rect.x + rect.width).min(self.fb.width() as f32) as u32;
-        let y1 = (rect.y + rect.height).min(self.fb.height() as f32) as u32;
+        let x1 = (rect.x + rect.width).min(self.fb.width() as f32).ceil() as u32;
+        let y1 = (rect.y + rect.height).min(self.fb.height() as f32).ceil() as u32;
+        let cx = rect.x + rect.width * 0.5;
+        let cy = rect.y + rect.height * 0.5;
+        let hw = (rect.width * 0.5 - r).max(0.0);
+        let hh = (rect.height * 0.5 - r).max(0.0);
 
         for py in y0..y1 {
             for px in x0..x1 {
                 let fx = px as f32 + 0.5;
                 let fy = py as f32 + 0.5;
-                let dx = (fx - (rect.x + r)).max(0.0) + (rect.x + rect.width - r - fx).max(0.0) - r;
-                let dy =
-                    (fy - (rect.y + r)).max(0.0) + (rect.y + rect.height - r - fy).max(0.0) - r;
-                let outside = (dx * dx + dy * dy).sqrt();
-                if outside <= r && outside >= r - sw {
-                    let alpha = if outside > r - 1.0 {
-                        (r - outside).clamp(0.0, 1.0)
-                    } else if outside < r - sw + 1.0 {
-                        (outside - (r - sw)).clamp(0.0, 1.0)
-                    } else {
-                        1.0
-                    };
-                    let mut c = color;
-                    c[3] *= alpha;
-                    self.fb.blend_pixel(px, py, c);
+                // Signed distance to the rounded box (negative inside).
+                let qx = (fx - cx).abs() - hw;
+                let qy = (fy - cy).abs() - hh;
+                let outside = (qx.max(0.0) * qx.max(0.0) + qy.max(0.0) * qy.max(0.0)).sqrt();
+                let d = outside + qx.max(qy).min(0.0) - r;
+                // Stroke sits inside the shape edge: [-sw, 0].
+                if d <= 0.5 && d >= -sw - 0.5 {
+                    let inner = (d + sw).clamp(0.0, 1.0);
+                    let outer = (0.5 - d).clamp(0.0, 1.0);
+                    let alpha = inner.min(outer);
+                    if alpha > 0.0 {
+                        let mut c = color;
+                        c[3] *= alpha;
+                        self.fb.blend_pixel(px, py, c);
+                    }
                 }
             }
         }
@@ -525,8 +807,9 @@ impl Renderer for SoftwareRenderer {
         color: [f32; 4],
         stroke_width: f32,
     ) {
-        let (dx, dy) = self.translation();
-        let (x1, y1, x2, y2) = (x1 + dx, y1 + dy, x2 + dx, y2 + dy);
+        let (nx1, ny1) = self.transform_point(x1, y1);
+        let (nx2, ny2) = self.transform_point(x2, y2);
+        let (x1, y1, x2, y2) = (nx1, ny1, nx2, ny2);
         // Simple Bresenham-like line drawing (no AA for speed)
         let dx = (x2 - x1).abs();
         let dy = (y2 - y1).abs();
@@ -645,8 +928,9 @@ impl Renderer for SoftwareRenderer {
     /// Renders pre-shaped text by rasterizing each glyph and blending its
     /// coverage mask into the framebuffer.
     fn draw_shaped_text(&mut self, text: &cvkg_runic_text::ShapedText, x: f32, y: f32) {
-        let (dx, dy) = self.translation();
-        let (x, y) = (x + dx, y + dy);
+        let affine = self.current_affine();
+        let (screen_x, screen_y) = self.transform_point(x, y);
+        let (x, y) = (screen_x, screen_y);
         for glyph in &text.glyphs {
             // The color of the span this glyph's cluster belongs to.
             let byte_index = text
@@ -674,8 +958,8 @@ impl Renderer for SoftwareRenderer {
             if image.width == 0 || image.height == 0 {
                 continue;
             }
-            let left = x + glyph.x + image.x_offset;
-            let top = y + glyph.y - image.y_offset;
+            let left = x + glyph.x * affine.a + image.x_offset * affine.a;
+            let top = y + glyph.y * affine.d - image.y_offset * affine.d;
             let pixel_count = (image.width * image.height) as usize;
             let is_rgba = image.data.len() >= pixel_count * 4;
 
@@ -738,12 +1022,70 @@ impl Renderer for SoftwareRenderer {
         );
     }
 
-    fn draw_svg(&mut self, name: &str, _rect: Rect) {
-        tracing::warn!(
-            "[SoftwareRenderer] draw_svg('{}') is not implemented in software. \
-             The SVG will not appear in the output.",
-            name
-        );
+    fn draw_svg(&mut self, name: &str, rect: Rect) {
+        self.draw_svg_with_offset(name, rect, 0.0);
+    }
+
+    fn draw_svg_with_offset(&mut self, name: &str, rect: Rect, _animation_time_offset: f32) {
+        let target = self.offset_rect(rect);
+        let width = target.width.round().max(1.0) as u32;
+        let height = target.height.round().max(1.0) as u32;
+        if width == 0 || height == 0 || width > 4096 || height > 4096 {
+            return;
+        }
+        let Ok(tree) = usvg::Tree::from_str(name, &usvg::Options::default()) else {
+            return;
+        };
+        let tree_size = tree.size();
+        let sx = target.width / tree_size.width().max(0.001);
+        let sy = target.height / tree_size.height().max(0.001);
+        let fit = usvg::Transform::from_row(sx, 0.0, 0.0, sy, 0.0, 0.0);
+        let Some(mut pixmap) = tiny_skia::Pixmap::new(width, height) else {
+            return;
+        };
+        for child in tree.root().children() {
+            render_usvg_node(child, fit, &mut pixmap);
+        }
+        let (ox, oy) = (target.x.round() as i32, target.y.round() as i32);
+        let pixels = pixmap.pixels();
+        for py in 0..height {
+            for px in 0..width {
+                let color = pixels[(py * width + px) as usize];
+                let premul = color;
+                let alpha = premul.alpha();
+                if alpha == 0 {
+                    continue;
+                }
+                let sa = alpha as f32 / 255.0;
+                let sr = premul.red() as f32 / 255.0;
+                let sg = premul.green() as f32 / 255.0;
+                let sb = premul.blue() as f32 / 255.0;
+                let fx = ox + px as i32;
+                let fy = oy + py as i32;
+                if fx < 0 || fy < 0 {
+                    continue;
+                }
+                let (fx, fy) = (fx as u32, fy as u32);
+                if fx >= self.fb.width() || fy >= self.fb.height() {
+                    continue;
+                }
+                if let Some((x0, y0, x1, y1)) = self.fb.clip
+                    && (fx < x0 || fy < y0 || fx >= x1 || fy >= y1)
+                {
+                    continue;
+                }
+                let idx = (fy * self.fb.width() + fx) as usize;
+                let dst = unpack_rgba(self.fb.pixels[idx]);
+                let inv = 1.0 - sa;
+                let out = [
+                    sr + dst[0] * inv,
+                    sg + dst[1] * inv,
+                    sb + dst[2] * inv,
+                    sa + dst[3] * inv,
+                ];
+                self.fb.pixels[idx] = pack_rgba(out);
+            }
+        }
     }
 
     fn draw_mesh(&mut self, _mesh: &Mesh, _color: [f32; 4], _transform: glam::Mat4) {

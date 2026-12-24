@@ -165,6 +165,46 @@ impl ViewModifier for PaddingModifier {
     }
 }
 
+/// Independent padding on each side (top, right, bottom, left).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PaddingSidesModifier {
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub left: f32,
+}
+
+impl ViewModifier for PaddingSidesModifier {
+    fn modify<V: View>(self, content: V) -> impl View {
+        ModifiedView::new(content, self)
+    }
+
+    fn transform_rect(&self, rect: Rect) -> Rect {
+        Rect {
+            x: rect.x + self.left,
+            y: rect.y + self.top,
+            width: (rect.width - self.left - self.right).max(0.0),
+            height: (rect.height - self.top - self.bottom).max(0.0),
+        }
+    }
+
+    fn transform_proposal(&self, mut proposal: SizeProposal) -> SizeProposal {
+        if let Some(w) = proposal.width {
+            proposal.width = Some((w - self.left - self.right).max(0.0));
+        }
+        if let Some(h) = proposal.height {
+            proposal.height = Some((h - self.top - self.bottom).max(0.0));
+        }
+        proposal
+    }
+
+    fn transform_size(&self, mut size: Size) -> Size {
+        size.width += self.left + self.right;
+        size.height += self.top + self.bottom;
+        size
+    }
+}
+
 /// NeonGlowModifier implements the "Neon Glow" aesthetic.
 /// It uses additive blending and multi-pass blurring to simulate glowing light.
 #[derive(Debug, Clone, PartialEq)]

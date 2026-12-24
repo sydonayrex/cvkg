@@ -238,12 +238,13 @@ impl Telemetry {
 
     /// Returns the average FPS (frames per second).
     pub fn average_fps(&self) -> f32 {
-        let elapsed = self.elapsed_secs();
-        if elapsed > 0.0 {
-            self.frame_count as f32 / elapsed
-        } else {
-            0.0
+        if self.frame_count == 0 {
+            return 0.0;
         }
+        // A fast test run can record all frames within the clock resolution;
+        // clamp to a tiny positive elapsed time instead of flapping to 0.0.
+        let elapsed = self.elapsed_secs().max(1e-9);
+        self.frame_count as f32 / elapsed
     }
 
     /// Logs a summary of all recorded events to stderr.

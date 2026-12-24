@@ -15,6 +15,7 @@ pub use crate::container::stacks::HStack;
 pub use crate::container::stacks::LazyVStack;
 pub use crate::container::stacks::VStack;
 pub use crate::grid::Grid;
+pub use crate::panel::Surface;
 pub use crate::responsive::{Breakpoint, Responsive};
 
 // === Interactive components ===
