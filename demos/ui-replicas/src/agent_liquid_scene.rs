@@ -29,15 +29,15 @@ const GREEN: u32 = 0x9be3c0;
 const GOLD: u32 = 0xf0cd82;
 const RED: u32 = 0xff9f98;
 
-/// Action policy selected in the comfort toggle.
-const COMFORT_OPTIONS: [&str; 3] = [
-    "Review All",
-    "Review only Destructive Commands",
-    "Autopilot",
-];
-const COMFORT_SELECTED: usize = 0;
+/// Policy dropdown shows the active policy for now (opening it reveals
+/// Review All, Review only Destructive Commands, and Autopilot).
+const POLICY_SELECTED: &str = "Autopilot";
 const MODEL_NAME: &str = "CVKG Forge 2";
 const SERVICE_NAME: &str = "via CVKG Cloud";
+/// Context window figures shown by hovering the context ring icon.
+const CONTEXT_USED_K: f32 = 48.0;
+const CONTEXT_AVAILABLE_K: f32 = 80.0;
+const CONTEXT_TOTAL_K: f32 = 128.0;
 
 pub fn scene_spec() -> SceneSpec {
     SceneSpec {
@@ -960,34 +960,36 @@ fn draw_chat(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32) {
         Rect::new(attach_x + 32.0, att_y + 7.5, attach_tw + 2.0, 15.0),
     );
 
-    // Footer row incorporated into the composer: model/service selector and
-    // policy toggle on the left, send button on the right.
+    // Footer row incorporated into the composer: model/service selector on
+    // the left; context ring, policy dropdown, and send control on the right.
     let footer_y = composer_y + 74.0;
     let send_w = 96.0;
     let send_x = ix + iw - 16.0 - send_w;
-    let model_end = draw_model_selector(r, ix + 16.0, footer_y);
+    draw_model_selector(r, ix + 16.0, footer_y);
 
-    let mut policy_font = 10.5_f32;
-    while policy_font > 9.0 && send_x - 10.0 - policy_group_width(policy_font) < model_end + 12.0 {
-        policy_font -= 0.5;
-    }
-    let pgw = policy_group_width(policy_font);
-    draw_policy_group(r, send_x - 10.0 - pgw, footer_y, policy_font);
+    // Policy dropdown: compact control showing only the active policy.
+    let policy_w = policy_dropdown_width();
+    let policy_x = send_x - 8.0 - policy_w;
+    draw_policy_dropdown(r, policy_x, footer_y, policy_w);
+
+    // Context ring icon; hovering it reveals used/available context.
+    let ring_size = 22.0;
+    let ring_x = policy_x - 10.0 - ring_size;
+    let ring_y = footer_y + 5.0;
+    context_ring_icon(
+        r,
+        ring_x,
+        ring_y,
+        ring_size,
+        CONTEXT_USED_K / CONTEXT_TOTAL_K,
+    );
+    draw_context_tooltip(r, ring_x + ring_size * 0.5, composer_y - 2.0);
 
     chrome_pill(r, send_x, footer_y, send_w, 32.0, "Send", 13.0);
 }
 
-fn model_selector_width() -> f32 {
-    14.0 + 6.0
-        + text_width("CVKG Forge 2", 12.0, true)
-        + 5.0
-        + text_width("· CVKG Cloud", 11.5, false)
-        + 6.0
-        + 11.0
-}
-
 /// Inline model + service selector (no boxed chip, sits in the composer bar).
-fn draw_model_selector(r: &mut dyn Renderer, x: f32, y: f32) -> f32 {
+fn draw_model_selector(r: &mut dyn Renderer, x: f32, y: f32) {
     let name = MODEL_NAME;
     let service = SERVICE_NAME;
     let name_size = 12.0;
@@ -1007,13 +1009,13 @@ fn draw_model_selector(r: &mut dyn Renderer, x: f32, y: f32) -> f32 {
         Rect::new(tx, text_y, nw + 2.0, 16.0),
     );
     tx += nw + 5.0;
-    let sw = text_width(service, service_size, false);
     view_at(
         r,
         t("·", service_size, hex(DIM)),
         Rect::new(tx, y + (32.0 - service_size * 1.2) * 0.5, 8.0, 15.0),
     );
     tx += 7.0;
+    let sw = text_width(service, service_size, false);
     view_at(
         r,
         t(service, service_size, hex(MUTED)),
@@ -1025,58 +1027,117 @@ fn draw_model_selector(r: &mut dyn Renderer, x: f32, y: f32) -> f32 {
         icon("chevron-down", 11.0, hex(MUTED)),
         Rect::new(tx, y + 10.5, 11.0, 11.0),
     );
-    model_selector_width()
 }
 
-fn policy_group_width(font: f32) -> f32 {
-    let segs: f32 = COMFORT_OPTIONS
-        .iter()
-        .map(|label| text_width(label, font, false) + 20.0)
-        .sum();
-    13.0 + 6.0 + segs + 6.0
+fn policy_dropdown_width() -> f32 {
+    11.0 + 13.0 + 6.0 + text_width(POLICY_SELECTED, 11.5, false) + 6.0 + 11.0 + 10.0
 }
 
-/// Shield icon + three-state comfort toggle: Review All, Review only
-/// Destructive Commands, Autopilot.
-fn draw_policy_group(r: &mut dyn Renderer, x: f32, y: f32, font: f32) {
-    svg_icon(r, ICON_SHIELD, x, y + 9.5, 13.0, hex(MUTED));
-    let seg_x = x + 19.0;
-    let seg_w: f32 = COMFORT_OPTIONS
-        .iter()
-        .map(|label| text_width(label, font, false) + 20.0)
-        .sum::<f32>()
-        + 6.0;
-    let container = Rect::new(seg_x, y, seg_w, 32.0);
-    r.fill_rounded_rect(container, 10.0, alpha(hex(0x05090f), 0.55));
-    r.stroke_rounded_rect(container, 10.0, alpha(hex(0xffffff), 0.14), 1.0);
+/// Compact glass dropdown showing the active policy ("Autopilot").
+fn draw_policy_dropdown(r: &mut dyn Renderer, x: f32, y: f32, w: f32) {
+    let rect = Rect::new(x, y, w, 32.0);
+    r.fill_rounded_rect(rect, 10.0, alpha(hex(0x05090f), 0.55));
+    r.stroke_rounded_rect(rect, 10.0, alpha(hex(0xffffff), 0.14), 1.0);
+    svg_icon(r, ICON_SHIELD, x + 11.0, y + 9.5, 13.0, hex(MUTED));
+    let tw = text_width(POLICY_SELECTED, 11.5, false);
+    view_at(
+        r,
+        t(POLICY_SELECTED, 11.5, hex(TEXT)),
+        Rect::new(x + 30.0, y + (32.0 - 11.5 * 1.2) * 0.5, tw + 2.0, 15.0),
+    );
+    view_at(
+        r,
+        icon("chevron-down", 11.0, hex(MUTED)),
+        Rect::new(x + w - 21.0, y + 10.5, 11.0, 11.0),
+    );
+}
 
-    let mut sx = seg_x + 3.0;
-    for (i, label) in COMFORT_OPTIONS.iter().enumerate() {
-        let sw = text_width(label, font, false) + 20.0;
-        let seg = Rect::new(sx, y + 3.0, sw, 26.0);
-        let tw = text_width(label, font, false);
-        let text_y = seg.y + (26.0 - font * 1.2) * 0.5;
-        if i == COMFORT_SELECTED {
-            r.fill_rounded_rect(seg, 8.0, alpha(hex(ACCENT), 0.96));
-            r.fill_rounded_rect(
-                Rect::new(seg.x + 1.0, seg.y + 1.0, seg.width - 2.0, 10.0),
-                7.0,
-                alpha(hex(0xffffff), 0.45),
-            );
-            view_at(
-                r,
-                strong(*label, font, hex(0x0a0f14)),
-                Rect::new(seg.x + (sw - tw) * 0.5, text_y, tw + 2.0, 14.0),
-            );
-        } else {
-            view_at(
-                r,
-                t(*label, font, hex(0xc2d0dd)),
-                Rect::new(seg.x + (sw - tw) * 0.5, text_y, tw + 2.0, 14.0),
-            );
-        }
-        sx += sw;
-    }
+/// Ring icon showing used context; the tooltip shows used/available values.
+fn context_ring_icon(r: &mut dyn Renderer, x: f32, y: f32, size: f32, fraction: f32) {
+    let fraction = fraction.clamp(0.0, 1.0);
+    let radius = 8.5_f32;
+    let arc = if fraction <= 0.001 {
+        String::new()
+    } else if fraction >= 0.999 {
+        r##"<circle cx="12" cy="12" r="8.5" fill="none" stroke="#bfdcf2" stroke-width="2.6"/>"##
+            .to_string()
+    } else {
+        let end_angle = -std::f32::consts::FRAC_PI_2 + fraction * std::f32::consts::TAU;
+        let ex = 12.0 + radius * end_angle.cos();
+        let ey = 12.0 + radius * end_angle.sin();
+        let large = if fraction > 0.5 { 1 } else { 0 };
+        format!(
+            r##"<path d="M 12 3.5 A {radius} {radius} 0 {large} 1 {ex:.2} {ey:.2}" fill="none" stroke="#bfdcf2" stroke-width="2.6" stroke-linecap="round"/>"##
+        )
+    };
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2.6"/>{arc}</svg>"##
+    );
+    r.draw_svg_with_offset(&svg, Rect::new(x, y, size, size), 0.0);
+}
+
+/// Hover card for the context icon: current context used and available.
+fn draw_context_tooltip(r: &mut dyn Renderer, center_x: f32, bottom_y: f32) {
+    let w = 232.0;
+    let h = 54.0;
+    let x = center_x - w * 0.5;
+    let y = bottom_y - h;
+    // Soft shadow + dark glass card.
+    r.fill_rounded_rect(
+        Rect::new(x - 2.0, y - 1.0, w + 4.0, h + 5.0),
+        14.0,
+        alpha(hex(0x000000), 0.35),
+    );
+    r.fill_rounded_rect(Rect::new(x, y, w, h), 12.0, alpha(hex(0x0c131c), 0.96));
+    r.stroke_rounded_rect(Rect::new(x, y, w, h), 12.0, alpha(hex(0xffffff), 0.22), 1.0);
+    r.fill_rounded_rect(
+        Rect::new(x + 12.0, y, w - 24.0, 1.0),
+        0.5,
+        alpha(hex(0xffffff), 0.3),
+    );
+
+    view_at(
+        r,
+        strong("Context usage", 11.5, hex(TEXT)),
+        Rect::new(x + 12.0, y + 8.0, 120.0, 14.0),
+    );
+    let total = format!("{:.0}k total", CONTEXT_TOTAL_K);
+    let total_w = text_width(&total, 10.5, false);
+    view_at(
+        r,
+        t(&total, 10.5, hex(MUTED)),
+        Rect::new(x + w - 12.0 - total_w, y + 9.0, total_w + 2.0, 14.0),
+    );
+
+    let bar_x = x + 12.0;
+    let bar_y = y + 27.0;
+    let bar_w = w - 24.0;
+    r.fill_rounded_rect(
+        Rect::new(bar_x, bar_y, bar_w, 5.0),
+        2.5,
+        alpha(hex(0xffffff), 0.14),
+    );
+    let fill_w = bar_w * (CONTEXT_USED_K / CONTEXT_TOTAL_K);
+    r.fill_rounded_rect(Rect::new(bar_x, bar_y, fill_w, 5.0), 2.5, hex(ACCENT));
+    r.fill_rounded_rect(
+        Rect::new(bar_x + 1.0, bar_y + 1.0, (fill_w - 2.0).max(0.0), 1.4),
+        0.7,
+        alpha(hex(0xffffff), 0.55),
+    );
+
+    let used = format!("{:.0}k used", CONTEXT_USED_K);
+    let avail = format!("{:.0}k available", CONTEXT_AVAILABLE_K);
+    view_at(
+        r,
+        t(&used, 10.5, hex(TEXT)),
+        Rect::new(bar_x, y + 36.0, 90.0, 14.0),
+    );
+    let avail_w = text_width(&avail, 10.5, false);
+    view_at(
+        r,
+        t(&avail, 10.5, hex(MUTED)),
+        Rect::new(x + w - 12.0 - avail_w, y + 36.0, avail_w + 2.0, 14.0),
+    );
 }
 
 // ============================================================================
