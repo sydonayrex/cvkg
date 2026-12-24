@@ -234,6 +234,9 @@ pub fn build_scenes() -> Vec<SceneSpec> {
             render: render_hermes_chat,
         },
     ]
+    .into_iter()
+    .chain(crate::cli_scenes::scene_specs())
+    .collect()
 }
 
 fn render_pi(renderer: &mut dyn Renderer, rect: Rect) {
@@ -315,9 +318,11 @@ fn claude() -> impl View + Clone {
         .child(
             hstack(10.0)
                 .child(
-                    Surface::new(strong("R", 14.0, hex(0xffffff)))
-                        .padding_xy(8.0, 5.0)
-                        .radius(15.0)
+                    Surface::new(hcenter(0.0).child(strong("R", 13.0, hex(0xffffff))))
+                        .width(28.0)
+                        .height(28.0)
+                        .padding(0.0)
+                        .radius(14.0)
                         .background(hex(0xc9643f)),
                 )
                 .child(t("Rex", 16.0, hex(0xdcd9d4)))
@@ -965,15 +970,19 @@ fn code_pill(text: impl Into<String>) -> Surface<Text> {
         .background(hex(0x2b2b2b))
 }
 
-fn t3_dot(label: &'static str, bg: [f32; 4], fg: [f32; 4]) -> Surface<Text> {
-    Surface::new(strong(label, 10.0, fg))
-        .padding_xy(5.0, 3.0)
+fn t3_dot(label: &'static str, bg: [f32; 4], fg: [f32; 4]) -> Surface<HStack> {
+    // Colored project avatar: a true circle with the label centered on both
+    // axes (horizontal distribution Center, vertical alignment Center).
+    Surface::new(hcenter(0.0).child(strong(label, 10.0, fg)))
+        .width(18.0)
+        .height(18.0)
+        .padding(0.0)
         .radius(9.0)
         .background(bg)
 }
 
 fn t3_mission(
-    badge: Surface<Text>,
+    badge: Surface<HStack>,
     name: &'static str,
     title: &'static str,
     meta_right: &'static str,

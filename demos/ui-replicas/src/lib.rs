@@ -1,7 +1,8 @@
-//! Six desktop UI replicas built with CVKG views and rendered headlessly
-//! through the software renderer. Used as a practical quality bar for the
-//! framework: if these are hard to express, the framework gets fixed.
+//! Desktop and CLI/TUI UI replicas built with CVKG views and rendered
+//! headlessly through the software renderer. Used as a practical quality bar
+//! for the framework: if these are hard to express, the framework gets fixed.
 
+pub mod cli_scenes;
 pub mod scenes;
 pub mod ui;
 

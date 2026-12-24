@@ -34,10 +34,14 @@
   mic, terminal, code, layers, kanban, etc.).
 - **Telemetry:** `average_fps()` no longer flaps to `0.0` when frames are
   recorded within clock resolution.
-- **UI replication bar:** new `demos/ui-replicas` crate builds six desktop UI
-  replicas (Pi, Claude, Codex, Hermes Kanban, T3 Code, Hermes Chat) purely from
-  CVKG views and renders them headlessly to `demos/ui-replicas/screenshots/`.
-  The framework gaps fixed above were found by building these screens.
+- **UI replication bar:** `demos/ui-replicas` now builds twelve screens purely
+  from CVKG views and renders them headlessly to
+  `demos/ui-replicas/screenshots/`: six desktop apps (Pi, Claude, Codex, Hermes
+  Kanban, T3 Code, Hermes Chat) and six CLI/terminal harnesses (OpenCode, Grok,
+  Crush, Kilo, Gemini, Incident). The desktop avatars use true fixed-diameter
+  circles with centered labels, and wrapped text no longer re-flows the final
+  word onto a phantom line because of subpixel width rounding. The framework
+  gaps fixed above were found by building these screens.
 
 ## v0.4.8 - 2026-12-23
 

@@ -683,7 +683,10 @@ impl TextEngine {
                 };
                 let line_content_width = glyph_right_edge - line_left;
 
-                if line_content_width > line_max_w && i > line_start_glyph {
+                // 0.5px tolerance: when a line is measured at one proposal and
+                // re-shaped at exactly its own measured width, floating point
+                // rounding must not kick the final word onto a phantom line.
+                if line_content_width > line_max_w + 0.5 && i > line_start_glyph {
                     let (break_glyph, break_byte) = if last_word_break_glyph > line_start_glyph {
                         (last_word_break_glyph, last_word_break_byte)
                     } else {

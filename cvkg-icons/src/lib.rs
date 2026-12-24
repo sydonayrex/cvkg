@@ -348,6 +348,10 @@ impl IconRegistry {
             IconData::Svg("M7 18 A4 4 0 0 1 7 10 A5 5 0 0 1 17 10 A4 4 0 0 1 17 18 Z".into()),
         );
         self.register(
+            "heart",
+            IconData::Svg("M12 20 C5 15 3 11 3 8 A4.5 4.5 0 0 1 12 6 A4.5 4.5 0 0 1 21 8 C21 11 19 15 12 20 Z".into()),
+        );
+        self.register(
             "chat",
             IconData::Svg("M4 5 L20 5 L20 16 L10 16 L6 20 L6 16 L4 16 Z".into()),
         );
