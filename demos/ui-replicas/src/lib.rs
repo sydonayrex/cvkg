@@ -2,6 +2,7 @@
 //! headlessly through the software renderer. Used as a practical quality bar
 //! for the framework: if these are hard to express, the framework gets fixed.
 
+pub mod agent_components_scene;
 pub mod cli_scenes;
 pub mod cvkg_issues;
 pub mod scenes;

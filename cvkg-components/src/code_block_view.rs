@@ -308,7 +308,7 @@ fn draw_text_span(
     char_w: f32,
 ) -> f32 {
     if start >= end || end > code.len() {
-        return x;
+        return x + span_width(code, start, end.min(code.len()), char_w);
     }
     let Some(segment) = code.get(start..end) else {
         // Invalid UTF-8 boundary from provider: keep layout in sync.

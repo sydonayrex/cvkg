@@ -237,6 +237,7 @@ pub fn build_scenes() -> Vec<SceneSpec> {
     .into_iter()
     .chain(crate::cli_scenes::scene_specs())
     .chain(std::iter::once(crate::cvkg_issues::scene_spec()))
+    .chain(std::iter::once(crate::agent_components_scene::scene_spec()))
     .collect()
 }
 
