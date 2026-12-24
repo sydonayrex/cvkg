@@ -75,6 +75,16 @@ pub fn mono(text: impl Into<String>, size: f32, color: [f32; 4]) -> Text {
         .wrap(false)
 }
 
+/// G.I. font text (bundled demo font).
+pub fn gi(text: impl Into<String>, size: f32, color: [f32; 4]) -> Text {
+    t(text, size, color).family("G.I. 530")
+}
+
+/// G.I. font bold/strong text.
+pub fn gi_strong(text: impl Into<String>, size: f32, color: [f32; 4]) -> Text {
+    strong(text, size, color).family("G.I. 750")
+}
+
 /// Vertical stack: children stretch to the available width, packed from the top.
 pub fn vstack(spacing: f32) -> VStack {
     VStack::new(spacing)

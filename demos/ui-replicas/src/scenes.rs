@@ -1024,7 +1024,7 @@ fn t3_code() -> impl View + Clone {
 
     let top = hstack(10.0)
         .child(icon("panel-left", 17.0, muted))
-        .child(strong("T3 Code", 15.0, text))
+        .child(gi_strong("T3 Code", 15.0, text))
         .child(spacer())
         .child(icon("chevron-left", 14.0, muted))
         .child(icon("chevron-right", 14.0, dim))
@@ -1034,7 +1034,7 @@ fn t3_code() -> impl View + Clone {
         .child(
             hstack(10.0)
                 .child(icon("search", 16.0, muted))
-                .child(t("Search", 15.0, muted)),
+                .child(gi("Search", 15.0, muted)),
         )
         .child(
             hstack(12.0)
@@ -1064,8 +1064,8 @@ fn t3_code() -> impl View + Clone {
         .child(spacer().flex(1.0))
         .child(
             between(8.0)
-                .child(strong("Working", 14.0, hex(0xd8d8d8)))
-                .child(hstack(6.0).child(t("1", 13.0, muted)).child(icon(
+                .child(gi_strong("Working", 14.0, hex(0xd8d8d8)))
+                .child(hstack(6.0).child(gi("1", 13.0, muted)).child(icon(
                     "chevron-down",
                     11.0,
                     muted,
@@ -1078,16 +1078,16 @@ fn t3_code() -> impl View + Clone {
                     .child(
                         hstack(8.0)
                             .child(t3_dot("R", hex(0xc9971b), hex(0x1b1503)))
-                            .child(t("Ruck", 13.0, muted))
+                            .child(gi("Ruck", 13.0, muted))
                             .child(spacer())
                             .child(
                                 hstack(5.0)
                                     .child(icon("circle", 11.0, hex(0x5b8def)))
-                                    .child(t("Working 7m", 12.0, hex(0x5b8def))),
+                                    .child(gi("Working 7m", 12.0, hex(0x5b8def))),
                             ),
                     )
-                    .child(strong("Implementation status and gaps", 15.0, text))
-                    .child(between(6.0).child(t("syd-beast2", 12.5, muted)).child(icon(
+                    .child(gi_strong("Implementation status and gaps", 15.0, text))
+                    .child(between(6.0).child(gi("syd-beast2", 12.5, muted)).child(icon(
                         "book",
                         13.0,
                         hex(0x707070),
@@ -1101,8 +1101,8 @@ fn t3_code() -> impl View + Clone {
         .child(gap(8.0))
         .child(
             between(8.0)
-                .child(strong("Settled", 14.0, hex(0xd8d8d8)))
-                .child(hstack(6.0).child(t("3", 13.0, muted)).child(icon(
+                .child(gi_strong("Settled", 14.0, hex(0xd8d8d8)))
+                .child(hstack(6.0).child(gi("3", 13.0, muted)).child(icon(
                     "chevron-right",
                     11.0,
                     muted,

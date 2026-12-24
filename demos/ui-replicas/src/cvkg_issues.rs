@@ -112,7 +112,8 @@ fn label(
         .font_size(size)
         .color(color)
         .wrap(false)
-        .line_height(1.2);
+        .line_height(1.2)
+        .family("G.I. 530");
     if bold {
         view = view.weight(700);
     }
@@ -137,7 +138,8 @@ fn label_spaced(
         .color(color)
         .wrap(false)
         .line_height(1.2)
-        .letter_spacing(spacing);
+        .letter_spacing(spacing)
+        .family("G.I. 530");
     if bold {
         view = view.weight(700);
     }

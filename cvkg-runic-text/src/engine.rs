@@ -215,12 +215,18 @@ pub(crate) const BUNDLED_NOTO_REGULAR: &[u8] = include_bytes!("../Fonts/NotoSans
 pub(crate) const BUNDLED_NOTO_BOLD: &[u8] = include_bytes!("../Fonts/NotoSans-Bold.ttf");
 pub(crate) const BUNDLED_NOTO_MONO: &[u8] = include_bytes!("../Fonts/NotoSansMono-Regular.ttf");
 pub(crate) const BUNDLED_NOTO_SERIF: &[u8] = include_bytes!("../Fonts/NotoSerif-Regular.ttf");
+pub(crate) const BUNDLED_GI_400: &[u8] = include_bytes!("../Fonts/G.I.-400.ttf");
+pub(crate) const BUNDLED_GI_530: &[u8] = include_bytes!("../Fonts/G.I.-530.ttf");
+pub(crate) const BUNDLED_GI_750: &[u8] = include_bytes!("../Fonts/G.I.-750.ttf");
 
 fn load_bundled_ui_fonts(db: &mut Database) {
     db.load_font_data(BUNDLED_NOTO_REGULAR.to_vec());
     db.load_font_data(BUNDLED_NOTO_BOLD.to_vec());
     db.load_font_data(BUNDLED_NOTO_MONO.to_vec());
     db.load_font_data(BUNDLED_NOTO_SERIF.to_vec());
+    db.load_font_data(BUNDLED_GI_400.to_vec());
+    db.load_font_data(BUNDLED_GI_530.to_vec());
+    db.load_font_data(BUNDLED_GI_750.to_vec());
     db.load_font_data(include_bytes!("../Fonts/Jupiteroid.ttf").to_vec());
 }
 
@@ -231,6 +237,9 @@ fn bundled_font_data(db: &Database, font_data: &mut HashMap<fontdb::ID, FontData
         let bytes: Vec<u8> = match face.families.first().map(|(name, _)| name.as_str()) {
             Some("Noto Sans Mono") => BUNDLED_NOTO_MONO.to_vec(),
             Some("Noto Serif") => BUNDLED_NOTO_SERIF.to_vec(),
+            Some("G.I. 400") => BUNDLED_GI_400.to_vec(),
+            Some("G.I. 530") => BUNDLED_GI_530.to_vec(),
+            Some("G.I. 750") => BUNDLED_GI_750.to_vec(),
             Some("Jupiteroid") => include_bytes!("../Fonts/Jupiteroid.ttf").to_vec(),
             Some("Noto Sans") if face.weight.0 >= 600 => BUNDLED_NOTO_BOLD.to_vec(),
             Some("Noto Sans") => BUNDLED_NOTO_REGULAR.to_vec(),
