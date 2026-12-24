@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.5.4 - 2026-12-24
+
+- **Diff review component:** added unified diff parser/model and `DiffView` design-system component.
+
 ## v0.5.3 - 2026-12-24
 
 - **Tool call card component:** added `ToolCallCard` design-system component for agent tool-run status.
