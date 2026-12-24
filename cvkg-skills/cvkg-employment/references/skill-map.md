@@ -8,6 +8,7 @@ Use `cvkg-employment` for broad CVKG tasks that span rendering, components, desi
 
 Create or keep a separate skill only when it is truly class-level and reusable beyond CVKG employment, such as:
 
+- `cvkg-desktop-ui` for desktop/CLI/TUI screens, app shells, shaped typography, centered avatar/badge composition, and the ui-replicas screenshot loop.
 - `wgsl-wgpu-shader-pipeline` for WGSL and wgpu pipeline work across renderers.
 - `rendering-architecture-audit` for GPU architecture audits across systems.
 - `frontend-design` for general frontend visual design outside CVKG.
@@ -20,14 +21,17 @@ For CVKG-specific command recipes, checklists, or session-specific details, pref
 | Domain | Primary CVKG location |
 |--------|-----------------------|
 | View composition and state | `cvkg-core`, `cvkg-vdom`, `cvkg-macros` |
-| Layout | `cvkg-layout`, `cvkg-components` |
-| Components | `cvkg-components`, `cvkg-flow` |
+| Layout | `cvkg-layout`, `cvkg-components` (stacks, `Alignment::Stretch`, `padding_xy`/`padding_sides`) |
+| Components | `cvkg-components`, `cvkg-flow` (`Surface` panels, shaped `Text`, centered badges) |
+| Icons | `cvkg-icons` (bundled registry, `Icon::new(registry, name)`) |
+| Text shaping and fonts | `cvkg-runic-text` (bundled fonts, wrap/truncate, line boxes, wrap tolerance) |
 | Themes | `cvkg-themes` |
 | Animation | `cvkg-anim` |
 | Scene/compositor | `cvkg-scene`, `cvkg-compositor` |
 | GPU rendering | `cvkg-render-gpu` |
 | Native windowing | `cvkg-render-native` |
 | Web/WASM demos | `demos/adele-web`, `demos/berserker-fire-web`, `demos/niflheim-wasi` |
+| Desktop/CLI UI replicas | `demos/ui-replicas` (`src/scenes.rs`, `src/cli_scenes.rs`, `src/ui.rs`) |
 | CLI/server | `cvkg-cli`, `cvkg-webkit-server` |
 | Tests | `cvkg-test` |
 
@@ -40,8 +44,11 @@ cargo clippy --workspace --all-targets
 cargo test --workspace
 cargo check -p cvkg-components
 cargo test -p cvkg-components
+cargo test -p cvkg-runic-text --lib
 cargo check -p cvkg-render-gpu --tests
 cargo test -p cvkg-render-gpu
+cargo test -p cvkg-test --test visual_regression
+cargo run -q -p ui-replicas -- demos/ui-replicas/screenshots
 cargo run -p berserker
 cargo build --target wasm32-unknown-unknown --features web --release
 ```

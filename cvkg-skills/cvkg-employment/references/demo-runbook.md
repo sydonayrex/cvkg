@@ -26,6 +26,16 @@ export WGPU_ADAPTER=mesa
 cargo run -p berserker
 ```
 
+Desktop and CLI/TUI UI replicas (headless software render):
+
+```bash
+cargo run -q -p ui-replicas -- demos/ui-replicas/screenshots
+```
+
+This writes twelve PNGs to `demos/ui-replicas/screenshots/` (six desktop apps
+and six CLI/TUI harnesses). Inspect changed PNGs or crops before claiming a UI
+fix is complete; a successful build alone is not visual proof.
+
 Web demo checks:
 
 ```bash

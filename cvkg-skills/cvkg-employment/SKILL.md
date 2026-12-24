@@ -1,11 +1,11 @@
 ---
 name: cvkg-employment
-description: "Class-level CVKG employment: rendering, components, frontend design, app architecture, WebAssembly, demos, verification, and Git workflow."
+description: "Class-level CVKG employment: rendering, components, frontend design, desktop/CLI UI shells, app architecture, WebAssembly, demos, verification, and Git workflow."
 ---
 
 # CVKG Employment
 
-Use this umbrella skill whenever a task asks how to employ CVKG as a framework: programmatic rendering, component implementation, frontend or app design, browser WASM deployment, demos, verification, or Git delivery.
+Use this umbrella skill whenever a task asks how to employ CVKG as a framework: programmatic rendering, component implementation, frontend or app design, desktop/CLI UI screens, browser WASM deployment, demos, verification, or Git delivery.
 
 This is the class-level CVKG skill. Prefer this umbrella for broad CVKG work. Use focused support references when a task only needs a command recipe or domain checklist. Avoid creating a long flat list of narrow one-session CVKG skills; add class-level sections or references here instead.
 
@@ -24,7 +24,10 @@ This is the class-level CVKG skill. Prefer this umbrella for broad CVKG work. Us
 - Read actual code and docs before changing or auditing. Do not rely on stale summaries.
 - Prefer completing or wiring features over deleting them. Stubs, TODOs, placeholders, and disabled features are blockers unless the user explicitly accepts them.
 - For components, use the CVKG pattern: `Clone`, public fields, constructor, builder methods returning `Self`, `View` implementation, real `render()` content, `push_vnode`/`pop_vnode` where identity matters, and sensible `intrinsic_size`.
-- For reusable components, theme through `cvkg-themes` tokens, not hard-coded colors.
+- For reusable components, theme through `cvkg-themes` tokens, not hard-coded colors unless replicating a specific reference surface.
+- For desktop and CLI/TUI shells, compose real CVKG views with `NavigationSplitView`, `Surface`, stack alignment (`Alignment::Stretch`, `Center`, `SpaceBetween`), shaped `Text`, and bundled `Icon`s. Fix framework gaps instead of adding per-screen drawing hacks.
+- Circular avatars, project dots, and badges must use fixed diameter width/height with centered labels (`hcenter`), not padding-derived pills; verify with a rendered crop.
+- Use `Text` wrapping/truncation/alignment rather than manual string splitting or width slack. Layout owns baseline, line-box height, and wrap tolerance.
 - For rendering, trace the full path: `View` or app entry -> VDOM/compositor if used -> `cvkg-render-gpu` -> WGSL/pipeline/bind groups -> final presentation.
 - For GPU work, keep Rust structs, WGSL structs, and bytemuck layouts byte-compatible. 16-byte alignment is not optional.
 - Do not disable render features to silence errors. Fix the mismatch or implement the missing path.
@@ -40,6 +43,7 @@ This is the class-level CVKG skill. Prefer this umbrella for broad CVKG work. Us
 | Component implementation or audit | Component Implementation section |
 | Direct rendering, shaders, GPU effects | Program Rendering section |
 | Visual system, component polish, accessibility, motion | Frontend Design section |
+| Desktop or CLI/TUI screens, app shells, UI replicas | `cvkg-desktop-ui` skill |
 | Native/web app architecture, state, navigation, telemetry | App Design section |
 | Browser WASM build, canvas init, WASI validation | WebAssembly section |
 | Demo run commands | `references/demo-runbook.md` |
@@ -113,6 +117,39 @@ cargo test -p cvkg-components
 cargo run -p berserker
 cargo check -p adele-web-demo
 cargo check -p berserker-fire-web-demo
+```
+
+## Desktop and CLI/TUI UI
+
+Use this path for desktop app shells, CLI harness screens, and visual replicas.
+Load `cvkg-desktop-ui` for the full recipe and verification loop.
+
+1. Define a fixed root `Surface` frame and stack shell regions (top bar, content
+   row, status bar) with explicit spacing and `flex(1.0)` for the main area.
+2. Use `NavigationSplitView` with `sidebar_background`, `detail_background`,
+   `divider_width(1.0)`, and `chrome(false)` for fixed app shells.
+3. Use `Surface` for cards, prompts, pills, and inputs (`padding`, `padding_xy`,
+   `width`, `height`, `radius`, `background`, `border`). Use
+   `View::padding_xy`/`padding_sides` for general insets and
+   `Alignment::Stretch` for full-width sections.
+4. Use shaped `Text` with `.wrap()`, `.truncate()`, `.text_align()`,
+   `.line_height()`, `.monospace()`, and bundled fonts. Use bundled `Icon`s
+   instead of unicode glyphs where an icon exists.
+5. Draw avatars and colored badges as fixed-diameter `Surface` circles with
+   `hcenter(0.0)` labels; check crops for centering and overlaps.
+6. Render to PNG with `cargo run -q -p ui-replicas -- demos/ui-replicas/screenshots`
+   and inspect every changed screen. A build pass is not visual proof.
+7. When a screen is awkward, fix `cvkg-runic-text`, components/layout, or the
+   renderer rather than patching the scene.
+
+Useful commands:
+
+```bash
+cargo run -q -p ui-replicas -- demos/ui-replicas/screenshots
+cargo clippy -p cvkg-runic-text -p cvkg-icons -p cvkg-components -p ui-replicas --all-targets -- -D warnings
+cargo test -p cvkg-runic-text --lib
+cargo test -p cvkg-components --lib
+cargo test -p cvkg-test --test visual_regression
 ```
 
 ## App Design
@@ -208,6 +245,8 @@ A CVKG employment task is complete when:
 
 ## Related Skills
 
+- `cvkg-desktop-ui` for desktop/CLI screens, app shells, typography, centered
+  badges/avatars, and the ui-replicas screenshot loop.
 - `wgsl-wgpu-shader-pipeline` for shader, bind group, and pipeline debugging.
 - `rendering-architecture-audit` for GPU architecture audits and capability mapping.
 - `frontend-design` for general visual design direction outside CVKG specifics.

@@ -71,9 +71,43 @@ impl View for ComponentName {
 5. Use `register_handler` for interactive components
 6. `intrinsic_size()` returns reasonable defaults
 
+## Modern Layout and Text APIs
+
+- Use `Surface::new(content)` for cards, panels, pills, prompts, and buttons.
+  `radius`, `background`, `border`, `width`, `height`, `padding`,
+  `padding_xy`, and `on_click` live on `Surface`; a plain `VStack`/`HStack` has
+  no `.radius()` or `.width()` builder. Use `.frame(...)` for fixed-size
+  non-surface boxes.
+- Prefer `Alignment::Stretch` on vertical stacks that should fill the width,
+  `Distribution::SpaceBetween` for toolbars, and `Distribution::Center` for
+  centered badges. `View::padding_xy(horizontal, vertical)` and
+  `View::padding_sides(top, right, bottom, left)` apply to any view.
+- Use `NavigationSplitView` with `sidebar_background`, `detail_background`,
+  `divider_color`, `divider_width(1.0)`, and `chrome(false)` for fixed desktop
+  shells without collapse chrome.
+- `Text` is shaped, measured, and wrapped by the text engine. Use `.wrap(true)`
+  for paragraphs, `.wrap(false)` for labels, `.truncate(true)` for ellipsis,
+  plus `.text_align`, `.letter_spacing`, `.line_height`, `.family`,
+  `.monospace`, and `.weight`. Do not manually split strings or pad widths to
+  force a wrap; the layout has a 0.5px subpixel wrap tolerance.
+- Fonts are bundled (Noto Sans Regular/Bold, Noto Sans Mono, Noto Serif), so
+  screenshots are deterministic across native, software, wasm, and headless
+  renders.
+- Avatars and colored project dots are fixed-diameter `Surface` circles:
+  `Surface::new(hcenter(0.0).child(label)).width(d).height(d).padding(0.0).radius(d / 2.0)`.
+  Do not derive a circle from text padding, and verify the label is centered
+  on both axes in the rendered crop.
+- Use bundled `Icon` names from `cvkg-icons` instead of unicode glyphs where a
+  matching icon exists. Cache the `IconRegistry` rather than rebuilding it per
+  icon.
+- For desktop/CLI visual work, load the `cvkg-desktop-ui` skill and render
+  `demos/ui-replicas`; fix framework gaps rather than adding app-specific draw
+  hacks.
+
 ## Related Specialized Skills
 
 - Use `cvkg-employment` first for broad CVKG work spanning rendering, components, design, app architecture, WebAssembly, demos, verification, or Git delivery.
+- Use `cvkg-desktop-ui` for desktop and CLI/TUI screens, app shells, shaped typography, centered badges/avatars, and the ui-replicas screenshot loop.
 - Use `wgsl-wgpu-shader-pipeline` for shader, bind group, and pipeline debugging beyond CVKG-specific conventions.
 - Use `rendering-architecture-audit` for GPU architecture audits and capability mapping.
 

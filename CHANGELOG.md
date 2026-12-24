@@ -34,6 +34,11 @@
   mic, terminal, code, layers, kanban, etc.).
 - **Telemetry:** `average_fps()` no longer flaps to `0.0` when frames are
   recorded within clock resolution.
+- **Skills:** added `cvkg-skills/cvkg-desktop-ui` covering app shells,
+  `Surface`/`NavigationSplitView`, shaped `Text`, bundled icons, fixed-size
+  circular avatars/badges, and the headless replica screenshot loop; updated
+  `cvkg-employment` and `cvkg-implementation-patterns` with the new layout,
+  text, and avatar contracts.
 - **UI replication bar:** `demos/ui-replicas` now builds twelve screens purely
   from CVKG views and renders them headlessly to
   `demos/ui-replicas/screenshots/`: six desktop apps (Pi, Claude, Codex, Hermes
