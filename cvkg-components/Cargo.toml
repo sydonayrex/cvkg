@@ -122,6 +122,10 @@ path = "tests/streaming_tests.rs"
 name = "editor_interaction"
 path = "tests/editor_interaction.rs"
 
+[[test]]
+name = "agent_run_state"
+path = "tests/agent_run_state.rs"
+
 [features]
 default = []
 experimental-stubs = []
