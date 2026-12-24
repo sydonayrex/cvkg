@@ -238,7 +238,7 @@ impl TextEngine {
     /// Only bundled fonts (Jupiteroid) are loaded by default.
     /// Call `load_system_fonts()` explicitly if system font discovery is needed.
     pub fn new() -> Self {
-        let mut engine = Self::new_light();
+        let engine = Self::new_light();
         // System/user font discovery is optional and stays off the hot path.
         // Callers that need it invoke `load_system_fonts()` explicitly.
         engine
