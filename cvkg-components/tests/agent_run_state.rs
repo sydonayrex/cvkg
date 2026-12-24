@@ -70,3 +70,19 @@ fn error_event_appends_system_notice_block() {
         Some(TranscriptBlock::SystemNotice(_))
     ));
 }
+
+use cvkg_components::agent_run::ContextUsage;
+
+#[test]
+fn context_usage_reports_percent() {
+    let u = ContextUsage {
+        input_tokens: 2_000,
+        output_tokens: 500,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        window_tokens: 10_000,
+        estimated_cost_usd: Some(0.01),
+    };
+    assert_eq!(u.percent_used(), 25);
+    assert!(!u.is_full());
+}

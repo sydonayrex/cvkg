@@ -184,3 +184,28 @@ impl RunEventReducer {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ContextUsage {
+    pub input_tokens: u32,
+    pub output_tokens: u32,
+    pub cache_read_tokens: u32,
+    pub cache_write_tokens: u32,
+    pub window_tokens: u32,
+    pub estimated_cost_usd: Option<f32>,
+}
+impl ContextUsage {
+    pub fn total_tokens(&self) -> u32 {
+        self.input_tokens.saturating_add(self.output_tokens)
+    }
+    pub fn percent_used(&self) -> u8 {
+        if self.window_tokens == 0 {
+            return 0;
+        }
+        ((self.total_tokens().min(self.window_tokens) as u64 * 100) / self.window_tokens as u64)
+            as u8
+    }
+    pub fn is_full(&self) -> bool {
+        self.window_tokens > 0 && self.total_tokens() >= self.window_tokens
+    }
+}
