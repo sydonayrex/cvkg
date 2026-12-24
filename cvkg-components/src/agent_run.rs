@@ -98,6 +98,20 @@ impl ToolRun {
     }
 }
 
+/// A transcript-level block produced by reducer events.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TranscriptBlock {
+    /// Assistant-authored text (coalesced from deltas).
+    AssistantText(String),
+    /// A tool call record, referenced by id.
+    ToolCall {
+        /// Tool-call identifier.
+        id: String,
+    },
+    /// A system notice (e.g. an error).
+    SystemNotice(String),
+}
+
 /// Reduces [`StreamEvent`]s into typed run and tool state.
 ///
 /// The reducer is intentionally small and additive: unknown events leave state
@@ -107,6 +121,7 @@ impl ToolRun {
 pub struct RunEventReducer {
     state: AgentRunState,
     tools: BTreeMap<String, ToolRun>,
+    blocks: Vec<TranscriptBlock>,
 }
 
 impl RunEventReducer {
@@ -125,10 +140,23 @@ impl RunEventReducer {
         self.tools.get(id)
     }
 
+    /// Returns the transcript blocks produced so far.
+    pub fn blocks(&self) -> &[TranscriptBlock] {
+        &self.blocks
+    }
+
     /// Applies a stream event to the run state.
     pub fn apply(&mut self, ev: &StreamEvent) {
         match ev {
-            StreamEvent::Delta { .. } => self.state = AgentRunState::Streaming,
+            StreamEvent::Delta { text } => {
+                self.state = AgentRunState::Streaming;
+                match self.blocks.last_mut() {
+                    Some(TranscriptBlock::AssistantText(existing)) => existing.push_str(text),
+                    _ => self
+                        .blocks
+                        .push(TranscriptBlock::AssistantText(text.clone())),
+                }
+            }
             StreamEvent::ToolCall { id, name, args } => {
                 self.state = AgentRunState::ToolRunning;
                 let entry = self.tools.entry(id.clone()).or_insert_with(|| ToolRun {
@@ -143,9 +171,15 @@ impl RunEventReducer {
                 entry.name = name.clone();
                 entry.args = args.clone();
                 entry.state = ToolRunState::Running;
+                self.blocks
+                    .push(TranscriptBlock::ToolCall { id: id.clone() });
             }
             StreamEvent::Done => self.state = AgentRunState::Done,
-            StreamEvent::Error(_) => self.state = AgentRunState::Error,
+            StreamEvent::Error(msg) => {
+                self.state = AgentRunState::Error;
+                self.blocks
+                    .push(TranscriptBlock::SystemNotice(msg.to_string()));
+            }
             StreamEvent::Unknown { .. } => {}
         }
     }

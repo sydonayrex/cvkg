@@ -30,3 +30,19 @@ fn tool_run_records_args_and_status() {
     assert_eq!(tool.state, ToolRunState::Running);
     assert_eq!(tool.args_text(), r#"{"cmd":"ls"}"#);
 }
+
+use cvkg_components::agent_run::TranscriptBlock;
+
+#[test]
+fn delta_creates_assistant_text_block() {
+    let mut r = RunEventReducer::default();
+    r.apply(&StreamEvent::Delta {
+        text: "hello".into(),
+    });
+    r.apply(&StreamEvent::Delta {
+        text: " world".into(),
+    });
+    assert!(
+        matches!(r.blocks().last(), Some(TranscriptBlock::AssistantText(t)) if t == "hello world")
+    );
+}
