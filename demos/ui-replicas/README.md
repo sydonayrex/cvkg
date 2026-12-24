@@ -17,8 +17,8 @@ software clipping/transforms/SVG), not in app-specific hacks.
 | `t3_code` | T3 Code thread with status-snapshot card, activity log and composer | `screenshots/t3_code.png` |
 | `hermes_chat` | Hermes Agent chat workspace with Chats list, thread and Overview rail | `screenshots/hermes_chat.png` |
 | `cvkg_issues` | CVKG Issues board (light) with status columns, cards and open assign menu | `screenshots/cvkg_issues.png` |
-| `cvkg_agent_components` | Agent workflow components showcase (approval, tool-call, session list, activity, diff) | `screenshots/cvkg_agent_components.png` |
-| `cvkg_agent_liquid` | Liquid-metal agent workspace (chat inbox, kanban, orchestration, approval flow) | `screenshots/cvkg_agent_liquid.png` |
+| `cvkg_agent_components` | Agent workflow components showcase (approval, tool-call, session list, activity, diff, code block) | `screenshots/cvkg_agent_components.png` |
+| `cvkg_agent_liquid` | Liquid-metal agent workspace (inbox dock, chat toolbar with model/policy/attachments, fused workflow + board, diff and code review) | `screenshots/cvkg_agent_liquid.png` |
 | `cli_opencode` | OpenCode terminal TUI session with sidebar, prompt card and status bar | `screenshots/cli_opencode.png` |
 | `cli_grok` | Grok CLI agent screen with explore list, task timeline and command prompt | `screenshots/cli_grok.png` |
 | `cli_crush` | Crush terminal editor with title bar, code pane and chat message | `screenshots/cli_crush.png` |

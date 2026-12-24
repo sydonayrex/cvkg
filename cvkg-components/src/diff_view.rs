@@ -162,7 +162,13 @@ impl View for DiffView {
                 file.old_path.as_str()
             };
             let header = format!("{} ({})", file_label, file_status_label(file.status));
-            renderer.draw_text_raw(&header, content_x, y + 13.0, font_size, theme::accent());
+            renderer.draw_text_raw(
+                &header,
+                content_x,
+                y + (line_h - font_size * 1.2).max(0.0) * 0.5,
+                font_size,
+                theme::accent(),
+            );
             y += line_h;
 
             for hunk in &file.hunks {
@@ -181,7 +187,7 @@ impl View for DiffView {
                 renderer.draw_text_raw(
                     &hunk.header,
                     content_x,
-                    y + 13.0,
+                    y + (line_h - 12.0 * 1.2).max(0.0) * 0.5,
                     12.0,
                     theme::text_muted(),
                 );
@@ -205,10 +211,11 @@ impl View for DiffView {
                     let prefix = format_line_prefix(line);
                     let text_color = line_text_color(line.kind);
                     // Draw prefix (line numbers + marker) in muted color.
+                    let row_text_y = y + (line_h - font_size * 1.2).max(0.0) * 0.5;
                     renderer.draw_text_raw(
                         &prefix,
                         content_x,
-                        y + 13.0,
+                        row_text_y,
                         font_size,
                         theme::text_muted(),
                     );
@@ -217,7 +224,7 @@ impl View for DiffView {
                     let prefix_chars = prefix.chars().count() as f32;
                     let approx_char_w = font_size * 0.6;
                     let text_x = content_x + prefix_chars * approx_char_w + 8.0;
-                    renderer.draw_text_raw(&line.text, text_x, y + 13.0, font_size, text_color);
+                    renderer.draw_text_raw(&line.text, text_x, row_text_y, font_size, text_color);
 
                     // Keep a small right margin guard; content is clipped by renderer if needed.
                     let _ = content_w;

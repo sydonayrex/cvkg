@@ -101,7 +101,7 @@ impl View for CodeBlockView {
         renderer.draw_text_raw(
             &self.lang,
             rect.x + padding_x,
-            rect.y + 18.0,
+            rect.y + (header_h - 12.0 * 1.2) * 0.5,
             12.0,
             theme::text_muted(),
         );
@@ -139,7 +139,11 @@ impl View for CodeBlockView {
             let is_newline = !at_end && bytes[i] == b'\n';
             if is_newline || at_end {
                 let line_end = i;
-                let y = rect.y + header_h + padding_y + (line_index as f32 * line_h) + 13.0;
+                let y = rect.y
+                    + header_h
+                    + padding_y
+                    + (line_index as f32 * line_h)
+                    + (line_h - font_size * 1.2).max(0.0) * 0.5;
 
                 // Line number.
                 let line_no = (line_index + 1).to_string();

@@ -4,6 +4,7 @@ use cvkg::core::{Never, Rect, Renderer, View, clear_current_theme};
 use cvkg_components::activity_center::{ActivityCenter, ActivityItem, ActivityKind, ActivityLevel};
 use cvkg_components::agent_run::{ApprovalRequest, RiskLevel, ToolRun, ToolRunState};
 use cvkg_components::approval_card::ApprovalCard;
+use cvkg_components::code_block_view::CodeBlockView;
 use cvkg_components::diff::parse_unified_diff;
 use cvkg_components::diff_view::DiffView;
 use cvkg_components::session_list::{SessionEntry, SessionList, SessionStatus};
@@ -72,7 +73,7 @@ impl View for AgentComponentsScene {
         view_at(
             renderer,
             t(
-                "ApprovalCard · ToolCallCard · SessionList · ActivityCenter · DiffView",
+                "ApprovalCard · ToolCallCard · SessionList · ActivityCenter · DiffView · CodeBlockView",
                 13.0,
                 muted,
             ),
@@ -230,6 +231,21 @@ index 1111111..2222222 100644
             renderer,
             activity,
             Rect::new(right_x, activity_top + 22.0, right_w, 172.0),
+        );
+
+        // CodeBlockView
+        let code = "pub fn decision_fill(&self, d: Decision) -> [f32; 4] {\n    match d {\n        AllowOnce => theme::accent(),\n        AllowAlways => theme::success(),\n        Deny => theme::error_color(),\n    }\n}";
+        let code_top = top_y + 446.0;
+        caption(
+            renderer,
+            "CodeBlockView · rust snippet with line numbers",
+            right_x,
+            code_top,
+        );
+        view_at(
+            renderer,
+            CodeBlockView::new(code, Some("rust")),
+            Rect::new(right_x, code_top + 22.0, right_w, 180.0),
         );
 
         // Footer note
