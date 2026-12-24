@@ -209,6 +209,7 @@ pub mod image;
 pub mod infinite_canvas;
 pub mod integration;
 pub mod interactive;
+pub mod markdown;
 pub mod memory;
 pub mod menu_list;
 pub mod mjolnir_frame;
@@ -265,6 +266,9 @@ pub use clipped_corner::*;
 pub use collaboration::*;
 pub use command::*;
 pub use command_palette::{Launcher, MimirSpotlight, PaletteCommand};
+pub use markdown::{
+    Inline, ListBlock, ListItem, MarkdownBlock, MarkdownDocument, TableBlock, parse_markdown,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use terminal::PtyTerminal;
 

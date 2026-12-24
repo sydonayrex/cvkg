@@ -92,3 +92,8 @@ pub use crate::agent_run::{
     AgentRunState, ApprovalRequest, ContextUsage, RiskLevel, RunController, RunEventReducer,
     ToolRun, ToolRunState, TranscriptBlock,
 };
+
+// === Markdown parser ===
+pub use crate::markdown::{
+    Inline, ListBlock, ListItem, MarkdownBlock, MarkdownDocument, TableBlock, parse_markdown,
+};

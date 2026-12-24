@@ -212,3 +212,7 @@ path = "tests/english_aliases.rs"
 [[test]]
 name = "interactive_a11y"
 path = "tests/interactive_a11y.rs"
+
+[[test]]
+name = "markdown_blocks"
+path = "tests/markdown_blocks.rs"
