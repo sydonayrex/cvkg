@@ -1,0 +1,18 @@
+use cvkg_components::diff::{DiffLineKind, FileStatus, parse_unified_diff};
+
+#[test]
+fn parses_unified_diff_file_and_hunk() {
+    let src = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/b.txt\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n";
+    let doc = parse_unified_diff(src);
+    assert_eq!(doc.files.len(), 1);
+    assert_eq!(doc.files[0].status, FileStatus::Modified);
+    assert_eq!(doc.files[0].hunks.len(), 1);
+    assert!(matches!(
+        doc.files[0].hunks[0].lines[0].kind,
+        DiffLineKind::Remove
+    ));
+    assert!(matches!(
+        doc.files[0].hunks[0].lines[1].kind,
+        DiffLineKind::Add
+    ));
+}

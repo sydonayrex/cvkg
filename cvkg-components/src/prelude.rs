@@ -98,5 +98,10 @@ pub use crate::markdown::{
     Inline, ListBlock, ListItem, MarkdownBlock, MarkdownDocument, TableBlock, parse_markdown,
 };
 
+// === Diff parser ===
+pub use crate::diff::{
+    DiffDocument, DiffFile, DiffHunk, DiffLine, DiffLineKind, FileStatus, parse_unified_diff,
+};
+
 // === Code block view ===
 pub use crate::code_block_view::CodeBlockView;

@@ -195,6 +195,7 @@ pub mod command_palette;
 pub mod container;
 pub mod data_grid;
 pub mod devtools;
+pub mod diff;
 pub mod docking_workspace;
 pub mod dropdown_menu;
 pub mod effects;
@@ -268,6 +269,9 @@ pub use clipped_corner::*;
 pub use collaboration::*;
 pub use command::*;
 pub use command_palette::{Launcher, MimirSpotlight, PaletteCommand};
+pub use diff::{
+    DiffDocument, DiffFile, DiffHunk, DiffLine, DiffLineKind, FileStatus, parse_unified_diff,
+};
 pub use markdown::{
     Inline, ListBlock, ListItem, MarkdownBlock, MarkdownDocument, TableBlock, parse_markdown,
 };

@@ -216,3 +216,7 @@ path = "tests/interactive_a11y.rs"
 [[test]]
 name = "markdown_blocks"
 path = "tests/markdown_blocks.rs"
+
+[[test]]
+name = "diff_view"
+path = "tests/diff_view.rs"
