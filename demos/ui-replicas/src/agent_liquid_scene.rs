@@ -45,10 +45,10 @@ impl View for LiquidAgentScene {
 
         // Base: dark machined metal.
         r.fill_rect(rect, hex(0x111418));
-        // Soft molten highlights.
-        glow(r, ox + 140.0, oy + 70.0, 420.0, 260.0, alpha(hex(0x8fb7d8), 0.10));
-        glow(r, ox + 1120.0, oy + 120.0, 360.0, 240.0, alpha(hex(0xd7b06a), 0.08));
-        glow(r, ox + 760.0, oy + 700.0, 420.0, 220.0, alpha(hex(0x7fd0c2), 0.06));
+        // Liquid metal blobs.
+        metal_blob(r, ox + 80.0, oy + 60.0, 520.0, 300.0, alpha(hex(0xcfd8e3), 0.10), alpha(hex(0x6f879b), 0.08));
+        metal_blob(r, ox + 1120.0, oy + 90.0, 420.0, 280.0, alpha(hex(0xd8c08a), 0.10), alpha(hex(0x7f6a45), 0.06));
+        metal_blob(r, ox + 700.0, oy + 640.0, 560.0, 260.0, alpha(hex(0x9fd3ff), 0.08), alpha(hex(0x4f6f8a), 0.06));
 
         let pad = 28.0;
         let top_h = 76.0;
@@ -76,22 +76,27 @@ impl View for LiquidAgentScene {
     }
 }
 
-fn glow(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, color: [f32; 4]) {
-    r.fill_rounded_rect(Rect::new(x, y, w, h), w.min(h) * 0.35, color);
+fn metal_blob(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, light: [f32; 4], dark: [f32; 4]) {
+    // Layered "mercury" blob.
+    r.fill_rounded_rect(Rect::new(x, y, w, h), w.min(h) * 0.42, dark);
+    r.fill_rounded_rect(Rect::new(x + 24.0, y + 18.0, w * 0.72, h * 0.55), w.min(h) * 0.35, light);
+    r.fill_rounded_rect(Rect::new(x + 40.0, y + 28.0, w * 0.42, h * 0.18), w.min(h) * 0.20, alpha(hex(0xffffff), 0.10));
+    r.stroke_rounded_rect(Rect::new(x, y, w, h), w.min(h) * 0.42, alpha(hex(0xe8eef5), 0.10), 1.0);
 }
 
 fn metal_panel(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32, strong: bool) {
     let rect = Rect::new(x, y, w, h);
-    let base = if strong { hex(0x23282d) } else { hex(0x1c2025) };
+    let base = if strong { hex(0x20262c) } else { hex(0x181d22) };
     r.fill_rounded_rect(rect, radius, base);
-    // top specular sheen
-    r.fill_rounded_rect(Rect::new(x + 1.0, y + 1.0, w - 2.0, 28.0), radius - 1.0, alpha(hex(0xffffff), 0.08));
-    r.fill_rounded_rect(Rect::new(x + 1.0, y + 28.0, w - 2.0, 18.0), 0.0, alpha(hex(0xffffff), 0.02));
+    // brushed/reflective bands
+    r.fill_rounded_rect(Rect::new(x + 1.0, y + 1.0, w - 2.0, 26.0), radius - 1.0, alpha(hex(0xffffff), 0.11));
+    r.fill_rounded_rect(Rect::new(x + 1.0, y + 30.0, w - 2.0, 10.0), 0.0, alpha(hex(0xffffff), 0.03));
+    r.fill_rounded_rect(Rect::new(x + 1.0, y + h * 0.55, w - 2.0, 14.0), 0.0, alpha(hex(0xffffff), 0.015));
     // bottom shadow
-    r.fill_rounded_rect(Rect::new(x + 1.0, y + h - 22.0, w - 2.0, 20.0), 0.0, alpha(hex(0x000000), 0.18));
-    // edge
-    r.stroke_rounded_rect(rect, radius, alpha(hex(0xd7e3ee), 0.16), 1.0);
-    r.stroke_rounded_rect(Rect::new(x + 1.0, y + 1.0, w - 2.0, h - 2.0), radius - 1.0, alpha(hex(0x000000), 0.45), 1.0);
+    r.fill_rounded_rect(Rect::new(x + 1.0, y + h - 24.0, w - 2.0, 22.0), 0.0, alpha(hex(0x000000), 0.22));
+    // chrome edge
+    r.stroke_rounded_rect(rect, radius, alpha(hex(0xe7edf3), 0.18), 1.0);
+    r.stroke_rounded_rect(Rect::new(x + 1.0, y + 1.0, w - 2.0, h - 2.0), radius - 1.0, alpha(hex(0x000000), 0.55), 1.0);
 }
 
 fn content_surface(r: &mut dyn Renderer, x: f32, y: f32, w: f32, h: f32, radius: f32) {
