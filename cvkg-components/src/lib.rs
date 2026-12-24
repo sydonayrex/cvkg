@@ -408,7 +408,9 @@ pub mod text_anim;
 pub mod tree_view;
 pub use a11y_beacon::{A11yBeacon, A11yBeaconExt};
 pub use a11y_inspector::{A11yInspector, A11yNode};
-pub use agent_run::{AgentRunState, ApprovalRequest, RiskLevel, RunEventReducer, ToolRunState};
+pub use agent_run::{
+    AgentRunState, ApprovalRequest, RiskLevel, RunEventReducer, ToolRun, ToolRunState,
+};
 pub use autocomplete::*;
 pub use await_veil::AwaitVeil;
 pub use bragi_creative::*;

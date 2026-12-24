@@ -72,6 +72,32 @@ pub struct ApprovalRequest {
     pub risk: RiskLevel,
 }
 
+/// A full record of a tool invocation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolRun {
+    /// Stable tool-call identifier.
+    pub id: String,
+    /// Tool name.
+    pub name: String,
+    /// JSON arguments payload.
+    pub args: serde_json::Value,
+    /// Current lifecycle state.
+    pub state: ToolRunState,
+    /// Captured output, if any.
+    pub output: Option<String>,
+    /// Process exit code, if known.
+    pub exit_code: Option<i32>,
+    /// Associated approval request id, if any.
+    pub approval_id: Option<String>,
+}
+
+impl ToolRun {
+    /// Returns the arguments serialized as a JSON string.
+    pub fn args_text(&self) -> String {
+        self.args.to_string()
+    }
+}
+
 /// Reduces [`StreamEvent`]s into typed run and tool state.
 ///
 /// The reducer is intentionally small and additive: unknown events leave state
@@ -80,7 +106,7 @@ pub struct ApprovalRequest {
 #[derive(Debug, Clone, Default)]
 pub struct RunEventReducer {
     state: AgentRunState,
-    tools: BTreeMap<String, ToolRunState>,
+    tools: BTreeMap<String, ToolRun>,
 }
 
 impl RunEventReducer {
@@ -91,16 +117,32 @@ impl RunEventReducer {
 
     /// Returns the current state for a tool by id, if known.
     pub fn tool_state(&self, id: &str) -> Option<ToolRunState> {
-        self.tools.get(id).copied()
+        self.tools.get(id).map(|tool| tool.state)
+    }
+
+    /// Returns the full tool run record by id, if known.
+    pub fn tool_run(&self, id: &str) -> Option<&ToolRun> {
+        self.tools.get(id)
     }
 
     /// Applies a stream event to the run state.
     pub fn apply(&mut self, ev: &StreamEvent) {
         match ev {
             StreamEvent::Delta { .. } => self.state = AgentRunState::Streaming,
-            StreamEvent::ToolCall { id, .. } => {
+            StreamEvent::ToolCall { id, name, args } => {
                 self.state = AgentRunState::ToolRunning;
-                self.tools.insert(id.clone(), ToolRunState::Running);
+                let entry = self.tools.entry(id.clone()).or_insert_with(|| ToolRun {
+                    id: id.clone(),
+                    name: name.clone(),
+                    args: args.clone(),
+                    state: ToolRunState::Running,
+                    output: None,
+                    exit_code: None,
+                    approval_id: None,
+                });
+                entry.name = name.clone();
+                entry.args = args.clone();
+                entry.state = ToolRunState::Running;
             }
             StreamEvent::Done => self.state = AgentRunState::Done,
             StreamEvent::Error(_) => self.state = AgentRunState::Error,

@@ -16,3 +16,17 @@ fn stream_events_drive_run_state() {
     r.apply(&StreamEvent::Done);
     assert_eq!(r.state(), AgentRunState::Done);
 }
+
+#[test]
+fn tool_run_records_args_and_status() {
+    let mut r = RunEventReducer::default();
+    r.apply(&StreamEvent::ToolCall {
+        id: "t1".into(),
+        name: "shell".into(),
+        args: serde_json::json!({"cmd":"ls"}),
+    });
+    let tool = r.tool_run("t1").expect("tool");
+    assert_eq!(tool.name, "shell");
+    assert_eq!(tool.state, ToolRunState::Running);
+    assert_eq!(tool.args_text(), r#"{"cmd":"ls"}"#);
+}
