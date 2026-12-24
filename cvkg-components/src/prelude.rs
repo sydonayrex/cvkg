@@ -97,3 +97,6 @@ pub use crate::agent_run::{
 pub use crate::markdown::{
     Inline, ListBlock, ListItem, MarkdownBlock, MarkdownDocument, TableBlock, parse_markdown,
 };
+
+// === Code block view ===
+pub use crate::code_block_view::CodeBlockView;

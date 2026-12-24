@@ -44,6 +44,7 @@ pub enum FontWeight {
     Italic,
 }
 
+pub use code_block_view::CodeBlockView;
 pub use cvkg_core::Color;
 
 // =============================================================================
@@ -187,6 +188,7 @@ pub mod calendar;
 pub mod card;
 pub mod chrome;
 pub mod clipped_corner;
+pub mod code_block_view;
 pub mod collaboration;
 pub mod command;
 pub mod command_palette;
