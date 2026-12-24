@@ -1,5 +1,5 @@
 #![allow(clippy::too_many_arguments)]
-//! Light Hermes-style Issues board replica (2000x1005) with an open assign menu.
+//! CVKG Issues board replica (2000x1005, light) with an open assign menu.
 
 use cvkg::core::{Never, Rect, Renderer, View};
 use cvkg::prelude::*;
@@ -9,14 +9,14 @@ use crate::ui::{hex, text_width};
 
 pub fn scene_spec() -> SceneSpec {
     SceneSpec {
-        name: "hermes_issues",
+        name: "cvkg_issues",
         width: 2000,
         height: 1005,
-        render: render_issues,
+        render: kanban_issues,
     }
 }
 
-fn render_issues(renderer: &mut dyn Renderer, rect: Rect) {
+pub fn kanban_issues(renderer: &mut dyn Renderer, rect: Rect) {
     IssueBoard.render(renderer, rect);
 }
 
@@ -249,15 +249,7 @@ fn draw_sidebar(r: &mut dyn Renderer, ox: f32, oy: f32) {
         Some((hex(0xe7e7ea), 1.0)),
     );
     label_centered(r, "E", ox + 26.0, oy + 30.5, 12.0, false, muted);
-    label(
-        r,
-        "ellen-mem0-assistant",
-        ox + 44.5,
-        oy + 32.5,
-        14.4,
-        true,
-        dark,
-    );
+    label(r, "cvkg_issues", ox + 44.5, oy + 32.5, 14.4, true, dark);
     label(r, "Search…", ox + 40.0, oy + 73.5, 14.5, false, body);
     panel(
         r,
@@ -346,15 +338,7 @@ fn draw_main(r: &mut dyn Renderer, ox: f32, oy: f32) {
         Some((hex(0xe7e7ea), 1.0)),
     );
     label_centered(r, "E", ox + 284.5, oy + 26.5, 12.0, false, muted);
-    label(
-        r,
-        "ellen-mem0-assistant",
-        ox + 302.0,
-        oy + 27.5,
-        15.0,
-        false,
-        muted,
-    );
+    label(r, "cvkg_issues", ox + 302.0, oy + 27.5, 15.0, false, muted);
     icon(r, "chevron-right", ox + 459.0, oy + 24.0, 14.0, muted);
     label(r, "Issues", ox + 479.0, oy + 28.0, 14.5, true, dark);
 
@@ -556,7 +540,7 @@ fn draw_main(r: &mut dyn Renderer, ox: f32, oy: f32) {
         270.0,
         152.0,
         "ELL-1",
-        &["create mem0 hermes agent", "usecase tutorial"],
+        &["create cvkg agent", "usecase tutorial"],
         3,
     );
 
@@ -799,7 +783,7 @@ fn draw_chip(r: &mut dyn Renderer, x: f32, y: f32, w: f32) {
     draw_folder_icon(r, x + 5.5, y + 4.0, 14.0);
     label(
         r,
-        "mem0-hermes agent t...",
+        "cvkg_issues agent t...",
         x + 24.5,
         y + 6.3,
         11.7,

@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-- **Issues board replica:** added `hermes_issues` (2000x1005) in
-  `demos/ui-replicas/src/issue_scene.rs`, recreating the light Hermes Issues
-  board with sidebar, breadcrumb, filter tabs, six status columns, eleven
-  cards, the open assign menu with clipped last row, and its tooltip. The
-  replica renders purely through CVKG text, SVG icons, shapes and panels.
+- **Issues board replica:** added `cvkg_issues` (2000x1005) in
+  `demos/ui-replicas/src/cvkg_issues.rs`, a light Issues board with sidebar,
+  breadcrumb, filter tabs, six status columns, eleven cards, the open assign
+  menu with clipped last row, and its tooltip. The replica renders purely
+  through CVKG text, SVG icons, shapes and panels.
 
 ## v0.5.0 - 2026-12-24
 
