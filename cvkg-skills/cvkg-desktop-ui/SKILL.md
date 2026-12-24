@@ -1,194 +1,265 @@
 ---
 name: cvkg-desktop-ui
-description: "Build desktop, CLI/TUI, and app-shell screens with CVKG views: stacks, NavigationSplitView, Surface panels, shaped text, icons, centered avatar badges, software-rendered screenshots, and the ui-replicas quality bar."
+description: "Design and build CVKG desktop, CLI/TUI, and app-shell interfaces and UI prototypes: layout recipes, liquid glass over dark, legibility and contrast, icon and label placement, calm composition, shared component use, headless screenshot review, and ui-replicas conventions."
 ---
 
 # CVKG Desktop UI
 
-Use this skill for desktop app shells, CLI/TUI screens, settings and chat
-layouts, and visual replicas built with CVKG views. The goal is to compose real
-`View`s, render them headlessly, inspect the PNGs, and fix framework gaps when
-a screen is awkward to express.
+Use this skill for desktop app shells, CLI/TUI screens, settings/chat/workspace
+layouts, and visual replicas or prototypes built with CVKG views. The job is to
+compose real CVKG views, render them headlessly, inspect the PNGs and crops, and
+fix shared framework or component gaps instead of adding app-specific drawing
+hacks.
 
-## Quality Bar
+Borrow UX and visual-design considerations from any design skill, but keep the
+implementation CVKG-native. Do not import another stack's requirements (React,
+Tailwind, shadcn, or third-party design-system packages) into CVKG scenes.
+Apply the reasoning, not the third-party program.
 
-`demos/ui-replicas` contains thirteen screens built only from CVKG views:
-desktop app shells, a light Issues board (`cvkg_issues`), and CLI/TUI harnesses.
+## Read the surface first
 
-Shared shell helpers and palette live in `demos/ui-replicas/src/ui.rs`; desktop
-scenes are in `src/scenes.rs`; the light Issues board is in `src/cvkg_issues.rs`
-(function `kanban_issues`); CLI scenes are in `src/cli_scenes.rs`. Keep
-replicas app-agnostic: if a layout needs an app-specific drawing hack, add or
-fix the reusable primitive instead.
+Before writing code, state a one-line design read:
 
-## Screenshot Loop
+> Reading this as: `<surface kind>` for `<audience>`, with a `<vibe>` language,
+> leaning toward `<CVKG visual family>`.
 
-1. Build the screen from `View`s and shared shell helpers.
-2. Render all replicas:
-   ```bash
-   cargo run -q -p ui-replicas -- demos/ui-replicas/screenshots
-   ```
-3. View the actual PNGs (crop localized areas when checking alignment or
-   overlap). Do not claim visual correctness from a successful build alone.
-4. Adjust layout, spacing, or type scale, then re-render and re-inspect.
-5. Run the checks in Verification.
+Decide the visual density, the single accent hue, and whether the screen is a
+working tool or a showcase. Check existing scenes in `demos/ui-replicas` before
+inventing a new shell (see "Interface prototypes and replicas" below).
 
-## App Shell Recipe
+## Ground rules
 
-Start with a fixed-size root surface, then place the shell inside it:
+### 1. Legibility comes before decoration
+
+- Keep body text at 12 to 14 px in dense desktop shells, headings at 20 to
+    24 px, and essential metadata at 10.5 to 11.5 px. Do not drop labels that
+    carry meaning below about 9.5 px.
+- Put text on calm, solid or low-variance surfaces. Do not place body text over
+    variable translucent backgrounds where contrast can drop below WCAG AA:
+    4.5:1 for normal text, 3:1 for large text and UI boundaries.
+- Check muted tokens against their actual background. In CVKG theme helpers
+    `text_muted` is `0.6 * text` and `border` is `0.6 * surface`; choose theme
+    colors so muted copy still clears 4.5:1 on the rendered surface.
+- Never signal state by color alone. Pair colored dots with text labels
+    ("Running", "Waiting approval", "Done") and explicit values ("4/4", "72%",
+    "48k used / 80k available").
+- Use real measurements (`text_width` or `renderer.measure_text`) with an
+    ellipsis clamp before text can collide with timestamps, badges, or edges.
+    Do not estimate widths from character counts.
+- `draw_text_raw` positions `y` as the top of the line box in the software
+    renderer. Center vertically with `(box_height - font_size * 1.2) / 2`.
+    Use `Text` views for wrapped paragraphs and shaped baselines.
+
+### 2. Put symbols and text in the same visual space
+
+- Icons and labels belong together on one surface and usually in one row or
+    tight stack. Never put icons on a light band and their labels on a separate
+    darker band.
+- A utility dock should be one uniform glass surface. Each row keeps its icon
+    and label together on the left, with status, value, or toggle aligned on the
+    right. Example: gear + "Settings"; branch icon + "main" + "clean";
+    issue icon + "Issues" + count badge "3"; chart icon + "Usage" + meter +
+    "72%"; moon icon + "Theme" + toggle.
+- Buttons and pills keep icon and label inside the same bounded control with a
+    visible affordance. Primary actions should not be unlabeled icons. Every
+    interactive control has a visible boundary plus hover, focus, and active
+    states; secondary actions stay bordered or filled instead of becoming naked
+    text, and hover cards never stand in for an always-visible label.
+- Avatars, dots, and badges are fixed-diameter shapes with centered labels.
+    Use fixed `width` and `height` plus `hcenter(0.0)` and verify with a crop.
+- Prefer bundled `Icon` names from `cvkg-icons`. When a glyph is missing from
+    the registry, use one small, consistent stroke SVG set rather than mixed
+    icon families or emoji.
+- If an icon sits above its label in a stacked control, keep both on one
+    surface. Do not let a sheen band or divider fall between them.
+
+### 3. Reduce busyness and visual redundancy
+
+- One primary action per region. Give it the single bright/frosted pill or
+    accent fill. Everything else stays quiet.
+- One region, one job. Remove panels that repeat the same state. Example: a
+    kanban board with task columns plus a selected-task inspector is enough.
+    Do not also render a separate workflow chain, agent roster, and status
+    legend that restate the same progress.
+- Make the main input unmistakable: a clearly bounded, focused text entry box
+    with a visible caret or draft text, a secondary attach control and primary
+    Send inside it, and at most one quiet metadata row underneath. Avoid
+    stacked toolbars above and below the composer.
+- Put model, service, and policy controls in or directly under the composer as
+    quiet inline controls. Use a compact dropdown that shows the current
+    policy ("Autopilot") instead of a wide segmented strip.
+- Hide hover cards, menus, and tooltips in the idle default state. Show them
+    only for an interaction state or when the view is explicitly demonstrating
+    hover.
+- Remove decorative noise: no multicolor backdrop orbs, concentric glow blobs,
+    or stray light bubbles showing through panels. No competing gradients,
+    decorative particles, emoji, em dashes, random purple neon gradients, or
+    fake filler metrics.
+- Prefer whitespace, alignment, and rhythm over extra card borders. Use one
+    corner-radius family (for example controls 9 to 11 px, cards 12 to 16 px,
+    panels 18 to 22 px, pills full radius) and one accent hue across the screen.
+    Semantic colors (green, gold, red) are for real state only.
+
+### 4. Liquid glass over dark, done cleanly
+
+- Backdrop: a near-black base with a smooth vertical falloff, slightly lit at
+    the top and darker below. Draw it in 1 px rows or another truly smooth
+    method. Do not put colored glow blobs behind glass panels; they read as
+    odd light bubbles over dark areas.
+- Panels: smoked translucent glass fill (roughly 0.75 to 0.85 alpha over the
+    dark backdrop), subtle full-width top sheen, thin bright top rim, dark
+    underside, and one cool accent glint. Avoid opaque light patches.
+- Wells and cards: recessed dark-glass wells for board columns and inspectors,
+    light glass cards (white at about 0.06 to 0.08 alpha with a 1 px alpha
+    border) for items, and one accent-tinted selected card with a clear border.
+- Primary pills: a bright frosted ramp with dark text for contrast, a small
+    top specular highlight, and a faint horizon glint. Keep accent color on rim
+    hints, not across large fills.
+- Never let transparency bleed text over variable areas. If text sits on glass,
+    give it a calm inner surface or enough panel opacity.
+
+## CVKG implementation rules
+
+### Compose with real views and shared helpers
+
+- Build fixed-size roots from `View`s and stack helpers. `demos/ui-replicas/src/ui.rs`
+    already provides `t`, `strong`, `para`, `ellipsize`, `mono`, `gi`,
+    `gi_strong`, `vstack`, `hstack`, `between`, `hcenter`, `vcenter`, `panel`,
+    `pill`, `view_at`, `hex`, `alpha`, and `text_width`.
+- Use `NavigationSplitView` for split shells (`chrome(false)` for fixed screens),
+    `Surface` for cards, pills, and inputs, and `VStack`/`HStack` alignment
+    (`Alignment::Stretch`, `Center`, `SpaceBetween`) inside stacks.
+- Load and install a dedicated `SemanticColors` theme with
+    `set_current_theme(...)` before rendering shared components in a
+    prototype, then call `clear_current_theme()` afterwards. This keeps
+    `SessionList`, `ApprovalCard`, `ToolCallCard`, `ActivityCenter`, `DiffView`,
+    and `CodeBlockView` consistent without per-component color hacks.
+
+### Place views through the vnode origin
+
+CVKG renderers keep a translation stack. `push_vnode(rect)` shifts the current
+origin to that rect, and children must render in local coordinates starting at
+`(0, 0)`. Calling `Text` or a card component with an absolute rect while it also
+pushes its own vnode applies the offset twice, which scatters text and cards
+across the screen.
+
+Use `view_at`:
 
 ```rust
-Surface::new(
-    vstack(0.0)
-        .child(top_bar)
-        .child(content_row.flex(1.0))
-        .child(status_bar),
-)
-.width(1280.0)
-.height(800.0)
-.padding(0.0)
-.radius(0.0)
-.background(hex(0x1f1f23))
-```
-
-Useful stack defaults (usually wrapped once in `ui.rs`):
-
-- `VStack`: `Alignment::Stretch` + `Distribution::Leading` so sections fill the
-  width and stack from the top.
-- `HStack`: `Alignment::Center` + `Distribution::Leading` for icon/label rows.
-- `between(spacing)`: `SpaceBetween` + `Center` for title bars and toolbars.
-- `hcenter` / `vcenter`: centered groups. Use these inside badges and avatars.
-
-Spacing controls:
-
-- `View::padding_xy(horizontal, vertical)` and
-  `View::padding_sides(top, right, bottom, left)` work on any view.
-- `Surface::padding`, `padding_xy`, `width`, `height`, `radius`, `background`,
-  `border`, and `on_click` define cards, pills, inputs, and buttons.
-- `Surface` owns `radius`; a generic modified view such as `HStack`/`VStack`
-  does not. Wrap the content in `Surface::new(...)` when you need a radius.
-- Use `.frame(Some(width), Some(height))` for fixed non-surface boxes.
-- Use `flex(1.0)` on a child that should take remaining space in a stack.
-
-Split panes:
-
-```rust
-NavigationSplitView::new(sidebar, detail)
-    .sidebar_width(260.0)
-    .sidebar_background(hex(0x18181b))
-    .detail_background(hex(0x202024))
-    .divider_color(hex(0x2a2a30))
-    .divider_width(1.0)
-    .chrome(false)
-```
-
-`chrome(false)` removes the interactive collapse handle and keeps only the
-hairline divider for fixed app-shell layouts.
-
-## Typography
-
-CVKG bundles and loads Noto Sans Regular/Bold, Noto Sans Mono, and Noto Serif,
-so headless, software, wasm, and native renders share deterministic typography.
-`Text` measurement uses the real shaper.
-
-Builder methods:
-
-- `.font_size`, `.color`, `.bold`, `.weight`
-- `.wrap(true)` for paragraphs; `.wrap(false)` for single-line labels
-- `.truncate(true)` for single-line ellipsis
-- `.text_align(...)`, `.letter_spacing(...)`, `.line_height(...)`
-- `.family(...)`, `.monospace()`
-
-Common helpers:
-
-- `t(text, size, color)` - single-line label (`wrap(false)`).
-- `strong(text, size, color)` - single-line bold.
-- `para(text, size, color)` - wrapping paragraph (`wrap(true)`).
-- `ellipsize(text, size, color)` - single-line truncating text.
-- `mono(text, size, color)` - inline code/terminal text.
-
-Text layout owns baselines, line-box height, alignment, wrapping, and truncation.
-Wrapping allows 0.5px subpixel width tolerance so a line measured at one width
-does not re-flow its final word onto a phantom line when re-shaped at its own
-measured width. Do not add manual width slack or split strings to work around
-this in screens.
-
-## Icons
-
-Use the bundled registry through `Icon` rather than text glyphs:
-
-```rust
-// `icons()` returns a cached &'static IconRegistry (see ui.rs).
-Icon::new(icons(), "heart")
-    .size(13.0)
-    .with_color(color)
-    .decorative()
-```
-
-The default set includes app-shell glyphs (folder, book, compass, puzzle,
-sparkles, paperclip, mic, terminal, code, layers, kanban, monitor, heart, and
-more). Wrap lookups in a cached helper as `ui.rs` does; do not rebuild the
-registry per icon.
-
-## Circular Avatars and Badges
-
-Colored project dots and user avatars are fixed-size circles with centered
-labels. Do not size them from padding around the text, and do not leave the
-label in a top-aligned stack.
-
-```rust
-fn avatar(label: &'static str, diameter: f32, bg: [f32; 4], fg: [f32; 4]) -> Surface<HStack> {
-    Surface::new(hcenter(0.0).child(strong(label, 10.0, fg)))
-        .width(diameter)
-        .height(diameter)
-        .padding(0.0)
-        .radius(diameter / 2.0)
-        .background(bg)
+pub fn view_at<V: View>(r: &mut dyn Renderer, view: V, rect: Rect) {
+    r.push_vnode(rect, "ReplicaView");
+    view.render(r, Rect::new(0.0, 0.0, rect.width, rect.height));
+    r.pop_vnode();
 }
 ```
 
-- Fixed `width` and `height` equal to the diameter make centering exact on both
-  axes; radius is half the diameter.
-- `hcenter(0.0)` uses `Alignment::Center` vertically and
-  `Distribution::Center` horizontally.
-- If any text appears inside a colored dot/avatar/badge, it must be centered
-  in the circle. Check a crop after rendering.
-- Prefer an `Icon` over a unicode glyph when a symbol exists in the registry.
+Raw renderer fills at the root can keep absolute coordinates. Prefer a proper
+layout stack for new screens, and use `view_at` when placing a view by hand.
 
-## Rendering and Framework Fixes
+### Fix shared gaps, not single scenes
 
-The software renderer supports the same layout path as screenshots and
-includes a clip-rect stack, 2D translate/scale transforms (for `ScrollView`),
-SVG rendering via `usvg`/`tiny-skia`, and a rounded-rect stroke SDF for borders.
-When a screenshot shows clipped or misplaced content, reproduce the path
-through `SoftwareRenderer` and fix the shared primitive or renderer rather than
-special-casing one replica.
+- If text overflows, add or use width clamping and measured truncation in the
+    component.
+- If a shared component renders text off-center, fix its vertical math and
+    intrinsic height, then update its showcase screenshot.
+- If a screen needs behavior shared by other scenes, add it to the reusable
+    component (`SessionList::selected`, two-line rows, `ActivityCenter` rows)
+    and cover it with tests.
+- Match the framework's real primitives: `Text` wrapping/truncation, theme
+    tokens, `IconRegistry`, renderer clip and stroke support.
 
-Typical framework fixes from replica work:
+## Reference recipes
 
-- Text line boxes and baselines belong in `cvkg-runic-text` and `Text`.
-- `Alignment::Stretch`, `padding_xy`, `padding_sides`, and `Surface` belong in
-  layout/components.
-- Clip/transform/SVG/stroke behavior belongs in the renderer.
-- App-specific coordinates and text tweaks belong in the replica scene only.
+See `references/interface-recipes.md` for concrete CVKG code and geometry:
+
+- `view_at` and the double-translation diagnosis
+- text centering and ellipsis helpers
+- per-row dark gradient, glass panel/card/well/pill primitives
+- theme setup for shared components
+- three-column workspace dimensions, utility dock, composer, kanban board and
+    selected-task inspector
+- diff and code viewers in review flows
+- visual review rubric and screenshot loop
+
+## Interface prototypes and replicas
+
+`demos/ui-replicas` is the visual quality bar. Desktop shells live in
+`src/scenes.rs` (`claude_desktop`, `codex_desktop`, `pi_desktop`,
+`hermes_kanban`, `t3_code`, `hermes_chat`), the light issue board in
+`src/cvkg_issues.rs`, CLI harnesses in `src/cli_scenes.rs`, the component
+showcase in `src/agent_components_scene.rs`, and the liquid interface prototype
+in `src/agent_liquid_scene.rs` (`cvkg_agent_liquid`).
+
+Common requirements the existing demos surface for coding and task interfaces:
+
+- model/service information and policy or mode control near the composer
+- an attachment or media entry point
+- git branch/working-tree status, issue counts, and usage or context telemetry
+- explicit approval actions plus a readable diff review surface
+- code and diff viewers embedded in the work flow
+- a kanban board with clear counts, owner markers, and selected-task detail
+- one obvious text entry field with quiet surrounding controls
+
+Do not copy any reference product's branding, proprietary names, or exact
+screen composition. Take the interaction requirements and rebuild them with
+CVKG views.
+
+## Rendering loop and review gate
+
+1. Read the existing scene code and shared helpers first. Write the design read,
+    identify the target screens, and note the bar from the review rubric below.
+    Reference images and existing demos set the minimum bar; take principles,
+    never copy one screen 1:1.
+2. Build or update the scene with shared primitives and components. If the
+    screen needs a workaround, fix the primitive or component instead.
+3. Render:
+    ```bash
+    cargo run -q -p ui-replicas -- demos/ui-replicas/screenshots
+    ```
+4. View the full PNG and crops of the top bar, dock, composer, rows, and cards.
+    Do not claim visual correctness from a successful build alone.
+5. Write a concrete critique: is the input immediately obvious? Do any icons
+    sit apart from their labels? Any stray light shapes, overlaps, clipping, or
+    low-contrast text? Any redundant panels? Is the next action clear?
+6. Fix, re-render, and re-inspect. Keep a short list of what changed and what
+    still needs work.
+7. Update screenshots for intentional visual changes, update `CHANGELOG.md`
+    and the scene README, run checks, then commit and push.
+
+Review rubric:
+
+- **Hierarchy and composition:** primary action obvious, clear reading order,
+    no dead zones competing with content.
+- **Legibility and contrast:** AA contrast on body and muted text, no clipped
+    or colliding labels, readable metadata.
+- **Material and color discipline:** one accent, glass highlights restrained,
+    semantic colors only for state, no glow blobs or stray light bubbles.
+- **Symbol and text cohesion:** icons and labels share a surface and remain
+    aligned.
+- **Calm density:** no duplicate status panels, one obvious chat input, quiet
+    metadata, hover states hidden when idle.
+- **CVKG fidelity:** real components, shared helpers, framework gaps fixed in
+    the shared layer.
 
 ## Verification
 
-Targeted checks for UI component/replica work:
-
 ```bash
-cargo fmt --all --check
-cargo clippy -p cvkg-runic-text -p cvkg-icons -p cvkg-components -p ui-replicas --all-targets -- -D warnings
-cargo test -p cvkg-runic-text --lib
-cargo test -p cvkg-components --lib
-cargo test -p cvkg-test --test visual_regression
+cargo fmt -p ui-replicas -p cvkg-components
+cargo clippy -p ui-replicas --all-targets -- -D warnings
+cargo test -p cvkg-components
 cargo run -q -p ui-replicas -- demos/ui-replicas/screenshots
+git status --short
 ```
 
-Only update a golden snapshot when the visual change is intentional and the new
+For shared component changes, run the relevant component tests. Check the
+existing clippy baseline before treating unrelated warnings as yours. Only
+update a golden snapshot when the visual change is intentional and the new
 render has been inspected.
 
 ## Related Skills
 
 - `cvkg-employment` for broad CVKG work and routing.
 - `cvkg-implementation-patterns` for component structure and audit rules.
+- General design skills (`frontend-design`, `design-taste-frontend`,
+    `ux-expert`, `humanizer`) for reasoning about taste, copy, and hierarchy,
+    never for adding third-party framework requirements to CVKG.

@@ -12,6 +12,7 @@
 - **Component showcase:** updated `cvkg_agent_components` with the shared placement helper, revised card heights, and a `CodeBlockView` example.
 - **Tests:** expanded coverage for approval, tool-call, session, activity, diff, and markdown component behavior, including `SessionList` selection.
 - **Docs:** updated `demos/ui-replicas/README.md` scene descriptions for the interface prototype and component showcase.
+- **Skills:** expanded `cvkg-desktop-ui` with ground rules for legibility and contrast, icon and label placement on one surface, reduced busyness and duplicate panels, clean liquid glass over dark, CVKG `view_at` placement, shared component theme setup, and the UI replica review loop. Added `references/interface-recipes.md` with the concrete backdrop, glass, dock, composer, kanban, diff, and code recipes, and linked the updated skill from `cvkg-employment` and `cvkg-implementation-patterns`.
 
 ## v0.5.4 - 2026-12-24
 

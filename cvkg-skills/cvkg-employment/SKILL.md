@@ -101,12 +101,15 @@ cargo test --workspace
 Use this path when the task is about visual quality, design systems, accessibility, or motion.
 
 - Choose one clear visual direction: tactical HUD, catalog explorer, command console, agent cockpit, data wall, or minimal control panel.
-- Build hierarchy before decoration.
-- Use theme tokens consistently.
-- Use glass/backdrop effects where they add hierarchy, not everywhere.
-- Ensure focus, keyboard paths, text contrast, hover states, loading states, empty states, error states, and overflow states are considered.
+- Build hierarchy before decoration and keep one primary action per region.
+- Use theme tokens consistently and keep one accent hue; semantic colors are for real state only.
+- Keep icons and their labels on the same surface; never put symbols on one visual band and text on another.
+- Make the main input obvious (bounded, focused, visible caret or placeholder) and remove duplicate status panels. Keep controls in or directly under the composer instead of stacking toolbars.
+- Use glass/backdrop effects where they add hierarchy, not everywhere. Avoid multicolor glow blobs or stray light bubbles behind the glass.
+- Ensure focus, keyboard paths, text contrast, hover states, loading states, empty states, error states, and overflow states are considered. Keep hover cards hidden in the idle state.
 - Keep motion purposeful and readable.
 - Avoid emoji, em dashes, random neon gradients, and generic AI-slop visuals.
+- Load `cvkg-desktop-ui` for the full ground rules and `references/interface-recipes.md` for concrete glass, composer, dock, and review recipes.
 
 Useful commands:
 
@@ -138,6 +141,15 @@ Load `cvkg-desktop-ui` for the full recipe and verification loop.
 5. Draw avatars and colored badges as fixed-diameter `Surface` circles with
    `hcenter(0.0)` labels; check crops for centering and overlaps.
 6. Render to PNG with `cargo run -q -p ui-replicas -- demos/ui-replicas/screenshots`
+   and inspect full images plus crops of the dock, composer, rows, and cards.
+   Passing builds do not prove visual correctness.
+
+Use `view_at` when placing a `Text`, `Surface`, `Icon`, or shared component by
+hand so the vnode origin is not applied twice. Keep icon and label pairs on one
+surface, make the primary input unmistakable, and remove repeated status
+panels. See `cvkg-desktop-ui/references/interface-recipes.md` for working code
+for the liquid glass primitives, theme setup, dock, composer, kanban board, and
+selected-task inspector.
    and inspect every changed screen. A build pass is not visual proof.
 7. When a screen is awkward, fix `cvkg-runic-text`, components/layout, or the
    renderer rather than patching the scene.
@@ -245,8 +257,9 @@ A CVKG employment task is complete when:
 
 ## Related Skills
 
-- `cvkg-desktop-ui` for desktop/CLI screens, app shells, typography, centered
-  badges/avatars, and the ui-replicas screenshot loop.
+- `cvkg-desktop-ui` for desktop/CLI screens, app shells, interface prototypes,
+  typography, icon/label placement, calm liquid-glass composition, and the
+  ui-replicas screenshot review loop.
 - `wgsl-wgpu-shader-pipeline` for shader, bind group, and pipeline debugging.
 - `rendering-architecture-audit` for GPU architecture audits and capability mapping.
 - `frontend-design` for general visual design direction outside CVKG specifics.

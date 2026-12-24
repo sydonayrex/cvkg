@@ -107,7 +107,7 @@ impl View for ComponentName {
 ## Related Specialized Skills
 
 - Use `cvkg-employment` first for broad CVKG work spanning rendering, components, design, app architecture, WebAssembly, demos, verification, or Git delivery.
-- Use `cvkg-desktop-ui` for desktop and CLI/TUI screens, app shells, shaped typography, centered badges/avatars, and the ui-replicas screenshot loop.
+- Use `cvkg-desktop-ui` for desktop and CLI/TUI screens, app shells, UI prototypes, shaped typography, icon/label placement, liquid-glass and calm composition rules, centered badges/avatars, and the ui-replicas screenshot review loop.
 - Use `wgsl-wgpu-shader-pipeline` for shader, bind group, and pipeline debugging beyond CVKG-specific conventions.
 - Use `rendering-architecture-audit` for GPU architecture audits and capability mapping.
 

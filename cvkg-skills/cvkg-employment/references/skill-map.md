@@ -8,7 +8,7 @@ Use `cvkg-employment` for broad CVKG tasks that span rendering, components, desi
 
 Create or keep a separate skill only when it is truly class-level and reusable beyond CVKG employment, such as:
 
-- `cvkg-desktop-ui` for desktop/CLI/TUI screens, app shells, shaped typography, centered avatar/badge composition, and the ui-replicas screenshot loop.
+- `cvkg-desktop-ui` for desktop/CLI/TUI screens, app shells, UI prototypes, and replicas: legibility and contrast, icon/label placement, calm composition, liquid glass over dark, CVKG placement and theme recipes, and the ui-replicas screenshot review loop.
 - `wgsl-wgpu-shader-pipeline` for WGSL and wgpu pipeline work across renderers.
 - `rendering-architecture-audit` for GPU architecture audits across systems.
 - `frontend-design` for general frontend visual design outside CVKG.
