@@ -3,6 +3,7 @@
 //! for the framework: if these are hard to express, the framework gets fixed.
 
 pub mod cli_scenes;
+pub mod issue_scene;
 pub mod scenes;
 pub mod ui;
 

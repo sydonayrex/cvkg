@@ -12,13 +12,14 @@ a screen is awkward to express.
 
 ## Quality Bar
 
-`demos/ui-replicas` contains twelve screens built only from CVKG views:
+`demos/ui-replicas` contains thirteen screens built only from CVKG views:
 
-- Desktop: Pi, Claude, Codex, Hermes Kanban, T3 Code, Hermes Chat.
+- Desktop: Pi, Claude, Codex, Hermes Kanban, Hermes Chat, T3 Code, Hermes Issues.
 - CLI/TUI: OpenCode, Grok, Crush, Kilo, Gemini, Incident.
 
 Shared shell helpers and palette live in `demos/ui-replicas/src/ui.rs`; desktop
-scenes are in `src/scenes.rs`; CLI scenes are in `src/cli_scenes.rs`. Keep
+scenes are in `src/scenes.rs`; the light Issues board is in `src/issue_scene.rs`;
+CLI scenes are in `src/cli_scenes.rs`. Keep
 replicas app-agnostic: if a layout needs an app-specific drawing hack, add or
 fix the reusable primitive instead.
 
