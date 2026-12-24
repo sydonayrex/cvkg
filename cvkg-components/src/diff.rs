@@ -145,6 +145,12 @@ pub fn parse_unified_diff(src: &str) -> DiffDocument {
         if line.starts_with("--- ") {
             flush_hunk(&mut current_file, &mut current_hunk);
             let path = parse_path_marker(line, "--- ");
+            // Plain unified diffs (no `diff --git`) separate files with a new
+            // `---` section after the previous file already has hunks.
+            let start_new_file = current_file.as_ref().is_some_and(|f| !f.hunks.is_empty());
+            if start_new_file {
+                flush_file(&mut files, &mut current_file);
+            }
             if current_file.is_none() {
                 current_file = Some(DiffFile {
                     old_path: path.clone(),
@@ -349,8 +355,11 @@ fn parse_range(s: &str) -> Option<(u32, u32)> {
 }
 
 fn update_status_from_paths(file: &mut DiffFile) {
-    // Respect explicit copy status.
-    if matches!(file.status, FileStatus::Copied) {
+    // Respect explicit status markers.
+    if matches!(
+        file.status,
+        FileStatus::Copied | FileStatus::Renamed | FileStatus::Added | FileStatus::Deleted
+    ) {
         return;
     }
     let old_dev = file.old_path == "/dev/null";

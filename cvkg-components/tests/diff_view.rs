@@ -25,3 +25,20 @@ fn diff_view_builds_from_document() {
     let view = DiffView::new(doc);
     assert_eq!(view.file_count(), 1);
 }
+
+#[test]
+fn parses_multiple_plain_unified_files() {
+    let src = "--- a/one.txt\n+++ b/one.txt\n@@ -1 +1 @@\n-a\n+b\n--- a/two.txt\n+++ b/two.txt\n@@ -1 +1 @@\n-c\n+d\n";
+    let doc = parse_unified_diff(src);
+    assert_eq!(doc.files.len(), 2);
+    assert_eq!(doc.files[0].new_path, "one.txt");
+    assert_eq!(doc.files[1].new_path, "two.txt");
+}
+
+#[test]
+fn preserves_mode_marker_status() {
+    let src = "diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+hi\n";
+    let doc = parse_unified_diff(src);
+    assert_eq!(doc.files.len(), 1);
+    assert_eq!(doc.files[0].status, FileStatus::Added);
+}
