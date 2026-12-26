@@ -236,7 +236,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         }
     }
 
-    if color.a <= 0.0 { discard; }
+    // Do not discard on zero alpha: alpha blending resolves uncovered samples
+    // without breaking MSAA sample coverage/depth consistency.
     return color;
 }
 

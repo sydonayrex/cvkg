@@ -72,49 +72,65 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let pixel_pos = in.clip_position.xy;
 
     let clip_d = sd_box(pixel_pos - (p_clip_pos + p_clip_size * 0.5), p_clip_size * 0.5);
-    var clip_alpha = 1.0 - smoothstep(-1.0, 1.0, clip_d);
+
+    // Analytic AA widths (fwidth requires uniform control flow, so evaluate
+    // every SDF/stroke/chamfer derivative before branching on material_id).
+    let clip_w = aa_field_width(clip_d);
+    var clip_alpha = aa_sdf_coverage(clip_d, clip_w);
 
     if (in.clip.z > 15000.0) { clip_alpha = 1.0; }
     color.a *= clip_alpha;
 
-    // Geometric Slice (Mjolnir Slice)
+    let aa_half_size = in.size * 0.5;
+    let aa_safe_half = max(aa_half_size, vec2<f32>(0.001));
+    let aa_squircle_n = select(0.0, in.slice.y, in.slice.y > 1.5);
+    let rect_d = select(
+        sd_round_rect(in.logical - aa_half_size, aa_half_size - in.radius, in.radius),
+        sd_squircle(in.logical - aa_half_size, aa_half_size, aa_squircle_n),
+        aa_squircle_n > 1.5
+    );
+    let ellipse_d = length((in.logical - aa_half_size) / aa_safe_half) - 1.0;
+    // Ellipse SDF is normalized by half-size; convert fw to the same units.
+    let ellipse_w = max(fw / max(min(aa_safe_half.x, aa_safe_half.y), 1.0), 0.001);
+    let stroke_thickness = max(in.slice.x, 1.0);
+    let stroke_center_d = rect_d + stroke_thickness * 0.5;
+    let rect_w = aa_field_width(rect_d);
+    let stroke_w = aa_field_width(stroke_center_d);
+
+    // Diagonal chamfer / geometric slice (Mjolnir Slice): analytic diagonal
+    // coverage instead of a binary discard that breaks MSAA edge coverage.
+    let slice_angle_rad = in.slice.x * 0.01745329251;
+    let slice_normal_dir = vec2<f32>(cos(slice_angle_rad), sin(slice_angle_rad));
+    let slice_d = dot(in.world_pos, slice_normal_dir) - in.slice.y;
+    let slice_w = aa_field_width(slice_d);
     if (in.slice.z > 0.5) {
-        let angle_rad = in.slice.x * 0.01745329251;
-        let normal_dir = vec2<f32>(cos(angle_rad), sin(angle_rad));
-        let dist = dot(in.world_pos, normal_dir) - in.slice.y;
-        if (dist > 0.0) { discard; }
+        color.a *= aa_sdf_coverage(slice_d, slice_w);
     }
 
     // SVG Path/Stroke Tracing Animation
     // Works for any non-glass material that has valid path length data (uv.y > 0)
     // and a tracing threshold set (slice.w < 0.999).
     // Restricted to material_id == 0u (excludes 7u (GLASS) indirectly) so it doesn't falsely discard radial gradients (16u) or other shapes.
+    let trace_t = in.uv.x / max(in.uv.y, 0.0001);
+    let trace_w = aa_field_width(trace_t);
     if (in.material_id == 0u && in.uv.y > 0.0 && in.slice.w < 0.999) {
-        if (in.uv.x / max(in.uv.y, 0.0001) > in.slice.w) {
-            discard;
-        }
+        color.a *= aa_sdf_coverage(trace_t - in.slice.w, trace_w);
     }
+
+    // Dashed came/stroke phase (derivative computed in uniform control flow).
+    let dash_perimeter = (in.uv.x + in.uv.y) * max(in.size.x, in.size.y);
+    let dash_period = max(in.slice.y, 1.0) + max(in.slice.z, 1.0);
+    let dash_phase = (dash_perimeter + scene.time * 20.0) % dash_period;
 
     if in.material_id == 1u {
         // Neon Line
         color = in.color * 1.5;
     } else if in.material_id == 3u {
-        let half_size = in.size * 0.5;
-        let squircle_n = select(0.0, in.slice.y, in.slice.y > 1.5);
-        var d: f32;
-        if (squircle_n > 1.5) {
-            d = sd_squircle(in.logical - half_size, half_size, squircle_n);
-        } else {
-            d = sd_round_rect(in.logical - half_size, half_size - in.radius, in.radius);
-        }
-        let aa = fw;
-        color.a *= 1.0 - smoothstep(0.0, aa, d);
+        // Rounded rect / squircle SDF mask: symmetric analytic coverage.
+        color.a *= aa_sdf_coverage(rect_d, rect_w);
     } else if in.material_id == 4u {
-        let half_size = in.size * 0.5;
-        let safe_half = max(half_size, vec2<f32>(0.001));
-        let d = length((in.logical - half_size) / safe_half) - 1.0;
-        let aa = fw;
-        color.a *= 1.0 - smoothstep(0.0, aa, d);
+        // Ellipse SDF mask: normalized field with derivative-matched width.
+        color.a *= aa_sdf_coverage(ellipse_d, ellipse_w);
     } else if in.material_id == 8u {
         // Neon Glow (Gungnir)
         let center = in.size * 0.5;
@@ -135,18 +151,13 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         let end_color = vec4<f32>(in.slice.rgb, in.slice.a);
         color = mix(in.color, end_color, t);
     } else if in.material_id == 17u {
-        let half_size = in.size * 0.5;
-        let d = sd_round_rect(in.logical - half_size, half_size - in.radius, in.radius);
-        let thickness = max(in.slice.x, 1.0);
-        color.a *= (1.0 - smoothstep(-fw, fw, abs(d + thickness * 0.5) - thickness * 0.5));
+        // Lead-came / stroke band with derivative-matched analytic coverage.
+        color.a *= aa_band_coverage(stroke_center_d, stroke_thickness * 0.5, stroke_w);
     } else if in.material_id == 19u {
-        let half_size = in.size * 0.5;
-        let d = sd_round_rect(in.logical - half_size, half_size - in.radius, in.radius);
-        let thickness = max(in.slice.x, 1.0);
-        let perimeter = (in.uv.x + in.uv.y) * max(in.size.x, in.size.y);
-        var alpha = 1.0 - smoothstep(-fw, fw, abs(d + thickness * 0.5) - thickness * 0.5);
-        if (perimeter + scene.time * 20.0) % (max(in.slice.y, 1.0) + max(in.slice.z, 1.0)) > max(in.slice.y, 1.0) { alpha = 0.0; }
-        color.a *= alpha;
+        // Dashed came/stroke: analytic AA on both the band and dash ends.
+        let band_alpha = aa_band_coverage(stroke_center_d, stroke_thickness * 0.5, stroke_w);
+        let dash_alpha = aa_sdf_coverage(dash_phase - max(in.slice.y, 1.0), max(fw, 0.5));
+        color.a *= band_alpha * dash_alpha;
     } else if in.material_id == 2u || in.material_id == 6u {
         let tex_color = textureSampleLevel(t_diffuse[in.tex_index], s_diffuse, in.uv, 0.0);
         if in.material_id == 6u {
@@ -309,11 +320,14 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 /// Apply battle-worn surface damage: scratches, cracks, burn marks.
 /// damage_level: [0.0, 1.0] — 0 = pristine, 1 = heavily damaged.
 /// damage_seed: per-component random seed for variation.
+/// w: caller-supplied screen-space derivative width (`max(fwidth(noise),
+///    0.001)`) of the procedural noise field, computed in uniform control flow.
 fn worn_surface(
     uv: vec2<f32>,
     base_color: vec4<f32>,
     damage_level: f32,
     damage_seed: f32,
+    w: f32,
 ) -> vec4<f32> {
     var color = base_color;
 
@@ -321,16 +335,16 @@ fn worn_surface(
     let scratch_dir = normalize(vec2(0.7, 0.3) + vec2(damage_seed * 0.2, damage_seed * 0.15));
     let scratch_uv = vec2(dot(uv, scratch_dir), dot(uv, vec2(-scratch_dir.y, scratch_dir.x)));
     let scratch = fbm(scratch_uv * 80.0 + damage_seed * 10.0);
-    let scratch_mask = smoothstep(0.72, 0.78, scratch) * damage_level;
+    let scratch_mask = aa_threshold_coverage(scratch, 0.75, w) * damage_level;
 
     // Cracks: larger, branching fractures
     let crack_n = fbm(uv * 12.0 + damage_seed * 7.0);
-    let crack_mask = smoothstep(0.68, 0.73, crack_n) * damage_level * 0.6;
+    let crack_mask = aa_threshold_coverage(crack_n, 0.705, w) * damage_level * 0.6;
 
     // Burn marks: radial dark patches
     let burn_center = vec2(fract(damage_seed * 3.7), fract(damage_seed * 5.3));
     let burn_dist = distance(uv, burn_center);
-    let burn_mask = smoothstep(0.3, 0.0, burn_dist) * damage_level * vnoise(uv * 5.0) * 0.7;
+    let burn_mask = (1.0 - aa_threshold_coverage(burn_dist, 0.3, w)) * damage_level * vnoise(uv * 5.0) * 0.7;
 
     // Apply: scratches lighten (exposed metal), cracks and burns darken
     let new_rgb = color.rgb + vec3<f32>(scratch_mask * 0.25 - crack_mask * 0.4 - burn_mask * 0.5);

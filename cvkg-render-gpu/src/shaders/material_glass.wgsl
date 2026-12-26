@@ -133,26 +133,35 @@ fn sample_backdrop_variance(uv: vec2<f32>, mean: vec3<f32>) -> f32 {
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     var color = in.color;
-    let fw = length(vec2(dpdx(in.logical.x), dpdy(in.logical.y)));
 
-    // SDF Clipping (same as opaque)
+    // All SDFs and their screen-space derivatives are evaluated in uniform
+    // control flow before any material branch (WGSL derivative rule).
+    let half_size = in.size * 0.5;
+    let squircle_n = select(0.0, in.slice.y, in.slice.y > 1.5);
+    let d_sdf = select(
+        sd_round_rect(in.logical - half_size, half_size - in.radius, in.radius),
+        sd_squircle(in.logical - half_size, half_size, squircle_n),
+        squircle_n > 1.5
+    );
+    let fw = aa_field_width(d_sdf);
+
+    // SDF Clipping (same as opaque, analytic coverage)
     let p_clip_pos = in.clip.xy * scene.scale_factor;
     let p_clip_size = in.clip.zw * scene.scale_factor;
     let pixel_pos = in.clip_position.xy;
     let clip_d = sd_box(pixel_pos - (p_clip_pos + p_clip_size * 0.5), p_clip_size * 0.5);
-    var clip_alpha = 1.0 - smoothstep(-1.0, 1.0, clip_d);
+    var clip_alpha = aa_sdf_coverage(clip_d, aa_field_width(clip_d));
     if (in.clip.z > 15000.0) { clip_alpha = 1.0; }
     color.a *= clip_alpha;
     // Early exit for zero intensity: skip all expensive glass computation
     let gi = in.glass_intensity;
 
-    // Geometric Slice (Mjolnir Slice)
-    if (in.slice.z > 0.5) {
-        let angle_rad = in.slice.x * 0.01745329251;
-        let normal_dir = vec2<f32>(cos(angle_rad), sin(angle_rad));
-        let dist = dot(in.world_pos, normal_dir) - in.slice.y;
-        if (dist > 0.0) { discard; }
-    }
+    // Diagonal chamfer / geometric slice (Mjolnir Slice): analytic coverage
+    // instead of a binary discard that would break MSAA edge resolve.
+    let slice_angle_rad = in.slice.x * 0.01745329251;
+    let slice_normal_dir = vec2<f32>(cos(slice_angle_rad), sin(slice_angle_rad));
+    let slice_d = dot(in.world_pos, slice_normal_dir) - in.slice.y;
+    color.a *= aa_sdf_coverage(slice_d, aa_field_width(slice_d));
 
     // ─── Section 1: Geometry and Clipping ────────────────────────────────────
 
@@ -202,19 +211,10 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let stress_offset = normalize(vec2<f32>(0.5, 0.8)) * noise1 * 0.02;
 
     // ─── Section 5: SDF Edge and Thickness ───────────────────────────────────
-
-    let half_size = in.size * 0.5;
-    let squircle_n = select(0.0, in.slice.y, in.slice.y > 1.5);
-    var d_sdf: f32;
-    if (squircle_n > 1.5) {
-        d_sdf = sd_squircle(in.logical - half_size, half_size, squircle_n);
-    } else {
-        d_sdf = sd_round_rect(in.logical - half_size, half_size - in.radius, in.radius);
-    }
+    // `d_sdf` and `fw` were computed in uniform control flow above.
 
     if gi < 0.01 {
-        let alpha = color.a * (1.0 - smoothstep(-fw, fw, d_sdf));
-        if alpha <= 0.0 { discard; }
+        let alpha = color.a * aa_sdf_coverage(d_sdf, fw);
         return vec4<f32>(color.rgb, alpha);
     }
 
@@ -259,7 +259,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     let border_dist = -d_sdf;
     let flicker = 0.9 + vnoise(uv * 20.0 + scene.time * 3.0) * 0.1;
-    let hard_rim = smoothstep(0.0, 1.0, border_dist) * exp(-border_dist * 0.8);
+    let hard_rim = smoothstep(0.0, max(1.0, fw), border_dist) * exp(-border_dist * 0.8);
     let soft_glow = smoothstep(0.0, 3.0, border_dist) * exp(-border_dist * 0.1);
     let rim_light = (hard_rim * 0.85 + soft_glow * 0.15) * flicker;
 
@@ -345,8 +345,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     final_rgb += specular_contribution * smoothstep(0.0, 0.4, 1.0 - lens_dist);
 
 
-    // Apply SDF anti-aliasing to glass alpha
-    let glass_alpha = color.a * (1.0 - smoothstep(-fw, fw, d_sdf));
+    // Apply SDF anti-aliasing to glass alpha (energy-preserving analytic coverage)
+    let glass_alpha = color.a * aa_sdf_coverage(d_sdf, fw);
 
     // Modulate glass effect by per-instance glass_intensity.
     // intensity=0 -> simple transparent fill (no refraction/blur/rim/spec)
@@ -355,6 +355,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let final_alpha = mix(color.a * 0.3, glass_alpha, gi);
     color = vec4<f32>(final_rgb, final_alpha);
 
-    if color.a <= 0.0 { discard; }
+    // No discard on zero alpha: alpha blending handles uncovered fragments and
+    // discarding in a multisample pass can break MSAA coverage resolves.
     return color;
 }

@@ -466,8 +466,8 @@ impl MaterialCompiler {
                     format!(
                         r#"
     let _d = sd_round_rect(in.logical - {0}, {0} - in.radius, in.radius);
-    let _aa = fw;
-    __RESULT__ = vec4<f32>(col.rgb, col.a * (1.0 - smoothstep(0.0, _aa, _d)));"#,
+    let _aa = max(fw, 0.5);
+    __RESULT__ = vec4<f32>(col.rgb, col.a * aa_sdf_coverage(_d, _aa));"#,
                         half
                     ).trim().to_string()
                 }
@@ -477,8 +477,9 @@ impl MaterialCompiler {
                         r#"
     let _sh = max({0}, vec2<f32>(0.001));
     let _d = length((in.logical - {0}) / _sh) - 1.0;
-    let _aa = fw;
-    __RESULT__ = vec4<f32>(col.rgb, col.a * (1.0 - smoothstep(0.0, _aa, _d)));"#,
+    // Ellipse SDF is normalized by half-size; convert fw to the same units.
+    let _aa = max(fw / max(min(_sh.x, _sh.y), 1.0), 0.001);
+    __RESULT__ = vec4<f32>(col.rgb, col.a * smoothstep(-_aa, _aa, _d));"#,
                         half
                     ).trim().to_string()
                 }
@@ -549,7 +550,7 @@ impl MaterialCompiler {
     let light_dir_h = normalize(vec2<f32>(-0.4, -0.8));
     let l = dot(uv, light_dir_h);
     final_rgb += smoothstep(0.45, 0.55, l) * 0.12;
-    __RESULT__ = vec4<f32>(final_rgb, 0.02 + fresnel * 0.15) * (1.0 - smoothstep(-fw, fw, d_sdf));"#.trim().to_string()
+    __RESULT__ = vec4<f32>(final_rgb, 0.02 + fresnel * 0.15) * aa_sdf_coverage(d_sdf, max(fw, 0.5));"#.trim().to_string()
                 }
                 MaterialOp::LayerBlend { mode } => {
                     let bottom = Self::find_input(&var_names, node_id, MaterialSocket::Color, graph)
@@ -606,7 +607,7 @@ impl MaterialCompiler {
     let half_size = original_size * 0.5;
     let p = in.logical - margin - half_size;
     let d_sdf = sd_round_rect(p, half_size - in.radius, in.radius);
-    __RESULT__ = vec4<f32>(col.rgb, col.a * smoothstep(blur, 0.0, d_sdf));"#.trim().to_string()
+    __RESULT__ = vec4<f32>(col.rgb, col.a * smoothstep(max(blur, max(fw, 0.5)), 0.0, d_sdf));"#.trim().to_string()
                 }
                 MaterialOp::NineSlice => {
                     "col".to_string() // Passthrough: 9-slice UV remapping is resolved on CPU
@@ -711,7 +712,7 @@ impl MaterialCompiler {
     let d = sd_round_rect(in.logical - half_size, half_size - in.radius, in.radius);
     let thickness = max(in.slice.x, 1.0);
     // fw is supplied by the caller (computed in uniform control flow).
-    __RESULT__ = vec4<f32>(col.rgb, col.a * (1.0 - smoothstep(-fw, fw, abs(d + thickness * 0.5) - thickness * 0.5)));"#.trim().to_string()
+    __RESULT__ = vec4<f32>(col.rgb, col.a * aa_band_coverage(d + thickness * 0.5, thickness * 0.5, max(fw, 0.5)));"#.trim().to_string()
                 }
                 MaterialOp::DashedStroke => {
                     r#"
@@ -719,9 +720,11 @@ impl MaterialCompiler {
     let d = sd_round_rect(in.logical - half_size, half_size - in.radius, in.radius);
     let thickness = max(in.slice.x, 1.0);
     let perimeter = (in.uv.x + in.uv.y) * max(in.size.x, in.size.y);
-    var alpha = 1.0 - smoothstep(-fw, fw, abs(d + thickness * 0.5) - thickness * 0.5);
-    if (perimeter + scene.time * 20.0) % (max(in.slice.y, 1.0) + max(in.slice.z, 1.0)) > max(in.slice.y, 1.0) { alpha = 0.0; }
-    __RESULT__ = vec4<f32>(col.rgb, col.a * alpha);"#.trim().to_string()
+    let period = max(in.slice.y, 1.0) + max(in.slice.z, 1.0);
+    let dash_phase = (perimeter + scene.time * 20.0) % period;
+    let band_alpha = aa_band_coverage(d + thickness * 0.5, thickness * 0.5, max(fw, 0.5));
+    let dash_alpha = aa_sdf_coverage(dash_phase - max(in.slice.y, 1.0), max(fw, 0.5));
+    __RESULT__ = vec4<f32>(col.rgb, col.a * band_alpha * dash_alpha);"#.trim().to_string()
                 }
             };
 
@@ -1247,6 +1250,83 @@ mod tests {
         g.connect(b, MaterialSocket::Color, a, MaterialSocket::Color); // cycle!
         g.set_output(b);
         assert!(g.validate().is_err());
+    }
+
+    /// Anti-aliasing contract (docs/superpowers/plans/2026-12-26-material-shader-pipeline.md):
+    /// generated material WGSL must use `fwidth`-based analytic coverage for
+    /// SDF masks, chamfer/slice edges, and lead-came/stroke bands.
+    #[test]
+    fn analytic_aa_terms_in_generated_material_wgsl() {
+        let native = try_generate_builtins_wgsl().expect("all builtin graphs must compile");
+        let wasm =
+            try_generate_builtins_wgsl_for(true).expect("all builtin wasm graphs must compile");
+
+        for (mode, source) in [("native", &native), ("wasm", &wasm)] {
+            // SDF masks (rounded rect / ellipse / glass) use centered coverage
+            // with a half-pixel minimum width; no hard step() threshold.
+            assert!(
+                source.contains("aa_sdf_coverage("),
+                "{mode}: missing analytic SDF coverage helper call"
+            );
+            for term in [
+                "aa_sdf_coverage(_d, _aa)",                     // SDFRoundRect
+                "smoothstep(-_aa, _aa, _d)",                    // SDFEllipse (normalized SDF)
+                "aa_sdf_coverage(d_sdf, max(fw, 0.5))",         // GlassBlur
+                "aa_band_coverage(",                            // Stroke / DashedStroke came bands
+                "max(fw, 0.5)",                                 // derivative floor
+                "max(fw / max(min(_sh.x, _sh.y), 1.0), 0.001)", // normalized ellipse width
+                "let dash_alpha = aa_sdf_coverage(",            // AA dash ends
+            ] {
+                assert!(
+                    source.contains(term),
+                    "{mode}: generated material WGSL is missing analytic AA term `{term}`"
+                );
+            }
+            assert!(
+                !source.contains("1.0 - smoothstep(0.0, _aa, _d)"),
+                "{mode}: hard one-sided SDF threshold must not be emitted"
+            );
+        }
+
+        // Every builtin graph still compiles cleanly through MaterialCompiler.
+        for (id, name, graph) in builtin_material_graphs() {
+            let compiled = MaterialCompiler::compile(&graph)
+                .unwrap_or_else(|e| panic!("builtin {id} ('{name}') failed to compile: {e}"));
+            assert!(
+                compiled.wgsl_fn.contains("fn material_"),
+                "builtin {id} ('{name}') emitted no function"
+            );
+        }
+
+        // The generated dispatch must also pass full WGSL parse + validation
+        // inside both composed shader sets (native binding array + wasm single texture).
+        for set in [
+            crate::shader_composition::native_shader_set(),
+            crate::shader_composition::wasm_shader_set(),
+        ] {
+            let generated = crate::shader_composition::generated_materials_for(&set);
+            for variant in crate::shader_composition::compose(&set, &generated) {
+                let mut frontend = naga::front::wgsl::Frontend::new();
+                let module = frontend.parse(&variant.source).unwrap_or_else(|e| {
+                    panic!(
+                        "{}:{} composed WGSL failed to parse: {}",
+                        set.name,
+                        variant.name,
+                        e.emit_to_string(&variant.source)
+                    )
+                });
+                let mut validator = naga::valid::Validator::new(
+                    naga::valid::ValidationFlags::all(),
+                    naga::valid::Capabilities::all(),
+                );
+                validator.validate(&module).unwrap_or_else(|e| {
+                    panic!(
+                        "{}:{} composed WGSL failed validation: {e:?}",
+                        set.name, variant.name
+                    )
+                });
+            }
+        }
     }
 
     #[test]

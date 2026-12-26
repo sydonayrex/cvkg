@@ -342,6 +342,40 @@ fn sd_segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
     return length(pa - ba * h);
 }
 
+// ─── ANALYTIC ANTI-ALIASING ─────────────────────────────────────────────────
+// WGSL derivative builtins (fwidth/dpdx/dpdy) require uniform control flow.
+// Call `aa_field_width` at the top of fs_main (before any material branch) and
+// pass the resulting width into helpers below. The coverage functions take an
+// explicit width so they never introduce implicit derivatives in a branch.
+
+/// Screen-space derivative width of an analytic field, floored to half a
+/// logical pixel so flat/axis-aligned edges still get a smooth transition.
+fn aa_field_width(field: f32) -> f32 {
+    return max(fwidth(field), 0.5);
+}
+
+/// Energy-preserving analytic coverage for `field < 0`, centered on zero.
+/// Replaces hard `step()`/`if (sdf > 0.0) { discard; }` edges.
+fn aa_sdf_coverage(field: f32, w: f32) -> f32 {
+    let aa = max(w, 0.5);
+    return smoothstep(-aa, aa, field);
+}
+
+/// Analytic coverage of a finite-width stroke / lead-came line / chamfer ridge
+/// centered at `d = 0`, with `half_width` measured in the same units as `d`.
+fn aa_band_coverage(d: f32, half_width: f32, w: f32) -> f32 {
+    let aa = max(w, 0.5);
+    return 1.0 - smoothstep(half_width - aa, half_width + aa, abs(d));
+}
+
+/// Analytic coverage of a procedural grain / hatch threshold transition.
+/// `w` is the caller's derivative width in `field` units (no pixel floor,
+/// since procedural noise fields are typically normalized to [0, 1]).
+fn aa_threshold_coverage(field: f32, threshold: f32, w: f32) -> f32 {
+    let aa = max(w, 0.001);
+    return smoothstep(threshold - aa, threshold + aa, field);
+}
+
 fn hash21(p: vec2<f32>) -> f32 {
     var p3 = fract(vec3<f32>(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
