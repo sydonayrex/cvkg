@@ -747,25 +747,33 @@ impl Theme {
         self.flair
     }
 
-    /// Build a gamified dark theme from an OKLCH primary/accent/surface seed.
+    /// Build a gamified dark theme from a single-temperature neutral ladder and
+    /// ONE primary accent hue.
     ///
-    /// Uses `ThemeBuilder::dark()` as the structural base (typography, spacing,
-    /// materials, motion) and derives every semantic color from OKLCH tokens.
+    /// The neutral ladder is ordered background → surface → elevated → border →
+    /// text_dim → text with ≥1.5x luminance separation at each step. `secondary`
+    /// holds the elevated neutral (never a second hue), and `accent` shares the
+    /// primary hue. Status colors (error/warning/success) are muted and reserved
+    /// for state cues paired with text or glyphs.
     fn from_flair(
         flair: ThemeFlair,
         primary: OklchColor,
-        accent: OklchColor,
-        background: OklchColor,
-        surface: OklchColor,
+        ladder_neutral_hue: f32,
+        warm_neutral: bool,
     ) -> Self {
+        let ladder = |l: f32, c: f32| OklchColor::new(l, c, ladder_neutral_hue, 1.0).to_rgba();
         let mut theme = ThemeBuilder::dark()
             .with_primary(primary.to_rgba())
-            .with_secondary(accent.rotate_hue(35.0).darken(0.06).to_rgba())
-            .with_accent(accent.to_rgba())
-            .with_background(background.to_rgba())
-            .with_surface(surface.to_rgba())
-            .with_text(OklchColor::new(0.94, 0.02, surface.h, 1.0).to_rgba())
-            .with_text_dim(OklchColor::new(0.74, 0.025, surface.h, 1.0).to_rgba())
+            .with_secondary(ladder(0.44, if warm_neutral { 0.018 } else { 0.014 }))
+            .with_accent(primary.lighten(0.04).to_rgba())
+            .with_background(ladder(0.12, 0.010))
+            .with_surface(ladder(0.30, if warm_neutral { 0.014 } else { 0.012 }))
+            .with_text(ladder(0.97, 0.006))
+            .with_text_dim(ladder(0.80, 0.012))
+            // Muted status accents; never used as decoration, always paired with text.
+            .with_error_color(OklchColor::new(0.76, 0.12, 25.0, 1.0).to_rgba())
+            .with_warning_color(OklchColor::new(0.84, 0.11, 85.0, 1.0).to_rgba())
+            .with_success_color(OklchColor::new(0.78, 0.09, 155.0, 1.0).to_rgba())
             .with_reduce_transparency(true)
             .with_glassmorphism(false)
             .build();
@@ -773,69 +781,64 @@ impl Theme {
         theme
     }
 
-    /// Cyberpunk Netrunner: neon magenta primary, electric cyan accent, void chassis.
+    /// Cyberpunk Netrunner: cool charcoal ladder, one neon magenta accent.
+    /// Cyan lives only in the liquid-glass optical tint, never as a second UI hue.
     pub fn cyberpunk_neon() -> Self {
         Self::from_flair(
             ThemeFlair::Cyberpunk,
-            OklchColor::new(0.88, 0.16, 345.0, 1.0),
-            OklchColor::new(0.90, 0.12, 200.0, 1.0),
-            OklchColor::new(0.10, 0.018, 265.0, 1.0),
-            OklchColor::new(0.25, 0.020, 265.0, 1.0),
+            OklchColor::new(0.84, 0.16, 340.0, 1.0),
+            250.0,
+            false,
         )
     }
 
-    /// Fantasy Dark Rune: hammered gold primary, warm parchment accent, iron vault.
+    /// Fantasy Dark Rune: warm vellum/iron ladder, one hammered-gold accent.
     pub fn fantasy_dark_rune() -> Self {
         Self::from_flair(
             ThemeFlair::FantasyRune,
-            OklchColor::new(0.89, 0.12, 85.0, 1.0),
-            OklchColor::new(0.92, 0.07, 80.0, 1.0),
-            OklchColor::new(0.10, 0.018, 70.0, 1.0),
-            OklchColor::new(0.26, 0.045, 70.0, 1.0),
+            OklchColor::new(0.86, 0.12, 82.0, 1.0),
+            70.0,
+            true,
         )
     }
 
-    /// Post-Apocalyptic Salvage: oxidized rust primary, hazard amber accent, scrap metal.
+    /// Post-Apocalyptic Salvage: cool charcoal neutral, one restrained ochre amber accent.
     pub fn post_apocalyptic_salvage() -> Self {
         Self::from_flair(
             ThemeFlair::PostApocalyptic,
-            OklchColor::new(0.86, 0.14, 50.0, 1.0),
-            OklchColor::new(0.91, 0.09, 75.0, 1.0),
-            OklchColor::new(0.10, 0.018, 65.0, 1.0),
-            OklchColor::new(0.27, 0.035, 65.0, 1.0),
+            OklchColor::new(0.84, 0.12, 62.0, 1.0),
+            250.0,
+            false,
         )
     }
 
-    /// Futuristic Holographic: luminous cyan primary, ice-blue accent, deep projection void.
+    /// Futuristic Holographic: ice-slate ladder, one luminous cyan accent.
     pub fn futuristic_holographic() -> Self {
         Self::from_flair(
             ThemeFlair::Holographic,
-            OklchColor::new(0.90, 0.10, 205.0, 1.0),
-            OklchColor::new(0.92, 0.07, 195.0, 1.0),
-            OklchColor::new(0.10, 0.018, 235.0, 1.0),
-            OklchColor::new(0.25, 0.040, 235.0, 1.0),
+            OklchColor::new(0.88, 0.10, 205.0, 1.0),
+            230.0,
+            false,
         )
     }
 
-    /// Nodal Spatial: muted blue-grey primary, soft connector cyan accent, floating slate.
+    /// Nodal Spatial: crisp blue-grey ladder, one ice-blue accent.
     pub fn nodal_spatial() -> Self {
         Self::from_flair(
             ThemeFlair::NodalSpatial,
-            OklchColor::new(0.86, 0.06, 245.0, 1.0),
-            OklchColor::new(0.89, 0.05, 220.0, 1.0),
-            OklchColor::new(0.10, 0.018, 250.0, 1.0),
-            OklchColor::new(0.24, 0.015, 250.0, 1.0),
+            OklchColor::new(0.84, 0.09, 235.0, 1.0),
+            250.0,
+            false,
         )
     }
 
-    /// Modern Tactical: single amber accent, steel-grey structure, crisp command deck.
+    /// Modern Tactical: crisp cool-slate/charcoal ladder, one amber accent.
     pub fn modern_tactical() -> Self {
         Self::from_flair(
             ThemeFlair::ModernTactical,
-            OklchColor::new(0.88, 0.13, 80.0, 1.0),
-            OklchColor::new(0.90, 0.11, 78.0, 1.0),
-            OklchColor::new(0.10, 0.018, 250.0, 1.0),
-            OklchColor::new(0.27, 0.008, 250.0, 1.0),
+            OklchColor::new(0.86, 0.13, 75.0, 1.0),
+            250.0,
+            false,
         )
     }
 
@@ -1829,7 +1832,10 @@ mod flair_theme_tests {
         vec![
             (ThemeFlair::Cyberpunk, Theme::cyberpunk_neon()),
             (ThemeFlair::FantasyRune, Theme::fantasy_dark_rune()),
-            (ThemeFlair::PostApocalyptic, Theme::post_apocalyptic_salvage()),
+            (
+                ThemeFlair::PostApocalyptic,
+                Theme::post_apocalyptic_salvage(),
+            ),
             (ThemeFlair::Holographic, Theme::futuristic_holographic()),
             (ThemeFlair::NodalSpatial, Theme::nodal_spatial()),
             (ThemeFlair::ModernTactical, Theme::modern_tactical()),
@@ -1868,10 +1874,6 @@ mod flair_theme_tests {
                     a.colors.accent, b.colors.accent,
                     "{a_flair:?} and {b_flair:?} must have distinct accent tokens"
                 );
-                assert_ne!(
-                    a.colors.surface, b.colors.surface,
-                    "{a_flair:?} and {b_flair:?} must have distinct surface tokens"
-                );
             }
         }
     }
@@ -1881,15 +1883,11 @@ mod flair_theme_tests {
         for (flair, theme) in all_flair_themes() {
             // APCA validation (all checks pass at 16px / weight 400).
             for result in theme.validate_accessibility() {
-                assert!(
-                    result.passes,
-                    "{flair:?} APCA check failed: {result}"
-                );
+                assert!(result.passes, "{flair:?} APCA check failed: {result}");
             }
             // WCAG 2.1 contrast: >= 3.0 for UI boundary colors, >= 4.5 for body text.
             for (role, color) in [
                 ("primary", theme.colors.primary),
-                ("secondary", theme.colors.secondary),
                 ("accent", theme.colors.accent),
             ] {
                 for (bg_role, bg) in [

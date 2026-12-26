@@ -8,7 +8,9 @@
 //! and all draw calls use SoftwareRenderer-safe primitives (`fill_rect`,
 //! `stroke_rounded_rect`, `draw_line`, `fill_ellipse`, `stroke_ellipse`).
 
-use crate::material_presets::{LiquidKind, MaterialKind, MaterialPreset, SolidKind, draw_material_surface};
+use crate::material_presets::{
+    LiquidKind, MaterialKind, MaterialPreset, SolidKind, draw_material_surface,
+};
 use cvkg_core::{Color, Rect, Renderer, SemanticColors};
 use cvkg_materials::MaterialSpec;
 use cvkg_themes::ThemeFlair;
@@ -279,12 +281,7 @@ impl ThemePreset {
     }
 
     /// Render the flair's material into `rect` with the supplied palette.
-    pub fn draw_material(
-        &self,
-        renderer: &mut dyn Renderer,
-        rect: Rect,
-        palette: &SemanticColors,
-    ) {
+    pub fn draw_material(&self, renderer: &mut dyn Renderer, rect: Rect, palette: &SemanticColors) {
         draw_material_surface(renderer, rect, &self.material_preset(palette), None);
     }
 }
@@ -332,8 +329,14 @@ fn diamond(renderer: &mut dyn Renderer, cx: f32, cy: f32, r: f32, color: [f32; 4
 
 /// Draw a small square rivet centered at `(cx, cy)`.
 fn rivet(renderer: &mut dyn Renderer, cx: f32, cy: f32, palette: &crate::theme::SemanticColors) {
-    renderer.fill_rect(Rect::new(cx - 2.0, cy - 2.0, 4.0, 4.0), faded(&palette.background, 0.9));
-    renderer.fill_rect(Rect::new(cx - 1.0, cy - 1.0, 2.0, 2.0), faded(&palette.text_dim, 0.8));
+    renderer.fill_rect(
+        Rect::new(cx - 2.0, cy - 2.0, 4.0, 4.0),
+        faded(&palette.background, 0.9),
+    );
+    renderer.fill_rect(
+        Rect::new(cx - 1.0, cy - 1.0, 2.0, 2.0),
+        faded(&palette.text_dim, 0.8),
+    );
 }
 
 /// Draw a small connector dot centered at `(cx, cy)`.
@@ -361,7 +364,13 @@ fn draw_texture(
             let mut y = header_bottom + 18.0;
             let mut idx = 0usize;
             while y < footer_top - 8.0 {
-                hline(renderer, body.x + 14.0, y, body.width - 28.0, faded(&palette.accent, 0.10));
+                hline(
+                    renderer,
+                    body.x + 14.0,
+                    y,
+                    body.width - 28.0,
+                    faded(&palette.accent, 0.10),
+                );
                 y += 26.0;
                 idx += 1;
                 if idx > 40 {
@@ -370,7 +379,8 @@ fn draw_texture(
             }
             for i in 0..24 {
                 let px = body.x + 16.0 + ((i * 37) as f32 % (body.width - 32.0).max(1.0));
-                let py = header_bottom + 10.0
+                let py = header_bottom
+                    + 10.0
                     + ((i * 53) as f32 % (footer_top - header_bottom - 20.0).max(1.0));
                 renderer.fill_rect(Rect::new(px, py, 2.0, 2.0), faded(&palette.accent, 0.18));
             }
@@ -407,7 +417,13 @@ fn draw_texture(
         SurfaceTexture::Scanlines => {
             let mut y = header_bottom + 4.0;
             while y < footer_top - 2.0 {
-                hline(renderer, body.x + 6.0, y, body.width - 12.0, faded(&palette.primary, 0.10));
+                hline(
+                    renderer,
+                    body.x + 6.0,
+                    y,
+                    body.width - 12.0,
+                    faded(&palette.primary, 0.10),
+                );
                 y += 6.0;
             }
         }
@@ -490,7 +506,12 @@ fn draw_footer_band(
                 band.width - 12.0,
                 faded(&palette.primary, 0.65),
             );
-            connector_dot(renderer, band.x + 6.0, band.y + 3.0, faded(&palette.secondary, 0.95));
+            connector_dot(
+                renderer,
+                band.x + 6.0,
+                band.y + 3.0,
+                faded(&palette.secondary, 0.95),
+            );
             connector_dot(
                 renderer,
                 band.x + band.width - 6.0,
@@ -516,8 +537,20 @@ fn draw_header_ornament(
     let right = body.x + body.width - 58.0;
     match preset.header_ornament {
         HeaderOrnament::CircuitTrim => {
-            hline(renderer, left, mid_y, (right - left).max(0.0), faded(&palette.accent, 0.75));
-            hline(renderer, left + 24.0, mid_y - 4.0, 46.0, faded(&palette.primary, 0.55));
+            hline(
+                renderer,
+                left,
+                mid_y,
+                (right - left).max(0.0),
+                faded(&palette.accent, 0.75),
+            );
+            hline(
+                renderer,
+                left + 24.0,
+                mid_y - 4.0,
+                46.0,
+                faded(&palette.primary, 0.55),
+            );
             for i in 0..4 {
                 let x = left + 8.0 + i as f32 * 18.0;
                 renderer.fill_rect(
@@ -529,12 +562,30 @@ fn draw_header_ornament(
                     },
                 );
             }
-            diamond(renderer, right - 54.0, mid_y, 4.0, faded(&palette.primary, 0.9));
+            diamond(
+                renderer,
+                right - 54.0,
+                mid_y,
+                4.0,
+                faded(&palette.primary, 0.9),
+            );
         }
         HeaderOrnament::CrestDiamond => {
             let cx = body.x + body.width * 0.5;
-            hline(renderer, left, mid_y, cx - left - 22.0, faded(&palette.primary, 0.65));
-            hline(renderer, cx + 22.0, mid_y, right - cx - 22.0, faded(&palette.primary, 0.65));
+            hline(
+                renderer,
+                left,
+                mid_y,
+                cx - left - 22.0,
+                faded(&palette.primary, 0.65),
+            );
+            hline(
+                renderer,
+                cx + 22.0,
+                mid_y,
+                right - cx - 22.0,
+                faded(&palette.primary, 0.65),
+            );
             diamond(renderer, cx, mid_y, 7.0, rgba(&palette.primary));
             diamond(renderer, cx, mid_y, 3.0, faded(&palette.background, 0.9));
         }
@@ -545,18 +596,44 @@ fn draw_header_ornament(
                 faded(&palette.primary, 0.9),
                 1.5,
             );
-            renderer.draw_line(gx, mid_y, gx + 5.0, mid_y - 5.0, rgba(&palette.primary), 1.5);
-            renderer.fill_rect(Rect::new(gx - 1.5, mid_y - 1.5, 3.0, 3.0), rgba(&palette.secondary));
+            renderer.draw_line(
+                gx,
+                mid_y,
+                gx + 5.0,
+                mid_y - 5.0,
+                rgba(&palette.primary),
+                1.5,
+            );
+            renderer.fill_rect(
+                Rect::new(gx - 1.5, mid_y - 1.5, 3.0, 3.0),
+                rgba(&palette.secondary),
+            );
             for i in 0..3 {
                 renderer.fill_rect(
                     Rect::new(right - 22.0 + i as f32 * 7.0, mid_y - 2.0, 4.0, 4.0),
-                    if i == 0 { rgba(&palette.primary) } else { faded(&palette.text_dim, 0.55) },
+                    if i == 0 {
+                        rgba(&palette.primary)
+                    } else {
+                        faded(&palette.text_dim, 0.55)
+                    },
                 );
             }
-            hline(renderer, left, mid_y, (right - left - 60.0).max(0.0), faded(&palette.secondary, 0.55));
+            hline(
+                renderer,
+                left,
+                mid_y,
+                (right - left - 60.0).max(0.0),
+                faded(&palette.secondary, 0.55),
+            );
         }
         HeaderOrnament::HoloBracketRail => {
-            hline(renderer, left, mid_y, (right - left).max(0.0), faded(&palette.primary, 0.45));
+            hline(
+                renderer,
+                left,
+                mid_y,
+                (right - left).max(0.0),
+                faded(&palette.primary, 0.45),
+            );
             for i in 0..6 {
                 let x = left + 6.0 + i as f32 * 16.0;
                 renderer.fill_rect(
@@ -568,13 +645,23 @@ fn draw_header_ornament(
         }
         HeaderOrnament::ConnectorNodes => {
             let stop = body.x + body.width * 0.62;
-            hline(renderer, left + 8.0, mid_y, stop - left - 8.0, faded(&palette.primary, 0.45));
+            hline(
+                renderer,
+                left + 8.0,
+                mid_y,
+                stop - left - 8.0,
+                faded(&palette.primary, 0.45),
+            );
             for i in 0..4 {
                 connector_dot(
                     renderer,
                     left + 12.0 + i as f32 * 34.0,
                     mid_y,
-                    if i == 3 { rgba(&palette.accent) } else { faded(&palette.primary, 0.85) },
+                    if i == 3 {
+                        rgba(&palette.accent)
+                    } else {
+                        faded(&palette.primary, 0.85)
+                    },
                 );
             }
         }
@@ -590,7 +677,13 @@ fn draw_header_ornament(
                 renderer.fill_rect(Rect::new(x, mid_y - 3.0, seg - 3.0, 6.0), c);
                 x += seg;
             }
-            hline(renderer, x + 4.0, mid_y, right - x - 4.0, faded(&palette.secondary, 0.45));
+            hline(
+                renderer,
+                x + 4.0,
+                mid_y,
+                right - x - 4.0,
+                faded(&palette.secondary, 0.45),
+            );
         }
     }
 }
@@ -645,12 +738,20 @@ fn draw_frame_border(
             renderer.draw_line(x + w - ci, y + i, x + w - i, y + ci, a, 1.0);
             // Neon corner ticks.
             for (cx, cy) in [(x + cut + 8.0, y + 8.0), (x + w - cut - 8.0, y + h - 8.0)] {
-                renderer.fill_rect(Rect::new(cx - 3.0, cy - 1.0, 6.0, 2.0), rgba(&palette.accent));
+                renderer.fill_rect(
+                    Rect::new(cx - 3.0, cy - 1.0, 6.0, 2.0),
+                    rgba(&palette.accent),
+                );
             }
         }
         BorderStyle::OrnateGold => {
             let g = faded(&palette.primary, glow);
-            renderer.stroke_rounded_rect(Rect::new(x - 2.0, y - 2.0, w + 4.0, h + 4.0), 3.0, g, 2.0);
+            renderer.stroke_rounded_rect(
+                Rect::new(x - 2.0, y - 2.0, w + 4.0, h + 4.0),
+                3.0,
+                g,
+                2.0,
+            );
             renderer.stroke_rect(body, rgba(&palette.primary), 2.0);
             let inner = Rect::new(x + 4.0, y + 4.0, w - 8.0, h - 8.0);
             renderer.stroke_rect(inner, faded(&palette.primary, 0.65), 1.0);
@@ -666,12 +767,28 @@ fn draw_frame_border(
                 (x + w - r, y + h - r, -1.0, -1.0),
             ] {
                 diamond(renderer, cx, cy, 5.0, rgba(&palette.primary));
-                hline(renderer, cx + sx * 7.0, cy, 16.0 * sx, faded(&palette.accent, 0.7));
-                vline(renderer, cx, cy + sy * 7.0, 10.0 * sy, faded(&palette.accent, 0.7));
+                hline(
+                    renderer,
+                    cx + sx * 7.0,
+                    cy,
+                    16.0 * sx,
+                    faded(&palette.accent, 0.7),
+                );
+                vline(
+                    renderer,
+                    cx,
+                    cy + sy * 7.0,
+                    10.0 * sy,
+                    faded(&palette.accent, 0.7),
+                );
             }
         }
         BorderStyle::RivetedScrap => {
-            renderer.stroke_rect(Rect::new(x - 1.0, y - 1.0, w + 2.0, h + 2.0), faded(&palette.primary, glow), 3.0);
+            renderer.stroke_rect(
+                Rect::new(x - 1.0, y - 1.0, w + 2.0, h + 2.0),
+                faded(&palette.primary, glow),
+                3.0,
+            );
             renderer.stroke_rect(body, rgba(&palette.primary), 2.0);
             renderer.stroke_rect(
                 Rect::new(x + 4.0, y + 4.0, w - 8.0, h - 8.0),
@@ -717,7 +834,14 @@ fn draw_frame_border(
             // Glow halo.
             let g = faded(&palette.accent, glow);
             renderer.draw_line(x + 4.0, y - 2.0, x + b + 8.0, y - 2.0, g, 3.0);
-            renderer.draw_line(x + w - b - 8.0, y + h + 2.0, x + w - 4.0, y + h + 2.0, g, 3.0);
+            renderer.draw_line(
+                x + w - b - 8.0,
+                y + h + 2.0,
+                x + w - 4.0,
+                y + h + 2.0,
+                g,
+                3.0,
+            );
             // Translucent angled brackets.
             let c = faded(&palette.primary, 0.95);
             for (cx, cy, sx, sy) in [
@@ -762,7 +886,14 @@ fn draw_frame_border(
             // Connector dots and tethers from outer frame to floating card.
             let cx = x + w * 0.5;
             renderer.draw_line(cx, y + 1.0, cx, card.y, faded(&palette.primary, 0.45), 1.0);
-            renderer.draw_line(cx, card.y + card.height, cx, y + h - 1.0, faded(&palette.primary, 0.45), 1.0);
+            renderer.draw_line(
+                cx,
+                card.y + card.height,
+                cx,
+                y + h - 1.0,
+                faded(&palette.primary, 0.45),
+                1.0,
+            );
             connector_dot(renderer, cx, y + 2.0, faded(&palette.accent, 0.9));
             connector_dot(renderer, cx, y + h - 2.0, faded(&palette.accent, 0.9));
             for (dx, dy) in [
@@ -840,9 +971,20 @@ pub fn apply_frame(
     preset.draw_material(renderer, header, palette);
     renderer.fill_rect(
         Rect::new(header.x, header.y, header.width * 0.32, header.height),
-        [palette.background.r, palette.background.g, palette.background.b, 0.78],
+        [
+            palette.background.r,
+            palette.background.g,
+            palette.background.b,
+            0.78,
+        ],
     );
-    hline(renderer, body.x + 2.0, header_bottom, body.width - 4.0, rgba(&palette.secondary));
+    hline(
+        renderer,
+        body.x + 2.0,
+        header_bottom,
+        body.width - 4.0,
+        rgba(&palette.secondary),
+    );
 
     // Three window control pips at the right of the header.
     let pip_y = body.y + header_h * 0.5;
@@ -861,7 +1003,12 @@ pub fn apply_frame(
 
     // Opaque dedicated status backing, drawn after textures to prevent bleed.
     renderer.fill_rect(
-        Rect::new(body.x + 1.0, status_row.y - 1.0, body.width - 2.0, FOOTER_STATUS_HEIGHT + 1.0),
+        Rect::new(
+            body.x + 1.0,
+            status_row.y - 1.0,
+            body.width - 2.0,
+            FOOTER_STATUS_HEIGHT + 1.0,
+        ),
         footer_status_backing(palette),
     );
     hline(
