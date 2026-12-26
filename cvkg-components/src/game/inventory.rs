@@ -5,8 +5,15 @@
 //! Drag start and drop are host-driven callbacks; no drag loop or item database
 //! lives inside CVKG. All rects and glyphs stay inside the supplied bounds and
 //! text is at least 10px for 10-foot readability.
+//!
+//! Visual language: layered rarity frames, chamfered corner brackets, corner
+//! rivets, patterned scrap/mythic backdrops, equipment/paper-doll crests and
+//! measured alignment on the shared [`hud_layout`] grid.
 
-use crate::game::{GamePalette, hud_text_size};
+use crate::{
+    game::{GamePalette, hud_layout, hud_text_size},
+    theme,
+};
 use cvkg_core::{Event, Never, Rect, Renderer, View};
 use std::sync::{
     Arc,
@@ -68,32 +75,68 @@ impl ItemState {
 }
 
 /// Convert a desired glyph top edge into `draw_text_raw`'s y argument.
-///
-/// `cvkg_runic_text` shapes text with a small half-leading baseline offset;
-/// subtracting it aligns glyphs to layout rows.
 fn text_baseline(desired_top: f32, size: f32) -> f32 {
-    desired_top - size * 0.25
+    hud_layout::baseline(desired_top, size)
 }
 
-/// Draw the 0–5 rarity dots and border-style reinforcement for a tier.
-///
-/// Higher rarities add more dots and an extra inset stroke so the tier can be
-/// counted even when all hues collapse to one luminance.
+/// Truncate `text` to fit `max_w` at `size`, appending `"…"` when clipped.
+fn truncate(renderer: &mut dyn Renderer, text: &str, size: f32, max_w: f32) -> String {
+    let measured = renderer.measure_text(text, size).0;
+    if measured <= f32::EPSILON || measured <= max_w {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for ch in text.chars() {
+        let candidate = format!("{ch}…");
+        if renderer.measure_text(&candidate, size).0 > max_w {
+            break;
+        }
+        out.push(ch);
+    }
+    if out.is_empty() {
+        "…".to_string()
+    } else {
+        out.push('…');
+        out
+    }
+}
+
+/// Draw chamfered corner brackets around `rect` (SoftwareRenderer-safe).
+fn chamfer_brackets(renderer: &mut dyn Renderer, rect: Rect, color: [f32; 4], cut: f32, w: f32) {
+    let (x0, y0) = (rect.x, rect.y);
+    let (x1, y1) = (rect.x + rect.width, rect.y + rect.height);
+    let c = cut.min(rect.width * 0.22).min(rect.height * 0.22);
+    for (ax, ay, bx, by) in [
+        (x0 + c, y0, x1 - c, y0),
+        (x0 + c, y1, x1 - c, y1),
+        (x0, y0 + c, x0, y1 - c),
+        (x1, y0 + c, x1, y1 - c),
+        (x0, y0 + c, x0 + c, y0),
+        (x1 - c, y0, x1, y0 + c),
+        (x0, y1 - c, x0 + c, y1),
+        (x1 - c, y1, x1, y1 - c),
+    ] {
+        renderer.draw_line(ax, ay, bx, by, color, w);
+    }
+}
+
+/// Draw the 0–5 rarity dots and layered frame reinforcement for a tier.
 fn draw_rarity_cues(
     renderer: &mut dyn Renderer,
     rect: Rect,
     tier: usize,
     color: [f32; 4],
     state: ItemState,
+    palette: &GamePalette,
 ) {
     if state == ItemState::Empty || tier == 0 {
         return;
     }
     let dots = tier.min(5);
-    let dot = 6.0;
+    let dot = 5.0;
     let gap = 2.0;
-    let start_x = rect.x + 6.0;
-    let y = rect.y + 5.0;
+    let start_x = rect.x + hud_layout::PAD;
+    let y = rect.y + 4.0;
     for i in 0..dots {
         renderer.fill_ellipse(
             Rect {
@@ -107,21 +150,111 @@ fn draw_rarity_cues(
     }
     if tier >= 2 {
         let inset = Rect {
-            x: rect.x + 2.5,
-            y: rect.y + 2.5,
-            width: (rect.width - 5.0).max(1.0),
-            height: (rect.height - 5.0).max(1.0),
+            x: rect.x + 3.0,
+            y: rect.y + 3.0,
+            width: (rect.width - 6.0).max(1.0),
+            height: (rect.height - 6.0).max(1.0),
         };
-        renderer.stroke_rounded_rect(inset, 4.0, color, 1.0);
+        renderer.stroke_rounded_rect(inset, 4.0, theme::with_alpha(color, 0.75), 1.0);
     }
     if tier >= 4 {
+        chamfer_brackets(renderer, rect, color, 8.0, 1.5);
         let inner = Rect {
-            x: rect.x + 5.0,
-            y: rect.y + 5.0,
-            width: (rect.width - 10.0).max(1.0),
-            height: (rect.height - 10.0).max(1.0),
+            x: rect.x + 6.0,
+            y: rect.y + 6.0,
+            width: (rect.width - 12.0).max(1.0),
+            height: (rect.height - 12.0).max(1.0),
         };
-        renderer.stroke_rounded_rect(inner, 3.0, color, 1.0);
+        renderer.stroke_rounded_rect(inner, 3.0, theme::with_alpha(color, 0.55), 1.0);
+    }
+    // Corner rivets on the framed tiers.
+    if tier >= 3 {
+        for (rx, ry) in [
+            (rect.x + 5.0, rect.y + rect.height - 5.0),
+            (rect.x + rect.width - 5.0, rect.y + rect.height - 5.0),
+        ] {
+            renderer.fill_ellipse(
+                Rect {
+                    x: rx - 1.5,
+                    y: ry - 1.5,
+                    width: 3.0,
+                    height: 3.0,
+                },
+                color,
+            );
+        }
+    }
+    let _ = palette;
+}
+
+/// Patterned backdrop that encodes rarity by geometry, not only hue.
+fn draw_tile_pattern(
+    renderer: &mut dyn Renderer,
+    rect: Rect,
+    tier: usize,
+    color: [f32; 4],
+    palette: &GamePalette,
+) {
+    let band = Rect {
+        x: rect.x + 4.0,
+        y: rect.y + 14.0,
+        width: (rect.width - 8.0).max(4.0),
+        height: (rect.height * 0.36).max(10.0),
+    };
+    if tier >= 4 {
+        // Mythic: radial star rays with a bright central crest halo.
+        let cx = band.x + band.width * 0.5;
+        let cy = band.y + band.height * 0.5;
+        for i in 0..8 {
+            let a = i as f32 * std::f32::consts::TAU / 8.0;
+            let r = band.width.min(band.height) * 0.42;
+            renderer.draw_line(
+                cx,
+                cy,
+                cx + a.cos() * r,
+                cy + a.sin() * r,
+                theme::with_alpha(color, 0.35),
+                1.0,
+            );
+        }
+        renderer.stroke_ellipse(
+            Rect {
+                x: cx - 9.0,
+                y: cy - 9.0,
+                width: 18.0,
+                height: 18.0,
+            },
+            theme::with_alpha(color, 0.35),
+            1.0,
+        );
+    } else if tier >= 2 {
+        // Scrap/rare: diagonal hatch strips.
+        let mut x = band.x;
+        while x < band.x + band.width {
+            renderer.draw_line(
+                x,
+                band.y + band.height,
+                (x + band.height * 0.6).min(band.x + band.width),
+                band.y,
+                theme::with_alpha(color, 0.28),
+                1.0,
+            );
+            x += 9.0;
+        }
+    } else {
+        // Common: quiet horizontal scanlines.
+        let mut y = band.y + 3.0;
+        while y < band.y + band.height {
+            renderer.draw_line(
+                band.x,
+                y,
+                band.x + band.width,
+                y,
+                theme::with_alpha(palette.border, 0.22),
+                1.0,
+            );
+            y += 6.0;
+        }
     }
 }
 
@@ -136,11 +269,20 @@ fn draw_stat_bar(
     broken: bool,
 ) {
     let label_w = 14.0;
+    let label_rect = Rect {
+        x: row.x,
+        y: row.y,
+        width: label_w,
+        height: row.height,
+    };
     renderer.draw_text_raw(
         glyph,
-        row.x,
-        text_baseline(row.y + 1.0, 10.0),
-        10.0,
+        label_rect.x,
+        text_baseline(
+            row.y + (row.height - hud_layout::MIN_GLYPH) * 0.5,
+            hud_layout::MIN_GLYPH,
+        ),
+        hud_layout::MIN_GLYPH,
         palette.text_muted,
     );
     let track = Rect {
@@ -329,23 +471,42 @@ impl View for ItemTile {
         let p = &self.palette;
         let empty = self.state == ItemState::Empty;
         let rarity_color = self.rarity_border_color();
-        // Rarity always owns the primary border so the six tiers remain visible;
-        // interaction states add an outer ring and a distinct glyph badge.
         let border = match self.state {
             ItemState::Empty => p.text_muted,
             ItemState::Broken => p.critical,
             _ => rarity_color,
         };
-        let stroke_w = if self.rarity >= 4 { 2.5 } else { 1.5 };
+        let stroke_w = if self.rarity >= 4 { 2.0 } else { 1.5 };
 
+        // Layered tile shell: dark recessed well + subtle top sheen + border.
         renderer.fill_rounded_rect(rect, 6.0, p.surface_elevated);
+        renderer.fill_rounded_rect(
+            Rect {
+                x: rect.x + 2.0,
+                y: rect.y + 2.0,
+                width: (rect.width - 4.0).max(1.0),
+                height: (rect.height - 4.0).max(1.0),
+            },
+            4.0,
+            p.surface,
+        );
+        renderer.draw_linear_gradient(
+            Rect {
+                x: rect.x + 2.0,
+                y: rect.y + 2.0,
+                width: (rect.width - 4.0).max(1.0),
+                height: 12.0,
+            },
+            theme::with_alpha(rarity_color, 0.20),
+            theme::with_alpha(rarity_color, 0.0),
+            0.0,
+        );
         if empty {
-            // Dashed outline marks an unfilled slot without a rarity border.
             let inset = Rect {
-                x: rect.x + 3.0,
-                y: rect.y + 3.0,
-                width: (rect.width - 6.0).max(1.0),
-                height: (rect.height - 6.0).max(1.0),
+                x: rect.x + 4.0,
+                y: rect.y + 4.0,
+                width: (rect.width - 8.0).max(1.0),
+                height: (rect.height - 8.0).max(1.0),
             };
             let mut x = inset.x;
             while x < inset.x + inset.width {
@@ -387,16 +548,22 @@ impl View for ItemTile {
                 );
                 y += 11.0;
             }
+            let dot = ".";
+            let dx = hud_layout::center_x(renderer, rect, dot, 14.0);
             renderer.draw_text_raw(
-                self.state.cue_glyph(),
-                rect.x + rect.width * 0.5 - 4.0,
-                text_baseline(rect.y + rect.height * 0.5 - 7.0, 14.0),
+                dot,
+                dx,
+                hud_layout::center_y(rect, 14.0),
                 14.0,
                 p.text_muted,
             );
             return;
         }
         renderer.stroke_rounded_rect(rect, 6.0, border, stroke_w);
+        draw_tile_pattern(renderer, rect, self.rarity, rarity_color, p);
+        draw_rarity_cues(renderer, rect, self.rarity, rarity_color, self.state, p);
+
+        // Interaction halo + equipped paper-doll crest brackets.
         match self.state {
             ItemState::Selected | ItemState::Hovered | ItemState::Dragging => {
                 let halo = Rect {
@@ -415,23 +582,26 @@ impl View for ItemTile {
                     height: rect.height + 4.0,
                 };
                 renderer.stroke_rounded_rect(halo, 8.0, p.prompt, 2.0);
+                chamfer_brackets(renderer, halo, p.prompt, 10.0, 1.5);
             }
             _ => {}
         }
-        draw_rarity_cues(renderer, rect, self.rarity, rarity_color, self.state);
 
-        // State cue badge in the top-right corner.
+        // State cue badge top-right; measured width keeps it inside the frame.
         let badge = Rect {
             x: rect.x + rect.width - 20.0,
             y: rect.y + 4.0,
             width: 16.0,
             height: 15.0,
         };
-        renderer.fill_rounded_rect(badge, 3.0, p.track);
+        renderer.fill_rounded_rect(badge, 3.0, theme::with_alpha(p.track, 0.95));
+        renderer.stroke_rounded_rect(badge, 3.0, theme::with_alpha(border, 0.7), 1.0);
+        let cue = self.state.cue_glyph();
+        let cue_x = hud_layout::center_x(renderer, badge, cue, 11.0);
         renderer.draw_text_raw(
-            self.state.cue_glyph(),
-            badge.x + 4.0,
-            text_baseline(badge.y + 2.0, 11.0),
+            cue,
+            cue_x,
+            hud_layout::center_y(badge, 11.0),
             11.0,
             if self.state == ItemState::Broken {
                 p.critical
@@ -442,13 +612,22 @@ impl View for ItemTile {
             },
         );
 
-        // Center item glyph.
-        let glyph_size = hud_text_size() + 4.0;
-        let (gw, _) = renderer.measure_text(&self.glyph, glyph_size);
+        // Center icon glyph inside an inset medallion, independent of the text rows.
+        let med_size = (rect.height * 0.32).clamp(16.0, 30.0);
+        let medallion = Rect {
+            x: rect.x + (rect.width - med_size) * 0.5,
+            y: rect.y + 15.0,
+            width: med_size,
+            height: med_size,
+        };
+        renderer.fill_rounded_rect(medallion, 4.0, theme::with_alpha(rarity_color, 0.14));
+        renderer.stroke_rounded_rect(medallion, 4.0, theme::with_alpha(rarity_color, 0.55), 1.0);
+        let glyph_size = hud_text_size();
+        let gx = hud_layout::center_x(renderer, medallion, &self.glyph, glyph_size);
         renderer.draw_text_raw(
             &self.glyph,
-            rect.x + (rect.width - gw) * 0.5,
-            text_baseline(rect.y + rect.height * 0.25, glyph_size),
+            gx,
+            hud_layout::center_y(medallion, glyph_size),
             glyph_size,
             if self.state == ItemState::Broken {
                 p.text_muted
@@ -457,24 +636,49 @@ impl View for ItemTile {
             },
         );
 
-        // Item name occupies the full tile width on its own row.
-        let name_size = 10.0;
-        let name_y = rect.y + rect.height * 0.52;
-        let max_chars = ((rect.width - 8.0) / (name_size * 0.55))
-            .floor()
-            .max(1.0) as usize;
-        let name: String = self.name.chars().take(max_chars).collect();
+        // Stack count shares the name row on the right; name truncates to clear it.
+        let stack = self.stack_text();
+        let stack_badge = if stack.is_empty() {
+            None
+        } else {
+            Some(Rect {
+                x: rect.x + rect.width - 36.0,
+                y: medallion.y + medallion.height + 4.0,
+                width: 32.0,
+                height: 14.0,
+            })
+        };
+        let name_size = hud_layout::MIN_GLYPH;
+        let name_x = rect.x + 5.0;
+        let name_y = medallion.y + medallion.height + 5.0;
+        let name_max = stack_badge
+            .map(|b| b.x - name_x - hud_layout::GAP)
+            .unwrap_or(rect.width - 10.0)
+            .max(10.0);
+        let name = truncate(renderer, &self.name, name_size, name_max);
         renderer.draw_text_raw(
             &name,
-            rect.x + 4.0,
+            name_x,
             text_baseline(name_y, name_size),
             name_size,
             p.text,
         );
+        if let Some(badge) = stack_badge {
+            renderer.fill_rounded_rect(badge, 3.0, theme::with_alpha(p.track, 0.95));
+            renderer.stroke_rounded_rect(badge, 3.0, theme::with_alpha(p.xp, 0.6), 1.0);
+            let sx = hud_layout::center_x(renderer, badge, &stack, hud_layout::MIN_GLYPH);
+            renderer.draw_text_raw(
+                &stack,
+                sx,
+                hud_layout::center_y(badge, hud_layout::MIN_GLYPH),
+                hud_layout::MIN_GLYPH,
+                p.xp,
+            );
+        }
 
         // Weight and durability bars on the bottom rows.
-        let bar_x = rect.x + 4.0;
-        let bar_w = rect.width - 8.0;
+        let bar_x = rect.x + 5.0;
+        let bar_w = rect.width - 10.0;
         if rect.height >= 60.0 {
             draw_stat_bar(
                 renderer,
@@ -510,27 +714,7 @@ impl View for ItemTile {
             );
         }
 
-        // Stack count in its own badge under the state cue, clear of the name.
-        let stack = self.stack_text();
-        if !stack.is_empty() {
-            let badge = Rect {
-                x: rect.x + rect.width - 30.0,
-                y: rect.y + 21.0,
-                width: 26.0,
-                height: 14.0,
-            };
-            renderer.fill_rounded_rect(badge, 3.0, p.track);
-            renderer.draw_text_raw(
-                &stack,
-                badge.x + 2.0,
-                text_baseline(badge.y + 2.0, 10.0),
-                10.0,
-                p.xp,
-            );
-        }
-
         if self.state == ItemState::Dragging {
-            // Diagonal hatch identifies the dragged tile independent of hue.
             let mut x = rect.x + 6.0;
             while x < rect.x + rect.width - 4.0 {
                 renderer.draw_line(
@@ -627,19 +811,82 @@ impl View for InventoryGrid {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.register_a11y("grid", "Inventory grid");
+        let p = &self.palette;
+        // Layered panel frame with chamfer brackets and header band.
+        renderer.fill_rounded_rect(rect, 8.0, p.surface);
+        renderer.stroke_rounded_rect(rect, 8.0, p.border, 1.5);
+        chamfer_brackets(renderer, rect, p.prompt, 10.0, 1.5);
+        let header = Rect {
+            x: rect.x + 2.0,
+            y: rect.y + 2.0,
+            width: (rect.width - 4.0).max(4.0),
+            height: hud_layout::HEADER_H,
+        };
+        renderer.draw_linear_gradient(
+            header,
+            theme::with_alpha(p.prompt, 0.16),
+            theme::with_alpha(p.prompt, 0.02),
+            0.0,
+        );
+        renderer.draw_line(
+            rect.x + 4.0,
+            header.y + header.height,
+            rect.x + rect.width - 4.0,
+            header.y + header.height,
+            theme::with_alpha(p.border, 0.8),
+            1.0,
+        );
+        let title = "PACK // SLOTS";
+        renderer.draw_text_raw(
+            title,
+            rect.x + hud_layout::PAD,
+            text_baseline(header.y + 6.0, hud_layout::MIN_GLYPH),
+            hud_layout::MIN_GLYPH,
+            p.text_muted,
+        );
+        let count = format!(
+            "{}/{}",
+            self.tiles
+                .iter()
+                .filter(|t| t.state != ItemState::Empty)
+                .count(),
+            self.slot_count()
+        );
+        let cx = hud_layout::right_x(
+            renderer,
+            rect,
+            &count,
+            hud_layout::MIN_GLYPH,
+            hud_layout::PAD,
+        );
+        renderer.draw_text_raw(
+            &count,
+            cx,
+            text_baseline(header.y + 6.0, hud_layout::MIN_GLYPH),
+            hud_layout::MIN_GLYPH,
+            p.xp,
+        );
+
+        let grid = Rect {
+            x: rect.x + hud_layout::PAD,
+            y: header.y + header.height + hud_layout::GAP,
+            width: (rect.width - hud_layout::PAD * 2.0).max(20.0),
+            height: (rect.height - header.height - hud_layout::PAD * 2.0 - hud_layout::GAP)
+                .max(20.0),
+        };
         let cols = self.columns as f32;
         let rows = self.rows as f32;
-        let gap = 6.0;
-        let cell_w = (rect.width - gap * (cols - 1.0)) / cols;
-        let cell_h = (rect.height - gap * (rows - 1.0)) / rows;
+        let gap = hud_layout::GAP;
+        let cell_w = (grid.width - gap * (cols - 1.0)) / cols;
+        let cell_h = (grid.height - gap * (rows - 1.0)) / rows;
         let mut cells = Vec::with_capacity(self.slot_count());
 
         for idx in 0..self.slot_count() {
             let col = idx % self.columns;
             let row = idx / self.columns;
             let cell = Rect {
-                x: rect.x + col as f32 * (cell_w + gap),
-                y: rect.y + row as f32 * (cell_h + gap),
+                x: grid.x + col as f32 * (cell_w + gap),
+                y: grid.y + row as f32 * (cell_h + gap),
                 width: cell_w.max(20.0),
                 height: cell_h.max(20.0),
             };
@@ -658,13 +905,13 @@ impl View for InventoryGrid {
         if let Some(cb) = &self.on_drag_start {
             let cb = cb.clone();
             let source = self.drag_source.clone();
-            let grid = self.clone();
+            let grid_view = self.clone();
             let hit = rect;
             renderer.register_handler(
                 "dragstart",
                 Arc::new(move |event: Event| {
                     if let Event::DragStart { x, y, .. } = event
-                        && let Some(idx) = grid.cell_at(hit, x, y)
+                        && let Some(idx) = grid_view.cell_at(hit, x, y)
                     {
                         source.store(idx as isize, Ordering::SeqCst);
                         (cb)(idx);
@@ -675,7 +922,7 @@ impl View for InventoryGrid {
         if let Some(cb) = &self.on_drop {
             let cb = cb.clone();
             let source = self.drag_source.clone();
-            let grid = self.clone();
+            let grid_view = self.clone();
             let hit = rect;
             renderer.register_handler(
                 "dragend",
@@ -683,7 +930,7 @@ impl View for InventoryGrid {
                     if let Event::DragEnd { x, y, .. } = event {
                         let from = source.swap(-1, Ordering::SeqCst);
                         if from >= 0
-                            && let Some(to) = grid.cell_at(hit, x, y)
+                            && let Some(to) = grid_view.cell_at(hit, x, y)
                         {
                             (cb)(from as usize, to);
                         }
@@ -754,10 +1001,6 @@ impl CompareTooltip {
     }
 
     /// Compute a frame-clamped tooltip rect adjacent to the anchor.
-    ///
-    /// Prefers the right side of the anchor, flips left when it would overflow,
-    /// and clamps both axes to `[0, frame_w]` / `[0, frame_h]` so the tooltip
-    /// never disappears off-screen.
     pub fn anchored_rect(&self, frame_w: f32, frame_h: f32) -> Rect {
         let w = 220.0_f32.min(frame_w.max(40.0));
         let h = 140.0_f32.min(frame_h.max(40.0));
@@ -787,84 +1030,183 @@ impl View for CompareTooltip {
         renderer.register_a11y("tooltip", "Item comparison");
         let p = &self.palette;
         renderer.fill_rounded_rect(rect, 8.0, p.surface_elevated);
+        renderer.fill_rounded_rect(
+            Rect {
+                x: rect.x + 3.0,
+                y: rect.y + 3.0,
+                width: (rect.width - 6.0).max(1.0),
+                height: (rect.height - 6.0).max(1.0),
+            },
+            6.0,
+            p.surface,
+        );
         renderer.stroke_rounded_rect(rect, 8.0, p.focus, 2.0);
+        chamfer_brackets(renderer, rect, p.prompt, 12.0, 1.5);
+        for (rx, ry) in [
+            (rect.x + 7.0, rect.y + 7.0),
+            (rect.x + rect.width - 7.0, rect.y + 7.0),
+            (rect.x + 7.0, rect.y + rect.height - 7.0),
+            (rect.x + rect.width - 7.0, rect.y + rect.height - 7.0),
+        ] {
+            renderer.fill_ellipse(
+                Rect {
+                    x: rx - 1.5,
+                    y: ry - 1.5,
+                    width: 3.0,
+                    height: 3.0,
+                },
+                theme::with_alpha(p.prompt, 0.8),
+            );
+        }
 
-        // Connector from the anchor edge toward this tooltip, when distinguishable.
+        // Connector from the anchor edge toward this tooltip, with a diamond pin.
         if self.anchor.width > 0.0 && self.anchor.height > 0.0 {
             let anchor_cy = self.anchor.y + self.anchor.height * 0.5;
             let from_x = (self.anchor.x + self.anchor.width).min(rect.x);
             let to_x = rect.x.max(from_x);
             renderer.draw_line(from_x, anchor_cy, to_x, anchor_cy, p.prompt, 2.0);
+            renderer.draw_line(
+                from_x,
+                anchor_cy - 4.0,
+                from_x + 4.0,
+                anchor_cy,
+                p.prompt,
+                1.5,
+            );
+            renderer.draw_line(
+                from_x + 4.0,
+                anchor_cy,
+                from_x,
+                anchor_cy + 4.0,
+                p.prompt,
+                1.5,
+            );
+            renderer.draw_line(
+                from_x,
+                anchor_cy + 4.0,
+                from_x - 4.0,
+                anchor_cy,
+                p.prompt,
+                1.5,
+            );
+            renderer.draw_line(
+                from_x - 4.0,
+                anchor_cy,
+                from_x,
+                anchor_cy - 4.0,
+                p.prompt,
+                1.5,
+            );
         }
 
-        let col_w = (rect.width - 24.0) * 0.5;
-        let left_x = rect.x + 10.0;
-        let divider_x = left_x + col_w;
-        let right_x = divider_x + 6.0;
+        let header = Rect {
+            x: rect.x + 2.0,
+            y: rect.y + 2.0,
+            width: (rect.width - 4.0).max(4.0),
+            height: hud_layout::HEADER_H + 6.0,
+        };
+        renderer.draw_linear_gradient(
+            header,
+            theme::with_alpha(p.prompt, 0.14),
+            theme::with_alpha(p.prompt, 0.0),
+            0.0,
+        );
+        let col_w = (rect.width - hud_layout::PAD * 2.0 - hud_layout::GAP) * 0.5;
+        let left_x = rect.x + hud_layout::PAD;
+        let divider_x = left_x + col_w + hud_layout::GAP * 0.5;
+        let right_x = divider_x + hud_layout::GAP;
+        let col_rect = Rect {
+            x: left_x,
+            y: header.y,
+            width: col_w,
+            height: header.height,
+        };
+        let left_name = truncate(renderer, &self.left_name, hud_text_size(), col_rect.width);
+        let right_name = truncate(renderer, &self.right_name, hud_text_size(), col_rect.width);
         renderer.draw_text_raw(
-            &self.left_name,
+            &left_name,
             left_x,
-            text_baseline(rect.y + 10.0, hud_text_size()),
+            text_baseline(header.y + 5.0, hud_text_size()),
             hud_text_size(),
             p.text,
         );
         renderer.draw_text_raw(
-            &self.right_name,
+            &right_name,
             right_x,
-            text_baseline(rect.y + 10.0, hud_text_size()),
+            text_baseline(header.y + 5.0, hud_text_size()),
             hud_text_size(),
             p.prompt,
         );
         renderer.draw_line(
             left_x,
-            rect.y + 32.0,
-            rect.x + rect.width - 10.0,
-            rect.y + 32.0,
+            header.y + header.height,
+            rect.x + rect.width - hud_layout::PAD,
+            header.y + header.height,
             p.border,
             1.0,
         );
         renderer.draw_line(
             divider_x,
-            rect.y + 10.0,
+            header.y + 4.0,
             divider_x,
             rect.y + rect.height - 28.0,
-            p.border,
+            theme::with_alpha(p.border, 0.8),
             1.0,
         );
 
         renderer.draw_text_raw(
             "HELD",
             left_x,
-            text_baseline(rect.y + 38.0, 10.0),
-            10.0,
+            text_baseline(header.y + header.height + 5.0, hud_layout::MIN_GLYPH),
+            hud_layout::MIN_GLYPH,
             p.text_muted,
         );
         renderer.draw_text_raw(
             "EQUIPPED",
             right_x,
-            text_baseline(rect.y + 38.0, 10.0),
-            10.0,
+            text_baseline(header.y + header.height + 5.0, hud_layout::MIN_GLYPH),
+            hud_layout::MIN_GLYPH,
             p.text_muted,
         );
         let rows = self.left_stats.len().max(self.right_stats.len()).min(5);
         for i in 0..rows {
-            let y = rect.y + 60.0 + i as f32 * 22.0;
+            let y = header.y + header.height + 22.0 + i as f32 * 20.0;
+            if i > 0 {
+                renderer.draw_line(
+                    left_x,
+                    y - 5.0,
+                    rect.x + rect.width - hud_layout::PAD,
+                    y - 5.0,
+                    theme::with_alpha(p.border, 0.35),
+                    1.0,
+                );
+            }
             if let Some((label, value)) = self.left_stats.get(i) {
-                let line = format!("{} {}", label, value);
+                let line = truncate(renderer, &format!("{} {}", label, value), 12.0, col_w);
                 renderer.draw_text_raw(&line, left_x, text_baseline(y, 12.0), 12.0, p.text);
             }
             if let Some((label, value)) = self.right_stats.get(i) {
-                let line = format!("{} {}", label, value);
+                let line = truncate(renderer, &format!("{} {}", label, value), 12.0, col_w);
                 renderer.draw_text_raw(&line, right_x, text_baseline(y, 12.0), 12.0, p.prompt);
             }
         }
 
-        let hint = format!("{} {}", p.input_mode.activate_glyph(), "compare");
+        // Footer separator + input-bound hint.
+        let footer_y = rect.y + rect.height - 24.0;
+        renderer.draw_line(
+            left_x,
+            footer_y,
+            rect.x + rect.width - hud_layout::PAD,
+            footer_y,
+            theme::with_alpha(p.border, 0.7),
+            1.0,
+        );
+        let hint = format!("[{}] {}", p.input_mode.activate_glyph(), "compare");
         renderer.draw_text_raw(
             &hint,
             left_x,
-            text_baseline(rect.y + rect.height - 20.0, 10.0),
-            10.0,
+            text_baseline(footer_y + 6.0, hud_layout::MIN_GLYPH),
+            hud_layout::MIN_GLYPH,
             p.text_muted,
         );
     }

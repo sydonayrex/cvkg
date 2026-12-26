@@ -5,7 +5,10 @@
 //! a striped pattern so colorblind players never rely on hue alone.
 
 use crate::{
-    game::{GamePalette, hud_text_size},
+    game::{
+        GamePalette, hud_layout,
+        meter_styles::{MeterDraw, draw_styled_meter, holographic_track_rect},
+    },
     spring_hook::{motion_reduced, use_spring},
     theme,
 };
@@ -55,25 +58,11 @@ fn fill_color_for(ratio: f32, base: [f32; 4], palette: &GamePalette) -> [f32; 4]
     }
 }
 
-/// Convert a desired glyph top edge into `draw_text_raw`'s y argument.
-///
-/// `cvkg_runic_text` shapes text with a half-leading baseline offset that
-/// `SoftwareRenderer::draw_shaped_text` adds to the supplied y, so positioning
-/// by top edge requires subtracting that small offset first.
-fn text_baseline(desired_top: f32, size: f32) -> f32 {
-    desired_top - size * 0.25
-}
-
 /// Draw a colorblind-safe stripe/dot pattern over a low or overcharged meter.
 ///
 /// The pattern adds a shape cue independent of hue so critical states survive
 /// every [`crate::ColorblindMode`].
-fn draw_meter_pattern(
-    renderer: &mut dyn Renderer,
-    fill: Rect,
-    color: [f32; 4],
-    dense: bool,
-) {
+fn draw_meter_pattern(renderer: &mut dyn Renderer, fill: Rect, color: [f32; 4], dense: bool) {
     let step = if dense { 14.0 } else { 22.0 };
     let mut x = fill.x + step * 0.5;
     while x < fill.x + fill.width - 2.0 {
@@ -89,130 +78,9 @@ fn draw_meter_pattern(
     }
 }
 
-/// Draw the shared meter shell: surface, border, track, fill, label, value, glyphs.
-///
-/// Contract: all rects are clamped inside `rect` so narrow HUD slots never clip
-/// neighboring widgets; text is at least 10px for 10-foot readability.
-fn draw_meter(
-    renderer: &mut dyn Renderer,
-    rect: Rect,
-    ratio: f32,
-    role_color: [f32; 4],
-    role_glyph: &str,
-    label: &str,
-    value_text: &str,
-    state: MeterState,
-    state_tag: &str,
-    palette: &GamePalette,
-) {
-    renderer.register_a11y("progressbar", label);
-
-    let radius = 6.0;
-    renderer.fill_rounded_rect(rect, radius, palette.surface_elevated);
-    let border_color = if ratio <= CRITICAL_THRESHOLD {
-        palette.critical
-    } else {
-        palette.border
-    };
-    renderer.stroke_rounded_rect(rect, radius, border_color, 2.0);
-
-    // Left glyph badge serves as the non-color role identifier.
-    let badge_size = 30.0;
-    let badge = Rect {
-        x: rect.x + 6.0,
-        y: rect.y + (rect.height - badge_size) * 0.5,
-        width: badge_size,
-        height: badge_size,
-    };
-    renderer.fill_rounded_rect(badge, 4.0, theme::with_alpha(role_color, 0.22));
-    renderer.stroke_rounded_rect(badge, 4.0, role_color, 1.5);
-    let (gw, _) = renderer.measure_text(role_glyph, hud_text_size());
-    renderer.draw_text_raw(
-        role_glyph,
-        badge.x + (badge.width - gw) * 0.5,
-        text_baseline(badge.y + 7.0, hud_text_size()),
-        hud_text_size(),
-        palette.text,
-    );
-
-    let text_x = badge.x + badge.width + 8.0;
-    let value_w = renderer.measure_text(value_text, 12.0).0;
-    let tag_w = if state_tag.is_empty() {
-        0.0
-    } else {
-        renderer.measure_text(state_tag, 10.0).0 + 10.0
-    };
-    let warn = warning_glyph_for(ratio, palette);
-    let warn_w = if warn.is_empty() {
-        0.0
-    } else {
-        renderer.measure_text(warn, 14.0).0 + 6.0
-    };
-    renderer.draw_text_raw(
-        label,
-        text_x,
-        text_baseline(rect.y + 6.0, hud_text_size()),
-        hud_text_size(),
-        palette.text,
-    );
-
-    // Track and fill sit in the lower half of the card, clear of the text row.
-    let track = Rect {
-        x: text_x,
-        y: rect.y + rect.height - 14.0,
-        width: (rect.x + rect.width - 10.0 - text_x).max(8.0),
-        height: 8.0,
-    };
-    renderer.fill_rounded_rect(track, 3.0, palette.track);
-    let fill_width = track.width * ratio.clamp(0.0, 1.0);
-    if fill_width > 0.5 {
-        let fill = Rect {
-            x: track.x,
-            y: track.y,
-            width: fill_width,
-            height: track.height,
-        };
-        let fill_color = fill_color_for(ratio, role_color, palette);
-        renderer.fill_rounded_rect(fill, 3.0, fill_color);
-        if ratio <= LOW_THRESHOLD {
-            draw_meter_pattern(renderer, fill, theme::with_alpha(palette.text, 0.55), false);
-        }
-    }
-    if state == MeterState::Overcharged {
-        draw_meter_pattern(renderer, track, theme::with_alpha(palette.text, 0.45), true);
-    }
-
-    // Right-aligned numeric value, state tag and low/critical glyph.
-    renderer.draw_text_raw(
-        value_text,
-        rect.x + rect.width - 8.0 - value_w - tag_w - warn_w,
-        text_baseline(rect.y + 7.0, 12.0),
-        12.0,
-        palette.text,
-    );
-    if !state_tag.is_empty() {
-        renderer.draw_text_raw(
-            state_tag,
-            rect.x + rect.width - 8.0 - warn_w - tag_w + 5.0,
-            text_baseline(rect.y + 8.0, 10.0),
-            10.0,
-            if state == MeterState::Overcharged {
-                palette.xp
-            } else {
-                palette.text_muted
-            },
-        );
-    }
-    if !warn.is_empty() {
-        renderer.draw_text_raw(
-            warn,
-            rect.x + rect.width - 8.0 - warn_w + 3.0,
-            text_baseline(rect.y + 4.0, 14.0),
-            14.0,
-            palette.critical,
-        );
-    }
-
+/// Effective fill color for a ratio, escalating to warning/critical at low values.
+fn effective_color(ratio: f32, base: [f32; 4], palette: &GamePalette) -> [f32; 4] {
+    fill_color_for(ratio, base, palette)
 }
 
 /// Shared builder for themed resource bars (stamina, shield, mana, XP).
@@ -331,36 +199,40 @@ impl Meter {
         renderer.set_aria_valuenow(self.current);
         let value_text = format!("{:.0}/{:.0}", self.current, self.max);
         let warn = warning_glyph_for(ratio, &self.palette);
-        if self.style != MeterStyle::default() {
-            crate::game::meter_styles::draw_styled_meter(
-                renderer,
-                self.style,
-                &crate::game::meter_styles::MeterDraw {
-                    rect,
-                    ratio,
-                    role_color: self.role,
-                    role_glyph: self.glyph,
-                    label: &self.label,
-                    value_text: &value_text,
-                    state_tag: self.state_tag(),
-                    warn_glyph: warn,
-                    palette: &self.palette,
-                },
-            );
-            return;
-        }
-        draw_meter(
+        let role_color = effective_color(ratio, self.role, &self.palette);
+        draw_styled_meter(
             renderer,
-            rect,
-            ratio,
-            self.role,
-            self.glyph,
-            &self.label,
-            &value_text,
-            self.state,
-            self.state_tag(),
-            &self.palette,
+            self.style,
+            &MeterDraw {
+                rect,
+                ratio,
+                role_color,
+                role_glyph: self.glyph,
+                label: &self.label,
+                value_text: &value_text,
+                state_tag: self.state_tag(),
+                warn_glyph: warn,
+                palette: &self.palette,
+            },
         );
+        if self.state == MeterState::Overcharged {
+            let content_x = rect.x + hud_layout::PAD + 28.0 + hud_layout::GAP + 2.0;
+            let header_size = if rect.height >= 40.0 { 12.0 } else { 11.0 };
+            let top = rect.y + (rect.height - 40.0).clamp(3.0, 6.0);
+            let mut track = holographic_track_rect(rect, content_x, top + header_size + 4.0);
+            track.width = ((track.width - 4.0) * ratio).max(0.0);
+            track.height = (track.height - 4.0).max(3.0);
+            track.x += 2.0;
+            track.y += 2.0;
+            if track.width > 4.0 {
+                draw_meter_pattern(
+                    renderer,
+                    track,
+                    theme::with_alpha(self.palette.text, 0.30),
+                    true,
+                );
+            }
+        }
     }
 }
 
@@ -386,13 +258,7 @@ macro_rules! define_resource_bar {
             /// Create a resource bar for `current`/`max`.
             pub fn new(current: f32, max: f32) -> Self {
                 let p = GamePalette::default();
-                Self(Meter::new(
-                    current,
-                    max,
-                    $label,
-                    p.$role,
-                    p.$glyph_method(),
-                ))
+                Self(Meter::new(current, max, $label, p.$role, p.$glyph_method()))
             }
 
             /// Attach a palette so role colors and colorblind cues follow the theme.
@@ -542,61 +408,54 @@ impl View for SegmentedMeter {
         renderer.set_aria_valuemax(self.segments as f32);
         renderer.set_aria_valuenow(self.filled as f32);
 
-        renderer.fill_rounded_rect(rect, 6.0, self.palette.surface_elevated);
-        renderer.stroke_rounded_rect(rect, 6.0, self.palette.border, 2.0);
-
-        renderer.draw_text_raw(
-            &self.label,
-            rect.x + 8.0,
-            text_baseline(rect.y + 6.0, hud_text_size()),
-            hud_text_size(),
-            self.palette.text,
-        );
-        let value = format!("{}/{}", self.filled, self.segments);
-        let warn = self.warning_glyph();
-        let (vw, _) = renderer.measure_text(&value, 12.0);
-        let (ww, _) = renderer.measure_text(warn, 14.0);
-        renderer.draw_text_raw(
-            &value,
-            rect.x + rect.width - 10.0 - vw - ww,
-            text_baseline(rect.y + 7.0, 12.0),
-            12.0,
-            self.palette.text,
-        );
-        if !warn.is_empty() {
-            renderer.draw_text_raw(
-                warn,
-                rect.x + rect.width - 10.0 - ww + 2.0,
-                text_baseline(rect.y + 4.0, 14.0),
-                14.0,
-                self.palette.critical,
-            );
-        }
-
-        let gap = 4.0;
-        let cells_w = rect.width - 16.0;
-        let cell_w = (cells_w - gap * (self.segments as f32 - 1.0)) / self.segments as f32;
-        let cell_rect = Rect {
-            x: rect.x + 8.0,
-            y: rect.y + rect.height - 14.0,
-            width: cell_w.max(2.0),
-            height: 8.0,
-        };
         let ratio = self.ratio();
+        let warn = self.warning_glyph();
+        let value = format!("{}/{}", self.filled, self.segments);
+        draw_styled_meter(
+            renderer,
+            MeterStyle::default(),
+            &MeterDraw {
+                rect,
+                ratio,
+                role_color: fill_color_for(ratio, self.role, &self.palette),
+                role_glyph: "+",
+                label: &self.label,
+                value_text: &value,
+                state_tag: warn,
+                warn_glyph: warn,
+                palette: &self.palette,
+            },
+        );
+        // Discrete segment cells replace the continuous track fill for this meter.
+        let content_x = rect.x + hud_layout::PAD + 28.0 + hud_layout::GAP + 2.0;
+        let header_size = if rect.height >= 40.0 { 12.0 } else { 11.0 };
+        let top = rect.y + (rect.height - 40.0).clamp(3.0, 6.0);
+        let track = holographic_track_rect(rect, content_x, top + header_size + 4.0);
+        renderer.fill_rect(track, self.palette.surface);
+        let gap = 3.0;
+        let cell_w =
+            ((track.width - gap * (self.segments as f32 - 1.0)) / self.segments as f32).max(2.0);
         for i in 0..self.segments {
-            let r = Rect {
-                x: cell_rect.x + i as f32 * (cell_rect.width + gap),
-                ..cell_rect
+            let cell = Rect {
+                x: track.x + i as f32 * (cell_w + gap),
+                y: track.y,
+                width: cell_w,
+                height: track.height,
             };
             let active = i < self.filled;
-            let color = if !active {
-                self.palette.track
-            } else {
+            let color = if active {
                 fill_color_for(ratio, self.role, &self.palette)
+            } else {
+                theme::with_alpha(self.palette.track, 0.85)
             };
-            renderer.fill_rounded_rect(r, 2.0, color);
+            renderer.fill_rounded_rect(cell, 1.0, color);
             if active && ratio <= LOW_THRESHOLD {
-                draw_meter_pattern(renderer, r, theme::with_alpha(self.palette.text, 0.55), false);
+                draw_meter_pattern(
+                    renderer,
+                    cell,
+                    theme::with_alpha(self.palette.text, 0.55),
+                    false,
+                );
             }
         }
     }
@@ -714,86 +573,67 @@ impl View for DamageTrailMeter {
         let ratio = self.current_ratio();
         let warn = warning_glyph_for(ratio, &self.palette);
 
-        renderer.fill_rounded_rect(rect, 6.0, self.palette.surface_elevated);
-        renderer.stroke_rounded_rect(rect, 6.0, self.palette.border, 2.0);
-
-        let badge = Rect {
-            x: rect.x + 6.0,
-            y: rect.y + (rect.height - 30.0) * 0.5,
-            width: 30.0,
-            height: 30.0,
-        };
-        renderer.fill_rounded_rect(badge, 4.0, theme::with_alpha(self.role, 0.22));
-        renderer.stroke_rounded_rect(badge, 4.0, self.role, 1.5);
-        let badge_glyph = badge_label(self.palette.health_glyph());
-        let (gw, _) = renderer.measure_text(badge_glyph, hud_text_size());
-        renderer.draw_text_raw(
-            badge_glyph,
-            badge.x + (badge.width - gw) * 0.5,
-            text_baseline(badge.y + 7.0, hud_text_size()),
-            hud_text_size(),
-            self.palette.text,
-        );
-
-        let text_x = badge.x + badge.width + 8.0;
         let value = format!("{:.0}/{:.0}", self.current, self.max);
-        let (vw, _) = renderer.measure_text(&value, 12.0);
-        let (ww, _) = renderer.measure_text(warn, 14.0);
-        renderer.draw_text_raw(
-            &self.label,
-            text_x,
-            text_baseline(rect.y + 6.0, hud_text_size()),
-            hud_text_size(),
-            self.palette.text,
+        let badge_glyph = badge_label(self.palette.health_glyph());
+        draw_styled_meter(
+            renderer,
+            MeterStyle::default(),
+            &MeterDraw {
+                rect,
+                ratio,
+                role_color: fill_color_for(ratio, self.role, &self.palette),
+                role_glyph: badge_glyph,
+                label: &self.label,
+                value_text: &value,
+                state_tag: warn,
+                warn_glyph: warn,
+                palette: &self.palette,
+            },
         );
-        renderer.draw_text_raw(
-            &value,
-            rect.x + rect.width - 10.0 - vw - ww,
-            text_baseline(rect.y + 7.0, 12.0),
-            12.0,
-            self.palette.text,
-        );
-        if !warn.is_empty() {
-            renderer.draw_text_raw(
-                warn,
-                rect.x + rect.width - 10.0 - ww + 2.0,
-                text_baseline(rect.y + 4.0, 14.0),
-                14.0,
-                self.palette.critical,
-            );
-        }
-
-        let track = Rect {
-            x: text_x,
-            y: rect.y + rect.height - 14.0,
-            width: (rect.x + rect.width - 10.0 - text_x).max(8.0),
-            height: 8.0,
-        };
-        renderer.fill_rounded_rect(track, 3.0, self.palette.track);
+        // Lagging damage trail sits inside the same track inset as the styled fill.
+        let content_x = rect.x + hud_layout::PAD + 28.0 + hud_layout::GAP + 2.0;
+        let header_size = if rect.height >= 40.0 { 12.0 } else { 11.0 };
+        let top = rect.y + (rect.height - 40.0).clamp(3.0, 6.0);
+        let mut track = holographic_track_rect(rect, content_x, top + header_size + 4.0);
+        track.x += 2.0;
+        track.y += 2.0;
+        track.width = (track.width - 4.0).max(8.0);
+        track.height = (track.height - 4.0).max(4.0);
         let trail_w = track.width * trail_value.clamp(0.0, 1.0);
         if trail_w > 0.5 {
-            renderer.fill_rounded_rect(
+            renderer.fill_rect(
                 Rect {
                     x: track.x,
                     y: track.y,
                     width: trail_w,
                     height: track.height,
                 },
-                3.0,
-                self.palette.danger,
+                theme::with_alpha(self.palette.danger, 0.85),
             );
         }
         let fill_w = track.width * ratio;
         if fill_w > 0.5 {
-            let fill = Rect {
-                x: track.x,
-                y: track.y,
-                width: fill_w,
-                height: track.height,
-            };
-            renderer.fill_rounded_rect(fill, 3.0, fill_color_for(ratio, self.role, &self.palette));
+            renderer.fill_rect(
+                Rect {
+                    x: track.x,
+                    y: track.y,
+                    width: fill_w,
+                    height: track.height,
+                },
+                fill_color_for(ratio, self.role, &self.palette),
+            );
             if ratio <= LOW_THRESHOLD {
-                draw_meter_pattern(renderer, fill, theme::with_alpha(self.palette.text, 0.55), false);
+                draw_meter_pattern(
+                    renderer,
+                    Rect {
+                        x: track.x,
+                        y: track.y,
+                        width: fill_w,
+                        height: track.height,
+                    },
+                    theme::with_alpha(self.palette.text, 0.55),
+                    false,
+                );
             }
         }
     }

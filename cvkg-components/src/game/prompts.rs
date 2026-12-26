@@ -7,7 +7,7 @@
 //! `cvkg_anim::SpringParams` so reduced motion snaps instead of animating.
 
 use crate::{
-    game::{GameInputMode, GamePalette, HudVisualStyle, hud_text_size},
+    game::{GameInputMode, GamePalette, HudVisualStyle, hud_layout, hud_text_size},
     spring_hook::{motion_reduced, use_spring},
     theme,
 };
@@ -63,7 +63,7 @@ impl PromptState {
 
 /// Convert a desired glyph top edge into `draw_text_raw`'s y argument.
 fn baseline(top: f32, size: f32) -> f32 {
-    top - size * 0.25
+    hud_layout::baseline(top, size)
 }
 
 /// Draw the four chamfered corner brackets of a HUD frame.
@@ -197,7 +197,14 @@ fn draw_style_motif(
                     } else {
                         (t1 * 32.0).sin() * amp * 0.15
                     };
-                renderer.draw_line(x0 + i as f32 * dx, y0, x0 + (i + 1) as f32 * dx, y1, accent, 1.2);
+                renderer.draw_line(
+                    x0 + i as f32 * dx,
+                    y0,
+                    x0 + (i + 1) as f32 * dx,
+                    y1,
+                    accent,
+                    1.2,
+                );
             }
         }
         HudVisualStyle::Diegetic => {
@@ -205,13 +212,29 @@ fn draw_style_motif(
             let cx = rect.x + rect.width - 16.0;
             let cy = rect.y + rect.height * 0.5;
             draw_arc_ticks(renderer, cx, cy, 10.0, 0.75, p.xp, 1.5, 12);
-            draw_arc_ticks(renderer, cx, cy, 16.0, 0.5, theme::with_alpha(accent, 0.7), 1.0, 12);
+            draw_arc_ticks(
+                renderer,
+                cx,
+                cy,
+                16.0,
+                0.5,
+                theme::with_alpha(accent, 0.7),
+                1.0,
+                12,
+            );
         }
         HudVisualStyle::Competitive => {
             // Slanted parallelogram accent stripes at the left edge.
             for i in 0..3 {
                 let x = rect.x + 6.0 + i as f32 * 7.0;
-                renderer.draw_line(x, rect.y + rect.height - 8.0, x + 8.0, rect.y + 8.0, accent, 2.0);
+                renderer.draw_line(
+                    x,
+                    rect.y + rect.height - 8.0,
+                    x + 8.0,
+                    rect.y + 8.0,
+                    accent,
+                    2.0,
+                );
             }
         }
         HudVisualStyle::Holographic => {
@@ -401,12 +424,7 @@ impl View for HoldPrompt {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.register_a11y(
             "button",
-            &format!(
-                "{} {} {}",
-                self.key_glyph(),
-                self.label,
-                self.state.tag()
-            ),
+            &format!("{} {} {}", self.key_glyph(), self.label, self.state.tag()),
         );
         let p = &self.palette;
         let accent = self.state.color(p);
@@ -447,7 +465,16 @@ impl View for HoldPrompt {
         } else {
             progress
         };
-        draw_arc_ticks(renderer, cx, cy, ring_r + 1.0, ring_fraction, accent, 3.5, 28);
+        draw_arc_ticks(
+            renderer,
+            cx,
+            cy,
+            ring_r + 1.0,
+            ring_fraction,
+            accent,
+            3.5,
+            28,
+        );
         renderer.stroke_ellipse(
             Rect {
                 x: cx - ring_r + 6.0,
@@ -460,11 +487,17 @@ impl View for HoldPrompt {
         );
         let glyph = self.key_glyph();
         let glyph_size = hud_text_size() + 4.0;
-        let (gw, _) = renderer.measure_text(glyph, glyph_size);
+        let glyph_box = Rect {
+            x: cx - ring_r,
+            y: cy - glyph_size * 0.5,
+            width: ring_r * 2.0,
+            height: glyph_size,
+        };
+        let gx = hud_layout::center_x(renderer, glyph_box, glyph, glyph_size);
         renderer.draw_text_raw(
             glyph,
-            cx - gw * 0.5,
-            baseline(cy - glyph_size * 0.5, glyph_size),
+            gx,
+            hud_layout::center_y(glyph_box, glyph_size),
             glyph_size,
             p.text,
         );
@@ -472,13 +505,7 @@ impl View for HoldPrompt {
         // Primary label, state tag, mode cue and non-color state glyph.
         let text_x = rect.x + 42.0 + ring_r + 16.0;
         let cue = self.state.cue_glyph();
-        renderer.draw_text_raw(
-            cue,
-            text_x,
-            baseline(rect.y + 10.0, size),
-            size,
-            accent,
-        );
+        renderer.draw_text_raw(cue, text_x, baseline(rect.y + 10.0, size), size, accent);
         renderer.draw_text_raw(
             &self.label,
             text_x + 22.0,
@@ -497,12 +524,12 @@ impl View for HoldPrompt {
         );
         if self.state == PromptState::Holding {
             let pct = format!("{:.0}%", progress * 100.0);
-            let (pw, _) = renderer.measure_text(&pct, 10.0);
+            let px = hud_layout::right_x(renderer, rect, &pct, hud_layout::MIN_GLYPH, 14.0);
             renderer.draw_text_raw(
                 &pct,
-                rect.x + rect.width - pw - 14.0,
-                baseline(rect.y + rect.height - 18.0, 10.0),
-                10.0,
+                px,
+                baseline(rect.y + rect.height - 18.0, hud_layout::MIN_GLYPH),
+                hud_layout::MIN_GLYPH,
                 p.text,
             );
             let bar = Rect {
@@ -700,12 +727,12 @@ impl View for DiegeticTag {
             p.text,
         );
         let dist = format!("{:.0}m", self.distance);
-        let (dw, _) = renderer.measure_text(&dist, 10.0);
+        let dx = hud_layout::right_x(renderer, frame, &dist, hud_layout::MIN_GLYPH, 8.0);
         renderer.draw_text_raw(
             &dist,
-            frame.x + frame.width - dw - 8.0,
-            baseline(frame.y + frame.height - 17.0, 10.0),
-            10.0,
+            dx,
+            baseline(frame.y + frame.height - 17.0, hud_layout::MIN_GLYPH),
+            hud_layout::MIN_GLYPH,
             accent,
         );
 
@@ -800,10 +827,7 @@ impl GameRadialWheel {
     /// Create a wheel from sector labels.
     pub fn new(labels: Vec<impl Into<String>>) -> Self {
         Self {
-            items: labels
-                .into_iter()
-                .map(|l| GameRadialItem::new(l))
-                .collect(),
+            items: labels.into_iter().map(|l| GameRadialItem::new(l)).collect(),
             center: [160.0, 160.0],
             inner_radius: 38.0,
             outer_radius: 112.0,
@@ -897,8 +921,7 @@ impl GameRadialWheel {
         let dx = x - self.center[0];
         let dy = y - self.center[1];
         let d2 = dx * dx + dy * dy;
-        if d2 < self.inner_radius * self.inner_radius
-            || d2 > self.outer_radius * self.outer_radius
+        if d2 < self.inner_radius * self.inner_radius || d2 > self.outer_radius * self.outer_radius
         {
             return None;
         }
@@ -1011,7 +1034,11 @@ impl View for GameRadialWheel {
                     3.0,
                 );
             }
-            let border = if active { p.focus } else { theme::with_alpha(p.border, 1.0) };
+            let border = if active {
+                p.focus
+            } else {
+                theme::with_alpha(p.border, 1.0)
+            };
             renderer.draw_line(
                 cx + start.cos() * ir,
                 cy + start.sin() * ir,
@@ -1053,13 +1080,25 @@ impl View for GameRadialWheel {
                 height: 24.0,
             };
             renderer.fill_rounded_rect(plate, 4.0, if active { p.prompt } else { p.track });
-            chamfer_frame(renderer, plate, if active { p.focus } else { p.border }, 4.0, 1.2);
+            chamfer_frame(
+                renderer,
+                plate,
+                if active { p.focus } else { p.border },
+                4.0,
+                1.2,
+            );
             let glyph = self.sector_glyph(i);
-            let (gw, _) = renderer.measure_text(glyph, 12.0);
+            let plate_glyph = Rect {
+                x: gx - 12.0,
+                y: gy - 6.0,
+                width: 24.0,
+                height: 12.0,
+            };
+            let glyph_x = hud_layout::center_x(renderer, plate_glyph, glyph, 12.0);
             renderer.draw_text_raw(
                 glyph,
-                gx - gw * 0.5,
-                baseline(gy - 6.0, 12.0),
+                glyph_x,
+                hud_layout::center_y(plate_glyph, 12.0),
                 12.0,
                 if active { p.surface } else { p.text },
             );
@@ -1067,11 +1106,18 @@ impl View for GameRadialWheel {
             let lx = cx + mid.cos() * (ir + (or - ir) * 0.72);
             let ly = cy + mid.sin() * (ir + (or - ir) * 0.72);
             let label = &self.items[i].label;
-            let (lw, _) = renderer.measure_text(label, 12.0);
+            let label_box = Rect {
+                x: lx - 60.0,
+                y: ly - 6.0,
+                width: 120.0,
+                height: 12.0,
+            };
+            let label_x = hud_layout::center_x(renderer, label_box, label, 12.0)
+                .clamp(cx - or - 16.0, cx + or + 16.0);
             renderer.draw_text_raw(
                 label,
-                (lx - lw * 0.5).clamp(cx - or - 16.0, cx + or - lw + 16.0),
-                baseline(ly - 6.0, 12.0),
+                label_x,
+                hud_layout::center_y(label_box, 12.0),
                 12.0,
                 p.text,
             );
@@ -1100,21 +1146,42 @@ impl View for GameRadialWheel {
         let ratio = self.spring_hold_ratio(renderer);
         draw_arc_ticks(renderer, cx, cy, ir - 4.0, ratio, p.focus, 3.0, 28);
         let pct = format!("{:.0}%", ratio * 100.0);
-        let (pw, _) = renderer.measure_text(&pct, 12.0);
+        let pct_box = Rect {
+            x: cx - ir,
+            y: cy - 7.0,
+            width: ir * 2.0,
+            height: 12.0,
+        };
+        let pct_x = hud_layout::center_x(renderer, pct_box, &pct, 12.0);
         renderer.draw_text_raw(
             &pct,
-            cx - pw * 0.5,
-            baseline(cy - 7.0, 12.0),
+            pct_x,
+            hud_layout::center_y(pct_box, 12.0),
             12.0,
             p.text,
         );
+        // Dismiss hint sits in a dedicated footer band, clear of all sector labels.
         let back = format!("{} BACK", p.input_mode.back_glyph());
-        let (bw, _) = renderer.measure_text(&back, 10.0);
+        let footer = Rect {
+            x: cx - or,
+            y: cy + or + 8.0,
+            width: or * 2.0,
+            height: hud_layout::MIN_GLYPH + 6.0,
+        };
+        renderer.draw_line(
+            footer.x,
+            footer.y - 4.0,
+            footer.x + footer.width,
+            footer.y - 4.0,
+            theme::with_alpha(p.border, 0.6),
+            1.0,
+        );
+        let back_x = hud_layout::center_x(renderer, footer, &back, hud_layout::MIN_GLYPH);
         renderer.draw_text_raw(
             &back,
-            cx - bw * 0.5,
-            baseline(cy + ir + 8.0, 10.0),
-            10.0,
+            back_x,
+            hud_layout::center_y(footer, hud_layout::MIN_GLYPH),
+            hud_layout::MIN_GLYPH,
             p.text_muted,
         );
 

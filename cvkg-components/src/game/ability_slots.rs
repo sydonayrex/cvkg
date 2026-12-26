@@ -3,10 +3,14 @@
 //! All activation flows through host-provided callbacks; device transport and
 //! cooldown clocks live in the host. Every state pairs its color with a distinct
 //! glyph, sweep shape or numeric timer so no distinction relies on hue alone.
+//!
+//! Visual language: chamfered/ornate/neon-styled frames, radial cooldown sweeps,
+//! charge pips, binding crests and status halos aligned on the [`hud_layout`] grid.
 
 use crate::{
-    game::{GameInputMode, GamePalette, hud_text_size},
+    game::{GameInputMode, GamePalette, hud_layout, hud_text_size},
     spring_hook::motion_reduced,
+    theme,
 };
 use cvkg_core::{Event, Never, Rect, Renderer, View};
 use std::sync::Arc;
@@ -31,9 +35,6 @@ pub enum AbilityState {
 
 impl AbilityState {
     /// Non-color glyph cue paired with this state.
-    ///
-    /// Every variant has a unique glyph so colorblind players can distinguish
-    /// states even when the cooldown sweep is near zero.
     pub fn cue_glyph(self) -> &'static str {
         match self {
             Self::Ready => "+",
@@ -64,17 +65,51 @@ impl AbilityState {
 }
 
 /// Convert a desired glyph top edge into `draw_text_raw`'s y argument.
-///
-/// `cvkg_runic_text` adds a small half-leading baseline offset to the supplied
-/// y when shaping text, so subtracting it aligns glyphs to layout rows.
 fn text_baseline(desired_top: f32, size: f32) -> f32 {
-    desired_top - size * 0.25
+    hud_layout::baseline(desired_top, size)
+}
+
+/// Truncate `text` to fit `max_w` at `size`, appending `"…"` when clipped.
+fn truncate(renderer: &mut dyn Renderer, text: &str, size: f32, max_w: f32) -> String {
+    let measured = renderer.measure_text(text, size).0;
+    if measured <= f32::EPSILON || measured <= max_w {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for ch in text.chars() {
+        if renderer.measure_text(&format!("{ch}…"), size).0 > max_w {
+            break;
+        }
+        out.push(ch);
+    }
+    if out.is_empty() {
+        "…".into()
+    } else {
+        out.push('…');
+        out
+    }
+}
+
+/// Draw chamfered corner brackets around `rect`.
+fn chamfer_brackets(renderer: &mut dyn Renderer, rect: Rect, color: [f32; 4], cut: f32, w: f32) {
+    let (x0, y0) = (rect.x, rect.y);
+    let (x1, y1) = (rect.x + rect.width, rect.y + rect.height);
+    let c = cut.min(rect.width * 0.2).min(rect.height * 0.25);
+    for (ax, ay, bx, by) in [
+        (x0 + c, y0, x1 - c, y0),
+        (x0 + c, y1, x1 - c, y1),
+        (x0, y0 + c, x0, y1 - c),
+        (x1, y0 + c, x1, y1 - c),
+        (x0, y0 + c, x0 + c, y0),
+        (x1 - c, y0, x1, y0 + c),
+        (x0, y1 - c, x0 + c, y1),
+        (x1 - c, y1, x1, y1 - c),
+    ] {
+        renderer.draw_line(ax, ay, bx, by, color, w);
+    }
 }
 
 /// Draw a cooldown sweep over `rect` using either radial rays or a vertical bar.
-///
-/// The sweep fraction is `ratio` (remaining / total). Reduced motion removes the
-/// continuous pulse and uses a deterministic coarse ray step for radial mode.
 fn draw_cooldown_sweep(
     renderer: &mut dyn Renderer,
     rect: Rect,
@@ -91,7 +126,11 @@ fn draw_cooldown_sweep(
         let cx = rect.x + rect.width * 0.5;
         let cy = rect.y + rect.height * 0.5;
         let radius = rect.width.min(rect.height) * 0.5 - 8.0;
-        let steps = if reduce_motion || motion_reduced() { 12 } else { 40 };
+        let steps = if reduce_motion || motion_reduced() {
+            12
+        } else {
+            40
+        };
         let span = std::f32::consts::TAU * r;
         for i in 0..steps {
             let a0 = -std::f32::consts::FRAC_PI_2 + span * (i as f32 / steps as f32);
@@ -174,20 +213,36 @@ impl View for ChargeCounter {
         renderer.set_aria_valuemin(0.0);
         renderer.set_aria_valuemax(self.max as f32);
         renderer.set_aria_valuenow(self.current as f32);
-        renderer.fill_rounded_rect(rect, 4.0, self.palette.surface_elevated);
-        renderer.stroke_rounded_rect(rect, 4.0, self.palette.border, 1.0);
+        let p = &self.palette;
+        renderer.fill_rounded_rect(rect, 4.0, p.surface_elevated);
+        renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
+        chamfer_brackets(renderer, rect, p.xp, 7.0, 1.0);
+        renderer.draw_linear_gradient(
+            Rect {
+                x: rect.x + 2.0,
+                y: rect.y + 2.0,
+                width: (rect.width - 4.0).max(1.0),
+                height: 10.0,
+            },
+            theme::with_alpha(p.xp, 0.14),
+            theme::with_alpha(p.xp, 0.0),
+            0.0,
+        );
 
         let text = format!("{}/{}", self.current, self.max);
-        let (tw, _) = renderer.measure_text(&text, 12.0);
-        renderer.draw_text_raw(
-            &text,
-            rect.x + rect.width - tw - 8.0,
-            text_baseline(rect.y + 7.0, 12.0),
-            12.0,
-            self.palette.text,
-        );
-        let pip = 8.0;
-        let pips = self.max.min(8);
+        let counter = Rect {
+            x: rect.x + rect.width - 42.0,
+            y: rect.y + 4.0,
+            width: 36.0,
+            height: (rect.height - 8.0).max(12.0),
+        };
+        renderer.fill_rounded_rect(counter, 3.0, theme::with_alpha(p.track, 0.9));
+        let tx = hud_layout::center_x(renderer, counter, &text, 12.0);
+        renderer.draw_text_raw(&text, tx, hud_layout::center_y(counter, 12.0), 12.0, p.text);
+
+        let pips = self.max.min(5);
+        let pip_space = (counter.x - rect.x - 16.0).max(8.0);
+        let pip = (pip_space / pips.max(1) as f32 - 4.0).clamp(5.0, 9.0);
         for i in 0..pips {
             let r = Rect {
                 x: rect.x + 8.0 + i as f32 * (pip + 4.0),
@@ -196,15 +251,20 @@ impl View for ChargeCounter {
                 height: pip,
             };
             let filled = i < self.current;
-            renderer.fill_ellipse(
-                r,
-                if filled {
-                    self.palette.xp
-                } else {
-                    self.palette.track
-                },
-            );
-            renderer.stroke_ellipse(r, self.palette.border, 1.0);
+            renderer.fill_ellipse(r, if filled { p.xp } else { p.track });
+            renderer.stroke_ellipse(r, theme::with_alpha(p.border, 0.8), 1.0);
+            if filled {
+                renderer.stroke_ellipse(
+                    Rect {
+                        x: r.x - 2.0,
+                        y: r.y - 2.0,
+                        width: r.width + 4.0,
+                        height: r.height + 4.0,
+                    },
+                    theme::with_alpha(p.xp, 0.35),
+                    1.0,
+                );
+            }
         }
     }
 }
@@ -277,30 +337,38 @@ impl View for CooldownScrim {
         renderer.set_aria_valuemin(0.0);
         renderer.set_aria_valuemax(self.total);
         renderer.set_aria_valuenow(self.remaining);
-        renderer.fill_rounded_rect(rect, 6.0, self.palette.surface_elevated);
-        renderer.stroke_rounded_rect(rect, 6.0, self.palette.text_muted, 1.5);
+        let p = &self.palette;
+        renderer.fill_rounded_rect(rect, 6.0, p.surface_elevated);
+        renderer.stroke_rounded_rect(rect, 6.0, p.text_muted, 1.5);
+        chamfer_brackets(renderer, rect, p.danger, 10.0, 1.5);
         draw_cooldown_sweep(
             renderer,
             rect,
             self.ratio(),
             self.radial,
-            self.palette.danger,
+            theme::with_alpha(p.danger, 0.65),
             self.reduce_motion,
         );
         let timer = self.timer_text();
-        let (tw, _) = renderer.measure_text(&timer, 12.0);
-        let tx = if self.radial {
-            rect.x + 6.0
+        let chip = if self.radial {
+            Rect {
+                x: rect.x + 6.0,
+                y: rect.y + rect.height - 22.0,
+                width: (rect.width - 12.0).min(46.0),
+                height: 16.0,
+            }
         } else {
-            rect.x + (rect.width - tw) * 0.5
+            Rect {
+                x: rect.x + (rect.width - 46.0) * 0.5,
+                y: rect.y + rect.height - 22.0,
+                width: 46.0,
+                height: 16.0,
+            }
         };
-        renderer.draw_text_raw(
-            &timer,
-            tx,
-            text_baseline(rect.y + rect.height - 20.0, 12.0),
-            12.0,
-            self.palette.text,
-        );
+        renderer.fill_rounded_rect(chip, 3.0, theme::with_alpha(p.surface, 0.92));
+        renderer.stroke_rounded_rect(chip, 3.0, theme::with_alpha(p.danger, 0.7), 1.0);
+        let tx = hud_layout::center_x(renderer, chip, &timer, 12.0);
+        renderer.draw_text_raw(&timer, tx, hud_layout::center_y(chip, 12.0), 12.0, p.text);
     }
 }
 
@@ -400,10 +468,7 @@ impl AbilitySlot {
     }
 
     /// Wire a host activation callback.
-    pub fn on_activate(
-        mut self,
-        callback: impl Fn(usize) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn on_activate(mut self, callback: impl Fn(usize) + Send + Sync + 'static) -> Self {
         self.on_activate = Some(Arc::new(callback));
         self
     }
@@ -487,20 +552,50 @@ impl View for AbilitySlot {
             );
         }
 
-        let border = match self.state {
-            AbilityState::Ready | AbilityState::Triggered => self.palette.focus,
-            AbilityState::OnCooldown => self.palette.text_muted,
-            AbilityState::Channeled => self.palette.mana,
-            AbilityState::InsufficientResource => self.palette.warning,
-            AbilityState::Locked => crate::theme::with_alpha(self.palette.text_muted, 0.6),
+        let p = &self.palette;
+        let accent = match self.state {
+            AbilityState::Ready | AbilityState::Triggered => p.focus,
+            AbilityState::OnCooldown => p.text_muted,
+            AbilityState::Channeled => p.mana,
+            AbilityState::InsufficientResource => p.warning,
+            AbilityState::Locked => theme::with_alpha(p.text_muted, 0.6),
         };
-        renderer.fill_rounded_rect(rect, 6.0, self.palette.surface_elevated);
+        // Layered slot shell: dark well + top sheen + chamfer brackets + status halo.
+        renderer.fill_rounded_rect(rect, 6.0, p.surface_elevated);
+        renderer.draw_linear_gradient(
+            Rect {
+                x: rect.x + 2.0,
+                y: rect.y + 2.0,
+                width: (rect.width - 4.0).max(1.0),
+                height: 14.0,
+            },
+            theme::with_alpha(accent, 0.16),
+            theme::with_alpha(accent, 0.0),
+            0.0,
+        );
         renderer.stroke_rounded_rect(
             rect,
             6.0,
-            border,
-            if self.state == AbilityState::Ready { 2.0 } else { 1.0 },
+            accent,
+            if self.state == AbilityState::Ready {
+                2.0
+            } else {
+                1.0
+            },
         );
+        chamfer_brackets(renderer, rect, accent, 9.0, 1.0);
+        if matches!(
+            self.state,
+            AbilityState::Ready | AbilityState::Triggered | AbilityState::Channeled
+        ) {
+            let halo = Rect {
+                x: rect.x - 2.0,
+                y: rect.y - 2.0,
+                width: rect.width + 4.0,
+                height: rect.height + 4.0,
+            };
+            renderer.stroke_rounded_rect(halo, 8.0, theme::with_alpha(accent, 0.35), 1.0);
+        }
 
         if self.state == AbilityState::OnCooldown && self.cooldown_remaining > 0.0 {
             draw_cooldown_sweep(
@@ -508,57 +603,66 @@ impl View for AbilitySlot {
                 rect,
                 self.cooldown_ratio(),
                 self.radial,
-                theme_dim_overlay(self.palette.danger),
+                theme_dim_overlay(p.danger),
                 self.reduce_motion,
             );
         }
 
-        // Key/face-button badge in the top-left corner.
+        // Binding crest top-left, inside the slot bounds.
         let badge = Rect {
-            x: rect.x + 4.0,
-            y: rect.y + 4.0,
-            width: 20.0,
-            height: 16.0,
+            x: rect.x + 5.0,
+            y: rect.y + 3.0,
+            width: 18.0,
+            height: 13.0,
         };
-        renderer.fill_rounded_rect(badge, 3.0, self.palette.track);
-        let (kw, _) = renderer.measure_text(key, 10.0);
+        renderer.fill_rounded_rect(badge, 3.0, theme::with_alpha(p.track, 0.95));
+        renderer.stroke_rounded_rect(badge, 3.0, theme::with_alpha(accent, 0.7), 1.0);
+        let kx = hud_layout::center_x(renderer, badge, key, hud_layout::MIN_GLYPH);
         renderer.draw_text_raw(
             key,
-            badge.x + (badge.width - kw) * 0.5,
-            text_baseline(badge.y + 3.0, 10.0),
-            10.0,
-            self.palette.text,
+            kx,
+            hud_layout::center_y(badge, hud_layout::MIN_GLYPH),
+            hud_layout::MIN_GLYPH,
+            p.text,
         );
 
-        // Center ability glyph.
-        let (gw, _) = renderer.measure_text(&self.glyph, hud_text_size() + 2.0);
+        // Tall slots get a centered medallion; compact hotbar slots center the
+        // glyph in the area to the right of the binding crest on the top row.
+        let tall = rect.height >= 56.0;
+        let glyph_area = if tall {
+            Rect {
+                x: rect.x + (rect.width - 34.0) * 0.5,
+                y: rect.y + 24.0,
+                width: 34.0,
+                height: 28.0,
+            }
+        } else {
+            Rect {
+                x: badge.x + badge.width + hud_layout::GAP,
+                y: rect.y + 3.0,
+                width: (rect.x + rect.width - 6.0 - badge.x - badge.width - hud_layout::GAP)
+                    .max(8.0),
+                height: 16.0,
+            }
+        };
+        renderer.fill_rounded_rect(glyph_area, 4.0, theme::with_alpha(accent, 0.12));
+        renderer.stroke_rounded_rect(glyph_area, 4.0, theme::with_alpha(accent, 0.45), 1.0);
+        let glyph_size = if tall { hud_text_size() } else { 13.0 };
+        let glyph = truncate(renderer, &self.glyph, glyph_size, glyph_area.width - 4.0);
+        let gx = hud_layout::center_x(renderer, glyph_area, &glyph, glyph_size);
         renderer.draw_text_raw(
-            &self.glyph,
-            rect.x + (rect.width - gw) * 0.5,
-            text_baseline(rect.y + rect.height * 0.38, hud_text_size() + 2.0),
-            hud_text_size() + 2.0,
+            &glyph,
+            gx,
+            hud_layout::center_y(glyph_area, glyph_size),
+            glyph_size,
             if self.state == AbilityState::Locked {
-                self.palette.text_muted
+                p.text_muted
             } else {
-                self.palette.text
+                p.text
             },
         );
 
-        // State glyph + short text cue in the bottom-left corner.
-        let cue = format!("{} {}", self.state_glyph(), self.state.state_tag());
-        renderer.draw_text_raw(
-            &cue,
-            rect.x + 5.0,
-            text_baseline(rect.y + rect.height - 17.0, 10.0),
-            10.0,
-            if self.state == AbilityState::InsufficientResource {
-                self.palette.warning
-            } else {
-                self.palette.text_muted
-            },
-        );
-
-        // Numeric cooldown timer or charge count in the bottom-right corner.
+        // Status row: state glyph + tag on the left, timer or charge count right-aligned.
         let counter = if self.state == AbilityState::OnCooldown && self.cooldown_remaining > 0.0 {
             format!("{:.1}s", self.cooldown_remaining)
         } else if self.max_charges > 0 {
@@ -566,14 +670,32 @@ impl View for AbilitySlot {
         } else {
             String::new()
         };
+        let cue_size = if tall { hud_layout::MIN_GLYPH } else { 9.0 };
+        let full_cue = format!("{} {}", self.state_glyph(), self.state.state_tag());
+        let cue = if tall || counter.is_empty() {
+            full_cue
+        } else {
+            self.state.cue_glyph().to_string()
+        };
+        renderer.draw_text_raw(
+            &cue,
+            rect.x + 5.0,
+            text_baseline(rect.y + rect.height - 12.0, cue_size),
+            cue_size,
+            if self.state == AbilityState::InsufficientResource {
+                p.warning
+            } else {
+                p.text_muted
+            },
+        );
         if !counter.is_empty() {
-            let (cw, _) = renderer.measure_text(&counter, 10.0);
+            let counter_x = hud_layout::right_x(renderer, rect, &counter, cue_size, 5.0);
             renderer.draw_text_raw(
                 &counter,
-                rect.x + rect.width - cw - 5.0,
-                text_baseline(rect.y + rect.height - 17.0, 10.0),
-                10.0,
-                self.palette.text,
+                counter_x,
+                text_baseline(rect.y + rect.height - 12.0, cue_size),
+                cue_size,
+                p.text,
             );
         }
     }
@@ -581,7 +703,7 @@ impl View for AbilitySlot {
 
 /// Soften the cooldown sweep so overlaid numeric timers stay readable.
 fn theme_dim_overlay(color: [f32; 4]) -> [f32; 4] {
-    crate::theme::with_alpha(color, 0.55)
+    theme::with_alpha(color, 0.55)
 }
 
 /// Interactive [`View`] laying out a row of [`AbilitySlot`]s with digit/button bindings.
@@ -630,10 +752,7 @@ impl Hotbar {
     }
 
     /// Wire a single host callback receiving the activated slot index.
-    pub fn on_activate(
-        mut self,
-        callback: impl Fn(usize) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn on_activate(mut self, callback: impl Fn(usize) + Send + Sync + 'static) -> Self {
         self.on_activate = Some(Arc::new(callback));
         self
     }
@@ -648,16 +767,52 @@ impl View for Hotbar {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.register_a11y("toolbar", "Ability hotbar");
+        let p = &self.palette;
+        // Layered hotbar chassis: recessed base, header legend and chamfered frame.
+        renderer.fill_rounded_rect(rect, 8.0, p.surface);
+        renderer.stroke_rounded_rect(rect, 8.0, p.border, 1.5);
+        chamfer_brackets(renderer, rect, p.prompt, 10.0, 1.5);
+        let pad = 6.0;
+        let label_h = 16.0;
+        let caption_h = 12.0;
+        let legend = if self.input_mode == GameInputMode::Gamepad {
+            "HARDPOINTS // PAD"
+        } else {
+            "ABILITY MATRIX // KEYS"
+        };
+        renderer.draw_text_raw(
+            legend,
+            rect.x + pad + 2.0,
+            text_baseline(rect.y + 3.0, hud_layout::MIN_GLYPH),
+            hud_layout::MIN_GLYPH,
+            p.text_muted,
+        );
+        renderer.draw_line(
+            rect.x + pad,
+            rect.y + label_h + 2.0,
+            rect.x + rect.width - pad,
+            rect.y + label_h + 2.0,
+            theme::with_alpha(p.border, 0.7),
+            1.0,
+        );
+
+        let slot_area = Rect {
+            x: rect.x + pad,
+            y: rect.y + label_h + hud_layout::GAP,
+            width: (rect.width - pad * 2.0).max(20.0),
+            height: (rect.height - label_h - caption_h - pad * 2.0 - hud_layout::GAP * 2.0)
+                .max(24.0),
+        };
         let count = self.slots.len().max(1) as f32;
-        let gap = 6.0;
-        let cell_w = (rect.width - gap * (count - 1.0)) / count;
+        let gap = hud_layout::GAP;
+        let cell_w = (slot_area.width - gap * (count - 1.0)) / count;
         let mut cells = Vec::with_capacity(self.slots.len());
         for (i, slot) in self.slots.iter().enumerate() {
             let cell = Rect {
-                x: rect.x + i as f32 * (cell_w + gap),
-                y: rect.y,
+                x: slot_area.x + i as f32 * (cell_w + gap),
+                y: slot_area.y,
                 width: cell_w.max(16.0),
-                height: rect.height,
+                height: slot_area.height,
             };
             cells.push((cell, slot.state.activatable()));
             let mut s = slot.clone();
@@ -669,8 +824,25 @@ impl View for Hotbar {
             s.render(renderer, cell);
         }
 
-        // Hotbar owns a single keydown and a single pointerclick handler so a
-        // key/pointer event invokes the host callback exactly once.
+        // Caption row centered beneath each slot's icon.
+        for (i, slot) in self.slots.iter().enumerate() {
+            let cell = cells[i].0;
+            let cap = truncate(
+                renderer,
+                &slot.name,
+                hud_layout::MIN_GLYPH,
+                cell.width - 2.0,
+            );
+            let cx = hud_layout::center_x(renderer, cell, &cap, hud_layout::MIN_GLYPH);
+            renderer.draw_text_raw(
+                &cap,
+                cx,
+                text_baseline(cell.y + cell.height + 3.0, hud_layout::MIN_GLYPH),
+                hud_layout::MIN_GLYPH,
+                p.text,
+            );
+        }
+
         if let Some(cb) = &self.on_activate {
             let cb = cb.clone();
             let cb2 = cb.clone();
@@ -803,10 +975,7 @@ impl SkillCard {
     }
 
     /// Wire a host activation callback.
-    pub fn on_activate(
-        mut self,
-        callback: impl Fn(usize) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn on_activate(mut self, callback: impl Fn(usize) + Send + Sync + 'static) -> Self {
         self.on_activate = Some(Arc::new(callback));
         self
     }
@@ -843,62 +1012,94 @@ impl View for SkillCard {
             );
         }
 
-        renderer.fill_rounded_rect(rect, 8.0, self.palette.surface_elevated);
-        renderer.stroke_rounded_rect(rect, 8.0, self.palette.border, 1.5);
+        let p = &self.palette;
+        let accent = match self.state {
+            AbilityState::Ready | AbilityState::Triggered => p.focus,
+            AbilityState::OnCooldown => p.danger,
+            AbilityState::Channeled => p.mana,
+            AbilityState::InsufficientResource => p.warning,
+            AbilityState::Locked => p.text_muted,
+        };
+        renderer.fill_rounded_rect(rect, 8.0, p.surface_elevated);
+        renderer.draw_linear_gradient(
+            Rect {
+                x: rect.x + 2.0,
+                y: rect.y + 2.0,
+                width: (rect.width - 4.0).max(1.0),
+                height: hud_layout::HEADER_H,
+            },
+            theme::with_alpha(accent, 0.16),
+            theme::with_alpha(accent, 0.0),
+            0.0,
+        );
+        renderer.stroke_rounded_rect(rect, 8.0, theme::with_alpha(accent, 0.85), 1.5);
+        chamfer_brackets(renderer, rect, accent, 10.0, 1.5);
 
         let badge = Rect {
-            x: rect.x + 8.0,
+            x: rect.x + hud_layout::PAD,
             y: rect.y + 8.0,
             width: 26.0,
             height: 22.0,
         };
-        renderer.fill_rounded_rect(badge, 4.0, self.palette.track);
-        let (kw, _) = renderer.measure_text(key, 12.0);
+        renderer.fill_rounded_rect(badge, 4.0, theme::with_alpha(p.track, 0.95));
+        renderer.stroke_rounded_rect(badge, 4.0, theme::with_alpha(accent, 0.7), 1.0);
+        let kx = hud_layout::center_x(renderer, badge, key, 12.0);
+        renderer.draw_text_raw(key, kx, hud_layout::center_y(badge, 12.0), 12.0, p.text);
+
+        let title_x = badge.x + badge.width + hud_layout::GAP;
+        let title_w = (rect.x + rect.width - hud_layout::PAD - title_x).max(10.0);
+        let title = truncate(renderer, &self.name, hud_text_size(), title_w);
         renderer.draw_text_raw(
-            key,
-            badge.x + (badge.width - kw) * 0.5,
-            text_baseline(badge.y + 4.0, 12.0),
-            12.0,
-            self.palette.text,
+            &title,
+            title_x,
+            text_baseline(rect.y + 11.0, hud_text_size()),
+            hud_text_size(),
+            p.text,
+        );
+        renderer.draw_line(
+            rect.x + hud_layout::PAD,
+            rect.y + 34.0,
+            rect.x + rect.width - hud_layout::PAD,
+            rect.y + 34.0,
+            theme::with_alpha(p.border, 0.7),
+            1.0,
         );
 
+        let desc_w = rect.width - hud_layout::PAD * 2.0;
+        let desc = truncate(renderer, &self.description, 12.0, desc_w);
         renderer.draw_text_raw(
-            &self.name,
-            badge.x + badge.width + 8.0,
-            text_baseline(rect.y + 10.0, hud_text_size()),
-            hud_text_size(),
-            self.palette.text,
-        );
-        renderer.draw_text_raw(
-            &self.description,
-            rect.x + 10.0,
-            text_baseline(rect.y + 34.0, 12.0),
+            &desc,
+            rect.x + hud_layout::PAD,
+            text_baseline(rect.y + 40.0, 12.0),
             12.0,
-            self.palette.text_muted,
+            p.text_muted,
         );
 
         let cue = format!("{} {}", self.state.cue_glyph(), self.state.state_tag());
         renderer.draw_text_raw(
             &cue,
-            rect.x + 10.0,
+            rect.x + hud_layout::PAD,
             text_baseline(rect.y + rect.height - 18.0, 12.0),
             12.0,
-            self.palette.prompt,
+            p.prompt,
         );
         let meta = if self.cooldown_remaining > 0.0 {
-            format!("{:.1}s / {:.1}s", self.cooldown_remaining, self.cooldown_total)
+            format!(
+                "{:.1}s / {:.1}s",
+                self.cooldown_remaining, self.cooldown_total
+            )
         } else if self.max_charges > 0 {
             format!("{} / {} charges", self.charges, self.max_charges)
         } else {
             "Ready".to_string()
         };
-        let (mw, _) = renderer.measure_text(&meta, 12.0);
+        let meta_x = hud_layout::right_x(renderer, rect, &meta, 12.0, hud_layout::PAD);
         renderer.draw_text_raw(
             &meta,
-            rect.x + rect.width - mw - 10.0,
+            meta_x,
             text_baseline(rect.y + rect.height - 18.0, 12.0),
             12.0,
-            self.palette.text,
+            p.text,
         );
         if self.cooldown_remaining > 0.0 {
             draw_cooldown_sweep(
@@ -911,7 +1112,7 @@ impl View for SkillCard {
                 },
                 (self.cooldown_remaining / self.cooldown_total).clamp(0.0, 1.0),
                 false,
-                self.palette.danger,
+                p.danger,
                 self.reduce_motion,
             );
         }

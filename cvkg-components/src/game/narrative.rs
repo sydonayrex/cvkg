@@ -6,7 +6,7 @@
 //! and every completed/selected state pairs color with a glyph or pattern cue.
 
 use crate::{
-    game::{GameInputMode, GamePalette, HudVisualStyle, hud_text_size},
+    game::{GameInputMode, GamePalette, HudVisualStyle, hud_layout, hud_text_size},
     theme,
 };
 use cvkg_core::{Event, Never, Rect, Renderer, View, load_system_state, update_system_state};
@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 /// Convert a desired glyph top edge into `draw_text_raw`'s y argument.
 fn baseline(top: f32, size: f32) -> f32 {
-    top - size * 0.25
+    hud_layout::baseline(top, size)
 }
 
 /// Draw the four chamfered corner brackets of a HUD frame.
@@ -73,14 +73,7 @@ fn draw_style_motif(
             chamfer_frame(renderer, inset, theme::with_alpha(p.xp, 0.55), 6.0, 1.0);
             let mut x = rect.x + rect.width - 26.0;
             while x < rect.x + rect.width - 6.0 {
-                renderer.draw_line(
-                    x,
-                    rect.y + 8.0,
-                    x + 6.0,
-                    rect.y + 14.0,
-                    p.xp,
-                    1.2,
-                );
+                renderer.draw_line(x, rect.y + 8.0, x + 6.0, rect.y + 14.0, p.xp, 1.2);
                 x += 8.0;
             }
         }
@@ -121,21 +114,30 @@ fn draw_style_motif(
                 let t = i as f32 / steps as f32;
                 let t1 = (i + 1) as f32 / steps as f32;
                 let amp = 6.0;
-                let y0 = mid - if (0.4..0.48).contains(&t) {
-                    amp
-                } else if (0.48..0.56).contains(&t) {
-                    -amp
-                } else {
-                    0.0
-                };
-                let y1 = mid - if (0.4..0.48).contains(&t1) {
-                    amp
-                } else if (0.48..0.56).contains(&t1) {
-                    -amp
-                } else {
-                    0.0
-                };
-                renderer.draw_line(rect.x + 8.0 + i as f32 * dx, y0, rect.x + 8.0 + (i + 1) as f32 * dx, y1, accent, 1.2);
+                let y0 = mid
+                    - if (0.4..0.48).contains(&t) {
+                        amp
+                    } else if (0.48..0.56).contains(&t) {
+                        -amp
+                    } else {
+                        0.0
+                    };
+                let y1 = mid
+                    - if (0.4..0.48).contains(&t1) {
+                        amp
+                    } else if (0.48..0.56).contains(&t1) {
+                        -amp
+                    } else {
+                        0.0
+                    };
+                renderer.draw_line(
+                    rect.x + 8.0 + i as f32 * dx,
+                    y0,
+                    rect.x + 8.0 + (i + 1) as f32 * dx,
+                    y1,
+                    accent,
+                    1.2,
+                );
             }
         }
         HudVisualStyle::Competitive => {
@@ -305,11 +307,11 @@ impl View for DialogueBox {
         );
         chamfer_frame(renderer, portrait, accent, 10.0, 2.0);
         let pg_size = 20.0;
-        let (pgw, _) = renderer.measure_text(&self.portrait_glyph, pg_size);
+        let glyph_x = hud_layout::center_x(renderer, portrait, &self.portrait_glyph, pg_size);
         renderer.draw_text_raw(
             &self.portrait_glyph,
-            portrait.x + (portrait.width - pgw) * 0.5,
-            baseline(portrait.y + (portrait.height - pg_size) * 0.5, pg_size),
+            glyph_x,
+            hud_layout::center_y(portrait, pg_size),
             pg_size,
             p.text,
         );
@@ -323,7 +325,11 @@ impl View for DialogueBox {
         );
 
         // Speaker name plate on the header band.
-        let label = format!("{} {}", p.team_glyph(self.portrait_role.min(2)), self.speaker);
+        let label = format!(
+            "{} {}",
+            p.team_glyph(self.portrait_role.min(2)),
+            self.speaker
+        );
         renderer.draw_text_raw(
             &label,
             rect.x + 14.0,
@@ -332,14 +338,8 @@ impl View for DialogueBox {
             p.text,
         );
         let status = if self.is_typing() { "..." } else { "OK" };
-        let (sw, _) = renderer.measure_text(status, 12.0);
-        renderer.draw_text_raw(
-            status,
-            rect.x + rect.width - sw - 14.0,
-            baseline(rect.y + 8.0, 12.0),
-            12.0,
-            accent,
-        );
+        let sx = hud_layout::right_x(renderer, rect, status, 12.0, 14.0);
+        renderer.draw_text_raw(status, sx, baseline(rect.y + 8.0, 12.0), 12.0, accent);
 
         // Typewriter body with word-aware wrapping into up to three lines.
         let text_x = portrait.x + portrait.width + 14.0;
@@ -497,11 +497,7 @@ impl View for SubtitleStrip {
             .unwrap_or(0.0);
 
         // Layered background band with themed alpha, plus accent edge rails.
-        renderer.fill_rounded_rect(
-            rect,
-            6.0,
-            theme::with_alpha(p.surface, bg_alpha),
-        );
+        renderer.fill_rounded_rect(rect, 6.0, theme::with_alpha(p.surface, bg_alpha));
         renderer.draw_linear_gradient(
             Rect {
                 x: rect.x + 2.0,
@@ -674,9 +670,7 @@ impl ChoiceList {
     /// across event dispatches and renders without the host rebuilding the view.
     pub fn focus_cursor(&self) -> Arc<Mutex<usize>> {
         let state = load_system_state();
-        if let Some(existing) =
-            state.get_component_state::<Arc<Mutex<usize>>>(self.focus_id)
-        {
+        if let Some(existing) = state.get_component_state::<Arc<Mutex<usize>>>(self.focus_id) {
             let guard = existing.read().unwrap_or_else(|e| e.into_inner());
             return guard.clone();
         }
@@ -822,20 +816,20 @@ impl View for ChoiceList {
                 p.text,
             );
             let cue = if active { ">" } else { "·" };
-            let (cw, _) = renderer.measure_text(cue, 12.0);
+            let cx = hud_layout::right_x(renderer, row, cue, 12.0, 10.0);
             renderer.draw_text_raw(
                 cue,
-                row.x + row.width - cw - 10.0,
+                cx,
                 baseline(row.y + (row.height - 12.0) * 0.5, 12.0),
                 12.0,
                 if active { p.focus } else { p.text_muted },
             );
         }
         let legend = format!("{} CONFIRM", self.confirm_glyph());
-        let (lw, _) = renderer.measure_text(&legend, 10.0);
+        let lx = hud_layout::right_x(renderer, rect, &legend, 10.0, 14.0);
         renderer.draw_text_raw(
             &legend,
-            rect.x + rect.width - lw - 14.0,
+            lx,
             baseline(rect.y + 6.0, 10.0),
             10.0,
             p.text_muted,
@@ -868,8 +862,6 @@ impl View for ChoiceList {
             let cb2 = cb.clone();
             let pointer_focus = focus;
             let bounds = rect;
-            let body_y = body_y;
-            let row_h = row_h;
             let len = self.choices.len();
             renderer.register_handler(
                 "pointerclick",
@@ -968,12 +960,7 @@ impl QuestTracker {
     }
 
     /// Append an objective with `current` / `target` progress.
-    pub fn objective(
-        mut self,
-        label: impl Into<String>,
-        current: f32,
-        target: f32,
-    ) -> Self {
+    pub fn objective(mut self, label: impl Into<String>, current: f32, target: f32) -> Self {
         self.objectives
             .push(QuestObjective::new(label, current, target));
         self
@@ -995,7 +982,10 @@ impl QuestTracker {
         if self.objectives.is_empty() {
             return 0.0;
         }
-        self.objectives.iter().map(QuestObjective::ratio).sum::<f32>()
+        self.objectives
+            .iter()
+            .map(QuestObjective::ratio)
+            .sum::<f32>()
             / self.objectives.len() as f32
     }
 
@@ -1044,15 +1034,13 @@ impl View for QuestTracker {
             14.0,
             p.text,
         );
-        let tag = if self.is_complete() { "COMPLETE" } else { "ACTIVE" };
-        let (tw, _) = renderer.measure_text(tag, 10.0);
-        renderer.draw_text_raw(
-            tag,
-            rect.x + rect.width - tw - 12.0,
-            baseline(rect.y + 10.0, 10.0),
-            10.0,
-            accent,
-        );
+        let tag = if self.is_complete() {
+            "COMPLETE"
+        } else {
+            "ACTIVE"
+        };
+        let tx = hud_layout::right_x(renderer, rect, tag, 10.0, 12.0);
+        renderer.draw_text_raw(tag, tx, baseline(rect.y + 10.0, 10.0), 10.0, accent);
 
         let start_y = rect.y + 40.0;
         let row_h = ((rect.height - 52.0) / self.objectives.len().max(1) as f32).max(28.0);
@@ -1075,10 +1063,10 @@ impl View for QuestTracker {
                 if done { p.text_muted } else { p.text },
             );
             let counter = obj.counter_text();
-            let (cw, _) = renderer.measure_text(&counter, 10.0);
+            let ctr_x = hud_layout::right_x(renderer, rect, &counter, 10.0, 12.0);
             renderer.draw_text_raw(
                 &counter,
-                rect.x + rect.width - cw - 12.0,
+                ctr_x,
                 baseline(row_y + 3.0, 10.0),
                 10.0,
                 if done { p.health } else { p.text },
