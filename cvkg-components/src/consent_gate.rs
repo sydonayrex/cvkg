@@ -9,6 +9,10 @@ use crate::{RADIUS_MD, RADIUS_XL};
 use cvkg_core::{Never, Rect, Renderer, View};
 use std::sync::Arc;
 
+fn hit(x: f32, y: f32, r: Rect) -> bool {
+    x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
+}
+
 /// A consent request dialog for data usage.
 ///
 /// # When to show:
@@ -153,6 +157,27 @@ impl View for ConsentGate {
             14.0,
             [1.0, 1.0, 1.0, 1.0],
         );
+
+        // Wire equal-prominence consent actions; no implicit consent on render.
+        if self.on_decision.is_some() {
+            let on_decision = self.on_decision.clone();
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |ev| {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
+                        if hit(x, y, reject_rect) {
+                            if let Some(cb) = &on_decision {
+                                cb(false);
+                            }
+                        } else if hit(x, y, accept_rect)
+                            && let Some(cb) = &on_decision
+                        {
+                            cb(true);
+                        }
+                    }
+                }),
+            );
+        }
     }
 }
 
@@ -164,6 +189,10 @@ impl View for ConsentGate {
 #[derive(Clone)]
 pub struct DataTrail {
     pub sources: Vec<TrailSource>,
+    /// Optional provenance-kind filter (e.g. only show documents).
+    pub filter: Option<TrailKind>,
+    /// Invoked with the provenance kind and source name when a row is clicked.
+    pub on_select: Option<Arc<dyn Fn(TrailKind, String) + Send + Sync>>,
 }
 
 #[derive(Debug, Clone)]
@@ -182,6 +211,49 @@ pub enum TrailKind {
     Web,
 }
 
+impl TrailKind {
+    /// Textual provenance label for the filter bar and source rows.
+    pub fn label(&self) -> &'static str {
+        match self {
+            TrailKind::Document => "Document",
+            TrailKind::Message => "Message",
+            TrailKind::File => "File",
+            TrailKind::Database => "Database",
+            TrailKind::Web => "Web",
+        }
+    }
+}
+
+impl DataTrail {
+    /// Construct a provenance trail from source records.
+    pub fn new(sources: Vec<TrailSource>) -> Self {
+        Self {
+            sources,
+            filter: None,
+            on_select: None,
+        }
+    }
+
+    /// Show only sources of the given [`TrailKind`].
+    pub fn filter(mut self, kind: TrailKind) -> Self {
+        self.filter = Some(kind);
+        self
+    }
+
+    /// Register a callback fired with `(kind, name)` when a source row is clicked.
+    pub fn on_select<F: Fn(TrailKind, String) + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_select = Some(Arc::new(f));
+        self
+    }
+
+    /// Visible sources after applying the optional provenance filter.
+    pub fn visible_sources(&self) -> impl Iterator<Item = &TrailSource> {
+        self.sources
+            .iter()
+            .filter(|s| self.filter.is_none_or(|k| s.kind == k))
+    }
+}
+
 impl View for DataTrail {
     type Body = Never;
     fn body(self) -> Self::Body {
@@ -192,23 +264,70 @@ impl View for DataTrail {
         let mut y = rect.y;
         let data_used_text = lingua_tong::t("consentgate.data_used");
         renderer.draw_text_raw(&data_used_text, rect.x, y, 11.0, theme::text_muted());
-        y += 14.0;
+        y += 16.0;
 
-        for source in &self.sources {
-            let icon = match source.kind {
-                TrailKind::Document => "[doc]",
-                TrailKind::Message => "[msg]",
-                TrailKind::File => "[file]",
-                TrailKind::Database => "[db]",
-                TrailKind::Web => "[web]",
-            };
+        // Provenance-kind filter pills (never color-only); wrap inside narrow panes.
+        let mut pill_x = rect.x;
+        let pill_w = 68.0;
+        for kind in [
+            TrailKind::Document,
+            TrailKind::Message,
+            TrailKind::File,
+            TrailKind::Database,
+            TrailKind::Web,
+        ] {
+            if pill_x + pill_w > rect.x + rect.width && pill_x > rect.x {
+                pill_x = rect.x;
+                y += 20.0;
+            }
+            let active = self.filter == Some(kind);
+            let pill = Rect::new(pill_x, y, pill_w, 18.0);
+            renderer.fill_rounded_rect(pill, 4.0, if active { theme::accent() } else { theme::surface_elevated() });
+            renderer.stroke_rounded_rect(pill, 4.0, theme::border(), 1.0);
+            renderer.draw_text_raw(
+                kind.label(),
+                pill.x + 4.0,
+                pill.y + 5.0,
+                9.0,
+                if active { theme::bg() } else { theme::text() },
+            );
+            pill_x += pill_w + 4.0;
+        }
+        y += 20.0;
+
+        let mut rows = Vec::new();
+        for source in self.visible_sources() {
+            let icon = format!("[{}]", source.kind.label().to_lowercase());
             let items_label = lingua_tong::t_with(
                 "consentgate.items_count",
                 &[("count", &source.item_count.to_string())],
             );
             let text = format!("{} {} {}", icon, source.name, items_label);
-            renderer.draw_text_raw(&text, rect.x + 8.0, y, 11.0, theme::text());
-            y += 14.0;
+            let row = Rect::new(rect.x + 4.0, y, (rect.width - 8.0).max(40.0), 18.0);
+            renderer.fill_rounded_rect(row, 3.0, theme::surface_elevated());
+            renderer.stroke_rounded_rect(row, 3.0, theme::border(), 1.0);
+            renderer.draw_text_raw(&text, row.x + 6.0, row.y + 4.0, 11.0, theme::text());
+            rows.push((source.kind, source.name.clone(), row));
+            y += 20.0;
+        }
+
+        if self.on_select.is_some() {
+            let on_select = self.on_select.clone();
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |ev| {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev
+                        && let Some(cb) = &on_select
+                    {
+                        for (kind, name, row) in &rows {
+                            if hit(x, y, *row) {
+                                cb(*kind, name.clone());
+                                return;
+                            }
+                        }
+                    }
+                }),
+            );
         }
     }
 }

@@ -187,6 +187,44 @@ impl StreamHandle {
     pub fn dropped_events(&self) -> usize {
         self.dropped.load(Ordering::SeqCst)
     }
+
+    /// Construct a standalone handle for cooperative cancellation tests and
+    /// app-layer streams that manage their own reader thread.
+    pub fn new_for_test() -> Self {
+        Self {
+            cancel: Arc::new(AtomicBool::new(false)),
+            dropped: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+}
+
+/// Consume a [`StreamEvent`] receiver into a [`crate::token_stream::TokenStream`]
+/// and [`crate::agent_run::RunEventReducer`] until done, error, channel close,
+/// or cooperative cancellation.
+///
+/// Checking `StreamHandle::is_cancelled()` between events lets a UI cancel
+/// button stop delivery deterministically at an event boundary (no thread
+/// kill), and marks the reducer cancelled so downstream views reflect it.
+pub fn pump_stream(
+    rx: mpsc::Receiver<StreamEvent>,
+    tokens: &crate::token_stream::TokenStream,
+    reducer: &mut crate::agent_run::RunEventReducer,
+) {
+    for event in rx {
+        if tokens.is_cancelled() {
+            reducer.mark_cancelled();
+            tokens.finish();
+            break;
+        }
+        if let StreamEvent::Delta { text } = &event {
+            tokens.push_token(text);
+        }
+        reducer.apply(&event);
+        if matches!(event, StreamEvent::Done | StreamEvent::Error(_)) {
+            tokens.finish();
+            break;
+        }
+    }
 }
 
 /// Client configuration for [`stream`].

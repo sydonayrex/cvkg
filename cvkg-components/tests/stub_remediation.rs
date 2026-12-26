@@ -1511,3 +1511,364 @@ fn wave6_async_image_renders_placeholder_ready_and_error_states() {
     assert_legible(&png, 40, 3.0);
     save_review_png("wave6_async_image_error", &png);
 }
+
+// ── Task 35: Agentic workflow panels, callbacks, cancellation & provenance ──
+
+#[test]
+fn wave7_multi_agent_panel_binds_run_state_selects_and_cancels() {
+    use cvkg_components::ai_workflow_builder::{AgentStatus, MultiAgentPanel};
+    use cvkg_components::streaming::StreamEvent;
+
+    let selected = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let cancelled = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let s = selected.clone();
+    let c = cancelled.clone();
+    let panel = MultiAgentPanel::new("Fleet")
+        .state_id(0x3510)
+        .agent("a1", "Researcher", AgentStatus::Running)
+        .progress("a1", 0.4, "scanning docs")
+        .agent("a2", "Writer", AgentStatus::Idle)
+        .on_select(move |id| s.lock().unwrap().push(id))
+        .on_cancel(move |id| c.lock().unwrap().push(id));
+    let mut r = MockRenderer::new();
+    View::render(&panel, &mut r, Rect::new(0.0, 0.0, 360.0, 160.0));
+    r.assert_text_rendered("scanning docs");
+    assert!(r.handler_count("pointerclick") >= 1);
+    r.dispatch(pointer_click(40.0, 55.0));
+    assert_eq!(*selected.lock().unwrap(), vec!["a1".to_string()]);
+    r.dispatch(pointer_click(330.0, 55.0));
+    assert_eq!(*cancelled.lock().unwrap(), vec!["a1".to_string()]);
+
+    let mut panel2 = MultiAgentPanel::new("Fleet").state_id(0x3511);
+    panel2.apply_stream_event(&StreamEvent::Delta { text: "hi".into() });
+    assert_eq!(panel2.run_state, AgentRunState::Streaming);
+    panel2.apply_stream_event(&StreamEvent::Done);
+    assert_eq!(panel2.run_state, AgentRunState::Done);
+
+    let png = render_frame(&panel, 360, 160);
+    assert_legible(&png, 150, 3.0);
+    save_review_png("wave7_multi_agent_panel", &png);
+}
+
+#[test]
+fn wave7_prompt_chain_and_reasoning_trace_are_interactive() {
+    use cvkg_components::ai_workflow_builder::{PromptChainVisualizer, ReasoningTraceInspector};
+    use cvkg_components::streaming::StreamEvent;
+
+    let picked = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let p = picked.clone();
+    let chain = PromptChainVisualizer::new()
+        .state_id(0x3520)
+        .step("s1", "Retrieve")
+        .running("s1", 120)
+        .completed("s1", 42, 180.0)
+        .step("s2", "Synthesize")
+        .on_select(move |id| p.lock().unwrap().push(id));
+    let mut r = MockRenderer::new();
+    View::render(&chain, &mut r, Rect::new(0.0, 0.0, 340.0, 140.0));
+    r.assert_text_rendered("out:42 tok");
+    r.dispatch(pointer_click(40.0, 50.0));
+    assert_eq!(*picked.lock().unwrap(), vec!["s1".to_string()]);
+
+    let mut chain2 = PromptChainVisualizer::new().state_id(0x3521).step("s1", "Run");
+    chain2.apply_stream_event(&StreamEvent::ToolCall {
+        id: "t1".into(),
+        name: "grep".into(),
+        args: serde_json::json!({}),
+    });
+    assert_eq!(chain2.run_state, AgentRunState::ToolRunning);
+
+    let trace = ReasoningTraceInspector::new()
+        .state_id(0x3522)
+        .step("r1", "Compare options", 0.8, "Choose A")
+        .step("r2", "Verify", 0.92, "A holds");
+    let mut r = MockRenderer::new();
+    View::render(&trace, &mut r, Rect::new(0.0, 0.0, 340.0, 180.0));
+    r.assert_text_rendered("r1");
+    assert!(r.handler_count("pointerclick") >= 1);
+    r.dispatch(pointer_click(30.0, 34.0));
+    assert!(!trace.expanded_steps().is_empty());
+
+    let png = render_frame(&chain, 340, 140);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave7_prompt_chain", &png);
+    let png = render_frame(&trace, 340, 180);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave7_reasoning_trace", &png);
+}
+
+#[test]
+fn wave7_token_stream_viewer_and_execution_debugger_bind_and_interact() {
+    use cvkg_components::ai_workflow_builder::{AIExecutionDebugger, TokenStreamViewer};
+    use cvkg_components::streaming::StreamEvent;
+
+    let mut viewer = TokenStreamViewer::new()
+        .state_id(0x3530)
+        .token("hello", cvkg_components::ai_workflow_builder::TokenType::Word);
+    viewer.apply_stream_event(&StreamEvent::Delta { text: " world".into() });
+    assert!(viewer.is_streaming);
+    assert_eq!(viewer.tokens.len(), 3);
+    viewer.apply_stream_event(&StreamEvent::Done);
+    assert!(!viewer.is_streaming);
+
+    let vars = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let v = vars.clone();
+    let dbg = AIExecutionDebugger::new()
+        .state_id(0x3531)
+        .breakpoint("step.retrieve")
+        .current_line("step.synthesize")
+        .variable("tokens", "128")
+        .on_toggle_breakpoint(move |bp| v.lock().unwrap().push(bp))
+        .on_step_over(|| {})
+        .on_continue(|| {});
+    let mut r = MockRenderer::new();
+    View::render(&dbg, &mut r, Rect::new(0.0, 0.0, 340.0, 210.0));
+    r.assert_text_rendered("step.synthesize");
+    r.assert_text_rendered("tokens: 128");
+    r.dispatch(pointer_click(60.0, 80.0));
+    assert_eq!(*vars.lock().unwrap(), vec!["step.retrieve".to_string()]);
+
+    let png = render_frame(&viewer, 340, 80);
+    assert_legible(&png, 80, 3.0);
+    save_review_png("wave7_token_stream_viewer", &png);
+    let png = render_frame(&dbg, 340, 210);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave7_execution_debugger", &png);
+}
+
+#[test]
+fn wave7_agent_workflow_typed_nodes_on_node_graph_editor() {
+    use cvkg_components::ai_workflow_builder::{
+        WorkflowEdge, WorkflowNode, WorkflowNodeType, agent_workflow_graph,
+    };
+
+    let editor = agent_workflow_graph(
+        &[
+            WorkflowNode {
+                id: "in".into(),
+                title: "Prompt".into(),
+                node_type: WorkflowNodeType::Input,
+                position: (40.0, 60.0),
+            },
+            WorkflowNode {
+                id: "ag".into(),
+                title: "Planner".into(),
+                node_type: WorkflowNodeType::Agent,
+                position: (260.0, 60.0),
+            },
+        ],
+        &[WorkflowEdge {
+            from: "in".into(),
+            to: "ag".into(),
+        }],
+    );
+    let mut r = MockRenderer::new();
+    View::render(&editor, &mut r, Rect::new(0.0, 0.0, 520.0, 260.0));
+    r.assert_text_rendered("Planner");
+    let png = render_frame(&editor, 520, 260);
+    assert_legible(&png, 180, 3.0);
+    save_review_png("wave7_agent_workflow_graph", &png);
+}
+
+#[test]
+fn wave7_ai_components_wire_all_documented_callbacks() {
+    use cvkg_components::ai_components::{
+        DainnSkill, DvalinMedia, FenrirNode, FrekiDrawer, GeriSpark, GraniRate, GullinSnip,
+        HeidruMask, SleipnFlow, SkollPulse,
+    };
+    use cvkg_components::primitive::Text;
+    use cvkg_core::layout::SizeProposal;
+
+    let events = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let e = events.clone();
+    let ec = events.clone();
+    let er = events.clone();
+    let rate = GraniRate::new()
+        .state(Some(true))
+        .on_like(move |liked| e.lock().unwrap().push(format!("like:{liked}")))
+        .on_copy({
+            let e = ec.clone();
+            move || e.lock().unwrap().push("copy".into())
+        })
+        .on_regen({
+            let e = er;
+            move || e.lock().unwrap().push("regen".into())
+        });
+    let mut r = MockRenderer::new();
+    View::render(&rate, &mut r, Rect::new(0.0, 0.0, 200.0, 28.0));
+    assert_eq!(r.handler_count("pointerclick"), 1);
+    r.dispatch(pointer_click(15.0, 12.0));
+    r.dispatch(pointer_click(55.0, 12.0));
+    r.dispatch(pointer_click(105.0, 12.0));
+    r.dispatch(pointer_click(155.0, 12.0));
+    assert_eq!(
+        *events.lock().unwrap(),
+        vec!["like:true", "like:false", "copy", "regen"]
+    );
+
+    let toggles = Arc::new(std::sync::Mutex::new(Vec::<bool>::new()));
+    let t = toggles.clone();
+    let skill = DainnSkill::new()
+        .skill("Search", false)
+        .on_toggle(move |enabled| t.lock().unwrap().push(enabled));
+    let mut r = MockRenderer::new();
+    View::render(&skill, &mut r, Rect::new(0.0, 0.0, 300.0, 56.0));
+    r.dispatch(pointer_click(270.0, 26.0));
+    assert_eq!(*toggles.lock().unwrap(), vec![true]);
+
+    let personas = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let p = personas.clone();
+    let mask = HeidruMask::new()
+        .persona("Scribe")
+        .personas(vec!["Scribe".into(), "Analyst".into()])
+        .on_select(move |name| p.lock().unwrap().push(name));
+    let mut r = MockRenderer::new();
+    View::render(&mask, &mut r, Rect::new(0.0, 0.0, 240.0, 48.0));
+    r.dispatch(pointer_click(200.0, 24.0));
+    r.dispatch(pointer_click(100.0, 80.0));
+    assert_eq!(*personas.lock().unwrap(), vec!["Analyst".to_string()]);
+
+    let removed = Arc::new(AtomicUsize::new(0));
+    let rm = removed.clone();
+    let media = DvalinMedia::new()
+        .file("diagram.png", true)
+        .on_remove(move || {
+            rm.fetch_add(1, Ordering::SeqCst);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&media, &mut r, Rect::new(0.0, 0.0, 220.0, 48.0));
+    r.dispatch(pointer_click(205.0, 24.0));
+    assert_eq!(removed.load(Ordering::SeqCst), 1);
+
+    let snip_events = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let se = snip_events.clone();
+    let snip = GullinSnip::new()
+        .info("rust", 12)
+        .on_expand({
+            let se = se.clone();
+            move || se.lock().unwrap().push("expand".into())
+        })
+        .on_remove(move || se.lock().unwrap().push("remove".into()));
+    let mut r = MockRenderer::new();
+    View::render(&snip, &mut r, Rect::new(0.0, 0.0, 300.0, 40.0));
+    r.dispatch(pointer_click(230.0, 20.0));
+    r.dispatch(pointer_click(282.0, 20.0));
+    assert_eq!(*snip_events.lock().unwrap(), vec!["expand", "remove"]);
+
+    let clicked = Arc::new(AtomicUsize::new(0));
+    let cl = clicked.clone();
+    let node = FenrirNode::new().info("Agent", 1).on_click(move || {
+        cl.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&node, &mut r, Rect::new(0.0, 0.0, 300.0, 48.0));
+    r.assert_text_rendered("running");
+    r.dispatch(pointer_click(100.0, 24.0));
+    assert_eq!(clicked.load(Ordering::SeqCst), 1);
+
+    let pulse = SkollPulse::new().run_state(AgentRunState::Streaming);
+    assert!(pulse.aria_properties().is_some());
+    let mut r = MockRenderer::new();
+    View::render(&pulse, &mut r, Rect::new(0.0, 0.0, 16.0, 16.0));
+
+    let flow_picks = Arc::new(std::sync::Mutex::new(Vec::<usize>::new()));
+    let fp = flow_picks.clone();
+    let flow = SleipnFlow::new()
+        .node(Text::new("Step 1"))
+        .node(Text::new("Step 2"))
+        .node(Text::new("Step 3"))
+        .on_select(move |i| fp.lock().unwrap().push(i));
+    let mut r = MockRenderer::new();
+    View::render(&flow, &mut r, Rect::new(0.0, 0.0, 300.0, 140.0));
+    let size = flow.intrinsic_size(&mut r, SizeProposal::width(300.0));
+    assert!(size.height > 60.0);
+    r.dispatch(pointer_click(40.0, 10.0));
+    assert_eq!(*flow_picks.lock().unwrap(), vec![0]);
+
+    let closed = Arc::new(AtomicUsize::new(0));
+    let cd = closed.clone();
+    let drawer = FrekiDrawer::new()
+        .state(true)
+        .title("Inspector")
+        .content(Text::new("Details"))
+        .on_close(move || {
+            cd.fetch_add(1, Ordering::SeqCst);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&drawer, &mut r, Rect::new(0.0, 0.0, 320.0, 200.0));
+    r.dispatch(pointer_click(296.0, 24.0));
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+
+    let spark = GeriSpark::new().run_state(AgentRunState::Thinking);
+    let mut r = MockRenderer::new();
+    View::render(&spark, &mut r, Rect::new(0.0, 0.0, 40.0, 40.0));
+    assert!(r.handler_count("pointerclick") == 0);
+}
+
+#[test]
+fn wave7_stream_handle_cooperatively_cancels_token_stream() {
+    use cvkg_components::streaming::{StreamEvent, StreamHandle, pump_stream};
+    use cvkg_components::token_stream::TokenStream;
+
+    let (tx, rx) = std::sync::mpsc::channel::<StreamEvent>();
+    let handle = StreamHandle::new_for_test();
+    let tokens = TokenStream::new("");
+    tokens.bind_handle(handle.clone());
+    tx.send(StreamEvent::Delta { text: "abc".into() }).unwrap();
+    drop(tx);
+    let mut reducer = cvkg_components::agent_run::RunEventReducer::default();
+    pump_stream(rx, &tokens, &mut reducer);
+    assert_eq!(tokens.snapshot(), "abc");
+    assert_eq!(reducer.state(), AgentRunState::Streaming);
+
+    let (tx2, rx2) = std::sync::mpsc::channel::<StreamEvent>();
+    let tokens2 = TokenStream::new("");
+    tokens2.bind_handle(handle.clone());
+    handle.cancel();
+    tx2.send(StreamEvent::Delta { text: "ignored".into() }).unwrap();
+    drop(tx2);
+    pump_stream(rx2, &tokens2, &mut reducer);
+    assert!(tokens2.is_cancelled());
+    assert!(tokens2.snapshot().is_empty());
+    assert_eq!(reducer.state(), AgentRunState::Cancelled);
+}
+
+#[test]
+fn wave7_consent_gate_and_data_trail_provenance_ui() {
+    use cvkg_components::consent_gate::{ConsentGate, DataTrail, TrailKind, TrailSource};
+
+    let decisions = Arc::new(std::sync::Mutex::new(Vec::<bool>::new()));
+    let d = decisions.clone();
+    let gate = ConsentGate::new("chat history", "context").on_decision(move |ok| {
+        d.lock().unwrap().push(ok);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&gate, &mut r, Rect::new(0.0, 0.0, 420.0, 260.0));
+    assert_eq!(r.handler_count("pointerclick"), 1);
+    r.dispatch(pointer_click(55.0, 225.0));
+    r.dispatch(pointer_click(320.0, 225.0));
+    assert_eq!(*decisions.lock().unwrap(), vec![false, true]);
+
+    let selected = Arc::new(std::sync::Mutex::new(Vec::<(TrailKind, String)>::new()));
+    let s = selected.clone();
+    let trail = DataTrail::new(vec![
+        TrailSource { name: "notes.md".into(), item_count: 3, kind: TrailKind::Document },
+        TrailSource { name: "messages".into(), item_count: 7, kind: TrailKind::Message },
+    ])
+    .filter(TrailKind::Document)
+    .on_select(move |kind, name| s.lock().unwrap().push((kind, name)));
+    let mut r = MockRenderer::new();
+    View::render(&trail, &mut r, Rect::new(0.0, 0.0, 320.0, 140.0));
+    r.assert_text_rendered("notes.md");
+    assert!(r.handler_count("pointerclick") >= 1);
+    r.dispatch(pointer_click(40.0, 65.0));
+    assert_eq!(selected.lock().unwrap().len(), 1);
+    assert_eq!(selected.lock().unwrap()[0].1, "notes.md");
+
+    let png = render_frame(&gate, 420, 260);
+    assert_legible(&png, 200, 3.0);
+    save_review_png("wave7_consent_gate", &png);
+    let png = render_frame(&trail, 320, 140);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("wave7_data_trail", &png);
+}

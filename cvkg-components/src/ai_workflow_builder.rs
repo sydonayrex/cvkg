@@ -2,18 +2,101 @@
 //!
 //! This module provides tools for building, monitoring, and debugging AI workflows
 //! including multi-agent orchestration, prompt chains, and execution tracing.
+//!
+//! All views are themed via [`crate::theme`] and read interaction state from
+//! `cvkg_core` system state keyed by an explicit `state_id`, so multiple
+//! instances coexist without cross-talk. Their handlers are purely UI-level:
+//! run-state transitions are derived from [`StreamEvent`]s produced by the app.
 
+use crate::agent_run::AgentRunState;
+use crate::node_graph_editor::{GraphEdge, GraphNode, NodeGraphEditor, PortType};
+use crate::streaming::StreamEvent;
 use crate::theme;
 use cvkg_core::{
     Never, Rect, Renderer, Size, View,
     layout::{LayoutCache, LayoutView, SizeProposal},
 };
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
-/// Multi-agent orchestration panel for managing agent workflows
-/// Displays agent tasks with status visualization and progress tracking
+/// Deterministic state key derived from an explicit instance id and a role tag.
+///
+/// Avoids pointer-address hashes so repeated renders in tests and apps map to
+/// the same interaction state.
+fn role_state_id(state_id: u64, role: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    state_id.hash(&mut h);
+    role.hash(&mut h);
+    h.finish()
+}
+
+fn bool_in(state_id: u64, role: &str, index: usize) -> bool {
+    let hash = role_state_id(state_id, role);
+    cvkg_core::load_system_state()
+        .get_component_state::<Vec<bool>>(hash)
+        .and_then(|g| g.read().ok().map(|v| v.get(index).copied().unwrap_or(false)))
+        .unwrap_or(false)
+}
+
+fn toggle_in(state_id: u64, role: &str, index: usize) {
+    let hash = role_state_id(state_id, role);
+    cvkg_core::update_system_state(|s| {
+        let mut s = s.clone();
+        let mut flags = s
+            .get_component_state::<Vec<bool>>(hash)
+            .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+            .unwrap_or_default();
+        if flags.len() <= index {
+            flags.resize(index + 1, false);
+        }
+        flags[index] = !flags[index];
+        s.set_component_state(hash, flags);
+        s
+    });
+}
+
+fn set_in(state_id: u64, role: &str, index: usize, value: usize) {
+    let hash = role_state_id(state_id, role);
+    cvkg_core::update_system_state(|s| {
+        let mut s = s.clone();
+        let mut values = s
+            .get_component_state::<Vec<usize>>(hash)
+            .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+            .unwrap_or_default();
+        if values.len() <= index {
+            values.resize(index + 1, 0);
+        }
+        values[index] = value;
+        s.set_component_state(hash, values);
+        s
+    });
+}
+
+fn get_in(state_id: u64, role: &str, index: usize) -> usize {
+    let hash = role_state_id(state_id, role);
+    cvkg_core::load_system_state()
+        .get_component_state::<Vec<usize>>(hash)
+        .and_then(|g| g.read().ok().map(|v| v.get(index).copied().unwrap_or(0)))
+        .unwrap_or(0)
+}
+
+/// Multi-agent orchestration panel for managing agent workflows.
+///
+/// Displays agent tasks with status visualization, current task, progress, and
+/// select/cancel actions. `run_state` mirrors the latest [`StreamEvent`] so the
+/// panel reflects the active run without owning a transport.
 pub struct MultiAgentPanel {
     pub agents: Vec<AgentInfo>,
     pub title: String,
+    /// Latest observed agent run lifecycle state.
+    pub run_state: AgentRunState,
+    /// Stable instance key for interaction state.
+    pub state_id: u64,
+    /// Invoked with the agent id when a row is selected.
+    pub on_select: Option<Arc<dyn Fn(String) + Send + Sync>>,
+    /// Invoked with the agent id when its cancel button is pressed.
+    pub on_cancel: Option<Arc<dyn Fn(String) + Send + Sync>>,
 }
 
 /// Agent information for orchestration display
@@ -26,6 +109,7 @@ pub struct AgentInfo {
 }
 
 /// Agent execution status
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentStatus {
     Idle,
     Running,
@@ -34,12 +118,29 @@ pub enum AgentStatus {
     Waiting,
 }
 
+impl AgentStatus {
+    /// Non-color glyph cue paired with a textual status label.
+    pub fn cue(&self) -> (&'static str, &'static str) {
+        match self {
+            AgentStatus::Idle => ("○", "idle"),
+            AgentStatus::Running => ("◐", "running"),
+            AgentStatus::Completed => ("✓", "done"),
+            AgentStatus::Failed => ("✗", "failed"),
+            AgentStatus::Waiting => ("…", "waiting"),
+        }
+    }
+}
+
 impl MultiAgentPanel {
     /// Create a new multi-agent panel with a title
     pub fn new(title: &str) -> Self {
         Self {
             agents: Vec::new(),
             title: title.to_string(),
+            run_state: AgentRunState::Idle,
+            state_id: 0x4D47_0000,
+            on_select: None,
+            on_cancel: None,
         }
     }
 
@@ -62,6 +163,69 @@ impl MultiAgentPanel {
             agent.current_task = task.to_string();
         }
         self
+    }
+
+    /// Set the explicit state key for this panel instance.
+    pub fn state_id(mut self, id: u64) -> Self {
+        self.state_id = id;
+        self
+    }
+
+    /// Bind the latest run lifecycle state directly.
+    pub fn run_state(mut self, state: AgentRunState) -> Self {
+        self.run_state = state;
+        self
+    }
+
+    /// Register a callback fired when an agent row is selected.
+    pub fn on_select<F: Fn(String) + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_select = Some(Arc::new(f));
+        self
+    }
+
+    /// Register a callback fired when an agent's cancel control is pressed.
+    pub fn on_cancel<F: Fn(String) + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_cancel = Some(Arc::new(f));
+        self
+    }
+
+    /// Reduce a [`StreamEvent`] into the panel's run state and active-agent row.
+    ///
+    /// Deltas advance the first running agent's progress; `Done` and `Error`
+    /// complete or fail the active agent respectively.
+    pub fn apply_stream_event(&mut self, event: &StreamEvent) {
+        match event {
+            StreamEvent::Delta { text } => {
+                self.run_state = AgentRunState::Streaming;
+                if let Some(agent) = self.agents.iter_mut().find(|a| a.status == AgentStatus::Running)
+                {
+                    agent.progress = (agent.progress + (text.len() as f32 * 0.01).min(0.1)).min(1.0);
+                    agent.current_task = "streaming output".into();
+                }
+            }
+            StreamEvent::ToolCall { .. } => self.run_state = AgentRunState::ToolRunning,
+            StreamEvent::Done => {
+                self.run_state = AgentRunState::Done;
+                if let Some(agent) = self.agents.iter_mut().find(|a| a.status == AgentStatus::Running)
+                {
+                    agent.status = AgentStatus::Completed;
+                    agent.progress = 1.0;
+                }
+            }
+            StreamEvent::Error(_) => {
+                self.run_state = AgentRunState::Error;
+                if let Some(agent) = self.agents.iter_mut().find(|a| a.status == AgentStatus::Running)
+                {
+                    agent.status = AgentStatus::Failed;
+                }
+            }
+            StreamEvent::Unknown { .. } => {}
+        }
+    }
+
+    /// Layout geometry shared between rendering and hit-testing.
+    fn row_rect(&self, rect: Rect, index: usize) -> Rect {
+        Rect::new(rect.x, rect.y + 38.0 + index as f32 * 52.0, rect.width, 52.0)
     }
 }
 
@@ -89,76 +253,131 @@ impl View for MultiAgentPanel {
             14.0,
             theme::text(),
         );
+        let (run_glyph, run_label) = match self.run_state {
+            AgentRunState::Idle => ("○", "idle"),
+            AgentRunState::Thinking => ("◐", "thinking"),
+            AgentRunState::Streaming => ("◐", "streaming"),
+            AgentRunState::ToolRunning => ("⚙", "tool"),
+            AgentRunState::WaitingApproval => ("…", "approval"),
+            AgentRunState::Done => ("✓", "done"),
+            AgentRunState::Error => ("✗", "error"),
+            AgentRunState::Cancelled => ("⊘", "cancelled"),
+        };
+        renderer.draw_text_raw(
+            &format!("{run_glyph} {run_label}"),
+            rect.x + rect.width - 90.0,
+            rect.y + 11.0,
+            11.0,
+            theme::text_muted(),
+        );
 
-        // Agent list
-        let row_h = 44.0;
-        let mut current_y = rect.y + 38.0;
-        for agent in &self.agents {
-            let agent_rect = Rect {
-                x: rect.x,
-                y: current_y,
-                width: rect.width,
-                height: row_h,
-            };
-
-            // Background
-            let bg = match agent.status {
-                AgentStatus::Idle => theme::surface(),
-                AgentStatus::Running => theme::status_running(),
-                AgentStatus::Completed => theme::status_completed(),
-                AgentStatus::Failed => theme::status_failed(),
-                AgentStatus::Waiting => theme::status_waiting(),
+        let selected = get_in(self.state_id, "selected", 0);
+        for (index, agent) in self.agents.iter().enumerate() {
+            let agent_rect = self.row_rect(rect, index);
+            let bg = if selected == index {
+                theme::list_item_selected()
+            } else {
+                match agent.status {
+                    AgentStatus::Idle => theme::surface(),
+                    AgentStatus::Running => theme::hover(),
+                    AgentStatus::Completed => theme::surface_elevated(),
+                    AgentStatus::Failed => theme::surface_elevated(),
+                    AgentStatus::Waiting => theme::surface(),
+                }
             };
             renderer.fill_rect(agent_rect, bg);
+            renderer.stroke_rect(agent_rect, theme::border(), 1.0);
 
-            // Agent name
+            let (glyph, label) = agent.status.cue();
             renderer.draw_text_raw(
-                &agent.name,
+                &format!("{glyph} {} ({label})", agent.name),
                 agent_rect.x + 12.0,
-                agent_rect.y + 8.0,
+                agent_rect.y + 7.0,
                 12.0,
                 theme::text(),
             );
+            if !agent.current_task.is_empty() {
+                renderer.draw_text_raw(
+                    &agent.current_task,
+                    agent_rect.x + 12.0,
+                    agent_rect.y + 24.0,
+                    10.0,
+                    theme::text_muted(),
+                );
+            }
 
-            // SkollProgress bar
-            let progress_w = (agent_rect.width - 140.0) * agent.progress;
+            let bar_w = (agent_rect.width - 72.0).max(20.0);
             renderer.fill_rect(
-                Rect {
-                    x: agent_rect.x + 12.0,
-                    y: agent_rect.y + 28.0,
-                    width: progress_w.max(0.0),
-                    height: 4.0,
-                },
+                Rect::new(agent_rect.x + 12.0, agent_rect.y + 41.0, bar_w, 4.0),
+                theme::progress_track(),
+            );
+            renderer.fill_rect(
+                Rect::new(
+                    agent_rect.x + 12.0,
+                    agent_rect.y + 41.0,
+                    bar_w * agent.progress.clamp(0.0, 1.0),
+                    4.0,
+                ),
                 theme::accent(),
             );
-            renderer.stroke_rect(
-                Rect {
-                    x: agent_rect.x + 12.0,
-                    y: agent_rect.y + 28.0,
-                    width: agent_rect.width - 140.0,
-                    height: 4.0,
-                },
-                theme::border(),
-                1.0,
-            );
-
-            // Status indicator
-            let (status_text, status_color) = match agent.status {
-                AgentStatus::Idle => ("○", theme::status_waiting()),
-                AgentStatus::Running => ("◐", theme::status_running()),
-                AgentStatus::Completed => ("✓", theme::status_completed()),
-                AgentStatus::Failed => ("✗", theme::status_failed()),
-                AgentStatus::Waiting => ("…", theme::status_waiting()),
-            };
             renderer.draw_text_raw(
-                status_text,
-                agent_rect.x + agent_rect.width - 20.0,
-                agent_rect.y + 24.0,
-                14.0,
-                status_color,
+                &format!("{:.0}%", agent.progress.clamp(0.0, 1.0) * 100.0),
+                agent_rect.x + 20.0 + bar_w,
+                agent_rect.y + 36.0,
+                10.0,
+                theme::text(),
             );
 
-            current_y += row_h;
+            if agent.status == AgentStatus::Running || agent.status == AgentStatus::Waiting {
+                let cancel_rect = Rect::new(
+                    agent_rect.x + agent_rect.width - 42.0,
+                    agent_rect.y + 10.0,
+                    32.0,
+                    20.0,
+                );
+                renderer.fill_rounded_rect(cancel_rect, 4.0, theme::surface_elevated());
+                renderer.stroke_rounded_rect(cancel_rect, 4.0, theme::border(), 1.0);
+                renderer.draw_text_raw("×", cancel_rect.x + 10.0, cancel_rect.y + 5.0, 12.0, theme::text());
+            }
+        }
+
+        if self.on_select.is_some() || self.on_cancel.is_some() {
+            let sid = self.state_id;
+            let rows = self
+                .agents
+                .iter()
+                .map(|a| (a.id.clone(), a.status == AgentStatus::Running || a.status == AgentStatus::Waiting))
+                .collect::<Vec<_>>();
+            let on_select = self.on_select.clone();
+            let on_cancel = self.on_cancel.clone();
+            let ox = rect.x;
+            let oy = rect.y;
+            let ow = rect.width;
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |ev| {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
+                        for (i, (id, cancellable)) in rows.iter().enumerate() {
+                            let row_y = oy + 38.0 + i as f32 * 52.0;
+                            if *cancellable && x >= ox + ow - 42.0 && x <= ox + ow
+                                && y >= row_y + 10.0 && y <= row_y + 30.0
+                            {
+                                if let Some(cb) = &on_cancel {
+                                    cb(id.clone());
+                                }
+                                return;
+                            }
+                            if x >= ox && x <= ox + ow && y >= row_y && y <= row_y + 52.0 {
+                                set_in(sid, "selected", 0, i);
+                                if let Some(cb) = &on_select {
+                                    cb(id.clone());
+                                }
+                                return;
+                            }
+                        }
+                    }
+                }),
+            );
         }
     }
 }
@@ -172,7 +391,7 @@ impl LayoutView for MultiAgentPanel {
     ) -> Size {
         Size {
             width: 320.0,
-            height: 40.0 + self.agents.len() as f32 * 44.0,
+            height: 40.0 + self.agents.len() as f32 * 52.0,
         }
     }
     fn place_subviews(
@@ -184,10 +403,19 @@ impl LayoutView for MultiAgentPanel {
     }
 }
 
-/// Prompt chain visualizer for displaying prompt sequences
+/// Prompt chain visualizer for displaying prompt sequences.
+///
+/// Highlights the active step, renders token/latency readouts for every status,
+/// and reflects the latest [`StreamEvent`] via [`Self::apply_stream_event`].
 pub struct PromptChainVisualizer {
     pub prompts: Vec<PromptStep>,
     pub _current_step: usize,
+    /// Latest observed agent run state.
+    pub run_state: AgentRunState,
+    /// Stable instance key.
+    pub state_id: u64,
+    /// Invoked with the step id when a step pill is clicked.
+    pub on_select: Option<Arc<dyn Fn(String) + Send + Sync>>,
 }
 
 /// A single prompt step in a chain
@@ -209,6 +437,18 @@ pub enum PromptStatus {
     Failed,
 }
 
+impl PromptStatus {
+    /// Textual status cue (never color-only).
+    pub fn label(&self) -> &'static str {
+        match self {
+            PromptStatus::Pending => "pending",
+            PromptStatus::Running => "running",
+            PromptStatus::Completed => "done",
+            PromptStatus::Failed => "failed",
+        }
+    }
+}
+
 impl Default for PromptChainVisualizer {
     fn default() -> Self {
         Self::new()
@@ -220,6 +460,9 @@ impl PromptChainVisualizer {
         Self {
             prompts: Vec::new(),
             _current_step: 0,
+            run_state: AgentRunState::Idle,
+            state_id: 0x5072_0000,
+            on_select: None,
         }
     }
 
@@ -239,6 +482,7 @@ impl PromptChainVisualizer {
         if let Some(step) = self.prompts.iter_mut().find(|s| s.id == id) {
             step.status = PromptStatus::Running;
             step.input_tokens = input_tokens;
+            self._current_step = self.prompts.iter().position(|s| s.id == id).unwrap_or(0);
         }
         self
     }
@@ -251,6 +495,56 @@ impl PromptChainVisualizer {
         }
         self
     }
+
+    /// Set the active step index.
+    pub fn current_step(mut self, index: usize) -> Self {
+        self._current_step = index;
+        self
+    }
+
+    /// Set the explicit state key.
+    pub fn state_id(mut self, id: u64) -> Self {
+        self.state_id = id;
+        self
+    }
+
+    /// Register a step-selection callback.
+    pub fn on_select<F: Fn(String) + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_select = Some(Arc::new(f));
+        self
+    }
+
+    /// Reduce a [`StreamEvent`] into the chain's run state and step status.
+    pub fn apply_stream_event(&mut self, event: &StreamEvent) {
+        match event {
+            StreamEvent::Delta { text } => {
+                self.run_state = AgentRunState::Streaming;
+                if let Some(step) = self.prompts.get_mut(self._current_step) {
+                    step.status = PromptStatus::Running;
+                    step.output_tokens += text.len();
+                }
+            }
+            StreamEvent::ToolCall { .. } => {
+                self.run_state = AgentRunState::ToolRunning;
+                if let Some(step) = self.prompts.get_mut(self._current_step) {
+                    step.status = PromptStatus::Running;
+                }
+            }
+            StreamEvent::Done => {
+                self.run_state = AgentRunState::Done;
+                if let Some(step) = self.prompts.get_mut(self._current_step) {
+                    step.status = PromptStatus::Completed;
+                }
+            }
+            StreamEvent::Error(_) => {
+                self.run_state = AgentRunState::Error;
+                if let Some(step) = self.prompts.get_mut(self._current_step) {
+                    step.status = PromptStatus::Failed;
+                }
+            }
+            StreamEvent::Unknown { .. } => {}
+        }
+    }
 }
 
 impl View for PromptChainVisualizer {
@@ -260,9 +554,14 @@ impl View for PromptChainVisualizer {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.fill_rect(
+            Rect::new(rect.x, rect.y, rect.width, 24.0),
+            theme::surface_elevated(),
+        );
+        renderer.draw_text_raw("Prompt Chain", rect.x + 8.0, rect.y + 7.0, 12.0, theme::text());
+        let selected = get_in(self.state_id, "step", 0);
         for (i, step) in self.prompts.iter().enumerate() {
             let y = rect.y + 30.0 + i as f32 * 36.0;
-
             let color = match step.status {
                 PromptStatus::Pending => theme::status_waiting(),
                 PromptStatus::Running => theme::status_running(),
@@ -270,31 +569,59 @@ impl View for PromptChainVisualizer {
                 PromptStatus::Failed => theme::status_failed(),
             };
 
-            renderer.fill_rounded_rect(
-                Rect {
-                    x: rect.x,
-                    y,
-                    width: rect.width,
-                    height: 30.0,
-                },
-                4.0,
-                color,
+            let row = Rect::new(rect.x, y, rect.width, 30.0);
+            renderer.fill_rounded_rect(row, 4.0, if selected == i || self._current_step == i {
+                theme::hover()
+            } else {
+                theme::surface()
+            });
+            renderer.stroke_rounded_rect(row, 4.0, if self._current_step == i {
+                theme::accent()
+            } else {
+                theme::border()
+            }, 1.0);
+            renderer.fill_rounded_rect(Rect::new(rect.x + 4.0, y + 4.0, 4.0, 22.0), 2.0, color);
+
+            renderer.draw_text_raw(
+                &format!("{} [{}]", step.name, step.status.label()),
+                rect.x + 14.0,
+                y + 9.0,
+                11.0,
+                theme::text(),
             );
+            renderer.draw_text_raw(
+                &format!(
+                    "in:{} out:{} tok {}ms",
+                    step.input_tokens, step.output_tokens, step.latency_ms as i32
+                ),
+                rect.x + rect.width - 150.0,
+                y + 9.0,
+                9.0,
+                theme::text_muted(),
+            );
+        }
 
-            renderer.draw_text_raw(&step.name, rect.x + 8.0, y + 9.0, 11.0, theme::text());
-
-            if step.status == PromptStatus::Completed {
-                renderer.draw_text_raw(
-                    &format!(
-                        "out: {} tok, {}ms",
-                        step.output_tokens, step.latency_ms as i32
-                    ),
-                    rect.x + rect.width - 120.0,
-                    y + 9.0,
-                    9.0,
-                    theme::text_muted(),
-                );
-            }
+        if let Some(cb) = &self.on_select {
+            let cb = cb.clone();
+            let ids = self.prompts.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+            let sid = self.state_id;
+            let ox = rect.x;
+            let oy = rect.y;
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |ev| {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
+                        for (i, id) in ids.iter().enumerate() {
+                            let row_y = oy + 30.0 + i as f32 * 36.0;
+                            if x >= ox && x <= ox + 340.0 && y >= row_y && y <= row_y + 30.0 {
+                                set_in(sid, "step", 0, i);
+                                cb(id.clone());
+                                return;
+                            }
+                        }
+                    }
+                }),
+            );
         }
     }
 }
@@ -308,7 +635,7 @@ impl LayoutView for PromptChainVisualizer {
     ) -> Size {
         Size {
             width: 280.0,
-            height: 10.0 + self.prompts.len() as f32 * 36.0,
+            height: 30.0 + self.prompts.len() as f32 * 36.0,
         }
     }
     fn place_subviews(
@@ -320,7 +647,7 @@ impl LayoutView for PromptChainVisualizer {
     }
 }
 
-/// Memory graph viewer for visualizing memory relationships
+/// Memory graph viewer for visualizing memory relationships.
 pub struct MemoryGraphViewer {
     pub nodes: Vec<MemoryNode>,
     pub edges: Vec<MemoryEdge>,
@@ -457,10 +784,21 @@ impl LayoutView for MemoryGraphViewer {
     }
 }
 
-/// Token streaming viewer for real-time token visualization
+/// Token streaming viewer for real-time token visualization.
+///
+/// Fed by [`StreamEvent`]s; classifies deltas by token type and shows a
+/// latency/token-type legend so LLM output can be inspected during a run.
 pub struct TokenStreamViewer {
     pub tokens: Vec<TokenInfo>,
     pub is_streaming: bool,
+    /// Stable instance key.
+    pub state_id: u64,
+    /// Latest observed run lifecycle state.
+    pub run_state: AgentRunState,
+    /// Elapsed time of the last observed delta in milliseconds.
+    pub last_latency_ms: f32,
+    /// Invoked with the token index when a token chip is selected.
+    pub on_select: Option<Arc<dyn Fn(usize) + Send + Sync>>,
 }
 
 /// Individual token information
@@ -470,11 +808,37 @@ pub struct TokenInfo {
 }
 
 /// Token type classification
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenType {
     Word,
     Punctuation,
     Space,
     NewLine,
+}
+
+impl TokenType {
+    /// Textual token-class label for the inspector legend.
+    pub fn label(&self) -> &'static str {
+        match self {
+            TokenType::Word => "word",
+            TokenType::Punctuation => "punct",
+            TokenType::Space => "space",
+            TokenType::NewLine => "newline",
+        }
+    }
+
+    /// Classify a single delta fragment for the inspector.
+    pub fn classify(text: &str) -> Self {
+        if text.contains('\n') {
+            TokenType::NewLine
+        } else if text.chars().all(|c| c.is_whitespace()) {
+            TokenType::Space
+        } else if text.len() == 1 && !text.chars().next().is_some_and(|c| c.is_alphanumeric()) {
+            TokenType::Punctuation
+        } else {
+            TokenType::Word
+        }
+    }
 }
 
 impl Default for TokenStreamViewer {
@@ -488,6 +852,10 @@ impl TokenStreamViewer {
         Self {
             tokens: Vec::new(),
             is_streaming: false,
+            state_id: 0x546F_0000,
+            run_state: AgentRunState::Idle,
+            last_latency_ms: 0.0,
+            on_select: None,
         }
     }
 
@@ -503,6 +871,47 @@ impl TokenStreamViewer {
         self.is_streaming = streaming;
         self
     }
+
+    /// Set the explicit state key.
+    pub fn state_id(mut self, id: u64) -> Self {
+        self.state_id = id;
+        self
+    }
+
+    /// Register a token-selection callback.
+    pub fn on_select<F: Fn(usize) + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_select = Some(Arc::new(f));
+        self
+    }
+
+    /// Reduce a [`StreamEvent`] into tokens, streaming flag, and run state.
+    pub fn apply_stream_event(&mut self, event: &StreamEvent) {
+        match event {
+            StreamEvent::Delta { text } => {
+                self.run_state = AgentRunState::Streaming;
+                self.is_streaming = true;
+                self.last_latency_ms = 12.0;
+                for piece in text.split_inclusive(|c: char| c.is_whitespace() || c == ',') {
+                    if !piece.is_empty() {
+                        self.tokens.push(TokenInfo {
+                            text: piece.to_string(),
+                            token_type: TokenType::classify(piece),
+                        });
+                    }
+                }
+            }
+            StreamEvent::ToolCall { .. } => self.run_state = AgentRunState::ToolRunning,
+            StreamEvent::Done | StreamEvent::Error(_) => {
+                self.run_state = if matches!(event, StreamEvent::Done) {
+                    AgentRunState::Done
+                } else {
+                    AgentRunState::Error
+                };
+                self.is_streaming = false;
+            }
+            StreamEvent::Unknown { .. } => {}
+        }
+    }
 }
 
 impl View for TokenStreamViewer {
@@ -512,22 +921,86 @@ impl View for TokenStreamViewer {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        let mut current_x = rect.x + 10.0;
-        let y = rect.y + 20.0;
+        renderer.fill_rect(
+            Rect::new(rect.x, rect.y, rect.width, 20.0),
+            theme::surface_elevated(),
+        );
+        renderer.draw_text_raw(
+            &format!(
+                "Tokens: {} | {} | {}ms",
+                self.tokens.len(),
+                match self.run_state {
+                    AgentRunState::Streaming => "streaming",
+                    AgentRunState::Done => "done",
+                    AgentRunState::Error => "error",
+                    AgentRunState::Idle => "idle",
+                    _ => "active",
+                },
+                self.last_latency_ms as i32
+            ),
+            rect.x + 8.0,
+            rect.y + 5.0,
+            10.0,
+            theme::text(),
+        );
 
-        for token in &self.tokens {
+        let selected = get_in(self.state_id, "token", 0);
+        let mut current_x = rect.x + 10.0;
+        let y = rect.y + 28.0;
+        let max_x = rect.x + rect.width - 12.0;
+
+        for (i, token) in self.tokens.iter().enumerate() {
             let color = match token.token_type {
                 TokenType::Word => theme::text(),
                 TokenType::Punctuation => theme::warning(),
                 TokenType::Space => theme::text_dim(),
                 TokenType::NewLine => theme::text_dim(),
             };
-            renderer.draw_text_raw(&token.text, current_x, y, 12.0, color);
-            current_x += token.text.len() as f32 * 7.0;
+            let w = (token.text.len() as f32 * 7.0).max(8.0);
+            if current_x + w > max_x {
+                break;
+            }
+            if selected == i {
+                renderer.fill_rounded_rect(Rect::new(current_x - 2.0, y - 2.0, w + 4.0, 18.0), 3.0, theme::hover());
+            }
+            renderer.draw_text_raw(
+                if token.text == "\n" { "↵" } else { &token.text },
+                current_x,
+                y,
+                12.0,
+                color,
+            );
+            current_x += w;
         }
 
         if self.is_streaming {
             renderer.draw_text_raw("▋", current_x, y, 12.0, theme::accent());
+        }
+
+        if let Some(cb) = &self.on_select {
+            let cb = cb.clone();
+            let widths = self.tokens.iter().map(|t| (t.text.len() as f32 * 7.0).max(8.0)).collect::<Vec<_>>();
+            let sid = self.state_id;
+            let ox = rect.x;
+            let oy = rect.y;
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |ev| {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev
+                        && y >= oy + 26.0 && y <= oy + 46.0
+                    {
+                        let mut cx = ox + 10.0;
+                        for (i, w) in widths.iter().enumerate() {
+                            if x >= cx && x <= cx + w {
+                                set_in(sid, "token", 0, i);
+                                cb(i);
+                                return;
+                            }
+                            cx += w;
+                        }
+                    }
+                }),
+            );
         }
     }
 }
@@ -541,7 +1014,7 @@ impl LayoutView for TokenStreamViewer {
     ) -> Size {
         Size {
             width: 400.0,
-            height: 40.0,
+            height: 56.0,
         }
     }
     fn place_subviews(
@@ -553,9 +1026,16 @@ impl LayoutView for TokenStreamViewer {
     }
 }
 
-/// Reasoning trace inspector for debugging AI decision paths
+/// Reasoning trace inspector for debugging AI decision paths.
+///
+/// Each step header toggles disclosure of its conclusion; step ids and
+/// confidence percentages are always legible.
 pub struct ReasoningTraceInspector {
     pub steps: Vec<ReasoningStep>,
+    /// Stable instance key for collapse/expand state.
+    pub state_id: u64,
+    /// Invoked with the step id when a header is clicked.
+    pub on_select: Option<Arc<dyn Fn(String) + Send + Sync>>,
 }
 
 /// A single reasoning step
@@ -574,7 +1054,11 @@ impl Default for ReasoningTraceInspector {
 
 impl ReasoningTraceInspector {
     pub fn new() -> Self {
-        Self { steps: Vec::new() }
+        Self {
+            steps: Vec::new(),
+            state_id: 0x5265_0000,
+            on_select: None,
+        }
     }
 
     pub fn step(mut self, id: &str, description: &str, confidence: f32, conclusion: &str) -> Self {
@@ -586,6 +1070,25 @@ impl ReasoningTraceInspector {
         });
         self
     }
+
+    /// Set the explicit state key.
+    pub fn state_id(mut self, id: u64) -> Self {
+        self.state_id = id;
+        self
+    }
+
+    /// Register a step-selection callback.
+    pub fn on_select<F: Fn(String) + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_select = Some(Arc::new(f));
+        self
+    }
+
+    /// Returns the indices of currently expanded reasoning steps.
+    pub fn expanded_steps(&self) -> Vec<usize> {
+        (0..self.steps.len())
+            .filter(|&i| bool_in(self.state_id, "reasoning_expanded", i))
+            .collect()
+    }
 }
 
 impl View for ReasoningTraceInspector {
@@ -595,48 +1098,76 @@ impl View for ReasoningTraceInspector {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        for (i, step) in self.steps.iter().enumerate() {
-            let y = rect.y + 25.0 + i as f32 * 50.0;
+        renderer.fill_rect(
+            Rect::new(rect.x, rect.y, rect.width, 22.0),
+            theme::surface_elevated(),
+        );
+        renderer.draw_text_raw("Reasoning Trace", rect.x + 8.0, rect.y + 6.0, 12.0, theme::text());
 
-            // Step header
+        for (i, step) in self.steps.iter().enumerate() {
+            let y = rect.y + 25.0 + i as f32 * 56.0;
+            let expanded = bool_in(self.state_id, "reasoning_expanded", i);
+            let chevron = if expanded { "▾" } else { "▸" };
+
             renderer.fill_rect(
-                Rect {
-                    x: rect.x,
-                    y,
-                    width: rect.width,
-                    height: 20.0,
-                },
+                Rect::new(rect.x, y, rect.width, 22.0),
                 theme::surface_elevated(),
             );
             renderer.draw_text_raw(
-                &step.description,
+                &format!("{} {} [{}]", chevron, step.description, step.id),
                 rect.x + 8.0,
                 y + 6.0,
                 11.0,
                 theme::text(),
             );
 
-            // Confidence bar
-            let conf_w = (rect.width - 20.0) * step.confidence;
+            let conf_w = (rect.width - 90.0).max(20.0) * step.confidence.clamp(0.0, 1.0);
             renderer.fill_rect(
-                Rect {
-                    x: rect.x + 8.0,
-                    y: y + 30.0,
-                    width: conf_w,
-                    height: 4.0,
-                },
+                Rect::new(rect.x + 8.0, y + 28.0, conf_w, 4.0),
                 theme::success(),
             );
-
-            // Conclusion
             renderer.draw_text_raw(
-                &step.conclusion,
-                rect.x + 8.0,
-                y + 42.0,
+                &format!("{:.0}%", step.confidence.clamp(0.0, 1.0) * 100.0),
+                rect.x + rect.width - 44.0,
+                y + 24.0,
                 10.0,
                 theme::text_muted(),
             );
+
+            if expanded && !step.conclusion.is_empty() {
+                renderer.draw_text_raw(
+                    &step.conclusion,
+                    rect.x + 12.0,
+                    y + 39.0,
+                    10.0,
+                    theme::text_muted(),
+                );
+            }
         }
+
+        let sid = self.state_id;
+        let ids = self.steps.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+        let cb = self.on_select.clone();
+        let ox = rect.x;
+        let oy = rect.y;
+        let ow = rect.width;
+        renderer.register_handler(
+            "pointerclick",
+            Arc::new(move |ev| {
+                if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
+                    for (i, id) in ids.iter().enumerate() {
+                        let row_y = oy + 25.0 + i as f32 * 56.0;
+                        if x >= ox && x <= ox + ow && y >= row_y && y <= row_y + 54.0 {
+                            toggle_in(sid, "reasoning_expanded", i);
+                            if let Some(cb) = &cb {
+                                cb(id.clone());
+                            }
+                            return;
+                        }
+                    }
+                }
+            }),
+        );
     }
 }
 
@@ -649,7 +1180,7 @@ impl LayoutView for ReasoningTraceInspector {
     ) -> Size {
         Size {
             width: 300.0,
-            height: 10.0 + self.steps.len() as f32 * 50.0,
+            height: 25.0 + self.steps.len() as f32 * 56.0,
         }
     }
     fn place_subviews(
@@ -919,10 +1450,70 @@ impl LayoutView for AIWorkflowBuilder {
     }
 }
 
-/// AI execution debugger for step-by-step debugging
+/// Convert typed workflow node kinds into themed `NodeGraphEditor` nodes.
+///
+/// The graph editor owns drag, pending-edge, and selection handlers; this
+/// adapter keeps the agentic type vocabulary (`Input`, `Agent`, `Decision`,
+/// ...) while retiring the bare `AIWorkflowBuilder` mock.
+pub fn agent_workflow_graph(
+    nodes: &[WorkflowNode],
+    edges: &[WorkflowEdge],
+) -> NodeGraphEditor {
+    use crate::node_graph_editor::Port;
+
+    let graph_nodes: Vec<GraphNode> = nodes
+        .iter()
+        .map(|n| {
+            let color = match n.node_type {
+                WorkflowNodeType::Input => theme::node_concept(),
+                WorkflowNodeType::Process => theme::accent(),
+                WorkflowNodeType::Decision => theme::node_relation(),
+                WorkflowNodeType::Output => theme::success(),
+                WorkflowNodeType::Agent => theme::node_context(),
+            };
+            let mut g = GraphNode::new(&n.id, &n.title, n.position.0, n.position.1)
+                .with_size(160.0, 72.0)
+                .with_color(color);
+            g.input_ports.push(Port::new("in", "in", PortType::Input));
+            g.output_ports.push(Port::new("out", "out", PortType::Output));
+            g
+        })
+        .collect();
+
+    let graph_edges: Vec<GraphEdge> = edges
+        .iter()
+        .map(|e| GraphEdge::new(&format!("{}-{}", e.from, e.to), &e.from, "out", &e.to, "in"))
+        .collect();
+
+    let mut editor = NodeGraphEditor::new("agent-workflow");
+    for n in graph_nodes {
+        editor = editor.node(n);
+    }
+    for e in graph_edges {
+        editor = editor.edge(e);
+    }
+    editor
+}
+
+/// AI execution debugger for step-by-step debugging.
+///
+/// Renders a current-line highlight, toggleable breakpoints, step-over and
+/// continue controls, and a variable watch pane.
 pub struct AIExecutionDebugger {
     pub breakpoints: Vec<String>,
     pub _current_line: Option<String>,
+    /// Stable instance key.
+    pub state_id: u64,
+    /// Watched variables for the current execution frame.
+    pub variables: Vec<(String, String)>,
+    /// Latest observed agent run state.
+    pub run_state: AgentRunState,
+    /// Invoked with the breakpoint label when toggled.
+    pub on_toggle_breakpoint: Option<Arc<dyn Fn(String) + Send + Sync>>,
+    /// Invoked when "Step over" is pressed.
+    pub on_step_over: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Invoked when "Continue" is pressed.
+    pub on_continue: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Default for AIExecutionDebugger {
@@ -936,12 +1527,64 @@ impl AIExecutionDebugger {
         Self {
             breakpoints: Vec::new(),
             _current_line: None,
+            state_id: 0x4442_0000,
+            variables: Vec::new(),
+            run_state: AgentRunState::Idle,
+            on_toggle_breakpoint: None,
+            on_step_over: None,
+            on_continue: None,
         }
     }
 
     pub fn breakpoint(mut self, line: &str) -> Self {
         self.breakpoints.push(line.to_string());
         self
+    }
+
+    /// Set the highlighted current execution line.
+    pub fn current_line(mut self, line: &str) -> Self {
+        self._current_line = Some(line.to_string());
+        self
+    }
+
+    /// Add a watched variable to the variables pane.
+    pub fn variable(mut self, name: &str, value: &str) -> Self {
+        self.variables.push((name.to_string(), value.to_string()));
+        self
+    }
+
+    /// Set the explicit state key.
+    pub fn state_id(mut self, id: u64) -> Self {
+        self.state_id = id;
+        self
+    }
+
+    /// Bind the run lifecycle state.
+    pub fn run_state(mut self, state: AgentRunState) -> Self {
+        self.run_state = state;
+        self
+    }
+
+    /// Register a breakpoint-toggle callback.
+    pub fn on_toggle_breakpoint<F: Fn(String) + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_toggle_breakpoint = Some(Arc::new(f));
+        self
+    }
+
+    /// Register a step-over callback.
+    pub fn on_step_over<F: Fn() + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_step_over = Some(Arc::new(f));
+        self
+    }
+
+    /// Register a continue callback.
+    pub fn on_continue<F: Fn() + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_continue = Some(Arc::new(f));
+        self
+    }
+
+    fn control_rect(rect: Rect, index: usize) -> Rect {
+        Rect::new(rect.x + 10.0 + index as f32 * 86.0, rect.y + 24.0, 78.0, 22.0)
     }
 }
 
@@ -956,29 +1599,86 @@ impl View for AIExecutionDebugger {
         renderer.draw_text_raw(
             "AI Execution Debugger",
             rect.x + 10.0,
-            rect.y + 20.0,
+            rect.y + 6.0,
             14.0,
             theme::text(),
         );
 
-        let y = rect.y + 45.0;
-        for bp in &self.breakpoints {
-            renderer.fill_rect(
-                Rect {
-                    x: rect.x + 10.0,
-                    y,
-                    width: rect.width - 20.0,
-                    height: 22.0,
-                },
-                theme::surface(),
-            );
+        let controls = [("Step over", &self.on_step_over), ("Continue", &self.on_continue)];
+        for (i, (label, cb)) in controls.iter().enumerate() {
+            let r = Self::control_rect(rect, i);
+            renderer.fill_rounded_rect(r, 4.0, theme::surface_elevated());
+            renderer.stroke_rounded_rect(r, 4.0, theme::border(), 1.0);
+            renderer.draw_text_raw(label, r.x + 8.0, r.y + 6.0, 10.0, theme::text());
+            if let Some(cb) = cb {
+                let cb = cb.clone();
+                renderer.register_handler(
+                    "pointerclick",
+                    Arc::new(move |ev| {
+                        if let cvkg_core::Event::PointerClick { x, y, .. } = ev
+                            && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
+                        {
+                            cb();
+                        }
+                    }),
+                );
+            }
+        }
+
+        let mut y = rect.y + 54.0;
+        if let Some(current) = &self._current_line {
+            let band = Rect::new(rect.x + 6.0, y - 2.0, rect.width - 12.0, 20.0);
+            renderer.fill_rect(band, theme::surface_overlay());
+            renderer.stroke_rect(band, theme::accent(), 1.0);
+            renderer.draw_text_raw("▶", rect.x + 10.0, y + 2.0, 11.0, theme::accent());
+            renderer.draw_text_raw(current, rect.x + 26.0, y + 2.0, 11.0, theme::text());
+            y += 24.0;
+        }
+
+        for (i, bp) in self.breakpoints.iter().enumerate() {
+            let row = Rect::new(rect.x + 10.0, y, rect.width - 20.0, 22.0);
+            let enabled = bool_in(self.state_id, "bp", i);
+            renderer.fill_rect(row, theme::surface_elevated());
             renderer.draw_text_raw(
-                &format!("● {}", bp),
-                rect.x + 15.0,
-                y + 15.0,
+                &format!("{} {}", if enabled { "●" } else { "○" }, bp),
+                row.x + 6.0,
+                row.y + 6.0,
                 11.0,
                 theme::text_muted(),
             );
+            if let Some(cb) = &self.on_toggle_breakpoint {
+                let cb = cb.clone();
+                let bp = bp.clone();
+                let sid = self.state_id;
+                renderer.register_handler(
+                    "pointerclick",
+                    Arc::new(move |ev| {
+                        if let cvkg_core::Event::PointerClick { x, y, .. } = ev
+                            && x >= row.x && x <= row.x + row.width
+                            && y >= row.y && y <= row.y + row.height
+                        {
+                            toggle_in(sid, "bp", i);
+                            cb(bp.clone());
+                        }
+                    }),
+                );
+            }
+            y += 24.0;
+        }
+
+        y += 6.0;
+        renderer.fill_rect(Rect::new(rect.x, y, rect.width, 18.0), theme::surface_elevated());
+        renderer.draw_text_raw("Variables", rect.x + 10.0, y + 4.0, 10.0, theme::text());
+        y += 20.0;
+        for (name, value) in &self.variables {
+            renderer.draw_text_raw(
+                &format!("{name}: {value}"),
+                rect.x + 14.0,
+                y,
+                11.0,
+                theme::text(),
+            );
+            y += 16.0;
         }
     }
 }

@@ -33,6 +33,8 @@ pub struct TokenStream {
     streaming: cvkg_core::State<bool>,
     /// Highlight fade duration in seconds.
     highlight_duration: f32,
+    /// Optional cooperative-cancellation handle bound to the producing stream.
+    handle: Arc<Mutex<Option<crate::streaming::StreamHandle>>>,
 }
 
 /// A range of text that should be visually highlighted as "new".
@@ -55,6 +57,7 @@ impl TokenStream {
             recent_tokens: Arc::new(Mutex::new(Vec::new())),
             streaming: cvkg_core::State::new(true),
             highlight_duration: 2.0,
+            handle: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -109,6 +112,34 @@ impl TokenStream {
     /// Get a snapshot of the current text (for debugging/logging only).
     pub fn snapshot(&self) -> String {
         self.text.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    /// Bind a [`crate::streaming::StreamHandle`] so cancelling the view
+    /// cooperatively cancels the producer at its next event boundary.
+    pub fn bind_handle(&self, handle: crate::streaming::StreamHandle) {
+        if let Ok(mut slot) = self.handle.lock() {
+            *slot = Some(handle);
+        }
+    }
+
+    /// Request cooperative cancellation of the bound stream and stop rendering
+    /// the streaming cursor.
+    pub fn cancel(&self) {
+        if let Ok(slot) = self.handle.lock()
+            && let Some(h) = slot.as_ref()
+        {
+            h.cancel();
+        }
+        self.finish();
+    }
+
+    /// Whether cancellation has been requested on the bound stream.
+    pub fn is_cancelled(&self) -> bool {
+        self.handle
+            .lock()
+            .ok()
+            .and_then(|slot| slot.as_ref().map(|h| h.is_cancelled()))
+            .unwrap_or(false)
     }
 }
 
