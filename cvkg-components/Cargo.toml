@@ -138,6 +138,30 @@ path = "tests/animation_test.rs"
 name = "ide_visual"
 path = "tests/ide_visual.rs"
 
+[[test]]
+name = "ide_docking"
+path = "tests/ide_docking.rs"
+
+[[test]]
+name = "ide_search"
+path = "tests/ide_search.rs"
+
+[[test]]
+name = "ide_seams"
+path = "tests/ide_seams.rs"
+
+[[test]]
+name = "ide_panels"
+path = "tests/ide_panels.rs"
+
+[[test]]
+name = "ide_editor"
+path = "tests/ide_editor.rs"
+
+[[test]]
+name = "ide_extras"
+path = "tests/ide_extras.rs"
+
 [features]
 default = []
 experimental-stubs = []
@@ -179,6 +203,9 @@ workspace = true
 
 [dependencies.log]
 version = "0.4"
+
+[dependencies.regex]
+version = "1"
 
 [dev-dependencies.cvkg-themes]
 version = "0.5.6"
