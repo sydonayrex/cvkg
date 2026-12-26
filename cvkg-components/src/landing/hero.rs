@@ -3,7 +3,8 @@
 //! A compound component combining VStack with title text, subtitle, and CTA button.
 
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
+use std::sync::Arc;
 
 /// Hero section for landing pages with title, subtitle, and call-to-action.
 ///
@@ -16,7 +17,7 @@ pub struct Hero {
     title: String,
     subtitle: String,
     cta_text: String,
-    on_cta: Option<Box<dyn Fn() + Send + Sync>>,
+    on_cta: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Hero {
@@ -38,7 +39,7 @@ impl Hero {
 
     /// Set the CTA click handler.
     pub fn on_cta(mut self, callback: impl Fn() + Send + Sync + 'static) -> Self {
-        self.on_cta = Some(Box::new(callback));
+        self.on_cta = Some(Arc::new(callback));
         self
     }
 }
@@ -75,5 +76,57 @@ impl View for Hero {
             subtitle_font,
             theme::text_muted(),
         );
+
+        // CTA button with explicit pointer/keyboard activation.
+        let (cta_w, _) = renderer.measure_text(&self.cta_text, 15.0);
+        let btn_w = (cta_w + 36.0).max(120.0);
+        let btn_h = 40.0;
+        let btn = Rect::new(
+            rect.x + (rect.width - btn_w) / 2.0,
+            rect.y + 150.0,
+            btn_w,
+            btn_h,
+        );
+        renderer.fill_rounded_rect(btn, 8.0, theme::button_primary_bg());
+        renderer.stroke_rounded_rect(btn, 8.0, theme::focus_ring(), 1.0);
+        let (label_w, _) = renderer.measure_text(&self.cta_text, 15.0);
+        renderer.draw_text_raw(
+            &self.cta_text,
+            btn.x + (btn.width - label_w) / 2.0,
+            btn.y + 11.0,
+            15.0,
+            theme::text(),
+        );
+
+        if let Some(on_cta) = self.on_cta.as_ref().map(|cb| Arc::clone(cb)) {
+            renderer.register_handler(
+                "pointerdown",
+                Arc::new(move |e| {
+                    if let Event::PointerDown { x, y, .. } = e {
+                        if x >= btn.x && x <= btn.x + btn.width && y >= btn.y && y <= btn.y + btn.height
+                        {
+                            on_cta();
+                        }
+                    }
+                }),
+            );
+        }
+        if let Some(on_cta) = self.on_cta.as_ref().map(|cb| Arc::clone(cb)) {
+            renderer.register_handler(
+                "keydown",
+                Arc::new(move |e| {
+                    if matches!(e, Event::KeyDown { key, .. } if key == "Enter" || key == " ") {
+                        on_cta();
+                    }
+                }),
+            );
+        }
+    }
+
+    fn aria_properties(&self) -> Option<AriaProperties> {
+        Some(
+            AriaProperties::new(AriaRole::Region, "Hero")
+                .description(self.subtitle.clone()),
+        )
     }
 }

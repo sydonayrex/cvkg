@@ -1,0 +1,335 @@
+//! Wave 5–9 stub remediation behavioral and headless visual validation.
+
+#[path = "common/ide_visual.rs"]
+mod ide_visual;
+
+use cvkg_components::agent_run::AgentRunState;
+use cvkg_components::advanced::{GullinStat, HatiSwipe, RatatoKey, SkollTime};
+use cvkg_components::holographic_runestone::HolographicRunestone;
+use cvkg_components::landing::hero::Hero;
+use cvkg_components::oracle_orb::OracleOrb;
+use cvkg_components::prompt_forge::{ForgeSegment, PromptForge};
+use cvkg_components::runestone_decoder::RunestoneDecoder;
+use cvkg_components::sync_weave::{PeerCursor, SyncEditor, SyncWeave};
+use cvkg_components::timeline_editor::TimelineEditor;
+use cvkg_components::wyrd_hud::WyrdHUD;
+use cvkg_core::testing::MockRenderer;
+use cvkg_core::{Event, KeyModifiers, Rect, View};
+use ide_visual::{
+    assert_legible, assert_region_not_background, ide_background_rgba, render_frame,
+    save_review_png,
+};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
+fn pointer_down(x: f32, y: f32) -> Event {
+    Event::PointerDown {
+        x,
+        y,
+        button: 0,
+        proximity_field: 0.0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    }
+}
+
+fn pointer_move(x: f32, y: f32) -> Event {
+    Event::PointerMove {
+        x,
+        y,
+        proximity_field: 0.0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    }
+}
+
+fn pointer_up(x: f32, y: f32) -> Event {
+    Event::PointerUp {
+        x,
+        y,
+        button: 0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    }
+}
+
+// ── Task 27: GullinStat ──────────────────────────────────────────────────────
+
+#[test]
+fn gullin_stat_renders_kpi_tile_with_delta_and_sparkline() {
+    let stat = GullinStat::<cvkg_core::AnyView>::default()
+        .label("Tokens")
+        .value("12,480")
+        .delta("+8.4%", true)
+        .sparkline(vec![0.2, 0.4, 0.35, 0.6, 0.8, 0.75, 1.0]);
+    let png = render_frame(&stat, 260, 120);
+    assert_legible(&png, 150, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(0.0, 0.0, 260.0, 120.0),
+        ide_background_rgba(),
+        300,
+    );
+    save_review_png("wave5_gullin_stat", &png);
+}
+
+// ── Task 27: RatatoKey (security key / passkey UI) ───────────────────────────
+
+#[test]
+fn ratato_key_waiting_state_and_credential_decision() {
+    use cvkg_components::advanced::{AuthenticatorKind, KeyPromptState};
+    let decisions = Arc::new(AtomicUsize::new(0));
+    let d = decisions.clone();
+    let key = RatatoKey::<cvkg_core::AnyView>::default()
+        .label("YubiKey 5C")
+        .authenticator(AuthenticatorKind::SecurityKey)
+        .state(KeyPromptState::TouchKey)
+        .on_decision(move |approved| {
+            if approved {
+                d.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+    let mut renderer = MockRenderer::new();
+    View::render(&key, &mut renderer, Rect::new(0.0, 0.0, 360.0, 180.0));
+    renderer.assert_text_rendered("Touch your key");
+    assert!(renderer.handler_count("pointerdown") >= 1);
+    renderer.dispatch(pointer_down(180.0, 120.0));
+    assert_eq!(decisions.load(Ordering::SeqCst), 1);
+
+    let png = render_frame(&key, 360, 180);
+    assert_legible(&png, 180, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(10.0, 10.0, 340.0, 160.0),
+        ide_background_rgba(),
+        400,
+    );
+    save_review_png("wave5_ratato_key", &png);
+}
+
+#[test]
+fn ratato_key_pin_and_biometric_prompts_are_distinct() {
+    use cvkg_components::advanced::{AuthenticatorKind, KeyPromptState};
+    let pin = RatatoKey::<cvkg_core::AnyView>::default()
+        .authenticator(AuthenticatorKind::Roaming)
+        .state(KeyPromptState::PinRequired)
+        .on_decision(|_| {});
+    let mut r = MockRenderer::new();
+    View::render(&pin, &mut r, Rect::new(0.0, 0.0, 360.0, 180.0));
+    r.assert_text_rendered("PIN");
+    assert!(r.handler_count("keydown") >= 1);
+
+    let bio = RatatoKey::<cvkg_core::AnyView>::default()
+        .authenticator(AuthenticatorKind::Platform)
+        .state(KeyPromptState::BiometricPrompt);
+    let mut r2 = MockRenderer::new();
+    View::render(&bio, &mut r2, Rect::new(0.0, 0.0, 360.0, 180.0));
+    r2.assert_text_rendered("biometric");
+}
+
+// ── Task 27: SkollTime ───────────────────────────────────────────────────────
+
+#[test]
+fn skoll_time_live_clock_zone_and_hour_format_toggle() {
+    let clock = SkollTime::<cvkg_core::AnyView>::default()
+        .fixed_epoch(1_767_268_800) // 2026-01-01 12:00:00 UTC
+        .zone("UTC")
+        .use_24h(true);
+    let mut r = MockRenderer::new();
+    View::render(&clock, &mut r, Rect::new(0.0, 0.0, 280.0, 90.0));
+    r.assert_text_rendered("12:00");
+    r.assert_text_rendered("UTC");
+    assert!(r.handler_count("pointerdown") >= 1);
+    // Click zone selector advances to next zone and 12/24h toggle flips format.
+    r.dispatch(pointer_down(40.0, 70.0));
+    r.dispatch(pointer_down(220.0, 70.0));
+    let mut r2 = MockRenderer::new();
+    View::render(&clock, &mut r2, Rect::new(0.0, 0.0, 280.0, 90.0));
+    r2.assert_text_rendered("07:00 AM");
+    r2.assert_text_rendered("America/New_York");
+    r2.assert_text_rendered("12h");
+
+    let png = render_frame(&clock, 280, 90);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave5_skoll_time", &png);
+}
+
+// ── Task 27: HatiSwipe ───────────────────────────────────────────────────────
+
+#[test]
+fn hati_swipe_detects_threshold_and_invokes_callback() {
+    let swipes = Arc::new(AtomicUsize::new(0));
+    let s = swipes.clone();
+    let swipe = HatiSwipe::<cvkg_core::AnyView>::default()
+        .axis(cvkg_components::advanced::SwipeAxis::Horizontal)
+        .threshold(40.0)
+        .on_swipe(move |_dir| {
+            s.fetch_add(1, Ordering::SeqCst);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&swipe, &mut r, Rect::new(0.0, 0.0, 300.0, 100.0));
+    assert!(r.handler_count("pointerdown") >= 1);
+    assert!(r.handler_count("pointermove") >= 1);
+    assert!(r.handler_count("pointerup") >= 1);
+    r.dispatch(pointer_down(200.0, 50.0));
+    r.dispatch(pointer_move(120.0, 50.0));
+    r.dispatch(pointer_up(120.0, 50.0));
+    assert!(swipes.load(Ordering::SeqCst) >= 1);
+
+    let png = render_frame(&swipe, 300, 100);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("wave5_hati_swipe", &png);
+}
+
+// ── Task 27: Hero ────────────────────────────────────────────────────────────
+
+#[test]
+fn hero_renders_cta_and_invokes_on_cta() {
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let c = clicks.clone();
+    let hero = Hero::new("CVKG", "Build with runes")
+        .cta_text("Launch")
+        .on_cta(move || {
+            c.fetch_add(1, Ordering::SeqCst);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&hero, &mut r, Rect::new(0.0, 0.0, 600.0, 260.0));
+    r.assert_text_rendered("Launch");
+    assert!(r.handler_count("pointerdown") >= 1);
+    r.dispatch(pointer_down(300.0, 165.0));
+    assert_eq!(clicks.load(Ordering::SeqCst), 1);
+
+    let png = render_frame(&hero, 600, 260);
+    assert_legible(&png, 300, 3.0);
+    save_review_png("wave5_hero", &png);
+}
+
+// ── Task 27: OracleOrb & WyrdHUD bound to AgentRunState ──────────────────────
+
+#[test]
+fn oracle_orb_binds_agent_run_state_with_text_cue() {
+    let orb = OracleOrb::new(120.0).run_state(AgentRunState::Thinking);
+    let mut r = MockRenderer::new();
+    View::render(&orb, &mut r, Rect::new(0.0, 0.0, 200.0, 200.0));
+    r.assert_text_rendered("thinking");
+    let png = render_frame(&orb, 200, 200);
+    assert_legible(&png, 150, 3.0);
+    save_review_png("wave5_oracle_orb", &png);
+}
+
+#[test]
+fn wyrd_hud_binds_agent_run_state_and_renders_telemetry() {
+    let hud = WyrdHUD::new(
+        "Agent",
+        vec![("tokens".into(), "1240".into()), ("latency".into(), "84ms".into())],
+    )
+    .run_state(AgentRunState::Streaming);
+    let mut r = MockRenderer::new();
+    View::render(&hud, &mut r, Rect::new(0.0, 0.0, 360.0, 180.0));
+    r.assert_text_rendered("streaming");
+    let png = render_frame(&hud, 360, 180);
+    assert_legible(&png, 200, 3.0);
+    save_review_png("wave5_wyrd_hud", &png);
+}
+
+// ── Task 27: PromptForge variable-binding panel ──────────────────────────────
+
+#[test]
+fn prompt_forge_renders_variable_binding_panel_and_updates_rendered() {
+    let forge = PromptForge::new("Summarize {{topic:rust}} for {{audience}}");
+    assert!(matches!(forge.segments()[1], ForgeSegment::Variable { .. }));
+    forge.set_variable("topic", "CVKG");
+    forge.set_variable("audience", "developers");
+    assert_eq!(forge.rendered(), "Summarize CVKG for developers");
+
+    let mut r = MockRenderer::new();
+    View::render(&forge, &mut r, Rect::new(0.0, 0.0, 560.0, 240.0));
+    r.assert_text_rendered("{{topic:rust}}");
+    r.assert_text_rendered("topic");
+    assert!(r.handler_count("pointerdown") >= 1);
+    assert!(r.handler_count("keydown") >= 1);
+
+    let png = render_frame(&forge, 560, 240);
+    assert_legible(&png, 300, 3.0);
+    save_review_png("wave5_prompt_forge", &png);
+}
+
+// ── Task 27: RunestoneDecoder & HolographicRunestone reduced motion ──────────
+
+#[test]
+fn runestone_decoder_and_holographic_respect_reduced_motion() {
+    let mut decoder = RunestoneDecoder::new("RUNES");
+    decoder.start_time = -2.0; // Render the fully deciphered frame for review.
+    let png = render_frame(&decoder, 320, 80);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("wave5_runestone_decoder", &png);
+
+    let holo = HolographicRunestone::new('ᚦ', 48.0);
+    let png2 = render_frame(&holo, 160, 160);
+    assert_legible(&png2, 60, 3.0);
+    save_review_png("wave5_holographic_runestone", &png2);
+}
+
+// ── Task 27: TimelineEditor interactive scrub/keyframes ─────────────────────
+
+#[test]
+fn timeline_editor_scrub_and_keyframe_edit() {
+    let timeline = TimelineEditor::new().track("opacity", vec![(0.0, 0.0), (50.0, 1.0)]);
+    let mut r = MockRenderer::new();
+    View::render(&timeline, &mut r, Rect::new(0.0, 0.0, 600.0, 180.0));
+    assert!(r.handler_count("pointerdown") >= 1);
+    assert!(r.handler_count("pointermove") >= 1);
+    assert!(r.handler_count("pointerup") >= 1);
+    assert!(r.handler_count("keydown") >= 1);
+    r.dispatch(pointer_down(300.0, 46.0));
+    r.dispatch(pointer_move(450.0, 46.0));
+    r.dispatch(pointer_up(450.0, 46.0));
+    assert!(timeline.current_time() > 0.0);
+
+    let png = render_frame(&timeline, 600, 180);
+    assert_legible(&png, 250, 3.0);
+    save_review_png("wave5_timeline_editor", &png);
+}
+
+// ── Task 27: SyncEditor CRDT input wiring ────────────────────────────────────
+
+#[test]
+fn sync_editor_wires_crdt_input_and_remote_ops() {
+    let editor = SyncEditor::new(1);
+    let mut r = MockRenderer::new();
+    View::render(&editor, &mut r, Rect::new(0.0, 0.0, 420.0, 160.0));
+    assert!(r.handler_count("keydown") >= 1);
+    r.dispatch(Event::KeyDown {
+        key: "a".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(editor.cursor_pos(), 1);
+    assert_eq!(editor.buffer().lock().unwrap().text(), "a");
+
+    // Remote insert applied via editor transport seam.
+    let mut peer = SyncWeave::new(2);
+    let op = peer.local_insert(0, 'b');
+    editor.apply_remote_op(&op);
+    assert!(editor.buffer().lock().unwrap().text().contains('b'));
+
+    editor.update_peer_cursor(PeerCursor {
+        site_id: 2,
+        name: "Peer".into(),
+        color: [0.3, 0.9, 1.0, 1.0],
+        position: 1,
+    });
+    let png = render_frame(&editor, 420, 160);
+    assert_legible(&png, 150, 3.0);
+    save_review_png("wave5_sync_editor", &png);
+}

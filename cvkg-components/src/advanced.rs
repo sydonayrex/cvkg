@@ -1,7 +1,8 @@
 use crate::theme;
 use crate::{RADIUS_LG, RADIUS_MD};
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
-use cvkg_core::{Never, Rect, Renderer, Size, View};
+use cvkg_core::{Event, Never, Rect, Renderer, Size, View};
+use std::sync::{Arc, Mutex};
 
 pub use crate::form_validation::FieldDescriptor;
 
@@ -600,44 +601,452 @@ impl<V: View> View for VedrHero<V> {
     }
 }
 
-#[cfg(feature = "experimental-stubs")]
-#[derive(Clone, Default)]
-pub struct GullinStat<V> {
-    _content: Option<V>,
+/// Injectable color palette for [`GullinStat`], derived from [`crate::theme`].
+///
+/// Apps with custom themes can override individual roles via `.with_*` builders
+/// instead of hardcoding RGBA values in their component trees.
+#[derive(Debug, Clone)]
+pub struct StatPalette {
+    pub surface: [f32; 4],
+    pub border: [f32; 4],
+    pub label: [f32; 4],
+    pub value: [f32; 4],
+    pub positive: [f32; 4],
+    pub negative: [f32; 4],
+    pub sparkline: [f32; 4],
 }
-#[cfg(feature = "experimental-stubs")]
+
+impl Default for StatPalette {
+    fn default() -> Self {
+        Self {
+            surface: theme::surface_elevated(),
+            border: theme::border_strong(),
+            label: theme::text_muted(),
+            value: theme::text(),
+            positive: theme::success(),
+            negative: theme::error_color(),
+            sparkline: theme::accent(),
+        }
+    }
+}
+
+impl StatPalette {
+    /// Override the tile surface color.
+    pub fn with_surface(mut self, c: [f32; 4]) -> Self {
+        self.surface = c;
+        self
+    }
+    /// Override the tile border color.
+    pub fn with_border(mut self, c: [f32; 4]) -> Self {
+        self.border = c;
+        self
+    }
+    /// Override the label color.
+    pub fn with_label(mut self, c: [f32; 4]) -> Self {
+        self.label = c;
+        self
+    }
+    /// Override the primary value color.
+    pub fn with_value(mut self, c: [f32; 4]) -> Self {
+        self.value = c;
+        self
+    }
+    /// Override the positive-delta color.
+    pub fn with_positive(mut self, c: [f32; 4]) -> Self {
+        self.positive = c;
+        self
+    }
+    /// Override the negative-delta color.
+    pub fn with_negative(mut self, c: [f32; 4]) -> Self {
+        self.negative = c;
+        self
+    }
+    /// Override the sparkline color.
+    pub fn with_sparkline(mut self, c: [f32; 4]) -> Self {
+        self.sparkline = c;
+        self
+    }
+}
+
+/// Compact KPI/stat tile for agent token, cost and latency readouts.
+///
+/// Displays a label, large value, directional delta with an explicit `▲`/`▼`
+/// glyph (never color alone), and an optional normalized `0.0..=1.0` sparkline.
+/// Generic parameter `V` is retained for API compatibility with the original
+/// experimental placeholder; any optional body is rendered below the tile.
+#[derive(Clone)]
+pub struct GullinStat<V> {
+    label: String,
+    value: String,
+    delta: Option<(String, bool)>,
+    sparkline: Vec<f32>,
+    palette: Option<StatPalette>,
+    content: Option<V>,
+}
+
+impl<V> Default for GullinStat<V> {
+    fn default() -> Self {
+        Self {
+            label: "Metric".into(),
+            value: "0".into(),
+            delta: None,
+            sparkline: Vec::new(),
+            palette: None,
+            content: None,
+        }
+    }
+}
+
+impl<V> GullinStat<V> {
+    /// Set the KPI label.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+    /// Set the primary KPI value text.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+    /// Set the delta text and whether the trend is positive (up = `▲`, down = `▼`).
+    pub fn delta(mut self, text: impl Into<String>, positive: bool) -> Self {
+        self.delta = Some((text.into(), positive));
+        self
+    }
+    /// Set normalized sparkline sample points (`0.0..=1.0`).
+    pub fn sparkline(mut self, samples: Vec<f32>) -> Self {
+        self.sparkline = samples;
+        self
+    }
+    /// Override the tile palette.
+    pub fn palette(mut self, palette: StatPalette) -> Self {
+        self.palette = Some(palette);
+        self
+    }
+    /// Optional child content rendered below the stat row.
+    pub fn content(mut self, content: V) -> Self {
+        self.content = Some(content);
+        self
+    }
+}
+
 impl<V: View> View for GullinStat<V> {
     type Body = Never;
     fn body(self) -> Self::Body {
         unreachable!()
     }
-    fn render(&self, _renderer: &mut dyn Renderer, _rect: Rect) {}
-    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "GullinStat");
+        let p = self.palette.clone().unwrap_or_default();
+        renderer.fill_rounded_rect(rect, RADIUS_MD, p.surface);
+        renderer.stroke_rounded_rect(rect, RADIUS_MD, p.border, 1.0);
+
+        let pad = 14.0;
+        renderer.draw_text_raw(&self.label, rect.x + pad, rect.y + 12.0, 12.0, p.label);
+        renderer.draw_text_raw(&self.value, rect.x + pad, rect.y + 34.0, 28.0, p.value);
+
+        if let Some((text, positive)) = &self.delta {
+            let glyph = if *positive { "▲" } else { "▼" };
+            let color = if *positive { p.positive } else { p.negative };
+            let text = format!("{glyph} {text}");
+            renderer.draw_text_raw(&text, rect.x + pad, rect.y + 72.0, 12.0, color);
+        }
+
+        if !self.sparkline.is_empty() {
+            let sx = rect.x + rect.width * 0.52;
+            let sw = (rect.width * 0.42).max(20.0);
+            let sy = rect.y + rect.height * 0.68;
+            let sh = (rect.height * 0.34).max(16.0);
+            let n = self.sparkline.len();
+            for i in 1..n {
+                let x0 = sx + (i - 1) as f32 / (n - 1).max(1) as f32 * sw;
+                let x1 = sx + i as f32 / (n - 1).max(1) as f32 * sw;
+                let y0 = sy - self.sparkline[i - 1].clamp(0.0, 1.0) * sh;
+                let y1 = sy - self.sparkline[i].clamp(0.0, 1.0) * sh;
+                renderer.draw_line(x0, y0, x1, y1, p.sparkline, 2.0);
+            }
+        }
+
+        if let Some(content) = &self.content {
+            let child_rect = Rect::new(
+                rect.x + pad,
+                rect.y + 92.0,
+                (rect.width - 2.0 * pad).max(0.0),
+                (rect.height - 96.0).max(0.0),
+            );
+            if child_rect.height > 0.0 {
+                content.render(renderer, child_rect);
+            }
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         Size {
-            width: 0.0,
-            height: 0.0,
+            width: proposal.width.unwrap_or(260.0),
+            height: 120.0,
         }
     }
 }
 
-#[cfg(feature = "experimental-stubs")]
-#[derive(Clone, Default)]
-pub struct RatatoKey<V> {
-    _content: Option<V>,
+/// Authenticator type for a security key / passkey enrollment or assertion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AuthenticatorKind {
+    /// Device-bound platform authenticator (Touch ID, Windows Hello).
+    Platform,
+    /// Roaming authenticator over USB/NFC/BLE.
+    Roaming,
+    /// Dedicated hardware security key.
+    #[default]
+    SecurityKey,
 }
-#[cfg(feature = "experimental-stubs")]
+
+impl AuthenticatorKind {
+    /// Human-readable label for the authenticator category.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Platform => "Platform authenticator",
+            Self::Roaming => "Roaming authenticator",
+            Self::SecurityKey => "Hardware security key",
+        }
+    }
+}
+
+/// Interaction state of a [`RatatoKey`] passkey/security-key prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KeyPromptState {
+    /// Waiting for the user to touch the hardware key.
+    #[default]
+    TouchKey,
+    /// PIN entry required before the key can be used.
+    PinRequired,
+    /// Biometric gesture required.
+    BiometricPrompt,
+    /// Credential decision succeeded.
+    Success,
+    /// Credential decision failed or was declined.
+    Error,
+}
+
+/// Injectable palette for [`RatatoKey`], derived from [`crate::theme`].
+#[derive(Debug, Clone)]
+pub struct KeyPalette {
+    pub surface: [f32; 4],
+    pub border: [f32; 4],
+    pub label: [f32; 4],
+    pub status: [f32; 4],
+    pub success: [f32; 4],
+    pub error: [f32; 4],
+}
+
+impl Default for KeyPalette {
+    fn default() -> Self {
+        Self {
+            surface: theme::surface_elevated(),
+            border: theme::border_strong(),
+            label: theme::text_muted(),
+            status: theme::accent(),
+            success: theme::success(),
+            error: theme::error_color(),
+        }
+    }
+}
+
+impl KeyPalette {
+    /// Override the card surface color.
+    pub fn with_surface(mut self, c: [f32; 4]) -> Self {
+        self.surface = c;
+        self
+    }
+    /// Override the card border color.
+    pub fn with_border(mut self, c: [f32; 4]) -> Self {
+        self.border = c;
+        self
+    }
+    /// Override the secondary label color.
+    pub fn with_label(mut self, c: [f32; 4]) -> Self {
+        self.label = c;
+        self
+    }
+    /// Override the waiting-state status color.
+    pub fn with_status(mut self, c: [f32; 4]) -> Self {
+        self.status = c;
+        self
+    }
+    /// Override the success color.
+    pub fn with_success(mut self, c: [f32; 4]) -> Self {
+        self.success = c;
+        self
+    }
+    /// Override the error color.
+    pub fn with_error(mut self, c: [f32; 4]) -> Self {
+        self.error = c;
+        self
+    }
+}
+
+/// Security key / passkey authentication prompt UI.
+///
+/// Renders the key label, authenticator type, PIN/biometric or "Touch your key"
+/// waiting state, and success/error feedback. A typed callback emits the
+/// credential decision (`true` = approve/touch, `false` = cancel/decline).
+/// Crypto and WebAuthn transport stay in the app layer, never in CVKG core.
+#[derive(Clone)]
+pub struct RatatoKey<V> {
+    label: String,
+    authenticator: AuthenticatorKind,
+    state: KeyPromptState,
+    on_decision: Option<Arc<dyn Fn(bool) + Send + Sync>>,
+    palette: Option<KeyPalette>,
+    /// Mutable PIN buffer shared with the keydown handler.
+    pin: Arc<Mutex<String>>,
+    content: Option<V>,
+}
+
+impl<V> Default for RatatoKey<V> {
+    fn default() -> Self {
+        Self {
+            label: "Security key".into(),
+            authenticator: AuthenticatorKind::default(),
+            state: KeyPromptState::default(),
+            on_decision: None,
+            palette: None,
+            pin: Arc::new(Mutex::new(String::new())),
+            content: None,
+        }
+    }
+}
+
+impl<V> RatatoKey<V> {
+    /// Set the human-readable key label.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = label.into();
+        self
+    }
+    /// Set the authenticator category.
+    pub fn authenticator(mut self, kind: AuthenticatorKind) -> Self {
+        self.authenticator = kind;
+        self
+    }
+    /// Set the current credential prompt state.
+    pub fn state(mut self, state: KeyPromptState) -> Self {
+        self.state = state;
+        self
+    }
+    /// Register the typed credential-decision callback.
+    pub fn on_decision(mut self, cb: impl Fn(bool) + Send + Sync + 'static) -> Self {
+        self.on_decision = Some(Arc::new(cb));
+        self
+    }
+    /// Override the palette.
+    pub fn palette(mut self, palette: KeyPalette) -> Self {
+        self.palette = Some(palette);
+        self
+    }
+    /// Optional child content below the key prompt.
+    pub fn content(mut self, content: V) -> Self {
+        self.content = Some(content);
+        self
+    }
+}
+
 impl<V: View> View for RatatoKey<V> {
     type Body = Never;
     fn body(self) -> Self::Body {
         unreachable!()
     }
-    fn render(&self, _renderer: &mut dyn Renderer, _rect: Rect) {}
-    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "RatatoKey");
+        let p = self.palette.clone().unwrap_or_default();
+        renderer.fill_rounded_rect(rect, RADIUS_LG, p.surface);
+        renderer.stroke_rounded_rect(rect, RADIUS_LG, p.border, 1.0);
+
+        let pad = 16.0;
+        renderer.draw_text_raw(&self.label, rect.x + pad, rect.y + 14.0, 18.0, theme::text());
+        renderer.draw_text_raw(
+            self.authenticator.label(),
+            rect.x + pad,
+            rect.y + 42.0,
+            12.0,
+            p.label,
+        );
+
+        let (status_text, status_color) = match self.state {
+            KeyPromptState::TouchKey => ("Touch your key", p.status),
+            KeyPromptState::PinRequired => ("PIN", p.status),
+            KeyPromptState::BiometricPrompt => ("biometric prompt", p.status),
+            KeyPromptState::Success => ("✓ Verified", p.success),
+            KeyPromptState::Error => ("✗ Failed", p.error),
+        };
+        renderer.draw_text_raw(status_text, rect.x + pad, rect.y + 72.0, 16.0, status_color);
+
+        // Status indicator pill: glyph plus text never relies on color alone.
+        let indicator = Rect::new(rect.x + pad, rect.y + 106.0, rect.width - 2.0 * pad, 28.0);
+        renderer.fill_rounded_rect(indicator, RADIUS_MD, theme::surface());
+        renderer.stroke_rounded_rect(indicator, RADIUS_MD, p.border, 1.0);
+        let action = match self.state {
+            KeyPromptState::TouchKey | KeyPromptState::PinRequired | KeyPromptState::BiometricPrompt => {
+                "Confirm [Enter]"
+            }
+            _ => "Dismiss [Esc]",
+        };
+        renderer.draw_text_raw(action, indicator.x + 10.0, indicator.y + 7.0, 12.0, theme::text());
+
+        if let Some(cb) = self.on_decision.clone() {
+            let pointer_cb = cb.clone();
+            let rect_copy = rect;
+            renderer.register_handler(
+                "pointerdown",
+                Arc::new(move |e| {
+                    if let Event::PointerDown { x, y, .. } = e {
+                        if x >= rect_copy.x
+                            && x <= rect_copy.x + rect_copy.width
+                            && y >= indicator_y(rect_copy)
+                            && y <= indicator_y(rect_copy) + 28.0
+                        {
+                            pointer_cb(true);
+                        }
+                    }
+                }),
+            );
+            let pin_buf = self.pin.clone();
+            renderer.register_handler(
+                "keydown",
+                Arc::new(move |e| match e {
+                    Event::KeyDown { key, .. } if key == "Enter" => cb(true),
+                    Event::KeyDown { key, .. } if key == "Escape" => cb(false),
+                    Event::KeyDown { key, .. } => {
+                        if let Ok(mut pin) = pin_buf.lock() {
+                            if key.len() == 1 {
+                                pin.push_str(&key);
+                            } else if key == "Backspace" {
+                                pin.pop();
+                            }
+                        }
+                    }
+                    _ => {}
+                }),
+            );
+        }
+
+        if let Some(content) = &self.content {
+            content.render(
+                renderer,
+                Rect::new(rect.x + pad, rect.y + 142.0, rect.width - 2.0 * pad, 24.0),
+            );
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         Size {
-            width: 0.0,
-            height: 0.0,
+            width: proposal.width.unwrap_or(360.0),
+            height: 180.0,
         }
     }
+}
+
+/// Y coordinate of the decision button inside [`RatatoKey`].
+fn indicator_y(rect: Rect) -> f32 {
+    rect.y + 106.0
 }
 
 // Navigation
@@ -1097,42 +1506,544 @@ impl<V: View> View for MuninSpy<V> {
 }
 
 // Advanced Data & Input
-#[cfg(feature = "experimental-stubs")]
-#[derive(Clone, Default)]
-pub struct SkollTime<V> {
-    _content: Option<V>,
+/// A selectable timezone offset with a stable label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClockZone {
+    pub label: &'static str,
+    /// Fixed offset from UTC in minutes.
+    pub offset_minutes: i32,
 }
-#[cfg(feature = "experimental-stubs")]
+
+/// Built-in clock zones selectable by [`SkollTime`].
+pub const CLOCK_ZONES: &[ClockZone] = &[
+    ClockZone { label: "UTC", offset_minutes: 0 },
+    ClockZone { label: "America/New_York", offset_minutes: -300 },
+    ClockZone { label: "Europe/London", offset_minutes: 0 },
+    ClockZone { label: "Asia/Tokyo", offset_minutes: 540 },
+];
+
+/// Palette for [`SkollTime`], derived from [`crate::theme`].
+#[derive(Debug, Clone)]
+pub struct ClockPalette {
+    pub surface: [f32; 4],
+    pub border: [f32; 4],
+    pub text: [f32; 4],
+    pub muted: [f32; 4],
+}
+
+impl Default for ClockPalette {
+    fn default() -> Self {
+        Self {
+            surface: theme::surface_elevated(),
+            border: theme::border_strong(),
+            text: theme::text(),
+            muted: theme::text_muted(),
+        }
+    }
+}
+
+impl ClockPalette {
+    /// Override the surface color.
+    pub fn with_surface(mut self, c: [f32; 4]) -> Self {
+        self.surface = c;
+        self
+    }
+    /// Override the border color.
+    pub fn with_border(mut self, c: [f32; 4]) -> Self {
+        self.border = c;
+        self
+    }
+    /// Override the clock text color.
+    pub fn with_text(mut self, c: [f32; 4]) -> Self {
+        self.text = c;
+        self
+    }
+    /// Override the zone label color.
+    pub fn with_muted(mut self, c: [f32; 4]) -> Self {
+        self.muted = c;
+        self
+    }
+}
+
+/// Shared interactive clock settings so `&self` handlers can update render state.
+#[derive(Debug, Clone)]
+struct ClockState {
+    zone_index: usize,
+    use_24h: bool,
+}
+
+/// Live timezone/clock display with 12/24-hour formatting and zone selection.
+///
+/// Click the left zone pill to cycle through [`CLOCK_ZONES`] and the right
+/// format pill to toggle 12/24h. `.fixed_epoch(secs)` injects a deterministic
+/// wall-clock value for tests; otherwise the system clock is read at render.
+#[derive(Clone)]
+pub struct SkollTime<V> {
+    fixed_epoch: Option<i64>,
+    state: Arc<Mutex<ClockState>>,
+    palette: Option<ClockPalette>,
+    content: Option<V>,
+}
+
+impl<V> Default for SkollTime<V> {
+    fn default() -> Self {
+        Self {
+            fixed_epoch: None,
+            state: Arc::new(Mutex::new(ClockState {
+                zone_index: 0,
+                use_24h: true,
+            })),
+            palette: None,
+            content: None,
+        }
+    }
+}
+
+impl<V> SkollTime<V> {
+    /// Inject a fixed Unix epoch (seconds) for deterministic rendering.
+    pub fn fixed_epoch(mut self, secs: i64) -> Self {
+        self.fixed_epoch = Some(secs);
+        self
+    }
+    /// Select the initial timezone by label (defaults to `"UTC"`).
+    pub fn zone(self, label: &str) -> Self {
+        if let Some(idx) = CLOCK_ZONES.iter().position(|z| z.label == label) {
+            if let Ok(mut s) = self.state.lock() {
+                s.zone_index = idx;
+            }
+        }
+        self
+    }
+    /// Choose 24-hour (`true`) or 12-hour (`false`) display.
+    pub fn use_24h(self, use_24h: bool) -> Self {
+        if let Ok(mut s) = self.state.lock() {
+            s.use_24h = use_24h;
+        }
+        self
+    }
+    /// Override the clock palette.
+    pub fn palette(mut self, palette: ClockPalette) -> Self {
+        self.palette = Some(palette);
+        self
+    }
+    /// Optional child content below the clock.
+    pub fn content(mut self, content: V) -> Self {
+        self.content = Some(content);
+        self
+    }
+}
+
+/// Format an epoch into `HH:MM` or `h:MM AM/PM` for a fixed UTC offset.
+fn format_clock(epoch: i64, offset_minutes: i32, use_24h: bool) -> String {
+    let shifted = epoch + offset_minutes as i64 * 60;
+    let day_secs = shifted.rem_euclid(86_400);
+    let hour = (day_secs / 3600) as u32;
+    let minute = ((day_secs % 3600) / 60) as u32;
+    if use_24h {
+        format!("{hour:02}:{minute:02}")
+    } else {
+        let h12 = match hour % 12 {
+            0 => 12,
+            h => h,
+        };
+        let suffix = if hour < 12 { "AM" } else { "PM" };
+        format!("{h12:02}:{minute:02} {suffix}")
+    }
+}
+
 impl<V: View> View for SkollTime<V> {
     type Body = Never;
     fn body(self) -> Self::Body {
         unreachable!()
     }
-    fn render(&self, _renderer: &mut dyn Renderer, _rect: Rect) {}
-    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "SkollTime");
+        let p = self.palette.clone().unwrap_or_default();
+        let (zone_index, use_24h) = self
+            .state
+            .lock()
+            .map(|s| (s.zone_index, s.use_24h))
+            .unwrap_or((0, true));
+        let zone = CLOCK_ZONES[zone_index % CLOCK_ZONES.len()];
+        let now = self.fixed_epoch.unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0)
+        });
+        let time_text = format_clock(now, zone.offset_minutes, use_24h);
+
+        renderer.fill_rounded_rect(rect, RADIUS_MD, p.surface);
+        renderer.stroke_rounded_rect(rect, RADIUS_MD, p.border, 1.0);
+        renderer.draw_text_raw(&time_text, rect.x + 14.0, rect.y + 12.0, 24.0, p.text);
+        renderer.draw_text_raw(zone.label, rect.x + 14.0, rect.y + 48.0, 11.0, p.muted);
+
+        // Zone button (left) and format toggle (right).
+        let btn_y = rect.y + rect.height - 28.0;
+        let zone_btn = Rect::new(rect.x + 8.0, btn_y, rect.width * 0.55, 22.0);
+        let fmt_btn = Rect::new(
+            rect.x + rect.width * 0.60,
+            btn_y,
+            rect.width * 0.36,
+            22.0,
+        );
+        renderer.fill_rounded_rect(zone_btn, 4.0, theme::surface());
+        renderer.stroke_rounded_rect(zone_btn, 4.0, p.border, 1.0);
+        renderer.draw_text_raw("Zone ▸", zone_btn.x + 8.0, zone_btn.y + 4.0, 11.0, p.muted);
+        renderer.fill_rounded_rect(fmt_btn, 4.0, theme::surface());
+        renderer.stroke_rounded_rect(fmt_btn, 4.0, p.border, 1.0);
+        renderer.draw_text_raw(
+            if use_24h { "24h" } else { "12h" },
+            fmt_btn.x + 8.0,
+            fmt_btn.y + 4.0,
+            11.0,
+            p.muted,
+        );
+
+        let state = self.state.clone();
+        let (zb, fb) = (zone_btn, fmt_btn);
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |e| {
+                if let Event::PointerDown { x, y, .. } = e {
+                    if let Ok(mut s) = state.lock() {
+                        if x >= zb.x && x <= zb.x + zb.width && y >= zb.y && y <= zb.y + zb.height
+                        {
+                            s.zone_index = (s.zone_index + 1) % CLOCK_ZONES.len();
+                        } else if x >= fb.x
+                            && x <= fb.x + fb.width
+                            && y >= fb.y
+                            && y <= fb.y + fb.height
+                        {
+                            s.use_24h = !s.use_24h;
+                        }
+                    }
+                }
+            }),
+        );
+
+        if let Some(content) = &self.content {
+            content.render(renderer, Rect::new(rect.x + 8.0, rect.y + 70.0, rect.width - 16.0, 20.0));
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         Size {
-            width: 0.0,
-            height: 0.0,
+            width: proposal.width.unwrap_or(280.0),
+            height: 90.0,
         }
     }
 }
 
-#[cfg(feature = "experimental-stubs")]
-#[derive(Clone, Default)]
-pub struct HatiSwipe<V> {
-    _content: Option<V>,
+/// Swipe axis for [`HatiSwipe`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SwipeAxis {
+    /// Detect left/right gestures.
+    #[default]
+    Horizontal,
+    /// Detect up/down gestures.
+    Vertical,
+    /// Detect the dominant axis of motion.
+    Both,
 }
-#[cfg(feature = "experimental-stubs")]
+
+/// Direction of a completed swipe gesture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwipeDirection {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+/// Shared mutable drag state for [`HatiSwipe`] handlers.
+#[derive(Debug, Clone, Default)]
+struct SwipeState {
+    start: Option<(f32, f32)>,
+    drag_offset: [f32; 2],
+}
+
+/// Injectable palette for [`HatiSwipe`].
+#[derive(Debug, Clone)]
+pub struct SwipePalette {
+    pub surface: [f32; 4],
+    pub border: [f32; 4],
+    pub hint: [f32; 4],
+}
+
+impl Default for SwipePalette {
+    fn default() -> Self {
+        Self {
+            surface: theme::surface_elevated(),
+            border: theme::border_strong(),
+            hint: theme::text_muted(),
+        }
+    }
+}
+
+impl SwipePalette {
+    /// Override the container surface.
+    pub fn with_surface(mut self, c: [f32; 4]) -> Self {
+        self.surface = c;
+        self
+    }
+    /// Override the container border.
+    pub fn with_border(mut self, c: [f32; 4]) -> Self {
+        self.border = c;
+        self
+    }
+    /// Override the hint text color.
+    pub fn with_hint(mut self, c: [f32; 4]) -> Self {
+        self.hint = c;
+        self
+    }
+}
+
+/// Touch/pointer swipe gesture container with threshold, drag-follow and
+/// dismiss-to-remove support.
+///
+/// Registers `pointerdown`, `pointermove` and `pointerup` handlers; on release
+/// past `threshold` pixels, invokes `on_swipe(SwipeDirection)`. `dismissible`
+/// collapses the container's visible height once a horizontal swipe completes.
+#[derive(Clone)]
+pub struct HatiSwipe<V> {
+    axis: SwipeAxis,
+    threshold: f32,
+    dismissible: bool,
+    on_swipe: Option<Arc<dyn Fn(SwipeDirection) + Send + Sync>>,
+    palette: Option<SwipePalette>,
+    state: Arc<Mutex<SwipeState>>,
+    content: Option<V>,
+}
+
+impl<V> Default for HatiSwipe<V> {
+    fn default() -> Self {
+        Self {
+            axis: SwipeAxis::Horizontal,
+            threshold: 48.0,
+            dismissible: false,
+            on_swipe: None,
+            palette: None,
+            state: Arc::new(Mutex::new(SwipeState::default())),
+            content: None,
+        }
+    }
+}
+
+impl<V> HatiSwipe<V> {
+    /// Set the detected gesture axis.
+    pub fn axis(mut self, axis: SwipeAxis) -> Self {
+        self.axis = axis;
+        self
+    }
+    /// Set the minimum displacement in pixels that triggers `on_swipe`.
+    pub fn threshold(mut self, threshold: f32) -> Self {
+        self.threshold = threshold;
+        self
+    }
+    /// Collapse the row visually after a completed horizontal swipe.
+    pub fn dismissible(mut self, dismissible: bool) -> Self {
+        self.dismissible = dismissible;
+        self
+    }
+    /// Register the completed-swipe callback.
+    pub fn on_swipe(mut self, cb: impl Fn(SwipeDirection) + Send + Sync + 'static) -> Self {
+        self.on_swipe = Some(Arc::new(cb));
+        self
+    }
+    /// Override the palette.
+    pub fn palette(mut self, palette: SwipePalette) -> Self {
+        self.palette = Some(palette);
+        self
+    }
+    /// Set the child view rendered inside the swipe container.
+    pub fn content(mut self, content: V) -> Self {
+        self.content = Some(content);
+        self
+    }
+    /// Current drag-follow offset `[dx, dy]` in pixels.
+    pub fn drag_offset(&self) -> [f32; 2] {
+        self.state
+            .lock()
+            .map(|s| s.drag_offset)
+            .unwrap_or([0.0, 0.0])
+    }
+}
+
 impl<V: View> View for HatiSwipe<V> {
     type Body = Never;
     fn body(self) -> Self::Body {
         unreachable!()
     }
-    fn render(&self, _renderer: &mut dyn Renderer, _rect: Rect) {}
-    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "HatiSwipe");
+        let p = self.palette.clone().unwrap_or_default();
+        let offset = self.drag_offset();
+        let dismissed = self.dismissible && offset[0].abs() >= self.threshold;
+        let draw_rect = if dismissed {
+            Rect::new(rect.x, rect.y, rect.width, 12.0)
+        } else {
+            rect
+        };
+
+        renderer.fill_rounded_rect(draw_rect, RADIUS_MD, p.surface);
+        renderer.stroke_rounded_rect(draw_rect, RADIUS_MD, p.border, 1.0);
+
+        if !dismissed {
+            renderer.fill_rounded_rect(
+                Rect::new(draw_rect.x + 6.0, draw_rect.y + 6.0, 58.0, draw_rect.height - 12.0),
+                4.0,
+                theme::surface(),
+            );
+            renderer.draw_text_raw(
+                "Swipe",
+                draw_rect.x + 12.0 + offset[0],
+                draw_rect.y + draw_rect.height * 0.5 - 7.0,
+                14.0,
+                theme::text(),
+            );
+            // Drag track ticks give a tactile gesture affordance.
+            let ticks = 12;
+            for i in 0..=ticks {
+                let tx = draw_rect.x + 80.0 + i as f32 * (draw_rect.width - 126.0) / ticks as f32;
+                renderer.draw_line(
+                    tx,
+                    draw_rect.y + draw_rect.height - 16.0,
+                    tx,
+                    draw_rect.y + draw_rect.height - 10.0,
+                    p.border,
+                    1.0,
+                );
+            }
+            renderer.fill_ellipse(
+                Rect::new(
+                    draw_rect.x + 78.0 + offset[0].clamp(0.0, draw_rect.width - 120.0),
+                    draw_rect.y + draw_rect.height - 20.0,
+                    8.0,
+                    8.0,
+                ),
+                theme::accent(),
+            );
+            renderer.draw_text_raw(
+                "Drag to dismiss",
+                draw_rect.x + 80.0 + offset[0],
+                draw_rect.y + 14.0,
+                12.0,
+                p.hint,
+            );
+            renderer.draw_text_raw(
+                "↔",
+                draw_rect.x + draw_rect.width - 28.0,
+                draw_rect.y + draw_rect.height * 0.5 - 8.0,
+                14.0,
+                p.hint,
+            );
+            if let Some(content) = &self.content {
+                content.render(
+                    renderer,
+                    Rect::new(
+                        draw_rect.x + 70.0 + offset[0],
+                        draw_rect.y + 12.0,
+                        (draw_rect.width - 100.0).max(0.0),
+                        (draw_rect.height - 24.0).max(0.0),
+                    ),
+                );
+            }
+        }
+
+        let state = self.state.clone();
+        let axis = self.axis;
+        let threshold = self.threshold;
+        let cb = self.on_swipe.clone();
+        let bounds = rect;
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |e| {
+                if let Event::PointerDown { x, y, .. } = e {
+                    if x >= bounds.x
+                        && x <= bounds.x + bounds.width
+                        && y >= bounds.y
+                        && y <= bounds.y + bounds.height
+                    {
+                        if let Ok(mut s) = state.lock() {
+                            s.start = Some((x, y));
+                        }
+                    }
+                }
+            }),
+        );
+        let state = self.state.clone();
+        renderer.register_handler(
+            "pointermove",
+            Arc::new(move |e| {
+                if let Event::PointerMove { x, y, .. } = e {
+                    if let Ok(mut s) = state.lock() {
+                        if let Some((sx, sy)) = s.start {
+                            let dx = if axis == SwipeAxis::Vertical {
+                                0.0
+                            } else {
+                                x - sx
+                            };
+                            let dy = if axis == SwipeAxis::Horizontal {
+                                0.0
+                            } else {
+                                y - sy
+                            };
+                            s.drag_offset = [dx, dy];
+                        }
+                    }
+                }
+            }),
+        );
+        let state = self.state.clone();
+        let dismissible = self.dismissible;
+        renderer.register_handler(
+            "pointerup",
+            Arc::new(move |e| {
+                let Event::PointerUp { x, y, .. } = e else { return };
+                let gesture = if let Ok(mut s) = state.lock() {
+                    let (dx, dy) = s
+                        .start
+                        .take()
+                        .map(|(sx, sy)| (x - sx, y - sy))
+                        .unwrap_or((s.drag_offset[0], s.drag_offset[1]));
+                    let chosen_axis = match axis {
+                        SwipeAxis::Horizontal => 'h',
+                        SwipeAxis::Vertical => 'v',
+                        SwipeAxis::Both => {
+                            if dx.abs() >= dy.abs() { 'h' } else { 'v' }
+                        }
+                    };
+                    let direction = if chosen_axis == 'h' {
+                        if dx.abs() >= threshold {
+                            Some(if dx < 0.0 { SwipeDirection::Left } else { SwipeDirection::Right })
+                        } else {
+                            None
+                        }
+                    } else if dy.abs() >= threshold {
+                        Some(if dy < 0.0 { SwipeDirection::Up } else { SwipeDirection::Down })
+                    } else {
+                        None
+                    };
+                    // Snap back after release unless the row was dismissed.
+                    if direction.is_none() || !dismissible {
+                        s.drag_offset = [0.0, 0.0];
+                    }
+                    direction
+                } else {
+                    None
+                };
+                if let (Some(dir), Some(cb)) = (gesture, cb.as_ref()) {
+                    cb(dir);
+                }
+            }),
+        );
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         Size {
-            width: 0.0,
-            height: 0.0,
+            width: proposal.width.unwrap_or(300.0),
+            height: 100.0,
         }
     }
 }

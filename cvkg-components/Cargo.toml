@@ -285,3 +285,7 @@ path = "tests/session_list.rs"
 [[test]]
 name = "activity_center"
 path = "tests/activity_center.rs"
+
+[[test]]
+name = "stub_remediation"
+path = "tests/stub_remediation.rs"

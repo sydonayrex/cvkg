@@ -36,8 +36,32 @@ impl View for RunestoneDecoder {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "RunestoneDecoder");
+        renderer.fill_rounded_rect(rect, 6.0, theme::surface());
+        renderer.stroke_rounded_rect(rect, 6.0, theme::border_strong(), 1.0);
+        renderer.draw_text_raw("DECIPHER", rect.x + 8.0, rect.y + 6.0, 10.0, theme::text_muted());
+        let font_size = (rect.height * 0.36).clamp(14.0, 26.0);
+        let text_y = rect.y + rect.height * 0.48;
+        let progress = if cvkg_core::is_reduced_motion() {
+            1.0
+        } else {
+            let t = renderer.elapsed_time();
+            ((t - self.start_time) / self.duration.as_secs_f32()).clamp(0.0, 1.0)
+        };
+        let bar = Rect::new(rect.x + 8.0, rect.y + rect.height - 10.0, rect.width - 16.0, 4.0);
+        renderer.fill_rounded_rect(bar, 2.0, theme::border_strong());
+        renderer.fill_rounded_rect(
+            Rect::new(bar.x, bar.y, bar.width * progress, bar.height),
+            2.0,
+            theme::accent(),
+        );
+        if cvkg_core::is_reduced_motion() {
+            // Reduced motion: snap directly to the fully deciphered text.
+            renderer.draw_text_raw(&self.text, rect.x + 8.0, text_y, font_size, theme::text());
+            renderer.pop_vnode();
+            return;
+        }
         let t = renderer.elapsed_time();
-        let progress = ((t - self.start_time) / self.duration.as_secs_f32()).clamp(0.0, 1.0);
 
         let runes = [
             'ᚠ', 'ᚢ', 'ᚦ', 'ᚨ', 'ᚱ', 'ᚲ', 'ᚷ', 'ᚹ', 'ᚺ', 'ᚻ', 'ᚼ', 'ᛁ', 'ᛃ', 'ᛇ', 'ᛈ', 'ᛉ', 'ᛊ',
@@ -64,12 +88,7 @@ impl View for RunestoneDecoder {
         }
 
         let color = theme::accent(); // Cyan deciphering glow
-        renderer.draw_text_raw(
-            &display_text,
-            rect.x,
-            rect.y + rect.height * 0.8,
-            rect.height * 0.8,
-            color,
-        );
+        renderer.draw_text_raw(&display_text, rect.x + 8.0, text_y, font_size, color);
+        renderer.pop_vnode();
     }
 }

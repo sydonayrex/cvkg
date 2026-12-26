@@ -4,9 +4,59 @@
 //! a side panel for filling in variable values.
 
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+
+/// Injectable palette for [`PromptForge`], derived from [`crate::theme`].
+#[derive(Debug, Clone)]
+pub struct ForgePalette {
+    pub surface: [f32; 4],
+    pub border: [f32; 4],
+    pub text: [f32; 4],
+    pub variable: [f32; 4],
+    pub muted: [f32; 4],
+}
+
+impl Default for ForgePalette {
+    fn default() -> Self {
+        Self {
+            surface: theme::surface_elevated(),
+            border: theme::border_strong(),
+            text: theme::text(),
+            variable: theme::accent(),
+            muted: theme::text_muted(),
+        }
+    }
+}
+
+impl ForgePalette {
+    /// Override the panel surface color.
+    pub fn with_surface(mut self, c: [f32; 4]) -> Self {
+        self.surface = c;
+        self
+    }
+    /// Override the border color.
+    pub fn with_border(mut self, c: [f32; 4]) -> Self {
+        self.border = c;
+        self
+    }
+    /// Override the primary text color.
+    pub fn with_text(mut self, c: [f32; 4]) -> Self {
+        self.text = c;
+        self
+    }
+    /// Override the variable highlight color.
+    pub fn with_variable(mut self, c: [f32; 4]) -> Self {
+        self.variable = c;
+        self
+    }
+    /// Override the muted label color.
+    pub fn with_muted(mut self, c: [f32; 4]) -> Self {
+        self.muted = c;
+        self
+    }
+}
 
 /// A prompt template with {{variable}} placeholders.
 ///
@@ -19,6 +69,9 @@ pub struct PromptForge {
     template: String,
     variables: Arc<Mutex<HashMap<String, String>>>,
     segments: Vec<ForgeSegment>,
+    palette: Option<ForgePalette>,
+    /// Name of the currently selected variable in the binding side panel.
+    selected_var: Arc<Mutex<Option<String>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -38,7 +91,28 @@ impl PromptForge {
             template,
             variables: Arc::new(Mutex::new(HashMap::new())),
             segments,
+            palette: None,
+            selected_var: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Override the palette used for template and variable-binding rows.
+    pub fn palette(mut self, palette: ForgePalette) -> Self {
+        self.palette = Some(palette);
+        self
+    }
+
+    /// Unique variable names parsed from the template, in appearance order.
+    pub fn variable_names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        for segment in &self.segments {
+            if let ForgeSegment::Variable { name, .. } = segment {
+                if !names.contains(name) {
+                    names.push(name.clone());
+                }
+            }
+        }
+        names
     }
 
     /// Set a variable value.
@@ -144,14 +218,26 @@ impl View for PromptForge {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        let mut x = rect.x + 4.0;
-        let mut y = rect.y + 4.0;
+        renderer.push_vnode(rect, "PromptForge");
+        let p = self.palette.clone().unwrap_or_default();
+        let panel_w = (rect.width * 0.38).max(160.0).min(rect.width * 0.5);
+        let template_rect = Rect::new(rect.x, rect.y, rect.width - panel_w, rect.height);
+        let panel_rect = Rect::new(rect.x + template_rect.width, rect.y, panel_w, rect.height);
+
+        renderer.fill_rounded_rect(template_rect, 6.0, p.surface);
+        renderer.stroke_rounded_rect(template_rect, 6.0, p.border, 1.0);
+        renderer.fill_rounded_rect(panel_rect, 6.0, theme::surface());
+        renderer.stroke_rounded_rect(panel_rect, 6.0, p.border, 1.0);
+        renderer.draw_text_raw("Variables", panel_rect.x + 10.0, panel_rect.y + 10.0, 12.0, p.muted);
+
+        let mut x = template_rect.x + 10.0;
+        let mut y = template_rect.y + 12.0;
         let line_height = 20.0;
 
         for segment in &self.segments {
             match segment {
                 ForgeSegment::Text(text) => {
-                    renderer.draw_text_raw(text, x, y, 14.0, theme::text());
+                    renderer.draw_text_raw(text, x, y, 14.0, p.text);
                     let (w, _) = renderer.measure_text(text, 14.0);
                     x += w;
                 }
@@ -162,21 +248,88 @@ impl View for PromptForge {
                         name.clone()
                     };
                     let var_text = format!("{{{{{}}}}}", display);
-                    let color = if default.is_some() {
-                        theme::text_muted()
-                    } else {
-                        theme::accent()
-                    };
+                    let color = if default.is_some() { p.muted } else { p.variable };
                     renderer.draw_text_raw(&var_text, x, y, 14.0, color);
                     let (w, _) = renderer.measure_text(&var_text, 14.0);
                     x += w;
                 }
             }
-
-            if x > rect.x + rect.width - 20.0 {
-                x = rect.x + 4.0;
+            if x > template_rect.x + template_rect.width - 20.0 {
+                x = template_rect.x + 10.0;
                 y += line_height;
             }
         }
+
+        // Variable-binding side panel: one row per unique variable.
+        let names = self.variable_names();
+        let selected = self.selected_var.lock().ok().and_then(|s| s.clone());
+        let row_h = 28.0;
+        let vars = self.variables.clone();
+        let selected_var = self.selected_var.clone();
+        let names_for_handler = names.clone();
+        let rows_rect = panel_rect;
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |e| {
+                if let Event::PointerDown { x, y, .. } = e {
+                    if x >= rows_rect.x
+                        && x <= rows_rect.x + rows_rect.width
+                        && y >= rows_rect.y + 30.0
+                    {
+                        let idx = ((y - rows_rect.y - 30.0) / row_h) as usize;
+                        if let Some(name) = names_for_handler.get(idx) {
+                            if let Ok(mut sel) = selected_var.lock() {
+                                *sel = Some(name.clone());
+                            }
+                        }
+                    }
+                }
+            }),
+        );
+        let vars_for_key = self.variables.clone();
+        let sel_for_key = self.selected_var.clone();
+        renderer.register_handler(
+            "keydown",
+            Arc::new(move |e| {
+                if let Event::KeyDown { key, .. } = e {
+                    let active = sel_for_key.lock().ok().and_then(|s| s.clone());
+                    if let Some(name) = active {
+                        if let Ok(mut map) = vars_for_key.lock() {
+                            let entry = map.entry(name).or_default();
+                            if key == "Backspace" {
+                                entry.pop();
+                            } else if key.len() == 1 {
+                                entry.push_str(&key);
+                            }
+                        }
+                    }
+                }
+            }),
+        );
+
+        for (i, name) in names.iter().enumerate() {
+            let row_y = panel_rect.y + 30.0 + i as f32 * row_h;
+            if row_y + row_h > panel_rect.y + panel_rect.height {
+                break;
+            }
+            let row = Rect::new(panel_rect.x + 6.0, row_y, panel_rect.width - 12.0, row_h - 4.0);
+            renderer.fill_rounded_rect(row, 4.0, if selected.as_deref() == Some(name.as_str()) {
+                theme::hover()
+            } else {
+                theme::surface_elevated()
+            });
+            let value = vars.lock().ok().and_then(|v| v.get(name).cloned()).unwrap_or_default();
+            let label = if value.is_empty() {
+                format!("{name}: —")
+            } else {
+                format!("{name}: {value}")
+            };
+            renderer.draw_text_raw(&label, row.x + 8.0, row.y + 4.0, 12.0, p.text);
+        }
+        renderer.pop_vnode();
+    }
+
+    fn aria_properties(&self) -> Option<AriaProperties> {
+        Some(AriaProperties::new(AriaRole::Region, "Prompt template editor"))
     }
 }
