@@ -343,6 +343,10 @@ pub use dirty_flags::*;
 pub mod dirty_region;
 pub use dirty_region::*;
 
+// Pure IDE workspace data model shared with CVKG UI components.
+pub mod ide;
+pub use ide::*;
+
 // =========================================================================
 // P1-43: Typed Event Triggers (Bevy-inspired)
 // =========================================================================
