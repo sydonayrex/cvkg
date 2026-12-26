@@ -505,7 +505,11 @@ pub use agentic_docs::{
     AnomalyCallout, AnomalyCalloutKind, AnomalyCalloutLayer, ChartEncoding, ChartSeries, ChartSpec,
     ChartSpecCard, ContextMeterPalette, ContextMeterState, ContextTokenMeter, CrossFilterBar,
     CrossFilterSelection, DataToChartRationale, FreshnessBadge, FreshnessState, QueryProvenance,
-    QueryProvenanceDrawer, RationalePill, SnapshotFreshness,
+    QueryProvenanceDrawer, RationalePill, SnapshotFreshness, BrandGuardrailFlag,
+    BrandTokenGuardrailBar, BoundGridFormulaCell, BriefSection, BriefSectionAction,
+    BriefSectionKind, ExportFormat, ExportPreflightIssue, ExportRenditionInspector, FormulaCell,
+    FormulaCellKind, RedlineDiffPill, RedlineKind, SectionedBriefBlock, SlideDeckFrameStrip,
+    SlideFrame, TocClaimMap, TocClaimNode,
 };
 
 // ── IDE component public surface ──

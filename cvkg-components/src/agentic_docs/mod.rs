@@ -17,6 +17,12 @@ pub use chart_spec::{
     FreshnessState, QueryProvenance, QueryProvenanceDrawer, RationalePill, SnapshotFreshness,
 };
 pub use context_meter::{ContextMeterPalette, ContextMeterState, ContextTokenMeter};
+pub use office::{
+    BrandGuardrailBar, BrandGuardrailFlag, BrandTokenGuardrailBar, BoundGridFormulaCell,
+    BriefSection, BriefSectionAction, BriefSectionKind, ExportFormat, ExportPreflightIssue,
+    ExportRenditionInspector, FormulaCell, FormulaCellKind, RedlineDiffPill, RedlineKind,
+    SectionedBriefBlock, SlideDeckFrameStrip, SlideFrame, TocClaimMap, TocClaimNode,
+};
 
 use crate::theme;
 

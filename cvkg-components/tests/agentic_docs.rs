@@ -12,6 +12,12 @@ use cvkg_components::agentic_docs::chart_spec::{
 use cvkg_components::agentic_docs::context_meter::{
     ContextMeterPalette, ContextMeterState, ContextTokenMeter,
 };
+use cvkg_components::agentic_docs::office::{
+    BrandGuardrailFlag, BrandTokenGuardrailBar, BoundGridFormulaCell, ExportFormat,
+    ExportPreflightIssue, ExportRenditionInspector, FormulaCell, FormulaCellKind, RedlineDiffPill,
+    RedlineKind, SectionedBriefBlock, SlideDeckFrameStrip, SlideFrame, TocClaimMap, TocClaimNode,
+    BriefSection, BriefSectionAction, BriefSectionKind,
+};
 use cvkg_components::agent_run::ContextUsage;
 use cvkg_core::Rect;
 use ide_visual::{
@@ -200,4 +206,222 @@ fn task41_anomaly_provenance_freshness_crossfilter_visual() {
     let png = render_frame(&bar, 460, 56);
     assert_legible(&png, 100, 3.0);
     save_review_png("task41_cross_filter_bar", &png);
+}
+
+#[test]
+fn task42_sectioned_brief_block_ast_and_actions() {
+    let sections = vec![
+        BriefSection {
+            kind: BriefSectionKind::ExecutiveSummary,
+            title: "Executive Summary".into(),
+            prose: "Revenue rose 12% while margin held steady.".into(),
+            locked: false,
+        },
+        BriefSection {
+            kind: BriefSectionKind::Assumptions,
+            title: "Assumptions".into(),
+            prose: "FX rate fixed at 1.08 USD/EUR.".into(),
+            locked: true,
+        },
+        BriefSection {
+            kind: BriefSectionKind::Risks,
+            title: "Risks".into(),
+            prose: "Warehouse lag may shift Q4 totals.".into(),
+            locked: false,
+        },
+        BriefSection {
+            kind: BriefSectionKind::NextSteps,
+            title: "Next Steps".into(),
+            prose: "Verify EMEA figures before publication.".into(),
+            locked: false,
+        },
+    ];
+    assert_eq!(BriefSectionKind::ExecutiveSummary.label(), "Executive Summary");
+    let actions = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let cb_actions = actions.clone();
+    let block = SectionedBriefBlock::new(sections).on_action(Arc::new(move |idx, action| {
+        cb_actions.lock().unwrap().push((idx, action));
+    }));
+    let png = render_frame(&block, 460, 300);
+    assert_legible(&png, 200, 3.0);
+    save_review_png("task42_sectioned_brief_block", &png);
+    let actions = actions.lock().unwrap();
+    assert!(actions.is_empty(), "rendering must not emit actions");
+    drop(actions);
+    let _ = BriefSectionAction::Tighten;
+}
+
+#[test]
+fn task42_slide_deck_frame_strip_and_bound_grid_visual() {
+    let frames = vec![
+        SlideFrame {
+            title: "Q4 Overview".into(),
+            bullets: vec!["Revenue +12%".into(), "Margin flat".into()],
+            overflow: false,
+            aspect_ratio: 16.0 / 9.0,
+        },
+        SlideFrame {
+            title: "Regional Breakdown".into(),
+            bullets: vec!["N 24".into(), "S 38".into(), "E 31".into(), "W 19".into()],
+            overflow: true,
+            aspect_ratio: 16.0 / 9.0,
+        },
+    ];
+    let strip = SlideDeckFrameStrip::new(frames, 1, "Quarterly Master", true);
+    let png = render_frame(&strip, 460, 160);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("task42_slide_deck_frame_strip", &png);
+
+    let cells = vec![
+        FormulaCell {
+            id: "A1".into(),
+            raw: "Region".into(),
+            value: "Region".into(),
+            kind: FormulaCellKind::Static,
+            citation: None,
+        },
+        FormulaCell {
+            id: "B1".into(),
+            raw: "=SUM(B2:B5)".into(),
+            value: "112".into(),
+            kind: FormulaCellKind::Formula,
+            citation: None,
+        },
+        FormulaCell {
+            id: "C1".into(),
+            raw: "agent:forecast".into(),
+            value: "128".into(),
+            kind: FormulaCellKind::AgentDerived,
+            citation: Some("q_forecast_09:row12".into()),
+        },
+    ];
+    let grid = BoundGridFormulaCell::new(cells, 2);
+    let png = render_frame(&grid, 460, 120);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("task42_bound_grid_formula_cell", &png);
+}
+
+#[test]
+fn task42_brief_actions_and_redline_accept_interact() {
+    use cvkg_core::testing::MockRenderer;
+    use cvkg_core::{Event, View};
+
+    let click = |x: f32, y: f32| Event::PointerDown {
+        x,
+        y,
+        button: 0,
+        proximity_field: 0.0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    };
+
+    let sections = vec![
+        BriefSection {
+            kind: BriefSectionKind::ExecutiveSummary,
+            title: "Executive Summary".into(),
+            prose: "Revenue rose 12%.".into(),
+            locked: false,
+        },
+        BriefSection {
+            kind: BriefSectionKind::Assumptions,
+            title: "Assumptions".into(),
+            prose: "FX fixed.".into(),
+            locked: true,
+        },
+    ];
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let cb_events = events.clone();
+    let block = SectionedBriefBlock::new(sections).on_action(Arc::new(move |idx, action| {
+        cb_events.lock().unwrap().push((idx, action));
+    }));
+    let mut renderer = MockRenderer::new();
+    block.render(&mut renderer, Rect::new(0.0, 0.0, 460.0, 180.0));
+    // First unlocked section: REGEN button at x = 460-214 = 246, y = 24+41 = 65.
+    renderer.dispatch(click(250.0, 70.0));
+    let captured = events.lock().unwrap();
+    assert_eq!(captured.len(), 1);
+    assert_eq!(captured[0].0, 0);
+    assert_eq!(captured[0].1, BriefSectionAction::Regenerate);
+    drop(captured);
+
+    let accepts = Arc::new(std::sync::Mutex::new(0usize));
+    let cb_accepts = accepts.clone();
+    let redline = RedlineDiffPill::new(
+        RedlineKind::AgentRewrite,
+        "paragraph 2",
+        "Revenue grew.",
+        "Revenue grew 12%.",
+    )
+    .on_accept(Arc::new(move || *cb_accepts.lock().unwrap() += 1));
+    let mut renderer = MockRenderer::new();
+    redline.render(&mut renderer, Rect::new(0.0, 0.0, 460.0, 72.0));
+    renderer.dispatch(click(350.0, 18.0));
+    assert_eq!(*accepts.lock().unwrap(), 1);
+}
+
+#[test]
+fn task42_guardrail_toc_redline_export_visual() {
+    let bar = BrandTokenGuardrailBar::new(
+        "Quarterly Master",
+        vec![
+            BrandGuardrailFlag::Typography,
+            BrandGuardrailFlag::Margin,
+        ],
+    );
+    let png = render_frame(&bar, 460, 64);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("task42_brand_token_guardrail_bar", &png);
+
+    let toc = TocClaimMap::new(vec![
+        TocClaimNode {
+            label: "Executive Summary".into(),
+            section_index: 0,
+            evidence_node: "brief:summary".into(),
+        },
+        TocClaimNode {
+            label: "Revenue KPI".into(),
+            section_index: 1,
+            evidence_node: "q_revenue_01".into(),
+        },
+        TocClaimNode {
+            label: "Regional Chart".into(),
+            section_index: 2,
+            evidence_node: "chart:q_revenue_01".into(),
+        },
+    ], 1);
+    let png = render_frame(&toc, 460, 120);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("task42_toc_claim_map", &png);
+
+    let redline = RedlineDiffPill::new(
+        RedlineKind::AgentRewrite,
+        "paragraph 2",
+        "Revenue grew.",
+        "Revenue grew 12%.",
+    );
+    let accepted = Arc::new(std::sync::Mutex::new(0usize));
+    let accepted_cb = accepted.clone();
+    let redline = redline
+        .on_accept(Arc::new(move || *accepted_cb.lock().unwrap() += 1))
+        .on_reject(Arc::new(|| {}));
+    let png = render_frame(&redline, 460, 72);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("task42_redline_diff_pill", &png);
+
+    let inspector = ExportRenditionInspector::new(
+        vec![ExportFormat::Docx, ExportFormat::Pptx, ExportFormat::Pdf],
+        vec![
+            ExportPreflightIssue::ClippedTable,
+            ExportPreflightIssue::MissingFont,
+        ],
+        true,
+    );
+    assert_eq!(ExportFormat::Pptx.extension(), "pptx");
+    assert_eq!(ExportPreflightIssue::OrphanedHeading.label(), "orphaned heading");
+    let png = render_frame(&inspector, 460, 140);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("task42_export_rendition_inspector", &png);
 }
