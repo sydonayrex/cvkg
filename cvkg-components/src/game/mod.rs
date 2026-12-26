@@ -7,7 +7,9 @@ pub mod ability_slots;
 pub mod dpad;
 pub mod health_bar;
 pub mod inventory;
+pub mod inventory_view;
 pub mod menus;
+pub mod meter_styles;
 pub mod meters;
 pub mod minimap;
 pub mod narrative;
@@ -18,5 +20,7 @@ pub mod spatial;
 
 pub use dpad::{DPadControl, DPadDirection};
 pub use health_bar::HealthBar;
+pub use inventory_view::{InventoryItem, InventoryScreen};
+pub use meters::*;
 pub use minimap::{MapMarker, MiniMap};
 pub use palette::*;

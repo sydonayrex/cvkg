@@ -12,6 +12,9 @@ use crate::{
 use cvkg_anim::SpringParams;
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Visual language of a game HUD meter; alias of the shared [`HudVisualStyle`].
+pub type MeterStyle = crate::game::HudVisualStyle;
+
 /// Lifecycle phase of a resource meter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MeterState {
@@ -231,6 +234,8 @@ pub struct Meter {
     pub palette: GamePalette,
     /// Force reduced-motion snap regardless of system preference.
     pub reduce_motion: bool,
+    /// Visual language of this meter (holographic, runic, neon, biometric, diegetic, competitive).
+    pub style: MeterStyle,
 }
 
 impl Meter {
@@ -251,7 +256,14 @@ impl Meter {
             state: MeterState::Normal,
             palette: GamePalette::default(),
             reduce_motion: false,
+            style: MeterStyle::default(),
         }
+    }
+
+    /// Select one of the six HUD visual languages (see [`MeterStyle`]).
+    pub fn style(mut self, style: MeterStyle) -> Self {
+        self.style = style;
+        self
     }
 
     /// Attach a palette; use this to override theme roles or colorblind cues.
@@ -318,6 +330,25 @@ impl Meter {
         renderer.set_aria_valuemax(self.max);
         renderer.set_aria_valuenow(self.current);
         let value_text = format!("{:.0}/{:.0}", self.current, self.max);
+        let warn = warning_glyph_for(ratio, &self.palette);
+        if self.style != MeterStyle::default() {
+            crate::game::meter_styles::draw_styled_meter(
+                renderer,
+                self.style,
+                &crate::game::meter_styles::MeterDraw {
+                    rect,
+                    ratio,
+                    role_color: self.role,
+                    role_glyph: self.glyph,
+                    label: &self.label,
+                    value_text: &value_text,
+                    state_tag: self.state_tag(),
+                    warn_glyph: warn,
+                    palette: &self.palette,
+                },
+            );
+            return;
+        }
         draw_meter(
             renderer,
             rect,

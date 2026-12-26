@@ -5,6 +5,53 @@
 //! embedding raw RGBA literals. Critical distinctions always carry a
 //! non-color glyph or pattern cue selected by [`ColorblindMode`].
 
+/// Shared HUD visual language across meters, hotbars, and minimaps.
+///
+/// The six archetypes follow the game-HUD design reference: holographic sci-fi,
+/// runic/elemental fantasy, cyberpunk neon, biometric/military diagnostic,
+/// mech/exosuit diegetic, and minimalist competitive. [`crate::game::MeterStyle`]
+/// and future `HotbarStyle`/`MiniMapStyle` alias this enum so a single app theme
+/// can switch all three surfaces coherently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HudVisualStyle {
+    /// Angled bracket frame, glowing segmented/chevron cells.
+    #[default]
+    Holographic,
+    /// Ornate double-bordered frame, medallion crest, elemental glow.
+    Runic,
+    /// Hard chamfered neon frame, dense diagonal stripes, vent grid.
+    ModularNeon,
+    /// Rugged diagnostic enclosure with ECG/biometric waveform.
+    Biometric,
+    /// Curved arc bands with segmented tiles and warning icons.
+    Diegetic,
+    /// Sleek slanted parallelogram bars with high-readability callouts.
+    Competitive,
+}
+
+/// Layout archetype for game inventory screens.
+///
+/// Maps the six reference designs: scavenged survival panel, mythic equipment
+/// grid + paper-doll, cybernetic loadout, mech hardpoint diagram, grid-based
+/// backpack, and dual-pane bulk stash. All use [`GamePalette`] and preserve
+/// rarity glyph/pattern cues.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InventoryLayout {
+    /// Scavenged panel: equipment silhouette on top, loose junk grid below.
+    Survival,
+    /// Mythic grid: paper-doll equipment column beside a dense rarity grid.
+    #[default]
+    MythicGrid,
+    /// Cybernetic loadout: character silhouette with labeled augment slots.
+    Cybernetic,
+    /// Mech hardpoints: chassis diagram with component list on the right.
+    MechHardpoints,
+    /// Tactical backpack: grid-based spatial storage with load/durability sidebar.
+    TacticalBackpack,
+    /// Dual-pane stash: player inventory beside a transferable container.
+    StashContainer,
+}
+
 /// Input device whose activation/face-button glyphs are shown in HUD prompts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameInputMode {
