@@ -313,6 +313,95 @@ fn empty_pair_backspace_wired_ahead_of_default_deletion() {
 }
 
 #[test]
+fn gutter_pure_geometry_and_matching_brackets() {
+    use cvkg_components::editor::gutter::{
+        DecorationKind, GutterConfig, active_line_rect, decoration_from_breakpoint,
+        decoration_from_diagnostic, gutter_width, matching_brackets,
+    };
+    use cvkg_core::ide::file_model::{Breakpoint, Diagnostic, DiagnosticSeverity};
+    let cfg = GutterConfig::default();
+    assert!(gutter_width(&cfg, 1000) > gutter_width(&cfg, 9));
+    let rect = Rect::new(10.0, 20.0, 400.0, 200.0);
+    assert_eq!(
+        active_line_rect(rect, 56.0, 18.0, 3, 0).y,
+        rect.y + 3.0 * 18.0
+    );
+    assert_eq!(
+        matching_brackets("fn f() { let x = (1); }", 8),
+        Some((7, 22))
+    );
+    assert_eq!(matching_brackets("a(b", 1), None);
+    assert_eq!(matching_brackets("let s = \"(\";", 9), None);
+    for (sev, expected) in [
+        (DiagnosticSeverity::Error, DecorationKind::Error),
+        (DiagnosticSeverity::Warning, DecorationKind::Warning),
+        (DiagnosticSeverity::Info, DecorationKind::Info),
+        (DiagnosticSeverity::Hint, DecorationKind::Info),
+    ] {
+        let d = Diagnostic {
+            path: "main.rs".into(),
+            line: 4,
+            column: 2,
+            message: "m".into(),
+            severity: sev,
+        };
+        assert_eq!(decoration_from_diagnostic(&d).kind, expected);
+    }
+    let bp = Breakpoint {
+        path: "main.rs".into(),
+        line: 7,
+        enabled: true,
+    };
+    assert_eq!(decoration_from_breakpoint(&bp).line, 7);
+    assert_eq!(decoration_from_breakpoint(&bp).kind, DecorationKind::Breakpoint);
+}
+
+#[test]
+fn gutter_renders_line_numbers_markers_and_active_line() {
+    use cvkg_components::editor::gutter::{DecorationKind, EditorDecoration, GutterConfig};
+    use cvkg_core::ide::file_model::{Diagnostic, DiagnosticSeverity};
+    let code = (0..10)
+        .map(|i| format!("line {} let x = {};", i, i))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let diagnostic = Diagnostic {
+        path: "main.rs".into(),
+        line: 2,
+        column: 1,
+        message: "bad".into(),
+        severity: DiagnosticSeverity::Error,
+    };
+    let editor = TextEditor::new(|_| {})
+        .text(code)
+        .gutter(GutterConfig::default())
+        .active_line(3)
+        .decorations(vec![
+            EditorDecoration {
+                line: 1,
+                kind: DecorationKind::Breakpoint,
+            },
+            cvkg_components::editor::gutter::decoration_from_diagnostic(&diagnostic),
+        ])
+        .focused(true)
+        .state_id(0xED_0400_0001);
+    let png = ide_visual::render_frame(&editor, 520, 220);
+    ide_visual::assert_legible(&png, 400, 3.0);
+    ide_visual::assert_region_not_background(
+        &png,
+        Rect::new(0.0, 0.0, 56.0, 180.0),
+        ide_visual::ide_background_rgba(),
+        150,
+    );
+    ide_visual::assert_region_not_background(
+        &png,
+        Rect::new(56.0, 8.0 + 3.0 * 18.0, 440.0, 18.0),
+        ide_visual::ide_background_rgba(),
+        20,
+    );
+    ide_visual::save_review_png("editor_gutter", &png);
+}
+
+#[test]
 fn renders_legibly_without_spotlight() {
     with_spotlight(false, || {
         let editor = TextEditor::new(|_| {})

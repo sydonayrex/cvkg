@@ -34,6 +34,12 @@ pub struct TextEditor {
     /// Optional app-layer highlighting backend (WS-A1 seam). When set, its
     /// byte-range spans replace the built-in highlighter.
     pub highlight: Option<Arc<dyn crate::highlight::HighlightProvider>>,
+    /// Gutter geometry and decoration feature switches.
+    pub gutter_config: crate::editor::gutter::GutterConfig,
+    /// Per-line decorations (breakpoints, diagnostics, git markers).
+    pub decorations: Vec<crate::editor::gutter::EditorDecoration>,
+    /// Zero-based active line index highlighted in the gutter.
+    pub active_line: u32,
 }
 
 /// Internal text editor state stored in system state map.
@@ -492,7 +498,34 @@ impl TextEditor {
             visible_lines: 10,
             tab_width: 4,
             highlight: None,
+            gutter_config: crate::editor::gutter::GutterConfig::default(),
+            decorations: Vec::new(),
+            active_line: 0,
         }
+    }
+
+    /// Configure the editor gutter (line numbers, fold arrows, guides).
+    pub fn gutter(mut self, config: crate::editor::gutter::GutterConfig) -> Self {
+        self.gutter_config = config;
+        self
+    }
+
+    /// Attach per-line decorations rendered in the gutter.
+    pub fn decorations(mut self, decorations: Vec<crate::editor::gutter::EditorDecoration>) -> Self {
+        self.decorations = decorations;
+        self
+    }
+
+    /// Toggle word wrapping (stored in the gutter configuration).
+    pub fn word_wrap(mut self, enabled: bool) -> Self {
+        self.gutter_config.word_wrap = enabled;
+        self
+    }
+
+    /// Set the zero-based active line index.
+    pub fn active_line(mut self, line: u32) -> Self {
+        self.active_line = line;
+        self
     }
 
     /// Attach an app-layer highlighting provider (e.g. tree-sitter, LSP
@@ -1124,16 +1157,105 @@ impl View for TextEditor {
             if self.is_focused { 2.0 } else { 1.0 },
         );
 
-        // Clip to content area
-        let content_rect = Rect {
-            x: rect.x + pad,
+        let lines = self.lines();
+        let total_lines = lines.len().max(1);
+        let gutter_w = crate::editor::gutter::gutter_width(&self.gutter_config, total_lines);
+        let gutter_rect = Rect {
+            x: rect.x + 2.0,
             y: rect.y + pad,
-            width: rect.width - pad * 2.0 - 8.0, // reserve for vertical scrollbar
-            height: editor_h - pad * 2.0 - 8.0,  // reserve for horizontal scrollbar
+            width: gutter_w,
+            height: editor_h - pad * 2.0 - 8.0,
         };
+        let content_rect = Rect {
+            x: rect.x + pad + gutter_w,
+            y: rect.y + pad,
+            width: (rect.width - pad * 2.0 - gutter_w - 8.0).max(0.0), // reserve scrollbars
+            height: editor_h - pad * 2.0 - 8.0,
+        };
+
+        // Gutter strip: line numbers, fold arrows, decorations, active-line tint.
+        crate::editor::gutter::render_gutter(
+            renderer,
+            gutter_rect,
+            state.scroll_offset,
+            total_lines,
+            self.active_line,
+            &self.decorations,
+            &self.gutter_config,
+        );
+        if self.gutter_config.show_active_line
+            && self.active_line >= state.scroll_offset
+            && (self.active_line - state.scroll_offset) as f32 * line_h < content_rect.height
+        {
+            let band = crate::editor::gutter::active_line_rect(
+                Rect {
+                    x: rect.x + pad,
+                    y: content_rect.y,
+                    width: content_rect.width,
+                    height: content_rect.height,
+                },
+                0.0,
+                line_h,
+                self.active_line,
+                state.scroll_offset,
+            );
+            let hover = theme::hover();
+            renderer.fill_rect(
+                Rect {
+                    x: gutter_rect.x + gutter_rect.width,
+                    y: band.y,
+                    width: (content_rect.x + content_rect.width - gutter_rect.x - gutter_rect.width)
+                        .max(0.0),
+                    height: line_h,
+                },
+                [hover[0], hover[1], hover[2], 0.30],
+            );
+        }
+
         renderer.push_clip_rect(content_rect);
 
-        let lines = self.lines();
+        // Indent guides: subtle vertical lines per 4-space level on non-empty lines.
+        if self.gutter_config.show_indent_guides {
+            let guide_color = [theme::border_strong()[0], theme::border_strong()[1], theme::border_strong()[2], 0.55];
+            let visible = (content_rect.height / line_h).ceil() as usize;
+            for line_idx in state.scroll_offset as usize..(state.scroll_offset as usize + visible).min(lines.len()) {
+                let indent = lines[line_idx]
+                    .bytes()
+                    .take_while(|b| *b == b' ' || *b == b'\t')
+                    .count();
+                let y = content_rect.y + (line_idx - state.scroll_offset as usize) as f32 * line_h;
+                for level in 1..=indent / 4 {
+                    let gx = content_rect.x + level as f32 * 16.0 - state.scroll_x;
+                    if gx >= content_rect.x && gx <= content_rect.x + content_rect.width {
+                        renderer.draw_line(gx, y, gx, y + line_h, guide_color, 1.0);
+                    }
+                }
+            }
+        }
+
+        // Bracket-match highlight around the primary caret.
+        if self.gutter_config.bracket_matching
+            && let Some((open, close)) =
+                crate::editor::gutter::matching_brackets(&state.text, state.cursor_pos)
+            && let Some((line, col)) = {
+                let (l, c) = self.pos_to_line_col(open);
+                Some((l, c))
+            }
+            && line >= state.scroll_offset as usize
+            && line < lines.len()
+        {
+            let y = content_rect.y + (line - state.scroll_offset as usize) as f32 * line_h;
+            let pre: String = lines[line].chars().take(col).collect();
+            let x = content_rect.x + renderer.measure_text(&pre, 13.0).0 - state.scroll_x;
+            let w = renderer.measure_text(&lines[line][col..col + 1], 13.0).0.max(6.0);
+            let accent = theme::accent();
+            renderer.stroke_rect(
+                Rect { x, y: y + 2.0, width: w, height: line_h - 4.0 },
+                [accent[0], accent[1], accent[2], 0.85],
+                1.0,
+            );
+            let _ = close;
+        }
         // Byte offset of each line's start (for provider span slicing).
         let line_starts: Vec<usize> = {
             let mut v = Vec::with_capacity(lines.len() + 1);
@@ -1152,7 +1274,6 @@ impl View for TextEditor {
             .map(|p| p.spans(&state.text))
             .unwrap_or_default();
         hl_spans.sort_by_key(|&(start, _, _)| start);
-        let total_lines = lines.len().max(1);
         // Persist per-line glyph-run layouts for hit-testing (scoped glyph-run model).
         let mut line_layouts: Vec<cvkg_core::TextLayout> = Vec::with_capacity(lines.len());
         for l in &lines {
@@ -2076,9 +2197,9 @@ impl View for TextEditor {
 
             // ── Pointer down: caret placement / start drag selection ──
             let content_rect_for_mouse = Rect {
-                x: rect.x + 8.0,
+                x: rect.x + 8.0 + gutter_w,
                 y: rect.y + 8.0,
-                width: rect.width - 16.0 - 8.0,
+                width: (rect.width - 16.0 - gutter_w - 8.0).max(0.0),
                 height: editor_h - 16.0 - 8.0,
             };
             renderer.register_handler(
