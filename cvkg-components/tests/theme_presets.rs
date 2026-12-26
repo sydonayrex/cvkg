@@ -6,7 +6,7 @@
 //! command deck), asserts WCAG legibility including regional interior contrast,
 //! and saves a review PNG under `<temp_dir>/opencode/ide-review/theme_<flair>.png`.
 
-use cvkg_components::{ThemePreset, apply_frame, draw_material_surface, footer_status_baseline};
+use cvkg_components::{ThemePreset, apply_frame, footer_status_baseline};
 use cvkg_core::{Color, Rect, Renderer, SemanticColors, View};
 use cvkg_themes::{Theme, ThemeFlair};
 
@@ -75,6 +75,7 @@ impl ThemedChrome {
     ///
     /// `cvkg_runic_text` adds a half-leading offset of ~0.32×size below the
     /// supplied baseline; subtracting it centers the glyph cap height in `h`.
+    #[allow(clippy::too_many_arguments)]
     fn label_in(
         &self,
         r: &mut dyn Renderer,
@@ -94,12 +95,7 @@ impl ThemedChrome {
     /// well, so caustics/grain/specular are visible at the rim while body text
     /// sits on a stable ≥4.5:1 dark neutral surface.
     fn material_panel(&self, renderer: &mut dyn Renderer, rect: Rect, rim: f32) -> Rect {
-        draw_material_surface(
-            renderer,
-            rect,
-            &self.preset.material_preset(&self.palette),
-            None,
-        );
+        self.preset.draw_material(renderer, rect, &self.palette);
         let well = Rect::new(
             rect.x + rim,
             rect.y + rim,
@@ -194,7 +190,7 @@ impl View for ThemedChrome {
                 "Salvage: sorted  |  Gauges: nominal  |  Build pass  |  Ready"
             }
             ThemeFlair::Holographic => "Projection: locked  |  Layers: 4  |  Build pass  |  Ready",
-            ThemeFlair::ModernTactical => "Deck: nominal  |  Sectors: 4  |  Build pass  |  Ready",
+            ThemeFlair::ModernTactical => "Deck: nominal  |  Sectors: 8  |  Build pass  |  Ready",
         };
         self.footer_status(renderer, frame, footer_line);
     }
@@ -327,7 +323,7 @@ impl ThemedChrome {
         // Chamfered liquid-glass shard tray below the trace, showing cyan
         // caustics and geometric corner cuts beside the magenta UI accent.
         let shard = Rect::new(m.x + 8.0, m.y + m.height - 106.0, m.width - 16.0, 64.0);
-        draw_material_surface(r, shard, &self.preset.material_preset(&self.palette), None);
+        self.preset.draw_material(r, shard, &self.palette);
         r.fill_rect(
             Rect::new(
                 shard.x + 10.0,
@@ -522,11 +518,10 @@ impl ThemedChrome {
         // Lower folio: illuminated marginalia ledger over a leather bookmark band.
         let note_y = f.y + 266.0;
         let note = Rect::new(f.x + 4.0, note_y, f.width - 8.0, 76.0);
-        draw_material_surface(
+        self.preset.draw_material(
             r,
             Rect::new(note.x, note.y, 20.0, note.height),
-            &self.preset.material_preset(&self.palette),
-            None,
+            &self.palette,
         );
         r.fill_rect(
             Rect::new(note.x + 20.0, note.y, note.width - 20.0, note.height),
@@ -716,7 +711,7 @@ impl ThemedChrome {
         // Machined calibration plate under the manifest: brushed steel rim,
         // ochre ticks, and a calm dark readout well.
         let plate = Rect::new(m.x + 8.0, m.y + 280.0, m.width - 16.0, 50.0);
-        draw_material_surface(r, plate, &self.preset.material_preset(&self.palette), None);
+        self.preset.draw_material(r, plate, &self.palette);
         r.fill_rect(
             Rect::new(
                 plate.x + 10.0,
@@ -928,11 +923,10 @@ impl ThemedChrome {
         }
         // Lower projection log: glass-rimmed diagnostic tray with crisp rows.
         let log_y = cy + 106.0;
-        draw_material_surface(
+        self.preset.draw_material(
             r,
             Rect::new(m.x + 8.0, log_y, m.width - 16.0, 76.0),
-            &self.preset.material_preset(&self.palette),
-            None,
+            &self.palette,
         );
         r.fill_rect(
             Rect::new(m.x + 18.0, log_y + 10.0, m.width - 36.0, 56.0),
@@ -1036,7 +1030,7 @@ impl ThemedChrome {
 
         // Six floating node cards in graph positions.
         let card_w = 136.0;
-        let card_h = 54.0;
+        let card_h = 62.0;
         let nodes = [
             ("Architect", "Plans the graph", 24.0, 42.0),
             ("Builder", "Applies patches", 214.0, 32.0),
@@ -1078,21 +1072,21 @@ impl ThemedChrome {
             );
         }
 
-        // Node cards: full-card prismatic-metal bevel with an opaque calm well
-        // inset by 7px, so iridescent facets frame the card on all four sides
-        // rather than appearing as a one-pixel rainbow strip on one edge.
+        // Node cards: full-card prismatic-metal bevel with a 10px forged rim
+        // around an opaque calm well, so iridescent facets frame the card on
+        // all four sides rather than appearing as a one-pixel rainbow strip.
         for (i, ((name, detail, _, _), card)) in nodes.iter().zip(cards.iter()).enumerate() {
             r.fill_rounded_rect(
                 Rect::new(card.x + 3.0, card.y + 4.0, card.width, card.height),
                 5.0,
                 self.rgba(&self.palette.background, 0.85),
             );
-            draw_material_surface(r, *card, &self.preset.material_preset(&self.palette), None);
+            self.preset.draw_material(r, *card, &self.palette);
             let inner = Rect::new(
-                card.x + 7.0,
-                card.y + 7.0,
-                card.width - 14.0,
-                card.height - 14.0,
+                card.x + 10.0,
+                card.y + 10.0,
+                card.width - 20.0,
+                card.height - 20.0,
             );
             r.fill_rounded_rect(inner, 3.0, self.bg());
             r.stroke_rounded_rect(
@@ -1262,6 +1256,8 @@ impl ThemedChrome {
             ("Delta", "Nominal"),
             ("Echo", "Nominal"),
             ("Foxtrot", "Nominal"),
+            ("Golf", "Nominal"),
+            ("Hotel", "Standby"),
         ]
         .iter()
         .enumerate()
@@ -1290,7 +1286,7 @@ impl ThemedChrome {
         }
         self.label_in(
             r,
-            "Sectors: 4 nominal",
+            "Sectors: 6 nominal",
             l.x + 8.0,
             l.y + l.height - 24.0,
             22.0,
@@ -1302,7 +1298,7 @@ impl ThemedChrome {
         let gx0 = m.x + 12.0;
         let gy0 = m.y + 12.0;
         let gw = m.width - 24.0;
-        let gh = 172.0;
+        let gh = 136.0;
         r.fill_rect(Rect::new(gx0, gy0, gw, gh), self.surface());
         r.stroke_rect(Rect::new(gx0, gy0, gw, gh), self.border(), 1.0);
         let mut gx = gx0 + 24.0;
@@ -1332,21 +1328,21 @@ impl ThemedChrome {
         // Crisp amber vectors on the grid; no green data bars.
         r.draw_line(
             gx0 + 20.0,
-            gy0 + 130.0,
+            gy0 + 105.0,
             gx0 + 96.0,
-            gy0 + 78.0,
+            gy0 + 60.0,
             self.accent(),
             2.0,
         );
         r.draw_line(
             gx0 + 96.0,
-            gy0 + 78.0,
+            gy0 + 60.0,
             gx0 + 182.0,
-            gy0 + 104.0,
+            gy0 + 84.0,
             self.accent(),
             2.0,
         );
-        for (px, py) in [(20.0, 130.0), (96.0, 78.0), (182.0, 104.0)] {
+        for (px, py) in [(20.0, 105.0), (96.0, 60.0), (182.0, 84.0)] {
             r.stroke_ellipse(
                 Rect::new(gx0 + px - 5.0, gy0 + py - 5.0, 10.0, 10.0),
                 self.accent(),
@@ -1365,6 +1361,46 @@ impl ThemedChrome {
             let y = gy0 + gh + 12.0 + i as f32 * 30.0;
             r.fill_rect(Rect::new(gx0, y, gw, 24.0), self.surface());
             self.label_in(r, line, gx0 + 8.0, y, 24.0, LABEL, self.text());
+        }
+        // Machined deck log plate with three crisp operational readouts.
+        let tray = Rect::new(gx0, m.y + 286.0, gw, 78.0);
+        self.preset.draw_material(r, tray, &self.palette);
+        r.fill_rect(
+            Rect::new(
+                tray.x + 8.0,
+                tray.y + 8.0,
+                tray.width - 16.0,
+                tray.height - 16.0,
+            ),
+            self.bg(),
+        );
+        r.stroke_rect(
+            Rect::new(
+                tray.x + 8.0,
+                tray.y + 8.0,
+                tray.width - 16.0,
+                tray.height - 16.0,
+            ),
+            self.border(),
+            1.0,
+        );
+        for (i, line) in [
+            "Deck log: all sectors synced",
+            "Vector hold: alpha to delta",
+            "Command link: nominal  |  Ready",
+        ]
+        .iter()
+        .enumerate()
+        {
+            self.label_in(
+                r,
+                line,
+                tray.x + 16.0,
+                tray.y + 12.0 + i as f32 * 20.0,
+                20.0,
+                LABEL,
+                self.text(),
+            );
         }
 
         // Right: amber-only meter bars with numeric readouts.

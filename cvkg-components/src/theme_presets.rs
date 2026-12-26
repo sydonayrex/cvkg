@@ -8,9 +8,8 @@
 //! and all draw calls use SoftwareRenderer-safe primitives (`fill_rect`,
 //! `stroke_rounded_rect`, `draw_line`, `fill_ellipse`, `stroke_ellipse`).
 
-use crate::material_presets::{
-    LiquidKind, MaterialKind, MaterialPreset, SolidKind, draw_material_surface,
-};
+use crate::material_presets::material_pipeline::{LightRig, MaterialPipeline, Stage, rasterize};
+use crate::material_presets::{LiquidKind, MaterialKind, MaterialPreset, SolidKind};
 use cvkg_core::{Color, Rect, Renderer, SemanticColors};
 use cvkg_materials::MaterialSpec;
 use cvkg_themes::ThemeFlair;
@@ -241,10 +240,10 @@ impl ThemePreset {
             ThemeFlair::Cyberpunk => {
                 // Cyan+magenta hued liquid glass: cool cyan caustic body with
                 // magenta UI accents and a darkened base for legible text.
-                spec.base_hue = Some(196.0);
-                spec.brightness = 0.42;
-                spec.contrast = 0.96;
-                spec.tint = Some([0.30, 0.12, 0.34, 0.30]);
+                spec.base_hue = Some(190.0);
+                spec.brightness = 0.48;
+                spec.contrast = 0.98;
+                spec.tint = Some([0.16, 0.42, 0.52, 0.32]);
             }
             ThemeFlair::FantasyRune => {
                 spec.base_hue = Some(32.0);
@@ -263,9 +262,13 @@ impl ThemePreset {
                 spec.tint = Some([0.12, 0.45, 0.56, 0.28]);
             }
             ThemeFlair::NodalSpatial => {
+                // Restrained dichroic anodized facets: real bevel/dispersion
+                // lighting, not a saturated one-pixel rainbow strip.
                 spec.hue_offset = -12.0;
-                spec.brightness = 0.56;
+                spec.brightness = 0.52;
                 spec.contrast = 0.92;
+                spec.iridescence = 0.32;
+                spec.facet_depth_mm = 1.2;
             }
             ThemeFlair::ModernTactical => {
                 spec.base_hue = Some(222.0);
@@ -280,9 +283,104 @@ impl ThemePreset {
         }
     }
 
-    /// Render the flair's material into `rect` with the supplied palette.
+    /// Ordered composable shading stages for this flair's 3D material graph.
+    ///
+    /// Every stage is a pure function of `(SurfaceSample, &LightRig,
+    /// &MaterialSpec, &SemanticColors)` and compiles to a WGSL
+    /// [`cvkg_render_gpu::MaterialGraph`] via [`Self::material_graph`].
+    pub fn material_pipeline(&self) -> MaterialPipeline {
+        let base = MaterialPipeline::for_kind(self.material());
+        let mut stages = base.stages().to_vec();
+        match self.flair {
+            ThemeFlair::Cyberpunk | ThemeFlair::Holographic => {
+                // Optical glass: ensure Fresnel, Beer-Lambert absorption and
+                // caustic emissive contribution compose in canonical order.
+                if !stages.contains(&Stage::FresnelRim) {
+                    stages.push(Stage::FresnelRim);
+                }
+                if !stages.contains(&Stage::Absorption) {
+                    stages.push(Stage::Absorption);
+                }
+                if !stages.contains(&Stage::Emissive) {
+                    stages.push(Stage::Emissive);
+                }
+            }
+            ThemeFlair::NodalSpatial => {
+                // Dichroic forged metal: directional bevel + restrained dispersion.
+                if !stages.contains(&Stage::Dispersion) {
+                    stages.push(Stage::Dispersion);
+                }
+            }
+            _ => {}
+        }
+        MaterialPipeline::compose(stages)
+    }
+
+    /// Three-point physical lighting rig derived from the theme palette.
+    pub fn light_rig(&self, palette: &SemanticColors) -> LightRig {
+        let mut rig = LightRig::for_palette(palette);
+        match self.flair {
+            ThemeFlair::FantasyRune => {
+                // Warm key and horizon for stitched saddle leather and gilt.
+                rig.key.temperature_k = 4600.0;
+                rig.horizon_temperature_k = 5200.0;
+            }
+            ThemeFlair::PostApocalyptic | ThemeFlair::ModernTactical => {
+                // Cool industrial key emphasizing machined brush grain.
+                rig.key.temperature_k = 6200.0;
+                rig.rim.intensity = 0.52;
+            }
+            ThemeFlair::Cyberpunk | ThemeFlair::Holographic => {
+                // Crisp grazing rim reveals Fresnel edges and caustics.
+                rig.rim.intensity = 0.60;
+                rig.environment_intensity = 0.72;
+            }
+            ThemeFlair::NodalSpatial => {
+                rig.rim.intensity = 0.55;
+            }
+        }
+        rig
+    }
+
+    /// Build the canonical 3D GPU [`cvkg_render_gpu::MaterialGraph`] for this
+    /// theme's composed pipeline, parameterized by `palette`.
+    pub fn material_graph(&self, palette: &SemanticColors) -> cvkg_render_gpu::MaterialGraph {
+        let preset = self.material_preset(palette);
+        self.material_pipeline().graph(&preset.spec, palette)
+    }
+
+    /// Render the flair's material into `rect` through the physically grounded
+    /// composable pipeline, using the same stages and light rig as the 3D GPU
+    /// graph for the headless `SoftwareRenderer` projection.
     pub fn draw_material(&self, renderer: &mut dyn Renderer, rect: Rect, palette: &SemanticColors) {
-        draw_material_surface(renderer, rect, &self.material_preset(palette), None);
+        let preset = self.material_preset(palette);
+        let rig = self.light_rig(palette);
+        let pipeline = self.material_pipeline();
+        let (nom_b, nom_c) = nominal_contrast_baseline(self.material());
+        let mut spec = preset.spec;
+        spec.brightness = (spec.brightness / nom_b).clamp(0.15, 1.5);
+        spec.contrast = (spec.contrast / nom_c).clamp(0.15, 1.5);
+        rasterize(renderer, rect, &spec, palette, &rig, &pipeline, None, true);
+    }
+}
+
+/// Nominal sheet brightness/contrast for each material, used to normalize the
+/// theme's tunable spec before evaluation in the shared lighting model.
+fn nominal_contrast_baseline(kind: MaterialKind) -> (f32, f32) {
+    match kind {
+        MaterialKind::Liquid(LiquidKind::LiquidGlass) => (0.85, 0.92),
+        MaterialKind::Liquid(LiquidKind::LiquidMetal) => (1.00, 0.88),
+        MaterialKind::Liquid(LiquidKind::LiquidCeramic) => (0.78, 0.82),
+        MaterialKind::Liquid(LiquidKind::LiquidPorcelain) => (0.84, 0.76),
+        MaterialKind::Liquid(LiquidKind::LiquidResin) => (0.86, 0.85),
+        MaterialKind::Solid(SolidKind::Leather) => (0.62, 0.78),
+        MaterialKind::Solid(SolidKind::MachinedMetal) => (0.50, 0.85),
+        MaterialKind::Solid(SolidKind::Clay) => (0.70, 0.65),
+        MaterialKind::Solid(SolidKind::PrismaticMetal) => (0.92, 0.96),
+        MaterialKind::Solid(SolidKind::SolidGlass) => (0.88, 0.90),
+        MaterialKind::Solid(SolidKind::SolidCeramic) => (0.72, 0.80),
+        MaterialKind::Solid(SolidKind::SolidPorcelain) => (0.84, 0.82),
+        MaterialKind::Solid(SolidKind::StainedGlass) => (0.80, 0.92),
     }
 }
 
