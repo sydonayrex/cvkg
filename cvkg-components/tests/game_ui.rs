@@ -82,3 +82,166 @@ fn game_palette_derives_theme_roles_and_colorblind_cues() {
     assert!(cvkg_components::game::hud_text_size() >= 10.0);
     assert_eq!(ide_background_rgba(), [12, 17, 25, 255]);
 }
+
+// ── Wave G1.2: Meters & Gauges ────────────────────────────────────────────────
+
+use cvkg_components::game::meters::{
+    DamageTrailMeter, MeterState, ManaBar, SegmentedMeter, ShieldBar, StaminaBar, XpBar,
+};
+use cvkg_core::{Rect, View, testing::MockRenderer};
+
+fn meter_palette() -> GamePalette {
+    GamePalette::default()
+}
+
+#[test]
+fn wave_g1_meters_states_glyphs_and_aria() {
+    let p = meter_palette();
+    let stamina = StaminaBar::new(60.0, 100.0)
+        .palette(p.clone())
+        .state(MeterState::Regenerating);
+    assert_eq!(stamina.aria_value_now(), 60.0);
+    assert_eq!(stamina.role_glyph(), "S");
+    assert_eq!(stamina.meter_state(), MeterState::Regenerating);
+
+    let shield = ShieldBar::new(8.0, 100.0)
+        .palette(p.clone())
+        .state(MeterState::Draining);
+    assert_eq!(shield.aria_value_now(), 8.0);
+    assert_eq!(shield.role_glyph(), "◆");
+    assert_eq!(shield.warning_glyph(), "!!");
+
+    let mana = ManaBar::new(120.0, 120.0)
+        .palette(p.clone())
+        .state(MeterState::Overcharged);
+    assert_eq!(mana.aria_value_now(), 120.0);
+    assert_eq!(mana.role_glyph(), "M");
+    assert_eq!(mana.meter_state(), MeterState::Overcharged);
+
+    let xp = XpBar::new(45.0, 100.0).palette(p.clone());
+    assert_eq!(xp.aria_value_now(), 45.0);
+    assert_eq!(xp.role_glyph(), "XP");
+
+    let low = StaminaBar::new(20.0, 100.0).palette(p.clone());
+    assert_eq!(low.warning_glyph(), "!");
+    let normal = StaminaBar::new(50.0, 100.0).palette(p.clone());
+    assert_eq!(normal.warning_glyph(), "");
+
+    let mut r = MockRenderer::new();
+    stamina.render(&mut r, Rect::new(0.0, 0.0, 240.0, 40.0));
+    r.assert_text_rendered("60/100");
+    r.assert_text_rendered("S");
+    r.assert_text_rendered("REGEN");
+
+    let mut r2 = MockRenderer::new();
+    shield.render(&mut r2, Rect::new(0.0, 0.0, 240.0, 40.0));
+    r2.assert_text_rendered("8/100");
+    r2.assert_text_rendered("!!");
+
+    let mut r3 = MockRenderer::new();
+    let seg = SegmentedMeter::new(10, 6).palette(p.clone()).label("Armor");
+    assert_eq!(seg.aria_value_now(), 6.0);
+    seg.render(&mut r3, Rect::new(0.0, 0.0, 240.0, 40.0));
+    r3.assert_text_rendered("Armor");
+    assert!(
+        r3.calls.len() >= 10,
+        "segmented meter must draw each segment, got {} calls",
+        r3.calls.len()
+    );
+}
+
+#[test]
+fn wave_g1_damage_trail_spring_lags_and_snaps_under_reduced_motion() {
+    let p = meter_palette();
+    let trail = DamageTrailMeter::new(30.0, 100.0, 90.0)
+        .palette(p.clone())
+        .spring_id(91_201)
+        .label("Integrity");
+    assert_eq!(trail.aria_value_now(), 30.0);
+    if cvkg_components::spring_hook::motion_reduced() {
+        assert!((trail.trail_ratio() - trail.current_ratio()).abs() < 0.001);
+    } else {
+        assert!(trail.trail_ratio() > trail.current_ratio());
+    }
+
+    let mut r = MockRenderer::new();
+    trail.render(&mut r, Rect::new(0.0, 0.0, 260.0, 44.0));
+    r.assert_text_rendered("30/100");
+
+    // Reduced motion suppresses the lagging spring and snaps the trail to current.
+    let snapped = trail.reduce_motion(true);
+    assert!((snapped.trail_ratio() - snapped.current_ratio()).abs() < 0.001);
+    let mut r2 = MockRenderer::new();
+    snapped.render(&mut r2, Rect::new(0.0, 0.0, 260.0, 44.0));
+    r2.assert_text_rendered("30/100");
+}
+
+#[test]
+fn wave_g1_meters_render_legibly() {
+    let p = meter_palette();
+    let scene = MeterScene(p.clone());
+    let png = render_frame(&scene, 520, 300);
+    save_review_png("game_meters", &png);
+    assert_legible(&png, 150, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(12.0, 12.0, 240.0, 44.0),
+        ide_background_rgba(),
+        200,
+    );
+    assert_region_not_background(
+        &png,
+        Rect::new(268.0, 12.0, 240.0, 44.0),
+        ide_background_rgba(),
+        200,
+    );
+    save_review_png("game_meters", &png);
+}
+
+/// Display-only [`View`] composing every G1.2 meter for the headless visual gate.
+struct MeterScene(GamePalette);
+
+impl View for MeterScene {
+    type Body = cvkg_core::Never;
+
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+
+    fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+        let p = &self.0;
+        StaminaBar::new(62.0, 100.0)
+            .palette(p.clone())
+            .state(MeterState::Regenerating)
+            .render(renderer, Rect::new(12.0, 12.0, 240.0, 44.0));
+        ShieldBar::new(18.0, 100.0)
+            .palette(p.clone())
+            .state(MeterState::Draining)
+            .render(renderer, Rect::new(268.0, 12.0, 240.0, 44.0));
+        ManaBar::new(88.0, 100.0)
+            .palette(p.clone())
+            .state(MeterState::Overcharged)
+            .render(renderer, Rect::new(12.0, 68.0, 240.0, 44.0));
+        XpBar::new(45.0, 100.0)
+            .palette(p.clone())
+            .render(renderer, Rect::new(268.0, 68.0, 240.0, 44.0));
+        SegmentedMeter::new(10, 7)
+            .palette(p.clone())
+            .label("Armor")
+            .render(renderer, Rect::new(12.0, 124.0, 240.0, 44.0));
+        DamageTrailMeter::new(44.0, 100.0, 86.0)
+            .palette(p.clone())
+            .spring_id(91_299)
+            .label("Integrity")
+            .reduce_motion(true)
+            .render(renderer, Rect::new(268.0, 124.0, 240.0, 44.0));
+        StaminaBar::new(8.0, 100.0)
+            .palette(p.clone())
+            .render(renderer, Rect::new(12.0, 180.0, 240.0, 44.0));
+        ShieldBar::new(96.0, 100.0)
+            .palette(p.clone())
+            .state(MeterState::Overcharged)
+            .render(renderer, Rect::new(268.0, 180.0, 240.0, 44.0));
+        let _ = rect;
+    }
+}
