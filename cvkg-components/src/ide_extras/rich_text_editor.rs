@@ -86,14 +86,7 @@ fn draw_span(renderer: &mut dyn Renderer, span: &RichSpan, x: f32, y: f32, font:
         }
         RichSpanKind::Link(_) => {
             renderer.draw_text_raw(&span.text, x, y, font, theme::accent());
-            renderer.draw_line(
-                x,
-                y + 2.0,
-                x + width,
-                y + 2.0,
-                theme::accent(),
-                1.0,
-            );
+            renderer.draw_line(x, y + 2.0, x + width, y + 2.0, theme::accent(), 1.0);
         }
     }
     width
@@ -161,12 +154,7 @@ impl View for RichTextEditor {
                 for d in &self.diagnostics {
                     if d.line as usize == line {
                         let role = role_from_severity(d.severity.clone());
-                        let squiggle = Rect::new(
-                            x,
-                            y + 4.0,
-                            width.max(24.0),
-                            3.0,
-                        );
+                        let squiggle = Rect::new(x, y + 4.0, width.max(24.0), 3.0);
                         linter_palette::draw_squiggle(renderer, squiggle, role, &self.scheme);
                     }
                 }

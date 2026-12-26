@@ -8,9 +8,7 @@
 //! indicates active generation without relying on color alone.
 
 use crate::theme;
-use cvkg_core::{
-    AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, is_reduced_motion,
-};
+use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, is_reduced_motion};
 use std::sync::Arc;
 
 /// Lifecycle state of a streamed assistant message.
@@ -126,8 +124,20 @@ impl View for StreamingMessageBubble {
             theme::accent(),
             2.0,
         );
-        renderer.draw_text_raw(&self.role, rect.x + 10.0, rect.y + 16.0, 11.0, theme::accent());
-        renderer.draw_text_raw(self.state_label(), rect.x + rect.width - 76.0, rect.y + 16.0, 10.0, muted);
+        renderer.draw_text_raw(
+            &self.role,
+            rect.x + 10.0,
+            rect.y + 16.0,
+            11.0,
+            theme::accent(),
+        );
+        renderer.draw_text_raw(
+            self.state_label(),
+            rect.x + rect.width - 76.0,
+            rect.y + 16.0,
+            10.0,
+            muted,
+        );
 
         let max_chars = ((rect.width - 28.0) / 7.2).max(1.0) as usize;
         let shown: String = self.text.chars().take(max_chars).collect();
@@ -149,7 +159,11 @@ impl View for StreamingMessageBubble {
         if self.is_hovered {
             let bar_y = rect.y + rect.height - 26.0;
             renderer.draw_line(rect.x, bar_y, rect.x + rect.width, bar_y, border, 1.0);
-            let buttons = [("Copy", 8.0, 48.0), ("Retry", 64.0, 56.0), ("Branch", 128.0, 64.0)];
+            let buttons = [
+                ("Copy", 8.0, 48.0),
+                ("Retry", 64.0, 56.0),
+                ("Branch", 128.0, 64.0),
+            ];
             let streaming = self.state == BubbleState::Streaming;
             let plain_text = self.text.clone();
             let on_copy = self.actions.on_copy.clone();
@@ -159,15 +173,35 @@ impl View for StreamingMessageBubble {
                 let b_rect = Rect::new(rect.x + dx, bar_y + 4.0, w, 18.0);
                 let enabled = label != "Retry" && label != "Branch" || !streaming;
                 renderer.fill_rect(b_rect, theme::with_alpha(theme::accent(), 0.10));
-                renderer.draw_text_raw(label, b_rect.x + 5.0, b_rect.y + 13.0, 10.0, if enabled { text } else { muted });
-                let cb_copy = if label == "Copy" { on_copy.clone() } else { None };
-                let cb_retry = if label == "Retry" && enabled { on_retry.clone() } else { None };
-                let cb_branch = if label == "Branch" && enabled { on_branch.clone() } else { None };
+                renderer.draw_text_raw(
+                    label,
+                    b_rect.x + 5.0,
+                    b_rect.y + 13.0,
+                    10.0,
+                    if enabled { text } else { muted },
+                );
+                let cb_copy = if label == "Copy" {
+                    on_copy.clone()
+                } else {
+                    None
+                };
+                let cb_retry = if label == "Retry" && enabled {
+                    on_retry.clone()
+                } else {
+                    None
+                };
+                let cb_branch = if label == "Branch" && enabled {
+                    on_branch.clone()
+                } else {
+                    None
+                };
                 let txt = plain_text.clone();
                 renderer.register_handler(
                     "pointerdown",
                     Arc::new(move |event: Event| {
-                        if let Event::PointerDown { x, y, .. } = event && b_rect.contains(x, y) {
+                        if let Event::PointerDown { x, y, .. } = event
+                            && b_rect.contains(x, y)
+                        {
                             if let Some(cb) = &cb_copy {
                                 cb(txt.clone());
                             }

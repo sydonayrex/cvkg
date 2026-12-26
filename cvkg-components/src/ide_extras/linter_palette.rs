@@ -176,11 +176,7 @@ pub fn draw_squiggle(
 }
 
 /// Draw the horizontal swatch + glyph legend for all seven linter roles.
-pub fn render_linter_legend(
-    renderer: &mut dyn Renderer,
-    rect: Rect,
-    scheme: &LinterColorScheme,
-) {
+pub fn render_linter_legend(renderer: &mut dyn Renderer, rect: Rect, scheme: &LinterColorScheme) {
     let roles = [
         LinterRole::Error,
         LinterRole::Warning,
@@ -234,7 +230,12 @@ impl View for LinterPalette<'_> {
         if self.show_legend {
             render_linter_legend(renderer, rect, self.scheme);
         }
-        let squiggle_rect = Rect::new(rect.x + 8.0, rect.y + rect.height - 12.0, (rect.width - 16.0).max(0.0), 3.0);
+        let squiggle_rect = Rect::new(
+            rect.x + 8.0,
+            rect.y + rect.height - 12.0,
+            (rect.width - 16.0).max(0.0),
+            3.0,
+        );
         draw_squiggle(renderer, squiggle_rect, LinterRole::Error, self.scheme);
         renderer.pop_clip_rect();
     }

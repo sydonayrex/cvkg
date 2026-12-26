@@ -325,7 +325,17 @@ pub use layer_system::*;
 pub use memory::*;
 pub use mjolnir_frame::MjolnirFrame;
 pub use mjolnir_slider::MjolnirSlider;
-pub use multi_agent_orchestrator::*;
+// Explicit re-export (instead of glob) so `LogLevel` resolves to the
+// ide_extras log viewer level without colliding with the orchestrator's enum.
+pub use multi_agent_orchestrator::{
+    AgentConfig, AgentMessage, ExecutionEngine, ExecutionStep, GraphAction, MessageType,
+    MultiAgentOrchestrator, NodeExecutionState, NodeExecutionStatus, NodeMetrics,
+    OrchestratorEdge, OrchestratorLog,
+    OrchestratorNode, OrchestratorNodeType, OrchestratorRun, RecurringRun, RetryConfig,
+    RunStatus, ScheduleConfig, SearchState, SkillDef, SkillRegistry, TokenUsage,
+    UndoRedo, ValidationError, ValidationResult, WebhookConfig, WorkflowTemplate,
+    validate_workflow, zoom_to_fit,
+};
 pub use niflheim_demo::*;
 pub use njord_theme::*;
 pub use oracle_orb::OracleOrb;
@@ -507,6 +517,12 @@ pub use ide_project_panel::{
 pub use ide_seams::{
     DebugAdapter, FileDropHandler, LanguageServer, NoopDebugAdapter, NoopFileDropHandler,
     NoopLanguageServer, NoopSearchBackend, NoopWorkspaceFS, SearchBackend, WorkspaceFS,
+};
+pub use ide_extras::{
+    ArtifactPane, ArtifactState, CitationChip, JsonInspector, LinterColorScheme, LinterPalette,
+    LinterRole, LogEntry, LogLevel, LogViewer, ReasoningAccordion, ReasoningState, ReasoningStep,
+    RichSpan, RichSpanKind, RichTextEditor, SplitButton, StreamingMessageBubble, BubbleActions,
+    BubbleState, TaskLedger, TaskStatus, TaskStep, ThreadEntry, ThreadSwitcher,
 };
 pub use ide_search::{SearchResultsModel, SearchResultsPanel, group_by_file};
 pub use toast::*;

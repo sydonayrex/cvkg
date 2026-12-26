@@ -68,7 +68,10 @@ pub fn filter_entries<'a>(
     let needle = query.to_lowercase();
     entries
         .iter()
-        .filter(|e| filters.contains(&e.level) && (needle.is_empty() || e.message.to_lowercase().contains(&needle)))
+        .filter(|e| {
+            filters.contains(&e.level)
+                && (needle.is_empty() || e.message.to_lowercase().contains(&needle))
+        })
         .collect()
 }
 
@@ -105,7 +108,10 @@ impl View for LogViewer {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        Some(AriaProperties::new(AriaRole::List, "Log viewer").value(format!("{} entries", self.entries.len())))
+        Some(
+            AriaProperties::new(AriaRole::List, "Log viewer")
+                .value(format!("{} entries", self.entries.len())),
+        )
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
@@ -136,15 +142,32 @@ impl View for LogViewer {
             };
             filter_text.push_str(&format!("{mark} "));
         }
-        renderer.draw_text_raw(&filter_text, rect.x + 8.0, rect.y + 16.0, 11.0, theme::text());
+        renderer.draw_text_raw(
+            &filter_text,
+            rect.x + 8.0,
+            rect.y + 16.0,
+            11.0,
+            theme::text(),
+        );
         if !self.tailing {
             let pill = Rect::new(rect.x + rect.width - 112.0, rect.y + 3.0, 106.0, 18.0);
             renderer.fill_rect(pill, theme::with_alpha(theme::accent(), 0.18));
-            renderer.draw_text_raw("Jump to latest", pill.x + 6.0, pill.y + 13.0, 10.0, theme::accent());
+            renderer.draw_text_raw(
+                "Jump to latest",
+                pill.x + 6.0,
+                pill.y + 13.0,
+                10.0,
+                theme::accent(),
+            );
         }
 
         let visible = filter_entries(&self.entries, &self.filters, &self.query);
-        let body = Rect::new(rect.x, rect.y + header_h, rect.width, (rect.height - header_h).max(0.0));
+        let body = Rect::new(
+            rect.x,
+            rect.y + header_h,
+            rect.width,
+            (rect.height - header_h).max(0.0),
+        );
         let row_height = self.row_height.max(12.0);
         let window = compute_virtual_list_window(visible.len(), row_height, 0.0, body.height, 2);
         let font = 11.0;
@@ -155,7 +178,13 @@ impl View for LogViewer {
                 Rect::new(body.x, y + row_height - 1.0, body.width, 1.0),
                 theme::border(),
             );
-            renderer.draw_text_raw(entry.level.glyph(), body.x + 8.0, y + 15.0, font, entry.level.color());
+            renderer.draw_text_raw(
+                entry.level.glyph(),
+                body.x + 8.0,
+                y + 15.0,
+                font,
+                entry.level.color(),
+            );
             let ts = entry.timestamp.as_deref().unwrap_or("--:--:--");
             renderer.draw_text_raw(ts, body.x + 26.0, y + 15.0, font, theme::text_muted());
             let max_chars = ((body.width - 120.0) / 6.6).max(1.0) as usize;

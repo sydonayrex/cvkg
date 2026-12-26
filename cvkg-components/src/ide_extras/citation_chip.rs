@@ -11,7 +11,10 @@
 
 use crate::popover::{Popover, PopoverPosition};
 use crate::theme;
-use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, load_system_state, update_system_state};
+use cvkg_core::{
+    AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, load_system_state,
+    update_system_state,
+};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -152,10 +155,20 @@ impl View for CitationChip {
             1.0,
         );
         // Baseline-aligned to 14px body text: 12px chip glyphs sit +3px lower.
-        let prefix = if self.is_broken { "!" } else { self.label.as_str() };
+        let prefix = if self.is_broken {
+            "!"
+        } else {
+            self.label.as_str()
+        };
         renderer.draw_text_raw(prefix, chip_rect.x + 6.0, chip_rect.y + 5.0, 12.0, accent);
         let source = truncate(&self.source, 26);
-        renderer.draw_text_raw(&source, chip_rect.x + 34.0, chip_rect.y + 5.0, 12.0, text_color);
+        renderer.draw_text_raw(
+            &source,
+            chip_rect.x + 34.0,
+            chip_rect.y + 5.0,
+            12.0,
+            text_color,
+        );
 
         let key = self.state_key();
         let tr = chip_rect;

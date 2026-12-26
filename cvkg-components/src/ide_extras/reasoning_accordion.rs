@@ -150,12 +150,23 @@ impl View for ReasoningAccordion {
         let elapsed_x = (rect.x + rect.width - 136.0).max(rect.x + 160.0);
         renderer.draw_text_raw(&elapsed, elapsed_x, rect.y + 21.0, 12.0, muted);
         renderer.draw_text_raw(glyph, elapsed_x + 54.0, rect.y + 21.0, 12.0, state_color);
-        renderer.draw_text_raw(state_label, elapsed_x + 70.0, rect.y + 21.0, 11.0, state_color);
+        renderer.draw_text_raw(
+            state_label,
+            elapsed_x + 70.0,
+            rect.y + 21.0,
+            11.0,
+            state_color,
+        );
 
         if matches!(self.state, ReasoningState::Thinking) {
             // Shimmer bar sweeps with elapsed_time unless reduced motion is active;
             // the "thinking" label above is the non-color cue.
-            let bar_rect = Rect::new(rect.x + 26.0, rect.y + header_h - 4.0, (rect.width - 180.0).max(20.0), 2.0);
+            let bar_rect = Rect::new(
+                rect.x + 26.0,
+                rect.y + header_h - 4.0,
+                (rect.width - 180.0).max(20.0),
+                2.0,
+            );
             renderer.fill_rect(bar_rect, theme::border());
             let sweep = if is_reduced_motion() {
                 0.0
@@ -202,7 +213,11 @@ impl View for ReasoningAccordion {
                 if detail_x < rect.x + rect.width - 20.0 {
                     let max_chars = ((rect.x + rect.width - detail_x) / 6.5).max(1.0) as usize;
                     let detail = if step.detail.chars().count() > max_chars {
-                        let mut s: String = step.detail.chars().take(max_chars.saturating_sub(1)).collect();
+                        let mut s: String = step
+                            .detail
+                            .chars()
+                            .take(max_chars.saturating_sub(1))
+                            .collect();
                         s.push('…');
                         s
                     } else {

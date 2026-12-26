@@ -106,7 +106,10 @@ impl View for ThreadSwitcher {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        Some(AriaProperties::new(AriaRole::Listbox, "Thread switcher").value(format!("{} threads", self.entries.len())))
+        Some(
+            AriaProperties::new(AriaRole::Listbox, "Thread switcher")
+                .value(format!("{} threads", self.entries.len())),
+        )
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
@@ -125,7 +128,9 @@ impl View for ThreadSwitcher {
         }
         let mut rows: Vec<Row> = Vec::new();
         for (branch, indices) in &groups {
-            rows.push(Row::Header(branch.clone().unwrap_or_else(|| "Ungrouped".into())));
+            rows.push(Row::Header(
+                branch.clone().unwrap_or_else(|| "Ungrouped".into()),
+            ));
             for &i in indices {
                 rows.push(Row::Entry(i));
             }
@@ -160,7 +165,10 @@ impl View for ThreadSwitcher {
             }
             match row {
                 Row::Header(label) => {
-                    renderer.fill_rect(Rect::new(rect.x, y, rect.width, header_h), theme::surface_elevated());
+                    renderer.fill_rect(
+                        Rect::new(rect.x, y, rect.width, header_h),
+                        theme::surface_elevated(),
+                    );
                     renderer.draw_text_raw(label, rect.x + 8.0, y + 16.0, 10.0, theme::accent());
                 }
                 Row::Entry(idx) => {
@@ -169,31 +177,75 @@ impl View for ThreadSwitcher {
                     if *idx == selected || entry.is_active {
                         renderer.fill_rect(row, theme::with_alpha(theme::accent(), 0.12));
                     }
-                    renderer.draw_line(rect.x, y + row_h - 1.0, rect.x + rect.width, y + row_h - 1.0, border, 1.0);
+                    renderer.draw_line(
+                        rect.x,
+                        y + row_h - 1.0,
+                        rect.x + rect.width,
+                        y + row_h - 1.0,
+                        border,
+                        1.0,
+                    );
                     let title_color = if entry.is_archived { muted } else { text };
                     let title_max = ((rect.width - 200.0) / 7.0).max(1.0) as usize;
-                    renderer.draw_text_raw(&truncate(&entry.title, title_max), rect.x + 10.0, y + 18.0, 12.0, title_color);
+                    renderer.draw_text_raw(
+                        &truncate(&entry.title, title_max),
+                        rect.x + 10.0,
+                        y + 18.0,
+                        12.0,
+                        title_color,
+                    );
 
                     let mut meta_x = rect.x + rect.width - 192.0;
                     if entry.is_running_background {
-                        let pulse = if is_reduced_motion() { 1.0 } else { 0.6 + 0.4 * (renderer.elapsed_time() * 1.5).sin().abs() };
-                        renderer.fill_rect(Rect::new(meta_x, y + 10.0, 5.0 * pulse, 5.0), theme::accent());
-                        renderer.draw_text_raw("running", meta_x + 10.0, y + 18.0, 10.0, theme::accent());
+                        let pulse = if is_reduced_motion() {
+                            1.0
+                        } else {
+                            0.6 + 0.4 * (renderer.elapsed_time() * 1.5).sin().abs()
+                        };
+                        renderer.fill_rect(
+                            Rect::new(meta_x, y + 10.0, 5.0 * pulse, 5.0),
+                            theme::accent(),
+                        );
+                        renderer.draw_text_raw(
+                            "running",
+                            meta_x + 10.0,
+                            y + 18.0,
+                            10.0,
+                            theme::accent(),
+                        );
                         meta_x += 68.0;
                     }
                     if entry.has_unread {
                         renderer.fill_rect(Rect::new(meta_x, y + 10.0, 5.0, 5.0), theme::info());
-                        renderer.draw_text_raw("unread", meta_x + 10.0, y + 18.0, 10.0, theme::info());
+                        renderer.draw_text_raw(
+                            "unread",
+                            meta_x + 10.0,
+                            y + 18.0,
+                            10.0,
+                            theme::info(),
+                        );
                         meta_x += 62.0;
                     }
                     if entry.is_archived {
                         renderer.draw_text_raw("archived", meta_x, y + 18.0, 10.0, muted);
                     }
                     if let Some(checkpoint) = &entry.checkpoint {
-                        renderer.draw_text_raw(&format!("#{}", truncate(checkpoint, 6)), rect.x + 10.0, y + 33.0, 9.0, theme::success());
+                        renderer.draw_text_raw(
+                            &format!("#{}", truncate(checkpoint, 6)),
+                            rect.x + 10.0,
+                            y + 33.0,
+                            9.0,
+                            theme::success(),
+                        );
                     }
                     if let Some(fork) = &entry.fork_of {
-                        renderer.draw_text_raw(&format!("> from {}", truncate(fork, 10)), rect.x + 90.0, y + 33.0, 9.0, muted);
+                        renderer.draw_text_raw(
+                            &format!("> from {}", truncate(fork, 10)),
+                            rect.x + 90.0,
+                            y + 33.0,
+                            9.0,
+                            muted,
+                        );
                     }
                     if *idx == selected {
                         renderer.register_a11y("option", &format!("selected {}", entry.title));

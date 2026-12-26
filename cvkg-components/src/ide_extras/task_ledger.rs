@@ -149,7 +149,10 @@ impl View for TaskLedger {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        Some(AriaProperties::new(AriaRole::List, "Task ledger").value(format!("{} steps", self.steps.len())))
+        Some(
+            AriaProperties::new(AriaRole::List, "Task ledger")
+                .value(format!("{} steps", self.steps.len())),
+        )
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
@@ -159,10 +162,19 @@ impl View for TaskLedger {
         let muted = theme::text_muted();
 
         renderer.push_clip_rect(rect);
-        renderer.fill_rect(Rect::new(rect.x, rect.y, rect.width, header_h), theme::surface_elevated());
+        renderer.fill_rect(
+            Rect::new(rect.x, rect.y, rect.width, header_h),
+            theme::surface_elevated(),
+        );
         renderer.draw_text_raw("STATUS", rect.x + 8.0, rect.y + 16.0, 10.0, muted);
         renderer.draw_text_raw("TASK", rect.x + 96.0, rect.y + 16.0, 10.0, muted);
-        renderer.draw_text_raw("ELAPSED", rect.x + rect.width - 84.0, rect.y + 16.0, 10.0, muted);
+        renderer.draw_text_raw(
+            "ELAPSED",
+            rect.x + rect.width - 84.0,
+            rect.y + 16.0,
+            10.0,
+            muted,
+        );
         renderer.draw_line(
             rect.x,
             rect.y + header_h - 1.0,
@@ -190,11 +202,35 @@ impl View for TaskLedger {
                 1.0,
             );
             let color = step.status.color();
-            renderer.draw_text_raw(render_glyph(step.status), rect.x + 8.0, row_y + 18.0, 12.0, color);
-            renderer.draw_text_raw(step.status.label(), rect.x + 28.0, row_y + 18.0, 10.0, color);
+            renderer.draw_text_raw(
+                render_glyph(step.status),
+                rect.x + 8.0,
+                row_y + 18.0,
+                12.0,
+                color,
+            );
+            renderer.draw_text_raw(
+                step.status.label(),
+                rect.x + 28.0,
+                row_y + 18.0,
+                10.0,
+                color,
+            );
             let title_max = ((rect.width - 220.0) / 7.2).max(1.0) as usize;
-            renderer.draw_text_raw(&truncate(&step.title, title_max), rect.x + 96.0, row_y + 18.0, 12.0, text);
-            renderer.draw_text_raw(&fmt_elapsed(step.elapsed_ms), rect.x + rect.width - 84.0, row_y + 18.0, 10.0, muted);
+            renderer.draw_text_raw(
+                &truncate(&step.title, title_max),
+                rect.x + 96.0,
+                row_y + 18.0,
+                12.0,
+                text,
+            );
+            renderer.draw_text_raw(
+                &fmt_elapsed(step.elapsed_ms),
+                rect.x + rect.width - 84.0,
+                row_y + 18.0,
+                10.0,
+                muted,
+            );
 
             let action = match step.status {
                 TaskStatus::Failed => Some(("Retry", self.on_retry.clone())),
@@ -210,7 +246,9 @@ impl View for TaskLedger {
                     renderer.register_handler(
                         "pointerdown",
                         Arc::new(move |event: Event| {
-                            if let Event::PointerDown { x, y, .. } = event && btn.contains(x, y) {
+                            if let Event::PointerDown { x, y, .. } = event
+                                && btn.contains(x, y)
+                            {
                                 cb(id.clone());
                             }
                         }),
@@ -222,7 +260,11 @@ impl View for TaskLedger {
         if let Some(step) = self.steps.get(self.selected) {
             let detail_y = rect.y + header_h + self.steps.len() as f32 * row_h + 8.0;
             if detail_y + 34.0 <= rect.y + rect.height {
-                let detail = step.error.as_deref().or(step.output.as_deref()).unwrap_or("No output");
+                let detail = step
+                    .error
+                    .as_deref()
+                    .or(step.output.as_deref())
+                    .unwrap_or("No output");
                 renderer.draw_text_raw("DETAIL", rect.x + 8.0, detail_y + 12.0, 10.0, muted);
                 let max_chars = ((rect.width - 24.0) / 6.8).max(1.0) as usize;
                 renderer.draw_text_raw(
@@ -230,7 +272,11 @@ impl View for TaskLedger {
                     rect.x + 8.0,
                     detail_y + 30.0,
                     11.0,
-                    if step.error.is_some() { theme::error_color() } else { text },
+                    if step.error.is_some() {
+                        theme::error_color()
+                    } else {
+                        text
+                    },
                 );
             }
         }
