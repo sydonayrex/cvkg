@@ -15,6 +15,9 @@
 
 use cvkg_core::{Color, use_theme};
 
+/// Semantic color palette used by theme-aware rendering (re-export for presets).
+pub use cvkg_core::SemanticColors;
+
 /// Scale RGB channels with clamping, preserving alpha.
 #[inline]
 fn scale(c: &Color, factor: f32) -> Color {

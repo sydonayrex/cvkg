@@ -269,9 +269,11 @@ pub mod gerd_telemetry;
 pub mod gullveig_inspector;
 pub mod idunn_persistence;
 pub mod layer_system;
+pub mod material_presets;
 pub mod njord_theme;
 pub mod skadi_scripting;
 pub mod theme;
+pub mod theme_presets;
 pub mod theme_switch;
 pub mod timeline_editor;
 
@@ -325,6 +327,7 @@ pub use interactive::{
     Toggle, ValhallaRating,
 };
 pub use layer_system::*;
+pub use material_presets::{MaterialKind, MaterialPreset, draw_material_surface};
 pub use memory::*;
 pub use mjolnir_frame::MjolnirFrame;
 pub use mjolnir_slider::MjolnirSlider;
@@ -359,6 +362,9 @@ pub use visual::{
     AvatarStatus, DraumaSkeleton, EmptyState, HatiCarousel, HatiSpinner, MerkiBadge,
     MimirsWell, MuninAvatar, ProgressVariant, RuneScript, RunicTooltip, SkollProgress,
     SleipnirGait, SpinnerVariant, StatusBar, TelemetryView, UrdrTimeline, VölvaScan,
+};
+pub use theme_presets::{
+    BorderStyle, CornerCut, HeaderOrnament, SurfaceTexture, ThemePreset, apply_frame,
 };
 pub use window::{GinnungagapWindow, YggdrasilWindow};
 pub use wyrd_hud::WyrdHUD;

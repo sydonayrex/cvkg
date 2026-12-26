@@ -2,6 +2,30 @@ use cvkg_core::Color;
 use std::fmt::Write;
 
 // =============================================================================
+// THEME FLAIR
+// =============================================================================
+
+/// Visual embellishment family carried by a gamified theme.
+///
+/// A flair selects frame geometry, borders, textures, ornaments, and typography
+/// overrides across IDE, agentic, and game HUD surfaces — not just colors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeFlair {
+    /// Chamfered neon chassis with magenta/cyan double borders and hazard stripes.
+    Cyberpunk,
+    /// Ornate gilded double border, corner crest diamonds, parchment tones.
+    FantasyRune,
+    /// Taped corners, rivets, scrap gauges, worn metal surfaces.
+    PostApocalyptic,
+    /// Angled translucent brackets, scanlines, cyan glow.
+    Holographic,
+    /// Floating card frames with connector dots, muted blue-grey.
+    NodalSpatial,
+    /// Crisp 2px border, segmented status bars, single amber accent.
+    ModernTactical,
+}
+
+// =============================================================================
 // OKLCH COLOR MODEL
 // =============================================================================
 
@@ -507,6 +531,8 @@ pub struct Theme {
     /// When false, components should render with solid backgrounds instead.
     /// Default: true for dark themes, false for light themes.
     pub glassmorphism_enabled: bool,
+    /// Optional visual embellishment family. `None` for standard themes.
+    pub flair: Option<ThemeFlair>,
     is_dark: bool,
 }
 
@@ -610,6 +636,7 @@ impl Theme {
             accessibility: AccessibilityOverrides::default(),
             density: Density::Default,
             glassmorphism_enabled: true,
+            flair: None,
         }
     }
 
@@ -700,6 +727,7 @@ impl Theme {
             accessibility: AccessibilityOverrides::default(),
             density: Density::Default,
             glassmorphism_enabled: true,
+            flair: None,
         }
     }
 
@@ -712,6 +740,103 @@ impl Theme {
     /// When false, components should render with solid backgrounds instead of frosted glass.
     pub fn glassmorphism_enabled(&self) -> bool {
         self.glassmorphism_enabled
+    }
+
+    /// Returns the visual embellishment family of this theme, if any.
+    pub fn flair(&self) -> Option<ThemeFlair> {
+        self.flair
+    }
+
+    /// Build a gamified dark theme from an OKLCH primary/accent/surface seed.
+    ///
+    /// Uses `ThemeBuilder::dark()` as the structural base (typography, spacing,
+    /// materials, motion) and derives every semantic color from OKLCH tokens.
+    fn from_flair(
+        flair: ThemeFlair,
+        primary: OklchColor,
+        accent: OklchColor,
+        background: OklchColor,
+        surface: OklchColor,
+    ) -> Self {
+        let mut theme = ThemeBuilder::dark()
+            .with_primary(primary.to_rgba())
+            .with_secondary(accent.rotate_hue(35.0).darken(0.06).to_rgba())
+            .with_accent(accent.to_rgba())
+            .with_background(background.to_rgba())
+            .with_surface(surface.to_rgba())
+            .with_text(OklchColor::new(0.94, 0.02, surface.h, 1.0).to_rgba())
+            .with_text_dim(OklchColor::new(0.74, 0.025, surface.h, 1.0).to_rgba())
+            .with_reduce_transparency(true)
+            .with_glassmorphism(false)
+            .build();
+        theme.flair = Some(flair);
+        theme
+    }
+
+    /// Cyberpunk Netrunner: neon magenta primary, electric cyan accent, void chassis.
+    pub fn cyberpunk_neon() -> Self {
+        Self::from_flair(
+            ThemeFlair::Cyberpunk,
+            OklchColor::new(0.88, 0.16, 345.0, 1.0),
+            OklchColor::new(0.90, 0.12, 200.0, 1.0),
+            OklchColor::new(0.10, 0.018, 265.0, 1.0),
+            OklchColor::new(0.25, 0.020, 265.0, 1.0),
+        )
+    }
+
+    /// Fantasy Dark Rune: hammered gold primary, warm parchment accent, iron vault.
+    pub fn fantasy_dark_rune() -> Self {
+        Self::from_flair(
+            ThemeFlair::FantasyRune,
+            OklchColor::new(0.89, 0.12, 85.0, 1.0),
+            OklchColor::new(0.92, 0.07, 80.0, 1.0),
+            OklchColor::new(0.10, 0.018, 70.0, 1.0),
+            OklchColor::new(0.26, 0.045, 70.0, 1.0),
+        )
+    }
+
+    /// Post-Apocalyptic Salvage: oxidized rust primary, hazard amber accent, scrap metal.
+    pub fn post_apocalyptic_salvage() -> Self {
+        Self::from_flair(
+            ThemeFlair::PostApocalyptic,
+            OklchColor::new(0.86, 0.14, 50.0, 1.0),
+            OklchColor::new(0.91, 0.09, 75.0, 1.0),
+            OklchColor::new(0.10, 0.018, 65.0, 1.0),
+            OklchColor::new(0.27, 0.035, 65.0, 1.0),
+        )
+    }
+
+    /// Futuristic Holographic: luminous cyan primary, ice-blue accent, deep projection void.
+    pub fn futuristic_holographic() -> Self {
+        Self::from_flair(
+            ThemeFlair::Holographic,
+            OklchColor::new(0.90, 0.10, 205.0, 1.0),
+            OklchColor::new(0.92, 0.07, 195.0, 1.0),
+            OklchColor::new(0.10, 0.018, 235.0, 1.0),
+            OklchColor::new(0.25, 0.040, 235.0, 1.0),
+        )
+    }
+
+    /// Nodal Spatial: muted blue-grey primary, soft connector cyan accent, floating slate.
+    pub fn nodal_spatial() -> Self {
+        Self::from_flair(
+            ThemeFlair::NodalSpatial,
+            OklchColor::new(0.86, 0.06, 245.0, 1.0),
+            OklchColor::new(0.89, 0.05, 220.0, 1.0),
+            OklchColor::new(0.10, 0.018, 250.0, 1.0),
+            OklchColor::new(0.24, 0.015, 250.0, 1.0),
+        )
+    }
+
+    /// Modern Tactical: single amber accent, steel-grey structure, crisp command deck.
+    pub fn modern_tactical() -> Self {
+        Self::from_flair(
+            ThemeFlair::ModernTactical,
+            OklchColor::new(0.88, 0.13, 80.0, 1.0),
+            OklchColor::new(0.90, 0.11, 78.0, 1.0),
+            OklchColor::new(0.10, 0.018, 250.0, 1.0),
+            OklchColor::new(0.27, 0.008, 250.0, 1.0),
+        )
     }
 
     /// Create a light-mode theme with appropriate OKLCH values.
@@ -786,6 +911,7 @@ impl Theme {
             accessibility: AccessibilityOverrides::default(),
             density: Density::Default,
             glassmorphism_enabled: false,
+            flair: None,
         }
     }
 
@@ -852,6 +978,7 @@ impl Theme {
             accessibility: AccessibilityOverrides::default(),
             density: Density::Default,
             glassmorphism_enabled: false,
+            flair: None,
         }
     }
 
@@ -1691,5 +1818,106 @@ mod smoke_tests {
         assert!(css.contains("--cvkg-primary:"));
         assert!(css.contains("--cvkg-text:"));
         assert!(css.ends_with("}\n"));
+    }
+}
+
+#[cfg(test)]
+mod flair_theme_tests {
+    use super::*;
+
+    fn all_flair_themes() -> Vec<(ThemeFlair, Theme)> {
+        vec![
+            (ThemeFlair::Cyberpunk, Theme::cyberpunk_neon()),
+            (ThemeFlair::FantasyRune, Theme::fantasy_dark_rune()),
+            (ThemeFlair::PostApocalyptic, Theme::post_apocalyptic_salvage()),
+            (ThemeFlair::Holographic, Theme::futuristic_holographic()),
+            (ThemeFlair::NodalSpatial, Theme::nodal_spatial()),
+            (ThemeFlair::ModernTactical, Theme::modern_tactical()),
+        ]
+    }
+
+    #[test]
+    fn standard_themes_have_no_flair() {
+        assert_eq!(Theme::dark().flair(), None);
+        assert_eq!(Theme::light().flair(), None);
+        assert_eq!(Theme::business_light().flair(), None);
+    }
+
+    #[test]
+    fn all_six_flair_themes_are_dark_and_identify_their_flair() {
+        for (flair, theme) in all_flair_themes() {
+            assert!(theme.is_dark(), "{flair:?} theme must be dark");
+            assert_eq!(theme.flair(), Some(flair));
+            assert!(
+                theme.colors.background.relative_luminance() < 0.10,
+                "{flair:?} background must be dark"
+            );
+        }
+    }
+
+    #[test]
+    fn all_six_flair_themes_are_distinct() {
+        let themes = all_flair_themes();
+        for (i, (a_flair, a)) in themes.iter().enumerate() {
+            for (b_flair, b) in themes.iter().skip(i + 1) {
+                assert_ne!(
+                    a.colors.primary, b.colors.primary,
+                    "{a_flair:?} and {b_flair:?} must have distinct primary tokens"
+                );
+                assert_ne!(
+                    a.colors.accent, b.colors.accent,
+                    "{a_flair:?} and {b_flair:?} must have distinct accent tokens"
+                );
+                assert_ne!(
+                    a.colors.surface, b.colors.surface,
+                    "{a_flair:?} and {b_flair:?} must have distinct surface tokens"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_six_flair_themes_pass_wcag_and_apca_accessibility() {
+        for (flair, theme) in all_flair_themes() {
+            // APCA validation (all checks pass at 16px / weight 400).
+            for result in theme.validate_accessibility() {
+                assert!(
+                    result.passes,
+                    "{flair:?} APCA check failed: {result}"
+                );
+            }
+            // WCAG 2.1 contrast: >= 3.0 for UI boundary colors, >= 4.5 for body text.
+            for (role, color) in [
+                ("primary", theme.colors.primary),
+                ("secondary", theme.colors.secondary),
+                ("accent", theme.colors.accent),
+            ] {
+                for (bg_role, bg) in [
+                    ("background", theme.colors.background),
+                    ("surface", theme.colors.surface),
+                ] {
+                    let ratio = color.contrast_ratio(&bg);
+                    assert!(
+                        ratio >= 3.0,
+                        "{flair:?} {role} vs {bg_role} WCAG contrast {ratio:.2} < 3.0"
+                    );
+                }
+            }
+            for (role, color) in [
+                ("text", theme.colors.text),
+                ("text_dim", theme.colors.text_dim),
+            ] {
+                for (bg_role, bg) in [
+                    ("background", theme.colors.background),
+                    ("surface", theme.colors.surface),
+                ] {
+                    let ratio = color.contrast_ratio(&bg);
+                    assert!(
+                        ratio >= 4.5,
+                        "{flair:?} {role} vs {bg_role} WCAG contrast {ratio:.2} < 4.5"
+                    );
+                }
+            }
+        }
     }
 }

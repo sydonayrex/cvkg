@@ -162,6 +162,14 @@ path = "tests/ide_editor.rs"
 name = "ide_extras"
 path = "tests/ide_extras.rs"
 
+[[test]]
+name = "material_presets"
+path = "tests/material_presets.rs"
+
+[[test]]
+name = "theme_presets"
+path = "tests/theme_presets.rs"
+
 [features]
 default = []
 experimental-stubs = []
@@ -193,6 +201,9 @@ version = "0.5.6"
 version = "0.5.6"
 
 [dependencies.cvkg-vdom]
+version = "0.5.6"
+
+[dependencies.cvkg-themes]
 version = "0.5.6"
 
 [dependencies.cvkg-reflect]
