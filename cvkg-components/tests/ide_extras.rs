@@ -15,6 +15,7 @@ use cvkg_components::ide_extras::streaming_bubble::{
 };
 use cvkg_components::ide_extras::task_ledger::{TaskLedger, TaskStatus, TaskStep, status_glyph};
 use cvkg_components::ide_extras::artifact_pane::{ArtifactPane, ArtifactState, ARTIFACT_MIN_RATIO};
+use cvkg_components::ide_extras::thread_switcher::{ThreadEntry, ThreadSwitcher, group_by_branch};
 use cvkg_components::ide_extras::linter_palette::{
     LinterColorScheme, LinterPalette, LinterRole, color_for, draw_squiggle, glyph_for,
     render_linter_legend, role_from_severity,
@@ -459,4 +460,43 @@ fn artifact_pane_keyboard_divider_and_states() {
     }
     let hidden = ArtifactPane { state: ArtifactState::Hidden, ..pane.clone() };
     assert_eq!(render_frame(&hidden, 480, 240), render_frame(&Blank, 480, 240));
+}
+
+#[test]
+fn thread_switcher_groups_selects_and_renders_metadata() {
+    let entries = vec![
+        ThreadEntry { id: "t0".into(), title: "Main".into(), branch: None, fork_of: None, checkpoint: None, is_active: true, is_running_background: false, has_unread: false, is_archived: false },
+        ThreadEntry { id: "t1".into(), title: "Feature A".into(), branch: Some("feat/a".into()), fork_of: Some("t0".into()), checkpoint: Some("c1".into()), is_active: false, is_running_background: true, has_unread: true, is_archived: false },
+        ThreadEntry { id: "t2".into(), title: "Fix B".into(), branch: Some("feat/a".into()), fork_of: None, checkpoint: None, is_active: false, is_running_background: false, has_unread: false, is_archived: false },
+        ThreadEntry { id: "t3".into(), title: "Old run".into(), branch: None, fork_of: None, checkpoint: None, is_active: false, is_running_background: false, has_unread: false, is_archived: true },
+        ThreadEntry { id: "t4".into(), title: "Release".into(), branch: Some("main".into()), fork_of: Some("t0".into()), checkpoint: Some("c9".into()), is_active: false, is_running_background: false, has_unread: false, is_archived: false },
+    ];
+    let groups = group_by_branch(&entries);
+    assert_eq!(groups.len(), 3);
+    assert_eq!(groups[0].0, None);
+    assert_eq!(groups[0].1, vec![0, 3]);
+    assert_eq!(groups[1].0.as_deref(), Some("feat/a"));
+    assert_eq!(groups[1].1, vec![1, 2]);
+    assert_eq!(groups[2].0.as_deref(), Some("main"));
+    assert_eq!(groups[2].1, vec![4]);
+
+    let switcher = ThreadSwitcher { entries: entries.clone(), selected: 0, row_height: 40.0 };
+    assert_eq!(switcher.aria_properties().unwrap().role, cvkg_core::AriaRole::Listbox);
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    switcher.render(&mut renderer, Rect::new(0.0, 0.0, 480.0, 300.0));
+    assert!(renderer.handler_count("keydown") >= 1);
+    let down = cvkg_core::Event::KeyDown {
+        key: "ArrowDown".into(),
+        modifiers: cvkg_core::KeyModifiers::default(),
+    };
+    renderer.dispatch(down.clone());
+    assert_eq!(switcher.selected_index(), 1, "ArrowDown should move selection to next entry");
+    for _ in 0..10 {
+        renderer.dispatch(down.clone());
+    }
+    assert_eq!(switcher.selected_index(), 4, "selection clamps at last entry");
+
+    let png = render_frame(&ThreadSwitcher { entries, selected: 1, row_height: 40.0 }, 480, 300);
+    save_review_png("thread_switcher", &png);
+    assert_legible(&png, 200, 3.0);
 }
