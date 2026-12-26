@@ -311,6 +311,189 @@ fn mock_renderer_registers_dock_handlers() {
     assert!(renderer.handler_count("pointerdown") > 0);
 }
 
+#[test]
+fn rendered_divider_and_tabs_hit_test_in_center_rect() {
+    use cvkg_components::docking_workspace::DockingWorkspace;
+    let workspace_id = 0xD0C_0001;
+    let layout = Layout {
+        root: Node::Split(Split {
+            axis: Axis::Horizontal,
+            ratio: 0.5,
+            first: Box::new(Node::Tabs(Tabs {
+                tabs: vec!["editor".into(), "notes".into()],
+                active: 0,
+            })),
+            second: Box::new(panel("terminal")),
+        }),
+    };
+    let host = EmptyHost;
+    let workspace = DockingWorkspace::from_layout(&layout, &host).workspace_id(workspace_id);
+    let full = Rect::new(0.0, 0.0, 600.0, 400.0);
+    // center_rect = x 200..600, y 40..372 (bottom_height 0).
+    let center = Rect::new(200.0, 40.0, 400.0, 332.0);
+    let split_key = split_key(
+        &Node::Tabs(Tabs {
+            tabs: vec!["editor".into(), "notes".into()],
+            active: 0,
+        }),
+        &panel("terminal"),
+    );
+    let divider_x = center.x + (center.width - 6.0) * 0.5 + 3.0;
+    let mut renderer = MockRenderer::new();
+    workspace.render(&mut renderer, full);
+
+    // Pointerdown on the rendered divider starts a split resize.
+    renderer.dispatch(pointer_down(divider_x, 150.0));
+    let state = load_dock_state(workspace_id);
+    assert!(
+        matches!(state.drag, Some(DockDrag::SplitResize { ref key, axis: Axis::Horizontal }) if key == &split_key),
+        "expected divider hit at rendered x={divider_x}, got {:?}",
+        state.drag
+    );
+    renderer.dispatch(pointer_move(divider_x + 60.0, 150.0));
+    assert!(load_dock_state(workspace_id).ratios[&split_key] > 0.5);
+    renderer.dispatch(pointer_up(divider_x + 60.0, 150.0));
+
+    // Pointerdown at the second tab's rendered header cell selects it.
+    let tab_x = center.x + center.width * 0.25 * 1.5;
+    renderer.dispatch(pointer_down(tab_x, center.y + 12.0));
+    assert_eq!(
+        load_dock_state(workspace_id)
+            .active_tabs
+            .get("editor|notes"),
+        Some(&1)
+    );
+}
+
+#[test]
+fn drag_survives_rerender_mid_gesture() {
+    use cvkg_components::docking_workspace::DockingWorkspace;
+    let workspace_id = 0xD0C_0002;
+    let layout = Layout {
+        root: split_h(0.3, panel("editor"), panel("terminal")),
+    };
+    let host = EmptyHost;
+    let workspace = DockingWorkspace::from_layout(&layout, &host).workspace_id(workspace_id);
+    let full = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let center = Rect::new(200.0, 40.0, 400.0, 332.0);
+    let key = split_key(&panel("editor"), &panel("terminal"));
+    let divider_x = center.x + (center.width - 6.0) * 0.3 + 3.0;
+
+    let mut renderer = MockRenderer::new();
+    workspace.render(&mut renderer, full);
+    renderer.dispatch(pointer_down(divider_x, 150.0));
+    assert!(matches!(
+        load_dock_state(workspace_id).drag,
+        Some(DockDrag::SplitResize { .. })
+    ));
+
+    // A re-render mid-drag replaces all handlers; drag state must persist.
+    let mut renderer2 = MockRenderer::new();
+    workspace.render(&mut renderer2, full);
+    renderer2.dispatch(pointer_move(divider_x + 80.0, 150.0));
+    let state = load_dock_state(workspace_id);
+    assert!(
+        state.ratios.get(&key).copied().unwrap_or(0.3) > 0.45,
+        "ratio did not advance across re-render: {:?}",
+        state.ratios
+    );
+    renderer2.dispatch(pointer_up(divider_x + 80.0, 150.0));
+    assert!(load_dock_state(workspace_id).drag.is_none());
+}
+
+#[test]
+fn find_divider_hits_nested_split_before_parent() {
+    let nested = split_h(0.4, panel("a"), panel("b"));
+    let root = Node::Split(Split {
+        axis: Axis::Vertical,
+        ratio: 0.5,
+        first: Box::new(nested),
+        second: Box::new(panel("c")),
+    });
+    let layout = Layout { root };
+    let bounds = Rect::new(0.0, 0.0, 400.0, 200.0);
+    // Outer vertical divider is at y = 0.5 * 194 = 97.
+    // Nested horizontal divider lives inside first child [0..97] at x = 0.4 * 394 + 3 = 160.6.
+    let mut state = DockState::default();
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_down(160.0, 50.0)
+    ));
+    assert!(matches!(
+        state.drag,
+        Some(DockDrag::SplitResize { ref key, axis: Axis::Horizontal }) if key == "a|b"
+    ));
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_down(200.0, 98.0)
+    ));
+    assert!(matches!(
+        state.drag,
+        Some(DockDrag::SplitResize {
+            axis: Axis::Vertical,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn find_tab_header_and_floating_require_pointer_hit() {
+    let layout = Layout {
+        root: Node::Split(Split {
+            axis: Axis::Horizontal,
+            ratio: 0.5,
+            first: Box::new(Node::Tabs(Tabs {
+                tabs: vec!["first".into(), "second".into()],
+                active: 0,
+            })),
+            second: Box::new(Node::Floating(Floating {
+                panel_id: "float".into(),
+                x: 220.0,
+                y: 20.0,
+                width: 120.0,
+                height: 100.0,
+            })),
+        }),
+    };
+    let bounds = Rect::new(0.0, 0.0, 400.0, 200.0);
+    let mut state = DockState::default();
+    // Clicking in the second half (outside first tab header and outside floating titlebar)
+    // must not select the first tab group.
+    assert!(!handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_down(210.0, 10.0)
+    ));
+    assert!(state.active_tabs.is_empty());
+    assert!(state.drag.is_none());
+    // Clicking the first tab header selects it.
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_down(40.0, 10.0)
+    ));
+    assert_eq!(state.active_tabs.get("first|second"), Some(&0));
+    // Clicking the floating titlebar starts a panel drag.
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_down(240.0, 28.0)
+    ));
+    assert!(matches!(state.drag, Some(DockDrag::PanelDrag { ref id, .. }) if id == "float"));
+}
+
 struct EmptyHost;
 impl cvkg_components::docking_workspace::DockingPanelHost for EmptyHost {
     fn panel_body(&self, _id: &str) -> Option<cvkg_core::AnyView> {

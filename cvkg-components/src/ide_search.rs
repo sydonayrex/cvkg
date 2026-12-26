@@ -87,6 +87,39 @@ fn clip_to_width(text: &str, max_width: f32, size: f32) -> String {
     clip_chars(text, max_chars)
 }
 
+/// Find the first case-insensitive occurrence of `query` in `text`, returning
+/// byte offsets into the **original** `text`.
+///
+/// Comparing per-character lowercased forms avoids the byte-offset mismatch
+/// (and resulting UTF-8 slice panics) that occurs when `str::to_lowercase()`
+/// expands a character such as `İ` into multiple bytes.
+fn case_insensitive_span(text: &str, query: &str) -> Option<(usize, usize)> {
+    let needle: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
+    if needle.is_empty() {
+        return None;
+    }
+    let haystack: Vec<(usize, char)> = text.char_indices().collect();
+    for start in 0..haystack.len() {
+        if haystack.len() - start < needle.len() {
+            break;
+        }
+        let matched = needle.iter().enumerate().all(|(k, qc)| {
+            haystack[start + k]
+                .1
+                .to_lowercase()
+                .eq(std::iter::once(*qc))
+        });
+        if matched {
+            let end = haystack
+                .get(start + needle.len())
+                .map(|(byte, _)| *byte)
+                .unwrap_or(text.len());
+            return Some((haystack[start].0, end));
+        }
+    }
+    None
+}
+
 /// Virtualized workspace search results view.
 ///
 /// `row_height` is the uniform height of match rows; file header rows use
@@ -266,14 +299,15 @@ impl View for SearchResultsPanel {
                     // plus the surrounding text so status is not color-only.
                     let query = &self.model.query;
                     if !query.is_empty()
-                        && let Some(pos) = text.to_lowercase().find(&query.to_lowercase())
+                        && let Some((start_byte, end_byte)) = case_insensitive_span(text, query)
                     {
-                        let before_len = text[..pos].chars().count() as f32 * 7.2;
-                        let match_len = query.chars().count() as f32 * 7.2;
+                        let before_len = text[..start_byte].chars().count() as f32 * 7.2;
+                        let match_len = text[start_byte..end_byte].chars().count() as f32 * 7.2;
+                        let mark_x = snippet_x + before_len;
                         let mark = Rect::new(
-                            snippet_x + before_len,
+                            mark_x,
                             row_rect.y + row_rect.height * 0.5 - size * 0.55,
-                            match_len,
+                            match_len.min((snippet_x + snippet_w - mark_x).max(0.0)),
                             (size * 1.1).max(1.0),
                         );
                         renderer.fill_rect(mark, theme::with_alpha(theme::accent(), 0.24));

@@ -9,7 +9,7 @@ use cvkg_core::{
     docking::{Floating, Layout, Node, Panel as ModelPanel, Split, Tabs},
     layout::{LayoutCache, LayoutView, SizeProposal},
 };
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// A docking workspace with sidebar navigation, split panes, and floating panels.
 pub struct DockingWorkspace {
@@ -299,7 +299,7 @@ impl View for DockingWorkspace {
         let state = load_dock_state(self.workspace_id);
         if let Some(layout) = &self.layout {
             self.render_layout(renderer, &layout.root, center_rect, &state);
-            self.register_dock_handlers(renderer, layout, rect, state);
+            self.register_dock_handlers(renderer, layout, center_rect);
         } else if let Some(active_idx) = self.active_panel {
             if let Some(panel) = self.panels.get(active_idx) {
                 panel.content.render(renderer, center_rect);
@@ -455,27 +455,21 @@ impl DockingWorkspace {
     }
 
     /// Register pointer handlers that translate events into persisted dock state.
-    fn register_dock_handlers(
-        &self,
-        renderer: &mut dyn Renderer,
-        layout: &Layout,
-        bounds: Rect,
-        state: DockState,
-    ) {
+    ///
+    /// Handlers reload shared state for every event and persist any change once,
+    /// so a drag started before a re-render continues on the newly registered
+    /// handlers instead of being lost with the captured `DockState`.
+    fn register_dock_handlers(&self, renderer: &mut dyn Renderer, layout: &Layout, bounds: Rect) {
         let layout = layout.clone();
         let workspace_id = self.workspace_id;
-        let shared = Arc::new(Mutex::new(state));
         for event_name in ["pointerdown", "pointermove", "pointerup"] {
             let layout = layout.clone();
-            let shared = Arc::clone(&shared);
             renderer.register_handler(
                 event_name,
                 Arc::new(move |event: Event| {
-                    let mut guard = shared.lock().unwrap_or_else(|e| e.into_inner());
-                    if handle_dock_event(workspace_id, &layout, bounds, &mut guard, &event) {
-                        if matches!(event, Event::PointerUp { .. }) {
-                            save_dock_state(workspace_id, guard.clone());
-                        }
+                    let mut state = load_dock_state(workspace_id);
+                    if handle_dock_event(workspace_id, &layout, bounds, &mut state, &event) {
+                        save_dock_state(workspace_id, state);
                     }
                 }),
             );

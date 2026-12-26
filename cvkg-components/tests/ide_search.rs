@@ -283,3 +283,43 @@ fn search_results_panel_renders_legibly_with_file_headers_and_line_numbers() {
     );
     ide_visual::save_review_png("search_results", &png);
 }
+
+#[test]
+fn search_results_panel_handles_unicode_case_expansion_without_panic() {
+    let panel = SearchResultsPanel {
+        model: SearchResultsModel {
+            query: "a".into(),
+            matches: vec![SearchMatch {
+                path: PathBuf::from("unicode.rs"),
+                line: 1,
+                column: 1,
+                text: "İİa".into(),
+            }],
+        },
+        row_height: 24.0,
+        selected: 0,
+    };
+    let png = ide_visual::render_frame(&panel, 480, 120);
+    ide_visual::assert_legible(&png, 100, 2.0);
+}
+
+#[test]
+fn find_bar_hides_counter_and_toggles_on_narrow_widths() {
+    let q = query("alpha");
+    let matches = find_matches("alpha beta alpha", &q).unwrap();
+    // A 260px bar must still render without panic or overflow; the query field
+    // gets the full width while the counter and toggle chips are hidden.
+    let view = FindBarView {
+        query: &q,
+        matches: &matches,
+        active: 0,
+    };
+    let png = ide_visual::render_frame(&view, 260, 44);
+    ide_visual::assert_legible(&png, 60, 2.0);
+    ide_visual::assert_region_not_background(
+        &png,
+        Rect::new(0.0, 0.0, 260.0, 44.0),
+        ide_visual::ide_background_rgba(),
+        150,
+    );
+}

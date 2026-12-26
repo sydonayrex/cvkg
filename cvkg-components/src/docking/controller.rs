@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use cvkg_core::{
     Event, Rect,
-    docking::{Axis, Layout, Node},
+    docking::{Axis, Layout, Node, Split},
     load_system_state, update_system_state,
 };
 
@@ -89,10 +89,12 @@ pub fn save_dock_state(workspace_id: u64, state: DockState) {
 ///
 /// The `layout` and `bounds` are solved on demand so hit-testing follows the
 /// same geometry as rendering: 6px divider strips, 32px tab headers, and 24px
-/// floating titlebars. `floating_rects` in `state` overrides the layout's
-/// floating geometry while dragging.
+/// floating titlebars. `bounds` must be the rendered center rect (excluding
+/// the workspace header and sidebar). `floating_rects` in `state` overrides
+/// the layout's floating geometry while dragging. Persistence is owned by the
+/// caller so an in-flight drag survives re-renders.
 pub fn handle_dock_event(
-    workspace_id: u64,
+    _workspace_id: u64,
     layout: &Layout,
     bounds: Rect,
     state: &mut DockState,
@@ -103,39 +105,29 @@ pub fn handle_dock_event(
             if *button != 0 || !point_in_rect(*x, *y, bounds) {
                 return false;
             }
-            if let Some((key, axis, divider_rect)) = find_divider(&layout.root, bounds, state) {
-                if point_in_rect(*x, *y, divider_rect) {
-                    state.drag = Some(DockDrag::SplitResize { key, axis });
-                    return true;
-                }
+            if let Some((key, axis)) = find_divider(&layout.root, bounds, state, *x, *y) {
+                state.drag = Some(DockDrag::SplitResize { key, axis });
+                return true;
             }
             if let Some((group, tab_count, header_rect)) =
-                find_tab_header(&layout.root, bounds, state)
+                find_tab_header(&layout.root, bounds, state, *x, *y)
             {
-                if point_in_rect(*x, *y, header_rect) {
-                    let cell_width = header_rect.width / tab_count.max(1) as f32;
-                    let clicked = (((*x - header_rect.x) / cell_width.max(1.0)) as usize)
-                        .min(tab_count.saturating_sub(1));
-                    state.active_tabs.insert(group.clone(), clicked);
-                    state.drag = Some(DockDrag::TabClick {
-                        group,
-                        index: clicked,
-                    });
-                    return true;
-                }
+                let cell_width = header_rect.width / tab_count.max(1) as f32;
+                let clicked = (((*x - header_rect.x) / cell_width.max(1.0)) as usize)
+                    .min(tab_count.saturating_sub(1));
+                state.active_tabs.insert(group.clone(), clicked);
+                state.drag = Some(DockDrag::TabClick {
+                    group,
+                    index: clicked,
+                });
+                return true;
             }
-            if let Some((id, rect)) = find_floating(&layout.root, bounds, state) {
-                if *x >= rect.x
-                    && *x <= rect.x + rect.width
-                    && *y >= rect.y
-                    && *y <= rect.y + DOCK_TITLEBAR_HEIGHT
-                {
-                    state.drag = Some(DockDrag::PanelDrag {
-                        id,
-                        offset: [*x - rect.x, *y - rect.y],
-                    });
-                    return true;
-                }
+            if let Some((id, rect)) = find_floating(&layout.root, bounds, state, *x, *y) {
+                state.drag = Some(DockDrag::PanelDrag {
+                    id,
+                    offset: [*x - rect.x, *y - rect.y],
+                });
+                return true;
             }
             false
         }
@@ -162,7 +154,7 @@ pub fn handle_dock_event(
                     .floating_rects
                     .get(&id)
                     .copied()
-                    .or_else(|| find_floating(&layout.root, bounds, state).map(|(_, r)| r));
+                    .or_else(|| floating_rect_for(&layout.root, bounds, state, &id));
                 let Some(base) = base else { return false };
                 let w = base.width.min(bounds.width);
                 let h = base.height.min(bounds.height);
@@ -175,14 +167,7 @@ pub fn handle_dock_event(
             }
             _ => false,
         },
-        Event::PointerUp { .. } => {
-            if state.drag.take().is_some() {
-                save_dock_state(workspace_id, state.clone());
-                true
-            } else {
-                false
-            }
-        }
+        Event::PointerUp { .. } => state.drag.take().is_some(),
         _ => false,
     }
 }
@@ -191,91 +176,106 @@ fn point_in_rect(x: f32, y: f32, rect: Rect) -> bool {
     x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
 }
 
-fn find_divider(node: &Node, bounds: Rect, state: &DockState) -> Option<(String, Axis, Rect)> {
-    match node {
-        Node::Split(split) => {
-            let key = split_key(&split.first, &split.second);
-            let effective = state
-                .ratios
-                .get(&key)
-                .copied()
-                .unwrap_or(split.ratio)
-                .clamp(0.1, 0.9);
-            let divider = match split.axis {
-                Axis::Horizontal => {
-                    let x = bounds.x + (bounds.width - DOCK_GUTTER).max(0.0) * effective;
-                    Rect::new(x, bounds.y, DOCK_GUTTER, bounds.height)
-                }
-                Axis::Vertical => {
-                    let y = bounds.y + (bounds.height - DOCK_GUTTER).max(0.0) * effective;
-                    Rect::new(bounds.x, y, bounds.width, DOCK_GUTTER)
-                }
-            };
-            if let Some(found) = find_divider(&split.first, bounds, state) {
-                return Some(found);
-            }
-            if let Some(found) = find_divider(&split.second, bounds, state) {
-                return Some(found);
-            }
-            Some((key, split.axis, divider))
+/// Compute the exact child rects of a split, matching `render_layout`.
+fn split_child_bounds(bounds: Rect, split: &Split, effective: f32) -> (Rect, Rect) {
+    match split.axis {
+        Axis::Horizontal => {
+            let first_w = (bounds.width - DOCK_GUTTER).max(0.0) * effective;
+            (
+                Rect::new(bounds.x, bounds.y, first_w, bounds.height),
+                Rect::new(
+                    bounds.x + first_w + DOCK_GUTTER,
+                    bounds.y,
+                    (bounds.width - DOCK_GUTTER - first_w).max(0.0),
+                    bounds.height,
+                ),
+            )
         }
-        _ => None,
+        Axis::Vertical => {
+            let first_h = (bounds.height - DOCK_GUTTER).max(0.0) * effective;
+            (
+                Rect::new(bounds.x, bounds.y, bounds.width, first_h),
+                Rect::new(
+                    bounds.x,
+                    bounds.y + first_h + DOCK_GUTTER,
+                    bounds.width,
+                    (bounds.height - DOCK_GUTTER - first_h).max(0.0),
+                ),
+            )
+        }
     }
 }
 
-/// Find the first tab header and return `(group_key, tab_count, header_rect)`.
-fn find_tab_header(node: &Node, bounds: Rect, state: &DockState) -> Option<(String, usize, Rect)> {
+fn split_effective_ratio(split: &Split, state: &DockState) -> f32 {
+    state
+        .ratios
+        .get(&split_key(&split.first, &split.second))
+        .copied()
+        .unwrap_or(split.ratio)
+        .clamp(0.1, 0.9)
+}
+
+/// Find the split divider hit by `(x, y)`, checking the current split before
+/// descending into children using their solved rects.
+fn find_divider(
+    node: &Node,
+    bounds: Rect,
+    state: &DockState,
+    x: f32,
+    y: f32,
+) -> Option<(String, Axis)> {
+    if let Node::Split(split) = node {
+        let key = split_key(&split.first, &split.second);
+        let effective = split_effective_ratio(split, state);
+        let divider = match split.axis {
+            Axis::Horizontal => {
+                let dx = bounds.x + (bounds.width - DOCK_GUTTER).max(0.0) * effective;
+                Rect::new(dx, bounds.y, DOCK_GUTTER, bounds.height)
+            }
+            Axis::Vertical => {
+                let dy = bounds.y + (bounds.height - DOCK_GUTTER).max(0.0) * effective;
+                Rect::new(bounds.x, dy, bounds.width, DOCK_GUTTER)
+            }
+        };
+        if point_in_rect(x, y, divider) {
+            return Some((key, split.axis));
+        }
+        let (first_bounds, second_bounds) = split_child_bounds(bounds, split, effective);
+        return find_divider(&split.first, first_bounds, state, x, y)
+            .or_else(|| find_divider(&split.second, second_bounds, state, x, y));
+    }
+    None
+}
+
+/// Find the tab header hit by `(x, y)`, returning `(group_key, tab_count, header_rect)`.
+fn find_tab_header(
+    node: &Node,
+    bounds: Rect,
+    state: &DockState,
+    x: f32,
+    y: f32,
+) -> Option<(String, usize, Rect)> {
     match node {
         Node::Tabs(tabs) => {
-            let group = stable_group_key(&tabs.tabs);
             let header = Rect::new(bounds.x, bounds.y, bounds.width, DOCK_TAB_HEIGHT);
-            Some((group, tabs.tabs.len(), header))
+            point_in_rect(x, y, header)
+                .then(|| (stable_group_key(&tabs.tabs), tabs.tabs.len(), header))
         }
         Node::Split(split) => {
-            let key = split_key(&split.first, &split.second);
-            let effective = state
-                .ratios
-                .get(&key)
-                .copied()
-                .unwrap_or(split.ratio)
-                .clamp(0.1, 0.9);
-            let (first_bounds, second_bounds) = match split.axis {
-                Axis::Horizontal => {
-                    let first_w = (bounds.width - DOCK_GUTTER).max(0.0) * effective;
-                    (
-                        Rect::new(bounds.x, bounds.y, first_w, bounds.height),
-                        Rect::new(
-                            bounds.x + first_w + DOCK_GUTTER,
-                            bounds.y,
-                            (bounds.width - DOCK_GUTTER - first_w).max(0.0),
-                            bounds.height,
-                        ),
-                    )
-                }
-                Axis::Vertical => {
-                    let first_h = (bounds.height - DOCK_GUTTER).max(0.0) * effective;
-                    (
-                        Rect::new(bounds.x, bounds.y, bounds.width, first_h),
-                        Rect::new(
-                            bounds.x,
-                            bounds.y + first_h + DOCK_GUTTER,
-                            bounds.width,
-                            (bounds.height - DOCK_GUTTER - first_h).max(0.0),
-                        ),
-                    )
-                }
-            };
-            find_tab_header(&split.first, first_bounds, state)
-                .or_else(|| find_tab_header(&split.second, second_bounds, state))
+            let (first_bounds, second_bounds) =
+                split_child_bounds(bounds, split, split_effective_ratio(split, state));
+            find_tab_header(&split.first, first_bounds, state, x, y)
+                .or_else(|| find_tab_header(&split.second, second_bounds, state, x, y))
         }
         _ => None,
     }
 }
 
-fn find_floating(node: &Node, bounds: Rect, state: &DockState) -> Option<(String, Rect)> {
+/// Solve the effective rect of a floating panel by `id`, independent of pointer.
+fn floating_rect_for(node: &Node, bounds: Rect, state: &DockState, id: &str) -> Option<Rect> {
     match node {
-        Node::Floating(f) => {
-            let rect = state
+        Node::Floating(f) if f.panel_id == id => Some(
+            state
                 .floating_rects
                 .get(&f.panel_id)
                 .copied()
@@ -288,48 +288,44 @@ fn find_floating(node: &Node, bounds: Rect, state: &DockState) -> Option<(String
                         w,
                         h,
                     )
-                });
-            Some((f.panel_id.clone(), rect))
-        }
+                }),
+        ),
         Node::Split(split) => {
-            let key = split_key(&split.first, &split.second);
-            let effective = state
-                .ratios
-                .get(&key)
-                .copied()
-                .unwrap_or(split.ratio)
-                .clamp(0.1, 0.9);
-            let (first_bounds, second_bounds) = match split.axis {
-                Axis::Horizontal => {
-                    let first_w = (bounds.width - DOCK_GUTTER).max(0.0) * effective;
-                    (
-                        Rect::new(bounds.x, bounds.y, first_w, bounds.height),
-                        Rect::new(
-                            bounds.x + first_w + DOCK_GUTTER,
-                            bounds.y,
-                            (bounds.width - DOCK_GUTTER - first_w).max(0.0),
-                            bounds.height,
-                        ),
-                    )
-                }
-                Axis::Vertical => {
-                    let first_h = (bounds.height - DOCK_GUTTER).max(0.0) * effective;
-                    (
-                        Rect::new(bounds.x, bounds.y, bounds.width, first_h),
-                        Rect::new(
-                            bounds.x,
-                            bounds.y + first_h + DOCK_GUTTER,
-                            bounds.width,
-                            (bounds.height - DOCK_GUTTER - first_h).max(0.0),
-                        ),
-                    )
-                }
-            };
-            find_floating(&split.first, first_bounds, state)
-                .or_else(|| find_floating(&split.second, second_bounds, state))
+            let (first_bounds, second_bounds) =
+                split_child_bounds(bounds, split, split_effective_ratio(split, state));
+            floating_rect_for(&split.first, first_bounds, state, id)
+                .or_else(|| floating_rect_for(&split.second, second_bounds, state, id))
         }
         _ => None,
     }
+}
+
+/// Find a floating panel whose titlebar contains `(x, y)`.
+fn find_floating(
+    node: &Node,
+    bounds: Rect,
+    state: &DockState,
+    x: f32,
+    y: f32,
+) -> Option<(String, Rect)> {
+    if let Node::Floating(f) = node
+        && let Some(rect) = floating_rect_for(node, bounds, state, &f.panel_id)
+    {
+        let titlebar = Rect::new(
+            rect.x,
+            rect.y,
+            rect.width,
+            DOCK_TITLEBAR_HEIGHT.min(rect.height),
+        );
+        return point_in_rect(x, y, titlebar).then(|| (f.panel_id.clone(), rect));
+    }
+    if let Node::Split(split) = node {
+        let (first_bounds, second_bounds) =
+            split_child_bounds(bounds, split, split_effective_ratio(split, state));
+        return find_floating(&split.first, first_bounds, state, x, y)
+            .or_else(|| find_floating(&split.second, second_bounds, state, x, y));
+    }
+    None
 }
 
 /// Return the solved rectangles for `layout` using persisted state overrides.

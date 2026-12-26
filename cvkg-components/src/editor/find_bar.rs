@@ -198,7 +198,9 @@ pub fn render_find_bar(
         TextVAlign::Top,
     );
 
-    // Query field takes all remaining width after fixed counter, toggles, and close.
+    // Query field takes all remaining width after the visible counter, toggles,
+    // and close button. On narrow widths the extras are hidden progressively so
+    // the query field can never overlap them.
     let field_x = rect.x + pad + 44.0;
     let close_w = 28.0;
     let chip_widths = [50.0, 38.0, 50.0];
@@ -206,9 +208,20 @@ pub fn render_find_bar(
     let toggles_w: f32 = chip_widths.iter().sum::<f32>() + chip_gap * 2.0;
     let counter_w = 64.0;
     let close_x = rect.x + rect.width - close_w - pad;
+    let show_toggles = rect.width >= 376.0;
+    let show_counter = rect.width >= 300.0;
     let toggle_x = close_x - 8.0 - toggles_w;
-    let counter_x = toggle_x - counter_w - 4.0;
-    let field_w = (counter_x - 8.0 - field_x).max(40.0);
+    let counter_x = if show_toggles {
+        toggle_x - counter_w - 4.0
+    } else {
+        close_x - 8.0 - counter_w
+    };
+    let field_limit_x = if show_counter {
+        counter_x - 8.0
+    } else {
+        close_x - 8.0
+    };
+    let field_w = (field_limit_x - field_x).max(20.0);
     let field = Rect::new(field_x, rect.y + 6.0, field_w, rect.height - 12.0);
     renderer.fill_rounded_rect(field, 4.0, theme::surface_elevated());
     renderer.stroke_rounded_rect(field, 4.0, theme::input_border_focus(), 1.0);
@@ -234,51 +247,55 @@ pub fn render_find_bar(
     );
 
     // Match counter or inline regex error. Status always includes text.
-    let counter = Rect::new(counter_x, rect.y, counter_w, rect.height);
-    let regex_error = if query.regex {
-        find_matches("", query).err()
-    } else {
-        None
-    };
-    let is_regex_error = regex_error.is_some();
-    let (counter_text, counter_color) = if let Some(err) = regex_error {
-        (
-            clip_to_width(&err, counter.width, 10.0),
-            theme::error_color(),
-        )
-    } else if matches.is_empty() {
-        ("0 of 0".to_owned(), theme::text_muted())
-    } else {
-        let idx = active.min(matches.len().saturating_sub(1)) + 1;
-        (format!("{idx} of {}", matches.len()), theme::text())
-    };
-    let counter_size = if is_regex_error { 10.0 } else { size };
-    renderer.draw_text(
-        &counter_text,
-        &centered_text_rect(counter, counter_size),
-        counter_size,
-        counter_color,
-        TextHAlign::Right,
-        TextVAlign::Top,
-    );
+    if show_counter {
+        let counter = Rect::new(counter_x, rect.y, counter_w, rect.height);
+        let regex_error = if query.regex {
+            find_matches("", query).err()
+        } else {
+            None
+        };
+        let is_regex_error = regex_error.is_some();
+        let (counter_text, counter_color) = if let Some(err) = regex_error {
+            (
+                clip_to_width(&err, counter.width, 10.0),
+                theme::error_color(),
+            )
+        } else if matches.is_empty() {
+            ("0 of 0".to_owned(), theme::text_muted())
+        } else {
+            let idx = active.min(matches.len().saturating_sub(1)) + 1;
+            (format!("{idx} of {}", matches.len()), theme::text())
+        };
+        let counter_size = if is_regex_error { 10.0 } else { size };
+        renderer.draw_text(
+            &counter_text,
+            &centered_text_rect(counter, counter_size),
+            counter_size,
+            counter_color,
+            TextHAlign::Right,
+            TextVAlign::Top,
+        );
+    }
 
     // Toggle chips with explicit text cues.
-    let chip_h = 22.0;
-    let chip_y = mid_y - chip_h * 0.5;
-    let mut chip_x = toggle_x;
-    for ((&w, label), enabled) in chip_widths.iter().zip(["[regex]", "[Aa]", "[word]"]).zip([
-        query.regex,
-        query.case_sensitive,
-        query.whole_word,
-    ]) {
-        draw_toggle(
-            renderer,
-            Rect::new(chip_x, chip_y, w, chip_h),
-            label,
-            enabled,
-            size,
-        );
-        chip_x += w + chip_gap;
+    if show_toggles {
+        let chip_h = 22.0;
+        let chip_y = mid_y - chip_h * 0.5;
+        let mut chip_x = toggle_x;
+        for ((&w, label), enabled) in chip_widths.iter().zip(["[regex]", "[Aa]", "[word]"]).zip([
+            query.regex,
+            query.case_sensitive,
+            query.whole_word,
+        ]) {
+            draw_toggle(
+                renderer,
+                Rect::new(chip_x, chip_y, w, chip_h),
+                label,
+                enabled,
+                size,
+            );
+            chip_x += w + chip_gap;
+        }
     }
 
     // Close button with both glyph and accessible-style text cue.

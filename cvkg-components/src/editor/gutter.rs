@@ -41,7 +41,9 @@ pub struct EditorDecoration {
 
 /// Convert a diagnostic into a gutter decoration.
 ///
-/// `Error` and `Warning` keep their severity; `Info` and `Hint` both map to
+/// [`Diagnostic::line`] is 1-based while [`EditorDecoration::line`] is 0-based,
+/// so subtract one (saturating at zero for a missing/invalid line). `Error` and
+/// `Warning` keep their severity; `Info` and `Hint` both map to
 /// [`DecorationKind::Info`].
 pub fn decoration_from_diagnostic(d: &Diagnostic) -> EditorDecoration {
     let kind = match d.severity {
@@ -49,13 +51,18 @@ pub fn decoration_from_diagnostic(d: &Diagnostic) -> EditorDecoration {
         DiagnosticSeverity::Warning => DecorationKind::Warning,
         DiagnosticSeverity::Info | DiagnosticSeverity::Hint => DecorationKind::Info,
     };
-    EditorDecoration { line: d.line, kind }
+    EditorDecoration {
+        line: d.line.saturating_sub(1),
+        kind,
+    }
 }
 
 /// Convert a breakpoint into a gutter decoration. Callers filter `enabled`.
+///
+/// [`Breakpoint::line`] is 1-based; convert to the 0-based gutter row index.
 pub fn decoration_from_breakpoint(b: &Breakpoint) -> EditorDecoration {
     EditorDecoration {
-        line: b.line,
+        line: b.line.saturating_sub(1),
         kind: DecorationKind::Breakpoint,
     }
 }
@@ -169,9 +176,10 @@ pub fn active_line_rect(
 /// Find the matching bracket pair adjacent to `cursor` (byte offset).
 ///
 /// Scans `text` with a stack over `'('`, `'['`, `'{'` and their closers while
-/// skipping double-quoted strings and `//...\n` line comments. Returns the
-/// byte offsets of the outer `(open, close)` pair when `cursor` sits directly
-/// before or after either bracket; otherwise `None`.
+/// skipping double-quoted strings, single-quoted char literals, `//...\n` line
+/// comments, and `/*...*/` block comments. Returns the byte offsets of the
+/// outer `(open, close)` pair when `cursor` sits directly before or after
+/// either bracket; otherwise `None`.
 pub fn matching_brackets(text: &str, cursor: usize) -> Option<(usize, usize)> {
     let cursor = cursor.min(text.len());
     let bytes = text.as_bytes();
@@ -180,14 +188,14 @@ pub fn matching_brackets(text: &str, cursor: usize) -> Option<(usize, usize)> {
     let mut i = 0usize;
     while i < bytes.len() {
         match bytes[i] {
-            b'"' => {
+            quote @ (b'"' | b'\'') => {
                 i += 1;
                 while i < bytes.len() {
                     if bytes[i] == b'\\' {
                         i += 2;
                         continue;
                     }
-                    if bytes[i] == b'"' {
+                    if bytes[i] == quote {
                         i += 1;
                         break;
                     }
@@ -199,6 +207,14 @@ pub fn matching_brackets(text: &str, cursor: usize) -> Option<(usize, usize)> {
                 while i < bytes.len() && bytes[i] != b'\n' {
                     i += 1;
                 }
+                continue;
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                i += 2;
+                while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                    i += 1;
+                }
+                i = (i + 2).min(bytes.len());
                 continue;
             }
             b'(' | b'[' | b'{' => stack.push((bytes[i], i)),
@@ -313,15 +329,23 @@ pub fn render_gutter(
             renderer.draw_text_raw(">", rect.x + 4.0, y + 3.0, 11.0, tri_color);
         }
 
-        for dec in decorations
+        for (marker_slot, dec) in decorations
             .iter()
             .filter(|d| d.line as usize == line_idx && d.kind != DecorationKind::FoldOpen)
+            .enumerate()
         {
+            // Multiple markers on one line are laid out left-to-right in 11px
+            // slots so they never paint over one another; stop before the
+            // right-aligned line number column.
+            let marker_x = rect.x + 16.0 + marker_slot as f32 * 11.0;
+            if marker_x + 10.0 > rect.x + rect.width - 14.0 {
+                break;
+            }
             let color = marker_color(dec.kind);
             if dec.kind == DecorationKind::Breakpoint {
                 renderer.fill_ellipse(
                     Rect {
-                        x: rect.x + 16.0,
+                        x: marker_x,
                         y: y + 6.0,
                         width: 6.0,
                         height: 6.0,
@@ -329,7 +353,7 @@ pub fn render_gutter(
                     color,
                 );
             } else {
-                renderer.draw_text_raw(marker_glyph(dec.kind), rect.x + 16.0, y + 3.0, 11.0, color);
+                renderer.draw_text_raw(marker_glyph(dec.kind), marker_x, y + 3.0, 11.0, color);
             }
         }
 

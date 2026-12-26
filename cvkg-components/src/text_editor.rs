@@ -475,9 +475,8 @@ fn syntax_spans(line: &str) -> Vec<(String, SynKind)> {
     out
 }
 
-fn syntax_color(kind: SynKind) -> [f32; 4] {
-    let palette = crate::highlight::HighlightTheme::default();
-    crate::highlight::role_color_in(syn_kind_to_role(kind), &palette)
+fn syntax_color_in(kind: SynKind, palette: &crate::highlight::HighlightTheme) -> [f32; 4] {
+    crate::highlight::role_color_in(syn_kind_to_role(kind), palette)
 }
 fn x_to_col_heuristic(line: &str, x: f32, base: f32) -> usize {
     let mut acc = 0.0f32;
@@ -932,6 +931,46 @@ pub fn backspace_over_empty_pair(text: &str, cursor: usize) -> Option<(String, u
     Some((result, cursor - prev.len_utf8()))
 }
 
+/// Whether `key` is a named non-printable key rather than a text payload.
+///
+/// Native backends may deliver multi-character printable text (IME, autocomplete,
+/// paste-like key events), so rejecting every multi-character alphabetic string
+/// would drop ordinary words like `"hello"`. Only known named keys and generated
+/// `F<n>` / `Numpad<n>` names are ignored here; handled named keys
+/// (`Enter`, `Backspace`, `Tab`, `Delete`, `Space`) are matched earlier.
+fn is_named_key(key: &str) -> bool {
+    const NAMED: &[&str] = &[
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Home",
+        "End",
+        "PageUp",
+        "PageDown",
+        "Insert",
+        "Escape",
+        "Esc",
+        "Shift",
+        "Control",
+        "Ctrl",
+        "Alt",
+        "Meta",
+        "Super",
+        "CapsLock",
+        "NumLock",
+        "ScrollLock",
+        "PrintScreen",
+        "Pause",
+        "ContextMenu",
+        "Clear",
+        "Help",
+    ];
+    NAMED.contains(&key)
+        || (key.len() > 1 && key.starts_with('F') && key[1..].bytes().all(|b| b.is_ascii_digit()))
+        || (key.starts_with("Numpad") && key["Numpad".len()..].bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// Clamp `pos` to the nearest UTF-8 character boundary at or below it.
 fn nearest_char_boundary(text: &str, pos: usize) -> usize {
     let mut p = pos.min(text.len());
@@ -1244,6 +1283,7 @@ impl View for TextEditor {
         }
 
         renderer.push_clip_rect(content_rect);
+        let highlight_palette = crate::highlight::HighlightTheme::default();
 
         // Indent guides: subtle vertical lines per 4-space level on non-empty lines.
         if self.gutter_config.show_indent_guides {
@@ -1507,10 +1547,7 @@ impl View for TextEditor {
                                     xspan,
                                     y + 3.0,
                                     13.0,
-                                    crate::highlight::role_color_in(
-                                        role,
-                                        &crate::highlight::HighlightTheme::default(),
-                                    ),
+                                    crate::highlight::role_color_in(role, &highlight_palette),
                                 );
                                 xspan += w;
                                 cursor_byte = e;
@@ -1523,7 +1560,13 @@ impl View for TextEditor {
                     } else {
                         for (tok, kind) in syntax_spans(line_text) {
                             let w = renderer.measure_text(&tok, 13.0).0;
-                            renderer.draw_text_raw(&tok, xspan, y + 3.0, 13.0, syntax_color(kind));
+                            renderer.draw_text_raw(
+                                &tok,
+                                xspan,
+                                y + 3.0,
+                                13.0,
+                                syntax_color_in(kind, &highlight_palette),
+                            );
                             xspan += w;
                         }
                     }
@@ -1921,7 +1964,12 @@ impl View for TextEditor {
                                             && let Some((next_text, caret)) =
                                                 backspace_over_empty_pair(&st.text, st.cursor_pos)
                                         {
-                                            commit_edit(&mut st, &on_change_edit, next_text, 0);
+                                            commit_edit(
+                                                &mut st,
+                                                &on_change_edit,
+                                                next_text,
+                                                structural_coalesce_key(),
+                                            );
                                             st.cursor_pos = caret;
                                             st.extra_carets.clear();
                                         } else {
@@ -1977,7 +2025,12 @@ impl View for TextEditor {
                                             base_cursor,
                                             tab_width,
                                         );
-                                        commit_edit(&mut st, &on_change_edit, next_text, 0);
+                                        commit_edit(
+                                            &mut st,
+                                            &on_change_edit,
+                                            next_text,
+                                            structural_coalesce_key(),
+                                        );
                                         st.cursor_pos = caret;
                                         st.selection_anchor = None;
                                         st.extra_carets.clear();
@@ -2025,11 +2078,9 @@ impl View for TextEditor {
                                             .map(|c| !c.is_control())
                                             .unwrap_or(false))
                                 {
-                                    // Accept single chars and multi-char text payloads (e.g. pasted-like text events)
-                                    // but ignore named keys like ArrowLeft/Enter handled above.
-                                    let is_named_key = key.len() > 1
-                                        && key.chars().all(|c| c.is_ascii_alphabetic() || c == '_');
-                                    if is_named_key {
+                                    // Accept single chars and multi-char text payloads (e.g. "hello"),
+                                    // but ignore named keys like ArrowLeft handled above.
+                                    if is_named_key(key) {
                                         None
                                     } else {
                                         Some(key.clone())

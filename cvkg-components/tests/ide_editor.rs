@@ -332,6 +332,9 @@ fn gutter_pure_geometry_and_matching_brackets() {
     );
     assert_eq!(matching_brackets("a(b", 1), None);
     assert_eq!(matching_brackets("let s = \"(\";", 9), None);
+    assert_eq!(matching_brackets("let c = '(';", 9), None);
+    assert_eq!(matching_brackets("/* ( */ fn f() {}", 15), Some((15, 16)));
+    assert_eq!(matching_brackets("/* ( */ fn f() {}", 12), Some((12, 13)));
     for (sev, expected) in [
         (DiagnosticSeverity::Error, DecorationKind::Error),
         (DiagnosticSeverity::Warning, DecorationKind::Warning),
@@ -352,11 +355,122 @@ fn gutter_pure_geometry_and_matching_brackets() {
         line: 7,
         enabled: true,
     };
-    assert_eq!(decoration_from_breakpoint(&bp).line, 7);
+    assert_eq!(decoration_from_breakpoint(&bp).line, 6);
     assert_eq!(
         decoration_from_breakpoint(&bp).kind,
         DecorationKind::Breakpoint
     );
+}
+
+#[test]
+fn diagnostic_on_line_5_renders_in_gutter_row_index_4() {
+    use cvkg_components::editor::gutter::{decoration_from_breakpoint, decoration_from_diagnostic};
+    use cvkg_core::ide::file_model::{Breakpoint, Diagnostic, DiagnosticSeverity};
+    let d = Diagnostic {
+        path: "main.rs".into(),
+        line: 5,
+        column: 1,
+        message: "bad".into(),
+        severity: DiagnosticSeverity::Error,
+    };
+    let bp = Breakpoint {
+        path: "main.rs".into(),
+        line: 5,
+        enabled: true,
+    };
+    assert_eq!(decoration_from_diagnostic(&d).line, 4);
+    assert_eq!(decoration_from_breakpoint(&bp).line, 4);
+    assert_eq!(
+        decoration_from_diagnostic(&d).kind,
+        cvkg_components::editor::gutter::DecorationKind::Error
+    );
+    // Line 1 converts to row 0 without underflow, line 0 also saturates to 0.
+    let first = Diagnostic {
+        line: 1,
+        ..d.clone()
+    };
+    assert_eq!(decoration_from_diagnostic(&first).line, 0);
+    let zero = Diagnostic { line: 0, ..d };
+    assert_eq!(decoration_from_diagnostic(&zero).line, 0);
+}
+
+#[test]
+fn consecutive_enters_and_empty_pair_backspaces_do_not_coalesce_undo() {
+    let _guard = STATE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let state_id = 0xED_0300_0500;
+    let editor = TextEditor::new(|_| {})
+        .text("")
+        .focused(true)
+        .state_id(state_id);
+    let mut renderer = MockRenderer::new();
+    editor.render(&mut renderer, editor_rect());
+
+    for _ in 0..3 {
+        renderer.dispatch(Event::KeyDown {
+            key: "Enter".into(),
+            modifiers: KeyModifiers::default(),
+        });
+    }
+    assert_eq!(
+        editor.undo_depth(),
+        3,
+        "three Enters must be three separate undo steps"
+    );
+    for _ in 0..3 {
+        renderer.dispatch(Event::KeyDown {
+            key: "z".into(),
+            modifiers: KeyModifiers {
+                ctrl: true,
+                ..KeyModifiers::default()
+            },
+        });
+    }
+    assert_eq!(editor.state_snapshot(editor_rect()).text, "");
+
+    // Set up "(())" with caret between the inner pair, then backspace over two empty pairs.
+    let state_id2 = 0xED_0300_0501;
+    let editor2 = TextEditor::new(|_| {})
+        .text("(())")
+        .focused(true)
+        .state_id(state_id2);
+    let mut renderer2 = MockRenderer::new();
+    editor2.render(&mut renderer2, editor_rect());
+    mutate_editor_state(state_id2, |st| st.cursor_pos = 2);
+    for _ in 0..2 {
+        renderer2.dispatch(Event::KeyDown {
+            key: "Backspace".into(),
+            modifiers: KeyModifiers::default(),
+        });
+    }
+    assert_eq!(editor2.state_snapshot(editor_rect()).text, "");
+    assert_eq!(
+        editor2.undo_depth(),
+        2,
+        "two empty-pair backspaces must be separate undo steps"
+    );
+}
+
+#[test]
+fn multichar_printable_key_payload_is_inserted() {
+    let _guard = STATE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let state_id = 0xED_0300_0502;
+    let editor = TextEditor::new(|_| {})
+        .text("")
+        .focused(true)
+        .state_id(state_id);
+    let mut renderer = MockRenderer::new();
+    editor.render(&mut renderer, editor_rect());
+    renderer.dispatch(Event::KeyDown {
+        key: "hello".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(editor.state_snapshot(editor_rect()).text, "hello");
+    // Named alphabetic keys remain ignored.
+    renderer.dispatch(Event::KeyDown {
+        key: "ArrowLeft".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(editor.state_snapshot(editor_rect()).text, "hello");
 }
 
 #[test]
@@ -402,6 +516,52 @@ fn gutter_renders_line_numbers_markers_and_active_line() {
         20,
     );
     ide_visual::save_review_png("editor_gutter", &png);
+}
+
+#[test]
+fn gutter_places_multiple_decorations_on_one_line_without_overlap() {
+    use cvkg_components::editor::gutter::{DecorationKind, EditorDecoration};
+    use cvkg_core::Rect;
+    use cvkg_core::testing::MockRenderer;
+
+    let mut renderer = MockRenderer::new();
+    let decs = vec![
+        EditorDecoration {
+            line: 0,
+            kind: DecorationKind::Breakpoint,
+        },
+        EditorDecoration {
+            line: 0,
+            kind: DecorationKind::Error,
+        },
+    ];
+    cvkg_components::editor::gutter::render_gutter(
+        &mut renderer,
+        Rect::new(0.0, 0.0, 56.0, 18.0),
+        0,
+        1,
+        0,
+        &decs,
+        &cvkg_components::editor::gutter::GutterConfig::default(),
+    );
+    let marker_xs: Vec<f32> = renderer
+        .calls
+        .iter()
+        .filter_map(|c| match c {
+            cvkg_core::testing::DrawCall::DrawText { x, text, .. } if text == "E" => Some(*x),
+            cvkg_core::testing::DrawCall::FillEllipse { rect, .. } => Some(rect.x),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        marker_xs.len(),
+        2,
+        "both markers should render: {marker_xs:?}"
+    );
+    assert!(
+        (marker_xs[1] - marker_xs[0]).abs() >= 10.0,
+        "markers must not overlap: {marker_xs:?}"
+    );
 }
 
 #[test]
