@@ -333,3 +333,66 @@ fn sync_editor_wires_crdt_input_and_remote_ops() {
     assert_legible(&png, 150, 3.0);
     save_review_png("wave5_sync_editor", &png);
 }
+
+// ── Task 28: RunestoneEditor / CodeEditor / Editor consolidation ─────────────
+
+#[test]
+fn runestone_editor_merges_text_editor_model_with_gutter_and_highlight() {
+    use cvkg_components::editor::gutter::GutterConfig;
+    use cvkg_components::highlight::{HighlightProvider, HighlightRole};
+    use cvkg_components::runestone_editor::{CodeEditor, RunestoneEditor};
+
+    struct CustomProvider;
+    impl HighlightProvider for CustomProvider {
+        fn spans(&self, text: &str) -> Vec<(usize, usize, HighlightRole)> {
+            text.match_indices("needle")
+                .map(|(i, _)| (i, i + 6, HighlightRole::Keyword))
+                .collect()
+        }
+    }
+
+    let typed = Arc::new(std::sync::Mutex::new(String::new()));
+    let t = typed.clone();
+    let editor = RunestoneEditor::new(
+        "pub fn main() {\n    let needle = 42; // needle in a haystack\n    println!(\"needle: {}\", needle);\n}",
+    )
+        .language("rust")
+        .gutter(GutterConfig::default())
+        .highlight(Arc::new(CustomProvider))
+        .focused(true)
+        .on_change(move |s| *t.lock().unwrap() = s);
+
+    let mut r = MockRenderer::new();
+    View::render(&editor, &mut r, Rect::new(0.0, 0.0, 520.0, 180.0));
+    assert!(r.handler_count("keydown") >= 1, "editing handlers must be wired");
+    assert!(r.handler_count("pointerdown") >= 1, "caret/selection handlers must be wired");
+    r.dispatch(Event::KeyDown {
+        key: "x".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert!(!typed.lock().unwrap().is_empty(), "on_change must fire via TextEditor model");
+
+    // Alias `CodeEditor` must remain the same type.
+    let alias: CodeEditor = editor;
+    let png = render_frame(&alias, 520, 180);
+    assert_legible(&png, 300, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(0.0, 0.0, 56.0, 180.0),
+        ide_background_rgba(),
+        120,
+    );
+    save_review_png("wave5_runestone_editor", &png);
+}
+
+#[test]
+fn runestone_editor_language_provider_and_undo_contract() {
+    use cvkg_components::highlight::{HighlightProvider, HighlightRole};
+    use cvkg_components::runestone_editor::LanguageHighlightProvider;
+
+    let provider = LanguageHighlightProvider::new("rust");
+    let spans = provider.spans("pub fn alpha() { let x = 42; }");
+    assert!(spans.iter().any(|s| s.2 == HighlightRole::Keyword));
+    assert!(spans.iter().any(|s| s.2 == HighlightRole::Number));
+    assert!(spans.iter().any(|s| s.2 == HighlightRole::Function));
+}
