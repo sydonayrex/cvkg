@@ -615,6 +615,81 @@ fn repeat_renders_are_byte_identical() {
     );
 }
 
+/// 4x MSAA must produce gradual coverage transitions along the beveled plate's
+/// diagonal silhouette instead of binary single-sample stair steps.
+#[test]
+fn beveled_plate_diagonal_edges_are_antialiased() {
+    let plate = make_beveled_plate(1.15, 0.75, 0.34, 0.14);
+    let brushed_metal = Material3D {
+        base_color: [0.88, 0.72, 0.44, 1.0],
+        metallic: 0.92,
+        roughness: 0.24,
+        ..Default::default()
+    };
+    let mut r = SoftwareRenderer::with_color(320, 240, BG);
+    r.set_camera_3d(&studio_camera(320.0 / 240.0));
+    r.draw_mesh_3d(
+        &plate,
+        &brushed_metal,
+        &Transform3D {
+            position: Vec3::new(0.0, -0.1, 0.0),
+            rotation: Quat::from_rotation_x(0.28) * Quat::from_rotation_y(-0.32),
+            scale: Vec3::ONE,
+        },
+    );
+    let p = write_png("headless_3d_plate_aa.png", &r.capture_png());
+    eprintln!("PNG: {p}");
+
+    let luma = |c: [f32; 4]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let bg_packed = pack(BG);
+    let bg_luma = luma([
+        (bg_packed & 0xFF) as f32 / 255.0,
+        ((bg_packed >> 8) & 0xFF) as f32 / 255.0,
+        ((bg_packed >> 16) & 0xFF) as f32 / 255.0,
+        1.0,
+    ]);
+    let pixels = r.framebuffer().pixels();
+    let mut left_edges: Vec<(u32, u32)> = Vec::new();
+    let mut intermediate = 0usize;
+    // Scan the left diagonal silhouette and the bottom-left bevel/skirt edge.
+    for y in 110..180 {
+        for x in 60..180 {
+            let p = pixels[(y * r.width() + x) as usize];
+            if p == bg_packed {
+                continue;
+            }
+            left_edges.push((y, x));
+            let c = rgba_at(&r, x, y);
+            let l = luma(c);
+            if l > bg_luma + 0.01 && l < bg_luma + 0.16 {
+                intermediate += 1;
+            }
+            break;
+        }
+    }
+    assert!(
+        left_edges.len() >= 60,
+        "expected a long diagonal silhouette, got {} rows",
+        left_edges.len()
+    );
+    assert!(
+        intermediate >= left_edges.len() * 3 / 4,
+        "MSAA must yield partial-coverage edge pixels on most rows: {intermediate}/{}",
+        left_edges.len()
+    );
+    let mut max_step = 0u32;
+    for pair in left_edges.windows(2) {
+        max_step = max_step.max(pair[0].1.abs_diff(pair[1].1));
+    }
+    assert!(
+        max_step <= 3,
+        "diagonal silhouette must not have isolated 1px stair spikes (max step {max_step})"
+    );
+    // Nearest sub-sample depth must still be meaningful in the interior.
+    let z = r.framebuffer().depth_at(140, 140).unwrap();
+    assert!(z.is_finite(), "MSAA Z-buffer must retain interior depth");
+}
+
 #[test]
 fn clip_stack_and_dirty_regions_respected() {
     let cube = make_cube(1.0);

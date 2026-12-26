@@ -332,21 +332,30 @@ pub(crate) fn aces_filmic(x: Vec3) -> Vec3 {
 fn sample_studio_env(dir: Vec3, roughness: f32) -> Vec3 {
     let d = safe_normalize(dir, Vec3::Y);
     let up = (d.y * 0.5 + 0.5).clamp(0.0, 1.0);
-    let horizon = (1.0 - d.y.abs()).powi(4);
+    let horizon = smoothstep(0.0, 0.18, 1.0 - d.y.abs()) * (1.0 - d.y.abs()).powi(3);
     let sky = Vec3::new(0.14, 0.19, 0.30);
     let ground = Vec3::new(0.10, 0.085, 0.075);
     let mut env = ground.lerp(sky, up) + Vec3::new(0.12, 0.13, 0.16) * horizon;
     let sharpness = 1.0 - roughness * 0.75;
     let softbox_a = Vec3::new(0.55, 0.78, 0.95).normalize();
     let softbox_b = Vec3::new(-0.65, 0.35, -0.45).normalize();
+    // Smooth grazing roll-off prevents a hard C0 seam where the softbox lobe
+    // meets the horizon; combined with sub-sample MSAA this keeps analytic
+    // studio/specular edges free of stair-stepping.
     let lobe = |target: Vec3, power: f32| {
-        d.dot(target)
-            .max(0.0)
-            .powi((2.0 + power * 28.0).max(2.0) as i32)
+        let cos = d.dot(target);
+        let fade = smoothstep(0.0, 0.14, cos);
+        fade * cos.max(0.0).powi((2.0 + power * 28.0).max(2.0) as i32)
     };
     env += Vec3::new(1.75, 1.80, 1.86) * lobe(softbox_a, sharpness);
     env += Vec3::new(0.40, 0.58, 0.92) * lobe(softbox_b, sharpness);
     env
+}
+
+/// Hermite smoothstep on `[edge0, edge1]`, clamped to `[0, 1]`.
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// Analytic irradiance (hemisphere-averaged studio environment) for diffuse IBL.

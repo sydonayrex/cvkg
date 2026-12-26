@@ -20,8 +20,10 @@
 //! - No glass refraction/software ray-tracing (degrades to solid tint)
 //! - No SVG path rendering
 //! - No texture sampling (named PBR maps use deterministic analytic fallbacks)
-//! - 3D mesh PBR rasterization (Cook-Torrance GGX, Z-buffer, ACES tone mapping)
-//! - No MSAA (uses 4x supersampling for rounded shapes/ellipses)
+//! - 3D mesh PBR rasterization (Cook-Torrance GGX, 4x MSAA with per-subsample
+//!   Z-buffer, coverage-weighted resolve, ACES tone mapping)
+//! - 4x MSAA for 3D triangles; analytical AA for rounded shapes, ellipses,
+//!   strokes, and diagonal lines
 
 mod pbr3d;
 
@@ -54,13 +56,48 @@ fn now() -> TimeStamp {
 
 // --- Framebuffer ---
 
-/// RGBA8 pixel buffer with depth buffer for basic overlap testing.
+/// 2x2 sub-sample grid offsets (in pixel coordinates).
+const MSAA_OFFSETS: [(f32, f32); 4] = [
+    (0.25, 0.25),
+    (0.75, 0.25),
+    (0.25, 0.75),
+    (0.75, 0.75),
+];
+
+/// Four subsample color/Z slots for one pixel of the 3D MSAA target.
+#[derive(Debug, Clone)]
+struct MsaaPixel {
+    /// Linear shaded RGBA for each covered subsample (straight, non-premultiplied).
+    color: [[f32; 4]; 4],
+    /// Per-subsample NDC depth (smaller = closer), `INFINITY` when uncovered.
+    depth: [f32; 4],
+    /// Bitmask of subsamples that have been shaded.
+    covered: u8,
+}
+
+impl MsaaPixel {
+    fn empty() -> Self {
+        Self {
+            color: [[0.0; 4]; 4],
+            depth: [f32::INFINITY; 4],
+            covered: 0,
+        }
+    }
+}
+
+/// RGBA8 pixel buffer with 4x MSAA 3D target and depth buffer.
 #[derive(Debug, Clone)]
 pub struct Framebuffer {
     width: u32,
     height: u32,
     pixels: Vec<u32>, // RGBA8 packed (R in lowest byte on little-endian)
-    depth: Vec<f32>,  // per-frame Z-buffer (NDC depth, smaller = closer)
+    depth: Vec<f32>,  // nearest sub-sample NDC depth (smaller = closer)
+    /// Color layer beneath the active 3D MSAA samples. 2D draws compose onto
+    /// both `pixels` and `backdrop`, and 3D resolve composites over `backdrop`
+    /// so repeated 3D passes never double-blend the 2D background.
+    backdrop: Vec<u32>,
+    /// Per-pixel 4x MSAA color + depth samples for the current frame.
+    msaa: Vec<MsaaPixel>,
     /// Active clip rectangle in framebuffer pixels (x0, y0, x1, y1 exclusive).
     clip: Option<(u32, u32, u32, u32)>,
 }
@@ -74,6 +111,8 @@ impl Framebuffer {
             width,
             height,
             pixels: vec![0; size],
+            backdrop: vec![0; size],
+            msaa: vec![MsaaPixel::empty(); size],
             depth: vec![f32::INFINITY; size],
             clip: None,
         }
@@ -89,6 +128,7 @@ impl Framebuffer {
         let mut fb = Self::new(width, height);
         let packed = pack_rgba(color);
         fb.pixels.fill(packed);
+        fb.backdrop.fill(packed);
         fb
     }
 
@@ -106,28 +146,41 @@ impl Framebuffer {
 
     /// Returns a mutable reference to the raw RGBA8 pixel data.
     pub fn pixels_mut(&mut self) -> &mut [u32] {
+        self.backdrop.copy_from_slice(&self.pixels);
+        self.reset_msaa();
         &mut self.pixels
     }
 
     /// Clears the framebuffer to transparent black and resets the Z-buffer.
     pub fn clear(&mut self) {
         self.pixels.fill(0);
+        self.backdrop.fill(0);
         self.depth.fill(f32::INFINITY);
+        self.reset_msaa();
     }
 
     /// Clears the framebuffer to a solid color and resets the Z-buffer.
     pub fn clear_color(&mut self, color: [f32; 4]) {
         let packed = pack_rgba(color);
         self.pixels.fill(packed);
+        self.backdrop.fill(packed);
         self.depth.fill(f32::INFINITY);
+        self.reset_msaa();
     }
 
     /// Resets the Z-buffer for a new frame without touching color pixels.
     pub(crate) fn clear_depth(&mut self) {
         self.depth.fill(f32::INFINITY);
+        self.reset_msaa();
+        // A fresh 3D pass composites over the preserved 2D backdrop.
+        self.backdrop.copy_from_slice(&self.pixels);
     }
 
-    /// Returns the Z-buffer depth at `(x, y)` (used by headless tests).
+    fn reset_msaa(&mut self) {
+        self.msaa.fill(MsaaPixel::empty());
+    }
+
+    /// Returns the nearest sub-sample Z-buffer depth at `(x, y)` (used by headless tests).
     pub fn depth_at(&self, x: u32, y: u32) -> Option<f32> {
         if x >= self.width || y >= self.height {
             return None;
@@ -135,7 +188,28 @@ impl Framebuffer {
         Some(self.depth[(y * self.width + x) as usize])
     }
 
-    /// Blends a single pixel using Porter-Duff "over" compositing.
+    /// Porter-Duff "over" of straight `src` onto straight `dst`, returning packed RGBA8.
+    fn over_packed(dst: u32, src: [f32; 4]) -> u32 {
+        let sa = src[3].clamp(0.0, 1.0);
+        if sa >= 1.0 {
+            return pack_rgba(src);
+        }
+        let dst = unpack_rgba(dst);
+        let da = dst[3];
+        let ao = sa + da * (1.0 - sa);
+        if ao < 0.001 {
+            return 0;
+        }
+        pack_rgba([
+            (src[0] * sa + dst[0] * da * (1.0 - sa)) / ao,
+            (src[1] * sa + dst[1] * da * (1.0 - sa)) / ao,
+            (src[2] * sa + dst[2] * da * (1.0 - sa)) / ao,
+            ao,
+        ])
+    }
+
+    /// Blends a single 2D pixel using Porter-Duff "over" compositing, keeping
+    /// the 3D backdrop coherent and dropping MSAA samples at this pixel.
     fn blend_pixel(&mut self, x: u32, y: u32, color: [f32; 4]) {
         if x >= self.width || y >= self.height {
             return;
@@ -146,26 +220,72 @@ impl Framebuffer {
             return;
         }
         let idx = (y * self.width + x) as usize;
-        // Fast path: opaque source avoids full Porter-Duff blend
-        if color[3] >= 1.0 {
-            self.pixels[idx] = pack_rgba(color);
+        if color[3] <= 0.0 {
             return;
         }
-        let src = color;
-        let dst = unpack_rgba(self.pixels[idx]);
+        self.backdrop[idx] = Self::over_packed(self.backdrop[idx], color);
+        self.pixels[idx] = Self::over_packed(self.pixels[idx], color);
+        // A 2D draw over this pixel replaces its current 3D samples; keep the
+        // depth values so later 3D draws still respect existing occlusion.
+        self.msaa[idx].covered = 0;
+        self.msaa[idx].color = [[0.0; 4]; 4];
+    }
 
-        // Porter-Duff over
-        let ao = src[3] + dst[3] * (1.0 - src[3]);
-        if ao < 0.001 {
+    /// Composites a straight RGBA color directly onto a pixel (used by SVG).
+    /// Assumes clip/bounds were already checked by the caller.
+    fn overlay_pixel(&mut self, idx: usize, color: [f32; 4]) {
+        if color[3] <= 0.0 {
             return;
         }
-        let out = [
-            (src[0] * src[3] + dst[0] * dst[3] * (1.0 - src[3])) / ao,
-            (src[1] * src[3] + dst[1] * dst[3] * (1.0 - src[3])) / ao,
-            (src[2] * src[3] + dst[2] * dst[3] * (1.0 - src[3])) / ao,
-            ao,
-        ];
-        self.pixels[idx] = pack_rgba(out);
+        self.backdrop[idx] = Self::over_packed(self.backdrop[idx], color);
+        self.pixels[idx] = Self::over_packed(self.pixels[idx], color);
+        self.msaa[idx].covered = 0;
+        self.msaa[idx].color = [[0.0; 4]; 4];
+    }
+
+    /// Resolves the 4x MSAA subsamples within `bbox` into the RGBA8 framebuffer.
+    ///
+    /// Coverage-weighted Porter-Duff "over" composites the averaged subsample
+    /// radiance over the 2D backdrop, so partially covered diagonal edges get
+    /// smooth intermediate luma/alpha instead of binary stair steps.
+    fn resolve_msaa(&mut self, bbox: (u32, u32, u32, u32)) {
+        let (x0, y0, x1, y1) = bbox;
+        let cx0 = self.clip.map(|c| c.0).unwrap_or(0).max(x0);
+        let cy0 = self.clip.map(|c| c.1).unwrap_or(0).max(y0);
+        let cx1 = self.clip.map(|c| c.2).unwrap_or(self.width).min(x1);
+        let cy1 = self.clip.map(|c| c.3).unwrap_or(self.height).min(y1);
+        for py in cy0..cy1 {
+            for px in cx0..cx1 {
+                let idx = (py * self.width + px) as usize;
+                let sample = &self.msaa[idx];
+                if sample.covered == 0 {
+                    continue;
+                }
+                // Average premultiplied contribution of all four subsamples.
+                // Uncovered subsamples contribute zero coverage (background).
+                let mut r = 0.0f32;
+                let mut g = 0.0f32;
+                let mut b = 0.0f32;
+                let mut a = 0.0f32;
+                for k in 0..4 {
+                    if sample.covered & (1 << k) == 0 {
+                        continue;
+                    }
+                    let c = sample.color[k];
+                    let alpha = c[3].clamp(0.0, 1.0);
+                    r += c[0] * alpha;
+                    g += c[1] * alpha;
+                    b += c[2] * alpha;
+                    a += alpha;
+                }
+                let avg_a = a / 4.0;
+                if avg_a <= 0.0 {
+                    continue;
+                }
+                let straight = [r / a, g / a, b / a, avg_a];
+                self.pixels[idx] = Self::over_packed(self.backdrop[idx], straight);
+            }
+        }
     }
 }
 
@@ -658,6 +778,13 @@ impl SoftwareRenderer {
         }
 
         if touched && min_x.is_finite() && max_x.is_finite() {
+            let bbox = (
+                min_x.max(0.0).floor() as u32,
+                min_y.max(0.0).floor() as u32,
+                (max_x.ceil() as u32).min(width),
+                (max_y.ceil() as u32).min(height),
+            );
+            self.fb.resolve_msaa(bbox);
             self.mark_dirty(Rect::new(
                 min_x.max(0.0),
                 min_y.max(0.0),
@@ -667,8 +794,9 @@ impl SoftwareRenderer {
         }
     }
 
-    /// Rasterize one clipped triangle with perspective-correct barycentric
-    /// interpolation of depth, world position, normal, tangent, and UV.
+    /// Rasterize one clipped triangle with 4x MSAA (2x2 sub-sample grid) and
+    /// perspective-correct barycentric interpolation of depth, world position,
+    /// normal, tangent, and UV. Each sub-sample has its own Z-buffer slot.
     fn rasterize_triangle(
         &mut self,
         verts: &[pbr3d::Vertex3D; 3],
@@ -721,55 +849,65 @@ impl SoftwareRenderer {
         let inv_area = 1.0 / area;
         let [s0, s1, s2] = screen;
         let iw = [s0.inv_w, s1.inv_w, s2.inv_w];
+        let global_opacity = self
+            .opacity_stack
+            .last()
+            .copied()
+            .unwrap_or(1.0)
+            .clamp(0.0, 1.0);
 
         for py in bb_y0..bb_y1 {
-            let cy = py as f32 + 0.5;
             for px in bb_x0..bb_x1 {
-                let cx = px as f32 + 0.5;
-                let w0 = edge(s1.x, s1.y, s2.x, s2.y, cx, cy) * inv_area;
-                let w1 = edge(s2.x, s2.y, s0.x, s0.y, cx, cy) * inv_area;
-                let w2 = 1.0 - w0 - w1;
-                if w0 < -1e-5 || w1 < -1e-5 || w2 < -1e-5 {
-                    continue;
-                }
-                let b0 = w0 * iw[0];
-                let b1 = w1 * iw[1];
-                let b2 = w2 * iw[2];
-                let sum = b0 + b1 + b2;
-                if !sum.is_finite() || sum <= 1e-12 {
-                    continue;
-                }
-                let z = (b0 * s0.z + b1 * s1.z + b2 * s2.z) / sum;
-                if !z.is_finite() || z < -1.0 || z > 1.0 {
-                    continue;
-                }
                 let idx = (py * width + px) as usize;
-                if z >= self.fb.depth[idx] {
-                    continue;
-                }
+                for (k, &(ox, oy)) in MSAA_OFFSETS.iter().enumerate() {
+                    let cx = px as f32 + ox;
+                    let cy = py as f32 + oy;
+                    let w0 = edge(s1.x, s1.y, s2.x, s2.y, cx, cy) * inv_area;
+                    let w1 = edge(s2.x, s2.y, s0.x, s0.y, cx, cy) * inv_area;
+                    let w2 = 1.0 - w0 - w1;
+                    if w0 < -1e-5 || w1 < -1e-5 || w2 < -1e-5 {
+                        continue;
+                    }
+                    let b0 = w0 * iw[0];
+                    let b1 = w1 * iw[1];
+                    let b2 = w2 * iw[2];
+                    let sum = b0 + b1 + b2;
+                    if !sum.is_finite() || sum <= 1e-12 {
+                        continue;
+                    }
+                    let z = (b0 * s0.z + b1 * s1.z + b2 * s2.z) / sum;
+                    if !z.is_finite() || z < -1.0 || z > 1.0 {
+                        continue;
+                    }
+                    if z >= self.fb.msaa[idx].depth[k] {
+                        continue;
+                    }
 
-                let world_pos =
-                    (verts[0].world_pos * b0 + verts[1].world_pos * b1 + verts[2].world_pos * b2)
+                    let world_pos = (verts[0].world_pos * b0
+                        + verts[1].world_pos * b1
+                        + verts[2].world_pos * b2)
                         / sum;
-                let normal = (verts[0].world_normal * b0
-                    + verts[1].world_normal * b1
-                    + verts[2].world_normal * b2)
-                    / sum;
-                let tangent =
-                    (verts[0].tangent * b0 + verts[1].tangent * b1 + verts[2].tangent * b2) / sum;
-                let uv = (verts[0].uv * b0 + verts[1].uv * b1 + verts[2].uv * b2) / sum;
+                    let normal = (verts[0].world_normal * b0
+                        + verts[1].world_normal * b1
+                        + verts[2].world_normal * b2)
+                        / sum;
+                    let tangent = (verts[0].tangent * b0
+                        + verts[1].tangent * b1
+                        + verts[2].tangent * b2)
+                        / sum;
+                    let uv = (verts[0].uv * b0 + verts[1].uv * b1 + verts[2].uv * b2) / sum;
 
-                let mut rgba = shade_fragment(world_pos, normal, tangent, uv, view_pos, surface);
-                // Respect global opacity stack, if any, in addition to material opacity.
-                if let Some(&global) = self.opacity_stack.last() {
-                    rgba[3] *= global.clamp(0.0, 1.0);
-                }
-                if rgba[3] <= 0.0 {
-                    continue;
-                }
-                self.fb.blend_pixel(px, py, rgba);
-                if rgba[3] >= 0.999 {
-                    self.fb.depth[idx] = z;
+                    let mut rgba = shade_fragment(world_pos, normal, tangent, uv, view_pos, surface);
+                    rgba[3] *= global_opacity;
+                    if rgba[3] <= 0.0 {
+                        continue;
+                    }
+                    self.fb.msaa[idx].color[k] = rgba;
+                    self.fb.msaa[idx].depth[k] = z;
+                    self.fb.msaa[idx].covered |= 1 << k;
+                    if z < self.fb.depth[idx] {
+                        self.fb.depth[idx] = z;
+                    }
                 }
             }
         }
@@ -1136,24 +1274,36 @@ impl Renderer for SoftwareRenderer {
             (x2 - x1).abs() + stroke_width * 2.0,
             (y2 - y1).abs() + stroke_width * 2.0,
         ));
-        // Simple Bresenham-like line drawing (no AA for speed)
-        let dx = (x2 - x1).abs();
-        let dy = (y2 - y1).abs();
-        let steps = (dx.max(dy) as u32).max(1);
-        let sw = (stroke_width * 0.5).max(0.5);
+        // Analytic coverage from distance to the line segment: smooth 1px
+        // falloff eliminates stair-stepping on diagonal lines (>30 deg).
+        let half_w = (stroke_width * 0.5).max(0.5);
+        let min_x = (x1.min(x2) - half_w - 1.0).max(0.0) as u32;
+        let min_y = (y1.min(y2) - half_w - 1.0).max(0.0) as u32;
+        let max_x = ((x1.max(x2) + half_w + 1.0).min(self.fb.width() as f32)).max(0.0) as u32;
+        let max_y = ((y1.max(y2) + half_w + 1.0).min(self.fb.height() as f32)).max(0.0) as u32;
+        let vx = x2 - x1;
+        let vy = y2 - y1;
+        let len_sq = vx * vx + vy * vy;
 
-        for i in 0..=steps {
-            let t = i as f32 / steps as f32;
-            let x = x1 + (x2 - x1) * t;
-            let y = y1 + (y2 - y1) * t;
-            // Draw a small square for each point to approximate stroke width
-            let r = Rect {
-                x: x - sw,
-                y: y - sw,
-                width: stroke_width,
-                height: stroke_width,
-            };
-            self.fill_rect_internal(r, color);
+        for py in min_y..max_y {
+            let fy = py as f32 + 0.5;
+            for px in min_x..max_x {
+                let fx = px as f32 + 0.5;
+                let t = if len_sq > 1e-8 {
+                    (((fx - x1) * vx + (fy - y1) * vy) / len_sq).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let cx = x1 + vx * t;
+                let cy = y1 + vy * t;
+                let dist = ((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt();
+                let coverage = ((half_w + 0.5 - dist) / 1.0).clamp(0.0, 1.0);
+                if coverage > 0.0 {
+                    let mut c = color;
+                    c[3] *= coverage;
+                    self.fb.blend_pixel(px, py, c);
+                }
+            }
         }
     }
 
@@ -1409,15 +1559,14 @@ impl Renderer for SoftwareRenderer {
                     continue;
                 }
                 let idx = (fy * self.fb.width() + fx) as usize;
-                let dst = unpack_rgba(self.fb.pixels[idx]);
-                let inv = 1.0 - sa;
-                let out = [
-                    sr + dst[0] * inv,
-                    sg + dst[1] * inv,
-                    sb + dst[2] * inv,
-                    sa + dst[3] * inv,
-                ];
-                self.fb.pixels[idx] = pack_rgba(out);
+                // tiny-skia outputs premultiplied RGBA; un-premultiply before
+                // compositing onto both the visible pixels and the 3D backdrop.
+                let straight = if sa > 0.001 {
+                    [sr / sa, sg / sa, sb / sa, sa]
+                } else {
+                    [0.0; 4]
+                };
+                self.fb.overlay_pixel(idx, straight);
             }
         }
     }
