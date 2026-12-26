@@ -5,7 +5,7 @@
 //! adapts to light, dark, and custom themes without hardcoded palettes.
 
 use crate::theme;
-use cvkg_core::ide::file_model::{Diagnostic, DiagnosticSeverity, Breakpoint};
+use cvkg_core::ide::file_model::{Breakpoint, Diagnostic, DiagnosticSeverity};
 use cvkg_core::{Rect, Renderer};
 
 /// Category of a per-line editor decoration.
@@ -49,10 +49,7 @@ pub fn decoration_from_diagnostic(d: &Diagnostic) -> EditorDecoration {
         DiagnosticSeverity::Warning => DecorationKind::Warning,
         DiagnosticSeverity::Info | DiagnosticSeverity::Hint => DecorationKind::Info,
     };
-    EditorDecoration {
-        line: d.line,
-        kind,
-    }
+    EditorDecoration { line: d.line, kind }
 }
 
 /// Convert a breakpoint into a gutter decoration. Callers filter `enabled`.
