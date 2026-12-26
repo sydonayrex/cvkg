@@ -8,7 +8,7 @@
 //! and all draw calls use SoftwareRenderer-safe primitives (`fill_rect`,
 //! `stroke_rounded_rect`, `draw_line`, `fill_ellipse`, `stroke_ellipse`).
 
-use crate::material_presets::material_pipeline::{LightRig, MaterialPipeline, Stage, rasterize};
+use crate::material_presets::material_pipeline::{rasterize, LightRig, MaterialPipeline, Stage};
 use crate::material_presets::{LiquidKind, MaterialKind, MaterialPreset, SolidKind};
 use cvkg_core::{Color, Rect, Renderer, SemanticColors};
 use cvkg_materials::MaterialSpec;
@@ -362,6 +362,86 @@ impl ThemePreset {
         spec.contrast = (spec.contrast / nom_c).clamp(0.15, 1.5);
         rasterize(renderer, rect, &spec, palette, &rig, &pipeline, None, true);
     }
+}
+
+/// Build a closed beveled 3D plate centered at the origin in the XY plane,
+/// with its front face at `+depth / 2` and its back face at `-depth / 2`.
+///
+/// The chamfered shoulder around the front face carries 45-degree normals so a
+/// directional studio light produces a genuine lit bevel, specular highlight,
+/// and readable thickness instead of a flat 2D rectangle with a painted rim.
+/// Every face is wound outward (positive signed volume) so the headless PBR
+/// rasterizer backface-culls hidden faces and resolves 4x MSAA along bevels.
+pub fn beveled_plate(width: f32, height: f32, depth: f32, bevel: f32) -> cvkg_core::Mesh {
+    let hw = (width * 0.5).max(bevel + 0.5);
+    let hh = (height * 0.5).max(bevel + 0.5);
+    let hd = (depth * 0.5).max(0.5);
+    let b = bevel.min(hw - 0.5).min(hh - 0.5).min(hd * 0.85).max(0.5);
+
+    // Rings, counter-clockwise when viewed from +Z (front).
+    let front = [
+        [-hw + b, -hh + b, hd],
+        [hw - b, -hh + b, hd],
+        [hw - b, hh - b, hd],
+        [-hw + b, hh - b, hd],
+    ];
+    let shoulder = [
+        [-hw, -hh, hd - b],
+        [hw, -hh, hd - b],
+        [hw, hh, hd - b],
+        [-hw, hh, hd - b],
+    ];
+    let back = [
+        [-hw, -hh, -hd],
+        [hw, -hh, -hd],
+        [hw, hh, -hd],
+        [-hw, hh, -hd],
+    ];
+
+    let mut mesh = cvkg_core::Mesh::default();
+    let mut push_quad = |a: [f32; 3], bb: [f32; 3], c: [f32; 3], d: [f32; 3], n: [f32; 3]| {
+        let base = mesh.vertices.len() as u32;
+        for p in [a, bb, c, d] {
+            mesh.vertices.push(p);
+            mesh.normals.push(n);
+            mesh.tex_coords
+                .push([(p[0] + hw) / (2.0 * hw), (p[1] + hh) / (2.0 * hh)]);
+        }
+        mesh.indices
+            .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    };
+
+    // Front face and back face.
+    push_quad(front[0], front[1], front[2], front[3], [0.0, 0.0, 1.0]);
+    push_quad(back[3], back[2], back[1], back[0], [0.0, 0.0, -1.0]);
+
+    // Four bevel shoulders with normalized 45-degree facet normals, plus the
+    // four side walls with outward lateral normals.
+    let inv = 1.0 / (2.0_f32).sqrt();
+    let bevel_normals = [
+        [0.0, -inv, inv],
+        [inv, 0.0, inv],
+        [0.0, inv, inv],
+        [-inv, 0.0, inv],
+    ];
+    let side_normals = [
+        [0.0, -1.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [-1.0, 0.0, 0.0],
+    ];
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        push_quad(
+            shoulder[i],
+            shoulder[j],
+            front[j],
+            front[i],
+            bevel_normals[i],
+        );
+        push_quad(back[i], back[j], shoulder[j], shoulder[i], side_normals[i]);
+    }
+    mesh
 }
 
 /// Nominal sheet brightness/contrast for each material, used to normalize the
