@@ -111,7 +111,8 @@ impl GpuRenderer {
             return shaped.clone();
         }
 
-        let mut style = cvkg_runic_text::TextStyle::new("Jupiteroid", size);
+        let default_family = cvkg_runic_text::effective_default_family();
+        let mut style = cvkg_runic_text::TextStyle::new(&default_family, size);
         style.fallback_families = vec![
             "sans-serif".to_string(),
             "DejaVu Sans".to_string(),

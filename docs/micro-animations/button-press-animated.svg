@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="180" viewBox="0 0 420 180" role="img" aria-label="Animated button press micro-interaction">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="100%" stop-color="#151b24"/>
+    </linearGradient>
+    <linearGradient id="btn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d2733"/>
+      <stop offset="100%" stop-color="#141c26"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="420" height="180" rx="12" fill="url(#bg)"/>
+  <text x="24" y="32" fill="#8b98a8" font-family="ui-monospace, monospace" font-size="11" letter-spacing="1.2">BUTTON PRESS · snappy 800/30/0.4</text>
+  <text x="24" y="52" fill="#33ffff" font-family="system-ui, sans-serif" font-size="13">Press → 0.97× spring → release</text>
+
+  <!-- Pointer indicator -->
+  <circle cx="266" cy="104" r="5" fill="#33ffff" opacity="0.9" filter="url(#glow)">
+    <animate attributeName="r" values="4;3;6;4" keyTimes="0;0.18;0.3;1" dur="2.4s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Spring scale around center (210, 102) -->
+  <g>
+    <animateTransform attributeName="transform" type="translate"
+      values="210 102; 210 102; 210 102; 210 102; 210 102; 210 102"
+      dur="2.4s" repeatCount="indefinite"/>
+    <g>
+      <animateTransform attributeName="transform" type="scale"
+        values="1;1;0.97;0.985;1;1"
+        keyTimes="0;0.12;0.20;0.28;0.40;1"
+        calcMode="spline"
+        keySplines="0.4 0 0.2 1; 0.2 0 0 1; 0.2 0.8 0.2 1; 0.2 0.8 0.2 1; 0 0 1 1"
+        dur="2.4s" repeatCount="indefinite"/>
+      <g transform="translate(-210,-102)">
+        <rect x="130" y="78" width="160" height="48" rx="10" fill="url(#btn)" stroke="#33ffff" stroke-width="1.5">
+          <animate attributeName="stroke-opacity" values="0.35;0.35;1;0.8;0.35;0.35"
+            keyTimes="0;0.12;0.20;0.30;0.42;1" dur="2.4s" repeatCount="indefinite"/>
+        </rect>
+        <text x="210" y="107" text-anchor="middle" fill="#e8f0f7" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Deploy</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- Ripple on press -->
+  <circle cx="260" cy="102" r="6" fill="none" stroke="#33ffff" stroke-width="1.5" opacity="0">
+    <animate attributeName="r" values="6;6;46" keyTimes="0;0.18;0.42" dur="2.4s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0;0.65;0" keyTimes="0;0.18;0.24;0.42" dur="2.4s" repeatCount="indefinite"/>
+  </circle>
+
+  <text x="24" y="156" fill="#5d6b7c" font-family="ui-monospace, monospace" font-size="10">scale: 1.00 → 0.97 → 1.00 · ~150ms</text>
+</svg>

@@ -5,7 +5,7 @@
 use cvkg_core::{Rect, Renderer};
 
 /// Motion preset types for common transition animations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MotionPreset {
     /// Fade in: opacity 0→1, 300ms, ease-out
     FadeIn,
@@ -113,7 +113,32 @@ impl<V: cvkg_core::View> cvkg_core::View for Motion<V> {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        let p = self.progress;
+        // When active, drive progress with a persistent spring so enter/exit
+        // animations advance automatically per frame instead of relying on the
+        // caller to set `.progress(...)` manually.
+        let p = if self.is_active {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            std::any::type_name::<V>().hash(&mut hasher);
+            rect.x.to_bits().hash(&mut hasher);
+            rect.y.to_bits().hash(&mut hasher);
+            self.preset.hash(&mut hasher);
+            "motion".hash(&mut hasher);
+            let id = hasher.finish();
+            let target = self.preset.target_value();
+            crate::spring_hook::use_spring(
+                id,
+                self.preset.spring_params(),
+                target,
+                renderer.delta_time(),
+                renderer,
+            )
+            .value
+        } else if crate::spring_hook::motion_reduced() {
+            self.preset.target_value()
+        } else {
+            self.progress
+        };
         let alpha = match self.preset {
             MotionPreset::FadeIn | MotionPreset::FadeOut => p,
             _ => 1.0,

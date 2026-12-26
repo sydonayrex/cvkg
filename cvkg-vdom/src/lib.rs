@@ -1083,8 +1083,8 @@ pub struct VNodeRenderer {
     decorative_batch: Vec<DecorativeCmd>,
     /// Phase 4.1: The node ID of the current batch VNode, if any.
     batch_node_id: Option<NodeId>,
-    /// Phase 2 fix: long-lived text engine, constructed once per VNodeRenderer.
-    text_engine: cvkg_runic_text::TextEngine,
+    /// Text shaping goes through `cvkg_runic_text::with_shared_engine` so
+    /// user-registered fonts apply to VDOM measurement as well as rendering.
     /// Phase 15: theme override stack for portal/subtree inheritance.
     theme_stack: Vec<cvkg_core::ColorTheme>,
     current_theme: cvkg_core::ColorTheme,
@@ -1096,6 +1096,11 @@ pub struct VNodeRenderer {
     /// Stored as `[f32; 2]` (Δx, Δy) so cvkg-vdom doesn't pull in glam
     /// directly — the trait's `Vec2` is reconstructed on demand.
     translation_stack: Vec<[f32; 2]>,
+    /// Clock used by `ElapsedTime` so VDOM-time animation works headlessly.
+    start_time: std::time::Instant,
+    last_frame: std::cell::Cell<std::time::Instant>,
+    /// Manually controlled frame delta for deterministic tests (`None` = wall clock).
+    forced_delta: Option<f32>,
 }
 
 impl Default for VNodeRenderer {
@@ -1116,15 +1121,25 @@ impl VNodeRenderer {
             root: None,
             decorative_batch: Vec::new(),
             batch_node_id: None,
-            text_engine: {
-                let mut engine = cvkg_runic_text::TextEngine::new_light();
-                engine.load_font_data(include_bytes!("../Fonts/Jupiteroid.ttf").to_vec());
-                engine
-            },
             theme_stack: Vec::new(),
             current_theme: cvkg_core::ColorTheme::default(),
             translation_stack: Vec::new(),
+            start_time: std::time::Instant::now(),
+            last_frame: std::cell::Cell::new(std::time::Instant::now()),
+            forced_delta: None,
         }
+    }
+
+    /// Set a fixed `delta_time()` for deterministic frame stepping in tests.
+    pub fn set_forced_delta(&mut self, dt: f32) {
+        self.forced_delta = Some(dt);
+    }
+
+    /// Reset the elapsed-time clock to zero.
+    pub fn reset_clock(&mut self) {
+        let now = std::time::Instant::now();
+        self.start_time = now;
+        self.last_frame.set(now);
     }
 
     /// Convert the captured nodes into a VDom instance.
@@ -1284,11 +1299,16 @@ impl VNodeRenderer {
 
 impl cvkg_core::ElapsedTime for VNodeRenderer {
     fn delta_time(&self) -> f32 {
-        0.0
+        if let Some(dt) = self.forced_delta {
+            return dt;
+        }
+        let now = std::time::Instant::now();
+        let prev = self.last_frame.replace(now);
+        now.duration_since(prev).as_secs_f32()
     }
 
     fn elapsed_time(&self) -> f32 {
-        0.0
+        self.start_time.elapsed().as_secs_f32()
     }
 }
 
@@ -1307,9 +1327,9 @@ impl cvkg_core::Renderer for VNodeRenderer {
         align: cvkg_runic_text::TextAlign,
         overflow: cvkg_runic_text::TextOverflow,
     ) -> Option<cvkg_runic_text::ShapedText> {
-        self.text_engine
-            .shape_layout(spans, max_width, align, overflow)
-            .ok()
+        cvkg_runic_text::with_shared_engine(|engine| {
+            engine.shape_layout(spans, max_width, align, overflow).ok()
+        })
     }
 
     fn draw_shaped_text(&mut self, shaped: &cvkg_runic_text::ShapedText, x: f32, y: f32) {

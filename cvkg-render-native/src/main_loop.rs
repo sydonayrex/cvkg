@@ -1427,7 +1427,9 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
 
         if now.duration_since(self.last_frame_time) >= target_interval {
             self.last_frame_time = now;
-            let needs_redraw = self.view.changed();
+            let needs_redraw = self.view.changed()
+                || self.view.needs_update()
+                || cvkg_core::has_active_springs();
             if needs_redraw {
                 for window_state in self.window_manager.windows.values() {
                     window_state.window.request_redraw();

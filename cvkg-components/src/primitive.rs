@@ -4,7 +4,7 @@ use crate::{FONT_SM, FONT_XS, FontWeight, Orientation, SPACE_SM, SPACE_XS};
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
 use cvkg_core::{BidiDirection, Never, Rect, Renderer, Size, View};
 use cvkg_runic_text as runic;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 /// Text view for displaying strings
 #[derive(Clone)]
@@ -171,16 +171,18 @@ impl Text {
     }
 }
 
-/// Shared deterministic text engine used for layout measurement so the
-/// flexbox layout and the renderer agree on text dimensions.
-fn text_measure_engine() -> &'static Mutex<runic::TextEngine> {
-    static ENGINE: OnceLock<Mutex<runic::TextEngine>> = OnceLock::new();
-    ENGINE.get_or_init(|| Mutex::new(runic::TextEngine::new_light()))
-}
-
+/// Layout measurement uses the shared text engine so flexbox sizing and the
+/// renderer both reflect user-registered custom fonts.
 impl Text {
     fn runic_style(&self) -> runic::TextStyle {
-        let family = self.family.as_deref().unwrap_or("Inter");
+        let default_family;
+        let family = match &self.family {
+            Some(f) => f.as_str(),
+            None => {
+                default_family = runic::effective_default_family();
+                default_family.as_str()
+            }
+        };
         let mut style = runic::TextStyle::new(family, self.font_size);
         if let FontWeight::Bold = self.font_weight {
             style = style.with_weight(700);
@@ -215,22 +217,21 @@ impl Text {
             return self.content.clone();
         };
         let style = self.runic_style();
-        let mut engine = text_measure_engine()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let measure = |text: &str, engine: &mut runic::TextEngine| -> f32 {
+        let measure = |text: &str| -> f32 {
             let span = runic::TextSpan::new(text, style.clone());
-            engine
-                .shape_layout(
-                    &[span],
-                    None,
-                    runic::TextAlign::Start,
-                    runic::TextOverflow::Clip,
-                )
-                .map(|s| s.width)
-                .unwrap_or(0.0)
+            runic::with_shared_engine(|engine| {
+                engine
+                    .shape_layout(
+                        &[span],
+                        None,
+                        runic::TextAlign::Start,
+                        runic::TextOverflow::Clip,
+                    )
+                    .map(|s| s.width)
+                    .unwrap_or(0.0)
+            })
         };
-        if measure(&self.content, &mut engine) <= max_width {
+        if measure(&self.content) <= max_width {
             return self.content.clone();
         }
         let ellipsis = "…";
@@ -240,7 +241,7 @@ impl Text {
         while lo < hi {
             let mid = (lo + hi).div_ceil(2);
             let candidate: String = chars[..mid].iter().collect::<String>() + ellipsis;
-            if measure(&candidate, &mut engine) <= max_width {
+            if measure(&candidate) <= max_width {
                 lo = mid;
             } else {
                 hi = mid - 1;
@@ -256,16 +257,15 @@ impl Text {
         let style = self.runic_style();
         let display = self.display_text(max_width);
         let span = runic::TextSpan::new(&display, style);
-        let mut engine = text_measure_engine()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match engine.shape_layout(&[span], max_width, self.text_align, self.overflow_mode()) {
-            Ok(shaped) => (shaped.width, shaped.height),
-            Err(_) => (
-                self.content.chars().count() as f32 * self.font_size * 0.55,
-                self.font_size * self.line_height.unwrap_or(1.2),
-            ),
-        }
+        runic::with_shared_engine(|engine| {
+            match engine.shape_layout(&[span], max_width, self.text_align, self.overflow_mode()) {
+                Ok(shaped) => (shaped.width, shaped.height),
+                Err(_) => (
+                    self.content.chars().count() as f32 * self.font_size * 0.55,
+                    self.font_size * self.line_height.unwrap_or(1.2),
+                ),
+            }
+        })
     }
 }
 
@@ -732,7 +732,7 @@ impl View for Badge {
         let radius = height / 2.0;
         let font_size = self.size.font_size();
 
-        let mut style = runic::TextStyle::new("SF Pro Text", font_size);
+        let mut style = runic::TextStyle::new(&runic::effective_default_family(), font_size);
         style.color = [
             (text_color[0] * 255.0) as u8,
             (text_color[1] * 255.0) as u8,
@@ -848,7 +848,7 @@ impl View for Badge {
         let font_size = self.size.font_size();
         let h_pad = self.size.h_padding();
 
-        let style = runic::TextStyle::new("SF Pro Text", font_size);
+        let style = runic::TextStyle::new(&runic::effective_default_family(), font_size);
         let span = runic::TextSpan::new(&self.text, style);
         let tw = if let Some(shaped) = renderer.shape_rich_text(
             &[span],

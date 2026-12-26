@@ -9,27 +9,12 @@ pub enum SlideDirection {
     Right,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Easing {
-    Linear,
-    EaseIn,
-    EaseOut,
-    EaseInOut,
-}
+/// Canonical easing curve type from `cvkg-anim`.
+pub use cvkg_anim::Easing;
 
+/// Evaluate an easing curve at normalized progress `t`.
 pub fn eval_easing(easing: Easing, t: f32) -> f32 {
-    match easing {
-        Easing::Linear => t,
-        Easing::EaseIn => t * t,
-        Easing::EaseOut => t * (2.0 - t),
-        Easing::EaseInOut => {
-            if t < 0.5 {
-                2.0 * t * t
-            } else {
-                -1.0 + (4.0 - 2.0 * t) * t
-            }
-        }
-    }
+    easing.evaluate(t.clamp(0.0, 1.0))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -123,12 +108,19 @@ impl<V: View> View for Animated<V> {
         let mut final_scale = 1.0;
         let mut final_opacity = 1.0;
 
+        let reduced = crate::spring_hook::motion_reduced();
+
         // Apply time-based looping transition
         if let Some(trans) = &self.transition {
             let elapsed = renderer.elapsed_time();
             let duration = self.duration.max(0.01);
             let raw = (elapsed % duration) / duration;
-            let t = eval_easing(self.easing, raw);
+            // Reduced motion jumps to the resting state instead of pulsing.
+            let t = if reduced {
+                1.0
+            } else {
+                eval_easing(self.easing, raw)
+            };
 
             match trans {
                 Transition::Fade => {
@@ -219,6 +211,7 @@ impl<V: View> View for Animated<V> {
                         && let Ok(guard) = solver.read()
                     {
                         let mut solver = *guard;
+                        solver.set_reduce_motion(reduced);
                         let val = solver.tick(dt);
                         if !solver.is_settled() {
                             is_moving = true;

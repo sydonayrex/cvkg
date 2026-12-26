@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="180" viewBox="0 0 420 180" role="img" aria-label="Gold / Dark Green · Tab Indicator Slide">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1511"/>
+      <stop offset="100%" stop-color="#122019"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-70%" width="200%" height="240%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="card"><rect x="0" y="0" width="420" height="180" rx="12"/></clipPath>
+    
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="420" height="180" fill="url(#bg)"/>
+    <text x="24" y="30" fill="#92a89a" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1.1">Gold / Dark Green · Tab Indicator Slide</text>
+    <text x="24" y="50" fill="#f2c14e" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600">Indicator slides between tabs</text>
+    <text x="24" y="158" fill="#92a89a" font-family="ui-monospace, monospace" font-size="9.5" letter-spacing="0.4">fluid 400/22/0.5 · underline x 110 ⇄ 230</text>
+    <text x="145" y="100" text-anchor="middle" fill="#f3f0e2" font-family="system-ui, sans-serif" font-size="13">Graph</text>
+      <text x="275" y="100" text-anchor="middle" fill="#92a89a" font-family="system-ui, sans-serif" font-size="13">Nodes</text>
+      <line x1="110" y1="116" x2="310" y2="116" stroke="#2b4738" stroke-width="1"/>
+      <rect x="110" y="113" width="70" height="4" rx="2" fill="#f2c14e">
+        <animate attributeName="x" values="110;110;240;240;110;110" keyTimes="0;0.20;0.38;0.60;0.78;1" dur="2.6s" repeatCount="indefinite"/>
+      </rect>
+  </g>
+</svg>

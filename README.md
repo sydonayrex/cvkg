@@ -10,7 +10,7 @@ Pick one rendering feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
-cvkg = { version = "0.4", features = ["native"] } # desktop (winit); or "gpu" / "web"
+cvkg = { version = "0.5", features = ["native"] } # desktop (winit); or "gpu" / "web"
 ```
 
 ```rust
@@ -77,6 +77,8 @@ cargo run -p cvkg --features native --example counter
 Start with the tutorial book, then use the reference material as needed.
 
 - [Tutorial book](docs/book/src/SUMMARY.md): the single path from hello world to generative UI, theming and contributing.
+- [Custom fonts](docs/book/src/custom-fonts.md): register your own typefaces for all renderers and text measurement.
+- [Micro-animation examples](demos/micro-animations/index.html): 10 color schemes x 16 static/animated SVG interaction pairs.
 - [Component index](COMPONENTS.md): every component that implements `View`, with English names.
 - [Architecture](docs/architecture.md): crate topology and design decisions.
 - [API stability](docs/quality/api-stability.md): which crates and symbols carry compatibility guarantees.

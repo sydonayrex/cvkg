@@ -14,6 +14,25 @@
 - **Docs:** updated `demos/ui-replicas/README.md` scene descriptions for the interface prototype and component showcase.
 - **Skills:** expanded `cvkg-desktop-ui` with ground rules for legibility and contrast, icon and label placement on one surface, reduced busyness and duplicate panels, clean liquid glass over dark, CVKG `view_at` placement, shared component theme setup, and the UI replica review loop. Added `references/interface-recipes.md` with the concrete backdrop, glass, dock, composer, kanban, diff, and code recipes, and linked the updated skill from `cvkg-employment` and `cvkg-implementation-patterns`.
 
+## v0.5.6 - 2026-12-25
+
+- **Custom font API:** added a global font registry in `cvkg-runic-text` (`register_font_bytes`, `register_font_file`, `register_fonts`, `set_default_font_family`, `clear_default_font_family`, `set_load_system_fonts`, `with_shared_engine`) and re-exported it from the `cvkg` facade (`cvkg::runic_text` plus top-level registration helpers).
+- **Shared text engine across renderers:** routed `GpuRenderer`, `SoftwareRenderer`, `VNodeRenderer`, `Renderer` trait defaults, `cvkg-components::Text` measurement, and `cvkg_runic_text::measure_text` through the shared engine so registered fonts apply to both layout sizing and rendering; removed hardcoded `"Inter"` / `"Jupiteroid"` defaults in favor of `effective_default_family()`.
+- **RendererConfig font options:** added `custom_fonts` and `default_font_family` fields plus `.with_font_bytes()` / `.with_default_font_family()` builders; `GpuRenderer::set_config` registers fonts and clears shaped/glyph caches.
+- **Docs & tests:** added `docs/book/src/custom-fonts.md` (linked from the book summary), clarified that `load_font_file` / `load_font_bytes` only validate bytes rather than register them, and added `cvkg-runic-text/tests/font_registry_tests.rs`.
+- **Test fix:** relaxed the strict monotonicity assertion in `cvkg-test/tests/remaining_journeys.rs` to allow the small intentional overshoot of the documented `snappy` spring preset.
+
+## v0.5.5 - 2026-12-25
+
+- **Micro-animation integration:** added a shared spring driver (`use_spring` / `tick_spring`) with persistent per-component solvers, `request_redraw()`, and reduced-motion snapping; refactored `Button` onto it.
+- **Declarative animation triggers:** implemented `OnHover`, `OnScroll`, `OnEnter`, and `OnExit` (previously structural placeholders) driven by persistent spring solvers and pointer/lifecycle state.
+- **Style transitions and interpolation:** added `StyleTransition` / `TransitionSpeed` / `Style::blend()`, `AnimationValue` impls for `[f32; 4]`, `[f32; 2]`, and `AnimRect`, and `SpringValue` impls for `[f32; 4]` and `Rect`.
+- **Self-driving motion:** `Motion<V>` now advances via `delta_time()` when `play()` is active; native `about_to_wait` keeps requesting frames while springs are in flight via `cvkg_core::has_active_springs()`.
+- **Unified spring vocabulary:** aligned `cvkg-anim` and `cvkg-core::spring` presets with `docs/ANIMATION_VOCABULARY.md`, added `From` conversions between the two parameter types, and replaced the duplicate easing enum with a re-export of `cvkg_anim::Easing`.
+- **Accessibility and headless time:** plumbed `is_reduced_motion()` / `NO_ANIMATIONS` into all spring solvers, `Animated<T>`, `Animated<V>`, `Motion<V>`, and `Style::blend()`; `VNodeRenderer` now reports real or forced `delta_time()` / `elapsed_time()` instead of `0.0`.
+- **Tests:** added `cvkg-components/tests/animation_test.rs` with 11 deterministic micro-animation tests.
+- **Examples:** added `demos/micro-animations/` with 320 static/animated SVG pairs (10 color schemes × 16 interactions), a generator script, and a browsable gallery; also added paired examples in `docs/micro-animations/`.
+
 ## v0.5.4 - 2026-12-24
 
 - **Diff review component:** added unified diff parser/model and `DiffView` design-system component.

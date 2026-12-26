@@ -28,7 +28,7 @@ This guide covers common compilation, runtime, and rendering failures sourced fr
 - **Cause**: Multiple mutually-exclusive features enabled simultaneously (e.g., `native` and `web`).
 - **Fix**: Check for duplicate features in your Cargo.toml. Enable only one backend:
   ```toml
-  cvkg = { version = "0.2.15", features = ["native"] }
+  cvkg = { version = "0.5", features = ["native"] }
   ```
 
 ### "File Too Large" / Bus Error in CI
@@ -122,7 +122,7 @@ This guide covers common compilation, runtime, and rendering failures sourced fr
 - **Fix**:
   1. Reduce the number of active font sizes.
   2. Increase texture dimension limits in `RendererConfig`.
-  3. Embed custom fonts directly to prevent system fallback.
+  3. Register the exact fonts you use with `cvkg::register_font_bytes` or `cvkg::register_font_file` so glyphs do not fall back to system fonts; see [Custom fonts](book/src/custom-fonts.md).
 
 ### Glow Misaligned With Element Bounds
 
@@ -173,7 +173,7 @@ This guide covers common compilation, runtime, and rendering failures sourced fr
 | `GTK_THEME` | cvkg-core, cvkg-components | Read to detect system dark/high-contrast theme preferences. |
 | `MACOS_REDUCED_MOTION` | cvkg-components | macOS only. Set to enable reduced-motion preference detection. |
 | `ACCESSIBILITY_REDUCED_MOTION` | cvkg-components | Cross-platform. Set to enable reduced-motion preference detection. |
-| `NO_ANIMATIONS` | cvKG-components | Set to disable all animations globally. |
+| `NO_ANIMATIONS` | cvkg-components, cvkg-core | Set to `"1"` or `"true"` to disable animations and snap springs to their targets. |
 
 ## 6. Common Error Types
 
@@ -196,7 +196,7 @@ This guide covers common compilation, runtime, and rendering failures sourced fr
 | `SvgSerializeError::OutputExceededMaxSize(max, actual)` | cvkg-svg-serialize | Serialized output exceeds the configured byte limit. |
 | `TemplateError::VersionMismatch { expected, found }` | cvkg-compositor | Loading a template with an incompatible version. |
 | `FontLoadError::Io(std::io::Error)` | cvkg-runic-text | Font file could not be read. |
-| `FontLoadError::Parse(String)` | cvkg-runic-text | Font file passed header check but failed during parsing. |
+| `FontLoadError::Parse(String)` | cvkg-runic-text | Bytes are shorter than 4 bytes or lack a TrueType/OpenType signature. Register fonts with `cvkg::register_font_bytes` / `register_font_file`; see [Custom fonts](book/src/custom-fonts.md). |
 | `ShapingError` | cvkg-runic-text | Text shaping failed (malformed input or unsupported script). |
 | `CliError` | cvkg-cli | Command-line operation failed (build, serve, scaffold, etc.). |
 | `KvasirError` | cvkg-render-gpu | Kvasir render graph internal error. |

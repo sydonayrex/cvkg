@@ -338,7 +338,8 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
         let b = (color[2] * 255.0).clamp(0.0, 255.0) as u8;
         let a = (color[3] * 255.0).clamp(0.0, 255.0) as u8;
 
-        let mut style = cvkg_runic_text::TextStyle::new("Inter", size);
+        let default_family = cvkg_runic_text::effective_default_family();
+        let mut style = cvkg_runic_text::TextStyle::new(&default_family, size);
         style.color = [r, g, b, a];
         let spans = [cvkg_runic_text::TextSpan::new(text, style)];
 
@@ -369,7 +370,7 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
         let span = cvkg_runic_text::TextSpan::new(
             text,
             cvkg_runic_text::TextStyle {
-                family: "Inter".to_string(),
+                family: cvkg_runic_text::effective_default_family(),
                 font_size: size,
                 fallback_families: vec![
                     "SF Pro".to_string(),
@@ -403,7 +404,7 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
         let span = cvkg_runic_text::TextSpan::new(
             text,
             cvkg_runic_text::TextStyle {
-                family: "Inter".to_string(),
+                family: cvkg_runic_text::effective_default_family(),
                 font_size: size,
                 fallback_families: vec![
                     "SF Pro".to_string(),

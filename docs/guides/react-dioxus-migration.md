@@ -6,7 +6,7 @@ CVKG requires exactly one rendering feature:
 
 ```toml
 [dependencies]
-cvkg = { version = "0.4", features = ["native"] } # desktop; or "gpu" / "web"
+cvkg = { version = "0.5", features = ["native"] } # desktop; or "gpu" / "web"
 ```
 
 ## Mental Model

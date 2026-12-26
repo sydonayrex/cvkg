@@ -36,6 +36,19 @@ compile_error!("cvkg: `native` and `web` features are mutually exclusive. Pick o
 
 pub use cvkg_anim as anim;
 pub use cvkg_components as components;
+/// Text shaping, layout, and custom font registration API.
+pub use cvkg_runic_text as runic_text;
+
+/// Register a custom font for all CVKG renderers and text measurement paths.
+///
+/// ```no_run
+/// cvkg::register_font_file(std::path::Path::new("MyFont.ttf")).unwrap();
+/// cvkg::set_default_font_family("MyFont");
+/// ```
+pub use cvkg_runic_text::{
+    clear_default_font_family, clear_fonts, register_font_bytes, register_font_file,
+    register_fonts, set_default_font_family, set_load_system_fonts,
+};
 pub use cvkg_core as core;
 pub use cvkg_layout as layout;
 pub use cvkg_scene as scene;

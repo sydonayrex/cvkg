@@ -382,6 +382,7 @@ pub mod token_stream;
 
 pub mod anim;
 pub mod animation_triggers;
+pub mod spring_hook;
 pub mod trustmark;
 pub mod tyr_security;
 pub mod vtree;

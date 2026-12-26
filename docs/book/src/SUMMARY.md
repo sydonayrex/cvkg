@@ -8,6 +8,7 @@
 - [Components and the prelude](components.md)
 - [Forms and validation](forms.md)
 - [Theming and design tokens](theming.md)
+- [Custom fonts](custom-fonts.md)
 - [Accessibility](accessibility.md)
 - [Animation and motion](animation.md)
 - [Testing](testing.md)

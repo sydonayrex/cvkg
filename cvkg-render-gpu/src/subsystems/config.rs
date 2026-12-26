@@ -39,6 +39,11 @@ pub struct RendererConfig {
     /// no validation error but the whole window shows wrong/shifted colors.
     /// Only enable this when you have confirmed the target display is HDR-capable.
     pub prefer_hdr: bool,
+    /// Custom TrueType/OpenType font bytes to register with the shared font system.
+    /// Applied when the config is installed via `GpuRenderer::set_config`.
+    pub custom_fonts: Vec<Vec<u8>>,
+    /// Default UI font family name to use when a view does not specify one.
+    pub default_font_family: Option<String>,
 }
 
 impl Default for RendererConfig {
@@ -55,6 +60,8 @@ impl Default for RendererConfig {
             mega_heim_width: 4096,
             mega_heim_height: 4096,
             prefer_hdr: false,
+            custom_fonts: Vec::new(),
+            default_font_family: None,
         }
     }
 }
@@ -72,6 +79,8 @@ impl RendererConfig {
             mega_heim_width: 2048,
             mega_heim_height: 2048,
             prefer_hdr: false,
+            custom_fonts: Vec::new(),
+            default_font_family: None,
         }
     }
 
@@ -87,6 +96,8 @@ impl RendererConfig {
             mega_heim_width: 8192,
             mega_heim_height: 8192,
             prefer_hdr: false,
+            custom_fonts: Vec::new(),
+            default_font_family: None,
         }
     }
 
@@ -97,6 +108,18 @@ impl RendererConfig {
     /// confirming the target display is HDR-capable.
     pub fn with_hdr(mut self, enabled: bool) -> Self {
         self.prefer_hdr = enabled;
+        self
+    }
+
+    /// Register a custom font from bytes when this config is installed.
+    pub fn with_font_bytes(mut self, bytes: impl Into<Vec<u8>>) -> Self {
+        self.custom_fonts.push(bytes.into());
+        self
+    }
+
+    /// Set the default UI font family for views that do not specify one.
+    pub fn with_default_font_family(mut self, family: impl Into<String>) -> Self {
+        self.default_font_family = Some(family.into());
         self
     }
 

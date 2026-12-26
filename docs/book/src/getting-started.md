@@ -6,9 +6,9 @@ Pick **one** rendering feature:
 
 ```toml
 [dependencies]
-cvkg = { version = "0.4", features = ["native"] } # desktop (winit)
-# cvkg = { version = "0.4", features = ["gpu"] }  # direct wgpu
-# cvkg = { version = "0.4", features = ["web"] }  # WASM in the browser
+cvkg = { version = "0.5", features = ["native"] } # desktop (winit)
+# cvkg = { version = "0.5", features = ["gpu"] }  # direct wgpu
+# cvkg = { version = "0.5", features = ["web"] }  # WASM in the browser
 ```
 
 The features are mutually exclusive. Enabling more than one is a

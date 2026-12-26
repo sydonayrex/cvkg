@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CVKG Micro-Animation Gallery</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; padding: 40px 24px;
+      background: #0a0e14; color: #e8f0f7;
+      font: 14px/1.5 system-ui, -apple-system, sans-serif;
+    }
+    h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.02em; }
+    p.sub { margin: 0 0 36px; color: #8b98a8; }
+    h2 { margin: 0 0 4px; font-size: 16px; }
+    p.desc { margin: 0 0 16px; color: #8b98a8; font-size: 13px; }
+    section { margin-bottom: 40px; }
+    .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+    figure { margin: 0; }
+    figcaption { margin-top: 8px; color: #5d6b7c; font: 11px ui-monospace, monospace; letter-spacing: 0.06em; }
+    img { width: 100%; height: auto; display: block; border-radius: 12px; }
+    code { color: #33ffff; font-family: ui-monospace, monospace; font-size: 12px; }
+    @media (prefers-reduced-motion: reduce) {
+      img[src*="animated"] { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <h1>CVKG Micro-Animations</h1>
+  <p class="sub">Static ↔ animated SVG pairs mapped to the spring presets in <code>docs/ANIMATION_VOCABULARY.md</code>. Animated pairs honor reduced motion via the media query.</p>
+
+  <section>
+    <h2>Button press</h2>
+    <p class="desc"><code>snappy</code> (800 / 30 / 0.4, ~150ms) · 1.00 → 0.97 → 1.00 scale with ripple</p>
+    <div class="pair">
+      <figure><img src="button-press-static.svg" alt="Static button press"><figcaption>STATIC</figcaption></figure>
+      <figure><img src="button-press-animated.svg" alt="Animated button press"><figcaption>ANIMATED</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Hover lift</h2>
+    <p class="desc"><code>fluid</code> (400 / 22 / 0.5, ~200ms) · translateY 0 → -4, border + glow bloom</p>
+    <div class="pair">
+      <figure><img src="hover-lift-static.svg" alt="Static hover lift"><figcaption>STATIC</figcaption></figure>
+      <figure><img src="hover-lift-animated.svg" alt="Animated hover lift"><figcaption>ANIMATED</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Toggle</h2>
+    <p class="desc"><code>snappy</code> · thumb travel with mid-flight interruption and velocity retention</p>
+    <div class="pair">
+      <figure><img src="toggle-static.svg" alt="Static toggle"><figcaption>STATIC</figcaption></figure>
+      <figure><img src="toggle-animated.svg" alt="Animated toggle"><figcaption>ANIMATED</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Focus ring</h2>
+    <p class="desc"><code>fluid</code> · ring bloom and caret appearance, essential state remains instant under reduced motion</p>
+    <div class="pair">
+      <figure><img src="focus-ring-static.svg" alt="Static focus ring"><figcaption>STATIC</figcaption></figure>
+      <figure><img src="focus-ring-animated.svg" alt="Animated focus ring"><figcaption>ANIMATED</figcaption></figure>
+    </div>
+  </section>
+</body>
+</html>

@@ -1,7 +1,7 @@
 [package]
 rust-version.workspace = true
 name = "cvkg-render-software"
-version = "0.5.4"
+version = "0.5.6"
 edition = "2024"
 license = "MPL-2.0"
 repository = "https://github.com/sydonayrex/cvkg"
@@ -12,9 +12,9 @@ default = ["text"]
 text = ["cvkg-runic-text"]
 
 [dependencies]
-cvkg-core = { path = "../cvkg-core", version = "0.5.4" }
+cvkg-core = { path = "../cvkg-core", version = "0.5.6" }
 tracing = { workspace = true }
-cvkg-runic-text = { path = "../cvkg-runic-text", version = "0.5.4", optional = true }
+cvkg-runic-text = { path = "../cvkg-runic-text", version = "0.5.6", optional = true }
 glam = "0.33"
 log = "0.4"
 usvg = "0.47"

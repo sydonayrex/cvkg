@@ -57,32 +57,36 @@ pub struct SpringParams {
 }
 
 impl SpringParams {
+    /// Tactile press / release / toggle feedback (~150ms).
     pub fn snappy() -> Self {
         Self {
-            stiffness: 230.0,
-            damping: 22.0,
-            mass: 1.0,
+            stiffness: 800.0,
+            damping: 30.0,
+            mass: 0.4,
         }
     }
+    /// Hover enter, tab switch, focus ring (~200ms).
     pub fn fluid() -> Self {
         Self {
-            stiffness: 170.0,
-            damping: 26.0,
-            mass: 1.0,
+            stiffness: 400.0,
+            damping: 22.0,
+            mass: 0.5,
         }
     }
+    /// Modal open, drawer slide, panel expand (~300ms).
     pub fn heavy() -> Self {
         Self {
-            stiffness: 90.0,
-            damping: 20.0,
-            mass: 1.0,
+            stiffness: 200.0,
+            damping: 18.0,
+            mass: 0.8,
         }
     }
+    /// Error shake, playful settle (~400ms).
     pub fn bouncy() -> Self {
         Self {
-            stiffness: 190.0,
-            damping: 14.0,
-            mass: 1.0,
+            stiffness: 300.0,
+            damping: 12.0,
+            mass: 0.6,
         }
     }
 }
@@ -90,6 +94,26 @@ impl SpringParams {
 impl Default for SpringParams {
     fn default() -> Self {
         Self::fluid()
+    }
+}
+
+impl From<cvkg_core::spring::SpringParams> for SpringParams {
+    fn from(p: cvkg_core::spring::SpringParams) -> Self {
+        Self {
+            stiffness: p.stiffness,
+            damping: p.damping,
+            mass: p.mass,
+        }
+    }
+}
+
+impl From<SpringParams> for cvkg_core::spring::SpringParams {
+    fn from(p: SpringParams) -> Self {
+        Self {
+            stiffness: p.stiffness,
+            damping: p.damping,
+            mass: p.mass,
+        }
     }
 }
 
@@ -655,6 +679,56 @@ impl AnimationValue for f32 {
     }
     fn distance(&self, other: &Self) -> f32 {
         (self - other).abs()
+    }
+}
+
+impl AnimationValue for [f32; 4] {
+    fn lerp(&self, other: &Self, t: f32) -> Self {
+        std::array::from_fn(|i| self[i] + (other[i] - self[i]) * t)
+    }
+    fn distance(&self, other: &Self) -> f32 {
+        self.iter()
+            .zip(other.iter())
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f32>()
+            .sqrt()
+    }
+}
+
+impl AnimationValue for [f32; 2] {
+    fn lerp(&self, other: &Self, t: f32) -> Self {
+        std::array::from_fn(|i| self[i] + (other[i] - self[i]) * t)
+    }
+    fn distance(&self, other: &Self) -> f32 {
+        self.iter()
+            .zip(other.iter())
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f32>()
+            .sqrt()
+    }
+}
+
+/// Runtime rectangle used by layout-driven animations.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct AnimRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl AnimationValue for AnimRect {
+    fn lerp(&self, other: &Self, t: f32) -> Self {
+        Self {
+            x: self.x.lerp(&other.x, t),
+            y: self.y.lerp(&other.y, t),
+            width: self.width.lerp(&other.width, t),
+            height: self.height.lerp(&other.height, t),
+        }
+    }
+    fn distance(&self, other: &Self) -> f32 {
+        [self.x, self.y, self.width, self.height]
+            .distance(&[other.x, other.y, other.width, other.height])
     }
 }
 

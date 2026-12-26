@@ -218,7 +218,8 @@ pub struct SoftwareRenderer {
     last_frame: TimeStamp,
     /// Phase 2 fix: long-lived text engine, constructed once.
     #[cfg(feature = "text")]
-    text_engine: cvkg_runic_text::TextEngine,
+    // Text shaping and rasterization use `cvkg_runic_text::with_shared_engine`
+    // so user-registered fonts apply here too.
     /// Memoize cache: tracks (id, data_hash) of the last memoized render.
     /// If the same id+hash is seen again, the render is skipped.
     memoize_cache: Option<(u64, u64)>,
@@ -364,7 +365,6 @@ impl SoftwareRenderer {
             start_time: now,
             last_frame: now,
             #[cfg(feature = "text")]
-            text_engine: cvkg_runic_text::TextEngine::new_light(),
             memoize_cache: None,
             vnode_stack: Vec::new(),
             clip_stack: Vec::new(),
@@ -380,7 +380,6 @@ impl SoftwareRenderer {
             start_time: now,
             last_frame: now,
             #[cfg(feature = "text")]
-            text_engine: cvkg_runic_text::TextEngine::new_light(),
             memoize_cache: None,
             vnode_stack: Vec::new(),
             clip_stack: Vec::new(),
@@ -914,10 +913,9 @@ impl Renderer for SoftwareRenderer {
     ) -> Option<cvkg_runic_text::ShapedText> {
         #[cfg(feature = "text")]
         {
-            // Phase 2 fix: use the long-lived text engine instead of creating a new one per call.
-            self.text_engine
-                .shape_layout(spans, max_width, align, overflow)
-                .ok()
+            cvkg_runic_text::with_shared_engine(|engine| {
+                engine.shape_layout(spans, max_width, align, overflow).ok()
+            })
         }
         #[cfg(not(feature = "text"))]
         {
@@ -952,7 +950,10 @@ impl Renderer for SoftwareRenderer {
                 }
             }
 
-            let Some(image) = self.text_engine.rasterize(glyph.cache_key) else {
+            let rasterized = cvkg_runic_text::with_shared_engine(|engine| {
+                engine.rasterize(glyph.cache_key)
+            });
+            let Some(image) = rasterized else {
                 continue;
             };
             if image.width == 0 || image.height == 0 {
@@ -1370,7 +1371,7 @@ mod tests {
         assert!(!shaped.glyphs.is_empty(), "no glyphs");
         let key = shaped.glyphs[0].cache_key;
         assert!(
-            r.text_engine.rasterize(key).is_some(),
+            cvkg_runic_text::with_shared_engine(|e| e.rasterize(key)).is_some(),
             "rasterize returned None for {key}"
         );
         let before = r.framebuffer().pixels().to_vec();

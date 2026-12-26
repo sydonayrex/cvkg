@@ -8,7 +8,7 @@
 
 ## Physics Parameters
 
-All CVKG animations use spring physics defined by `SleipnirParams` (in `cvkg-anim`):
+All CVKG animations use spring physics defined by `SpringParams` (in `cvkg-anim` and mirrored in `cvkg-core::spring` with `From` conversions):
 
 - `stiffness` — how strongly the spring pulls toward target (N/m equivalent)
 - `damping` — how much oscillation is absorbed (0 = no damping, 1 = critical)
@@ -87,9 +87,35 @@ Defined in `Theme::motion` field as `MotionScale { snappy, fluid, heavy, bouncy 
 
 ---
 
+## Interaction routing
+
+```mermaid
+graph TD
+    Event["Interaction state change"] --> Kind{"Category"}
+    Kind -->|Press / release / toggle / disabled| Snappy["snappy<br/>800 / 30 / 0.4"]
+    Kind -->|Hover / focus / tab indicator / crossfade| Fluid["fluid<br/>400 / 22 / 0.5"]
+    Kind -->|Modal open / toast enter / drag| Heavy["heavy<br/>200 / 18 / 0.8"]
+    Kind -->|Error shake / drop settle| Bouncy["bouncy<br/>300 / 12 / 0.6"]
+    Snappy --> Reduce{"reduce_motion?"}
+    Fluid --> Reduce
+    Heavy --> Reduce
+    Bouncy --> Reduce
+    Reduce -->|Yes| Snap["Snap to target<br/>no interpolation"]
+    Reduce -->|No| Spring["SpringSolver::tick(delta_time)<br/>request_redraw while unsettled"]
+
+    classDef decision fill:#2b2116,stroke:#f5c451,color:#f7ecd8
+    classDef preset fill:#0d4a4f,stroke:#33ffff,color:#e8f0f7
+    classDef out fill:#18202b,stroke:#3a4552,color:#c9d4e0
+    class Kind,Reduce decision
+    class Snappy,Fluid,Heavy,Bouncy preset
+    class Event,Snap,Spring out
+```
+
+---
+
 ## Implementation Rules
 
-1. **Use theme presets.** Access via `ctx.theme().motion.{snappy|fluid|heavy|bouncy}`.
+1. **Use the named presets.** Call `cvkg_anim::SpringParams::{snappy|fluid|heavy|bouncy}()`, or read the matching field from `cvkg_themes::Theme.motion` (`MotionScale`).
 2. **Never hardcode spring params** in component render methods.
 3. **Match the table above**. If your interaction isn't listed, use `fluid` as default.
 4. **Stagger list items** at 30-50ms intervals using `theme::motion::snappy`.
@@ -111,11 +137,11 @@ When `AccessibilityOverrides.reduce_motion` is true:
 ## How to Add a New Preset
 
 1. Add variant to `MotionScale` struct in `cvkg-themes/src/lib.rs`
-2. Add constructor to `SleipnirParams` in `cvkg-anim/src/lib.rs`
+2. Add constructor to `SpringParams` in `cvkg-anim/src/lib.rs` and its mirror in `cvkg-core/src/spring.rs`
 3. Document it in this file
 4. Add test in `cvkg-components/tests/animation_test.rs`
-5. Get design steward approval (see `doc/DESIGN_STEWARD.md`)
+5. Get design steward approval (see `docs/DESIGN_STEWARD.md`)
 
 ---
 
-*Last updated: 2026-06-14 by OWL*
+*Last updated: 2026-12-25*

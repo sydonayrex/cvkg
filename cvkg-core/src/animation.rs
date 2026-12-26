@@ -112,9 +112,11 @@ pub struct Animated<T: SpringValue> {
 /// Trait for types that can be used inside `Animated<T>`.
 ///
 /// Provides linear interpolation, scalar multiplication, and convergence detection.
-pub trait SpringValue:
-    Copy + Default + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self>
-{
+pub trait SpringValue: Copy + Default {
+    /// Element-wise subtraction.
+    fn sub(self, other: Self) -> Self;
+    /// Element-wise addition.
+    fn add(self, other: Self) -> Self;
     /// Multiply by a scalar.
     fn mul_scalar(self, s: f32) -> Self;
     /// Element-wise absolute value.
@@ -128,6 +130,12 @@ pub trait SpringValue:
 }
 
 impl SpringValue for f32 {
+    fn sub(self, other: Self) -> Self {
+        self - other
+    }
+    fn add(self, other: Self) -> Self {
+        self + other
+    }
     fn mul_scalar(self, s: f32) -> Self {
         self * s
     }
@@ -146,6 +154,12 @@ impl SpringValue for f32 {
 }
 
 impl SpringValue for glam::Vec2 {
+    fn sub(self, other: Self) -> Self {
+        self - other
+    }
+    fn add(self, other: Self) -> Self {
+        self + other
+    }
     fn mul_scalar(self, s: f32) -> Self {
         self * s
     }
@@ -164,6 +178,12 @@ impl SpringValue for glam::Vec2 {
 }
 
 impl SpringValue for glam::Vec4 {
+    fn sub(self, other: Self) -> Self {
+        self - other
+    }
+    fn add(self, other: Self) -> Self {
+        self + other
+    }
     fn mul_scalar(self, s: f32) -> Self {
         self * s
     }
@@ -181,6 +201,87 @@ impl SpringValue for glam::Vec4 {
     }
     fn lerp(self, other: Self, t: f32) -> Self {
         self + (other - self) * t
+    }
+}
+
+impl SpringValue for [f32; 4] {
+    fn sub(self, other: Self) -> Self {
+        std::array::from_fn(|i| self[i] - other[i])
+    }
+    fn add(self, other: Self) -> Self {
+        std::array::from_fn(|i| self[i] + other[i])
+    }
+    fn mul_scalar(self, s: f32) -> Self {
+        std::array::from_fn(|i| self[i] * s)
+    }
+    fn abs(self) -> Self {
+        std::array::from_fn(|i| self[i].abs())
+    }
+    fn max_scalar(self, s: f32) -> Self {
+        std::array::from_fn(|i| self[i].max(s))
+    }
+    fn is_near_zero(self, epsilon: f32) -> bool {
+        self.iter().all(|v| numeric::approx_zero(*v, epsilon))
+    }
+    fn lerp(self, other: Self, t: f32) -> Self {
+        std::array::from_fn(|i| self[i] + (other[i] - self[i]) * t)
+    }
+}
+
+impl SpringValue for crate::Rect {
+    fn sub(self, other: Self) -> Self {
+        Self {
+            x: self.x - other.x,
+            y: self.y - other.y,
+            width: self.width - other.width,
+            height: self.height - other.height,
+        }
+    }
+    fn add(self, other: Self) -> Self {
+        Self {
+            x: self.x + other.x,
+            y: self.y + other.y,
+            width: self.width + other.width,
+            height: self.height + other.height,
+        }
+    }
+    fn mul_scalar(self, s: f32) -> Self {
+        Self {
+            x: self.x * s,
+            y: self.y * s,
+            width: self.width * s,
+            height: self.height * s,
+        }
+    }
+    fn abs(self) -> Self {
+        Self {
+            x: self.x.abs(),
+            y: self.y.abs(),
+            width: self.width.abs(),
+            height: self.height.abs(),
+        }
+    }
+    fn max_scalar(self, s: f32) -> Self {
+        Self {
+            x: self.x.max(s),
+            y: self.y.max(s),
+            width: self.width.max(s),
+            height: self.height.max(s),
+        }
+    }
+    fn is_near_zero(self, epsilon: f32) -> bool {
+        numeric::approx_zero(self.x, epsilon)
+            && numeric::approx_zero(self.y, epsilon)
+            && numeric::approx_zero(self.width, epsilon)
+            && numeric::approx_zero(self.height, epsilon)
+    }
+    fn lerp(self, other: Self, t: f32) -> Self {
+        Self {
+            x: self.x + (other.x - self.x) * t,
+            y: self.y + (other.y - self.y) * t,
+            width: self.width + (other.width - self.width) * t,
+            height: self.height + (other.height - self.height) * t,
+        }
     }
 }
 
@@ -233,6 +334,10 @@ impl<T: SpringValue + std::cmp::PartialEq> Animated<T> {
         if self.settled {
             return;
         }
+        if crate::reduced_motion::is_reduced_motion() {
+            self.snap_to_target();
+            return;
+        }
 
         // P1-1: sanitize every float at the integration boundary. A NaN/Inf dt
         // (e.g. from a broken clock) is treated as "no time passed" instead of
@@ -257,15 +362,16 @@ impl<T: SpringValue + std::cmp::PartialEq> Animated<T> {
         let step_count = numeric::safe_div(dt, max_step, 1.0).ceil() as usize;
         let step = numeric::safe_div(dt, step_count as f32, 0.0);
         for _ in 0..step_count {
-            let displacement = self.value - self.target;
-            let acceleration = displacement.mul_scalar(-omega * omega)
-                + self.velocity.mul_scalar(-2.0 * zeta * omega);
-            self.velocity = self.velocity + acceleration.mul_scalar(step);
-            self.value = self.value + self.velocity.mul_scalar(step);
+            let displacement = self.value.sub(self.target);
+            let acceleration = displacement
+                .mul_scalar(-omega * omega)
+                .add(self.velocity.mul_scalar(-2.0 * zeta * omega));
+            self.velocity = self.velocity.add(acceleration.mul_scalar(step));
+            self.value = self.value.add(self.velocity.mul_scalar(step));
         }
 
         // Check convergence with the sanitized epsilon (P1-1).
-        let displacement = self.value - self.target;
+        let displacement = self.value.sub(self.target);
         if displacement.is_near_zero(config.epsilon) && self.velocity.is_near_zero(config.epsilon) {
             self.value = self.target;
             self.velocity = T::default();

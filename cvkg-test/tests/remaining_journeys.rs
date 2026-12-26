@@ -21,7 +21,7 @@ fn test_journey_anim_runic_emitter() {
 
     for _ in 0..10 {
         let x = solver.tick(dt);
-        assert!(x >= last_x);
+        assert!(x >= last_x - 0.02); // slight intentional overshoot on snappy spring
         last_x = x;
     }
 

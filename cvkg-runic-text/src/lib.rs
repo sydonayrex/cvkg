@@ -27,6 +27,7 @@ pub mod subpixel;
 
 // Sub-modules
 pub mod engine;
+pub mod font_registry;
 pub mod layout;
 pub mod path;
 pub mod span;
@@ -35,6 +36,11 @@ pub mod types;
 
 // Re-exports
 pub use engine::{CacheKey, TextEngine};
+pub use font_registry::{
+    clear_default_font_family, clear_fonts, default_font_family, effective_default_family,
+    register_font_bytes, register_font_file, register_fonts, set_default_font_family,
+    set_load_system_fonts, with_shared_engine,
+};
 pub use layout::ShapedText;
 pub use path::{LayoutBoundary, TextPath};
 pub use span::{
@@ -52,9 +58,11 @@ pub use types::{
 };
 
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
 
-/// Load a font from a file path and register it with the global font system.
+/// Read a font from a file path and return a validated handle.
+///
+/// To register the font for all CVKG renderers, pass `handle.data` to
+/// [`register_font_bytes`] or call [`register_font_file`] directly.
 ///
 /// # Example
 /// ```no_run
@@ -67,7 +75,10 @@ pub fn load_font_file(path: &Path) -> Result<FontHandle, FontLoadError> {
     load_font_bytes(&bytes)
 }
 
-/// Load a font from raw bytes and register it with the global font system.
+/// Validate raw font bytes and return a handle.
+///
+/// To register the font for all CVKG renderers, pass `handle.data` to
+/// [`register_font_bytes`].
 ///
 /// # Example
 /// ```no_run
@@ -152,15 +163,17 @@ pub fn measure_text(
     weight: u16,
     max_width: Option<f32>,
 ) -> (f32, f32) {
-    static ENGINE: OnceLock<Mutex<TextEngine>> = OnceLock::new();
-    let engine = ENGINE.get_or_init(|| Mutex::new(TextEngine::new_light()));
-    let style = TextStyle::new(family, size).with_weight(weight);
-    let span = TextSpan::new(text, style);
-    let Ok(mut guard) = engine.lock() else {
-        return (text.chars().count() as f32 * size * 0.55, size * 1.2);
+    let family = if family.is_empty() {
+        effective_default_family()
+    } else {
+        family.to_string()
     };
-    match guard.shape_layout(&[span], max_width, TextAlign::Start, TextOverflow::Clip) {
-        Ok(shaped) => (shaped.width, shaped.height),
-        Err(_) => (text.chars().count() as f32 * size * 0.55, size * 1.2),
-    }
+    let style = TextStyle::new(&family, size).with_weight(weight);
+    let span = TextSpan::new(text, style);
+    with_shared_engine(|engine| {
+        match engine.shape_layout(&[span], max_width, TextAlign::Start, TextOverflow::Clip) {
+            Ok(shaped) => (shaped.width, shaped.height),
+            Err(_) => (text.chars().count() as f32 * size * 0.55, size * 1.2),
+        }
+    })
 }

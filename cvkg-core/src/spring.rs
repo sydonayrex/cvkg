@@ -7,32 +7,36 @@ pub struct SpringParams {
 }
 
 impl SpringParams {
+    /// Tactile press / release / toggle feedback (~150ms).
     pub fn snappy() -> Self {
         Self {
-            stiffness: 230.0,
-            damping: 22.0,
-            mass: 1.0,
+            stiffness: 800.0,
+            damping: 30.0,
+            mass: 0.4,
         }
     }
+    /// Hover enter, tab switch, focus ring (~200ms).
     pub fn fluid() -> Self {
         Self {
-            stiffness: 170.0,
-            damping: 26.0,
-            mass: 1.0,
+            stiffness: 400.0,
+            damping: 22.0,
+            mass: 0.5,
         }
     }
+    /// Modal open, drawer slide, panel expand (~300ms).
     pub fn heavy() -> Self {
         Self {
-            stiffness: 90.0,
-            damping: 20.0,
-            mass: 1.0,
+            stiffness: 200.0,
+            damping: 18.0,
+            mass: 0.8,
         }
     }
+    /// Error shake, playful settle (~400ms).
     pub fn bouncy() -> Self {
         Self {
-            stiffness: 190.0,
-            damping: 14.0,
-            mass: 1.0,
+            stiffness: 300.0,
+            damping: 12.0,
+            mass: 0.6,
         }
     }
 }
@@ -56,6 +60,8 @@ pub struct SpringSolver {
     params: SpringParams,
     target: f32,
     state: SolverState,
+    /// When true, `tick()` snaps directly to target (accessibility: reduce motion).
+    reduce_motion: bool,
 }
 
 impl SpringSolver {
@@ -65,12 +71,24 @@ impl SpringSolver {
             params,
             target,
             state: SolverState { x: current, v: 0.0 },
+            reduce_motion: crate::reduced_motion::is_reduced_motion(),
         }
     }
 
+    /// Set whether the solver should snap immediately to its target.
+    pub fn set_reduce_motion(&mut self, reduce: bool) {
+        self.reduce_motion = reduce;
+    }
+
     /// Advance the simulation by dt seconds using RK4 integration.
+    /// Snaps to target when reduced motion is active.
     pub fn tick(&mut self, dt: f32) -> f32 {
-        if dt <= 0.0 {
+        if self.reduce_motion {
+            self.state.x = self.target;
+            self.state.v = 0.0;
+            return self.state.x;
+        }
+        if !dt.is_finite() || dt <= 0.0 {
             return self.state.x;
         }
 

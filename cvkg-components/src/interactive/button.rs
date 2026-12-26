@@ -418,72 +418,26 @@ impl View for Button {
         let is_hovered = state_hovered || self.forced_hover;
         let is_focused = state_focused || self.forced_focus;
 
-        let hover_anim_hash = hover_hash.wrapping_add(12345);
-        let press_anim_hash = focus_hash.wrapping_add(12345);
-
+        let dt = renderer.delta_time();
         let hover_target = if is_hovered { 1.0 } else { 0.0 };
-        let mut hover_t = 0.0;
-        {
-            let s = cvkg_core::load_system_state();
-            if s.get_component_state::<cvkg_anim::SpringSolver>(hover_anim_hash)
-                .is_none()
-            {
-                cvkg_core::update_system_state(|st| {
-                    let mut new_st = st.clone();
-                    new_st.set_component_state(
-                        hover_anim_hash,
-                        cvkg_anim::SpringSolver::new(
-                            cvkg_anim::SpringParams::snappy(),
-                            hover_target,
-                            hover_target,
-                        ),
-                    );
-                    new_st
-                });
-            }
-        }
-        {
-            let s = cvkg_core::load_system_state();
-            if let Some(solver_arc) =
-                s.get_component_state::<cvkg_anim::SpringSolver>(hover_anim_hash)
-            {
-                let mut solver = solver_arc.write().unwrap_or_else(|e| e.into_inner());
-                solver.set_target(hover_target);
-                hover_t = solver.tick(renderer.delta_time());
-            }
-        }
+        let hover_t = crate::spring_hook::use_spring(
+            crate::spring_hook::spring_hash(hover_hash, "hover"),
+            cvkg_anim::SpringParams::snappy(),
+            hover_target,
+            dt,
+            renderer,
+        )
+        .value;
 
         let press_target = if is_pressed { 1.0 } else { 0.0 };
-        let mut press_t = 0.0;
-        {
-            let s = cvkg_core::load_system_state();
-            if s.get_component_state::<cvkg_anim::SpringSolver>(press_anim_hash)
-                .is_none()
-            {
-                cvkg_core::update_system_state(|st| {
-                    let mut new_st = st.clone();
-                    new_st.set_component_state(
-                        press_anim_hash,
-                        cvkg_anim::SpringSolver::new(
-                            cvkg_anim::SpringParams::snappy(),
-                            press_target,
-                            press_target,
-                        ),
-                    );
-                    new_st
-                });
-            }
-        }
-        {
-            let s = cvkg_core::load_system_state();
-            if let Some(solver_arc) =
-                s.get_component_state::<cvkg_anim::SpringSolver>(press_anim_hash)
-            {
-                let mut solver = solver_arc.write().unwrap_or_else(|e| e.into_inner());
-                solver.set_target(press_target);
-                press_t = solver.tick(renderer.delta_time());
-            }
-        }
+        let press_t = crate::spring_hook::use_spring(
+            crate::spring_hook::spring_hash(focus_hash, "press"),
+            cvkg_anim::SpringParams::snappy(),
+            press_target,
+            dt,
+            renderer,
+        )
+        .value;
 
         // Pointer-based proximity and magnetic warping calculation.
         let [px, py] = renderer.get_pointer_position();

@@ -120,6 +120,20 @@ impl AppState {
         self.component_states.insert(id, any_arc);
     }
 
+    /// Returns true when any registered core spring solver is still in motion.
+    pub fn has_active_springs(&self) -> bool {
+        for stored in self.component_states.values() {
+            if let Some(solver) =
+                stored.downcast_ref::<std::sync::RwLock<crate::spring::SpringSolver>>()
+                && let Ok(guard) = solver.read()
+                && !guard.is_settled()
+            {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Captures a snapshot of the current state for debugging and hot-reloading.
     pub fn snapshot(&self) -> Vec<crate::runtime::NodeStateSnapshot> {
         let mut snapshots = Vec::new();

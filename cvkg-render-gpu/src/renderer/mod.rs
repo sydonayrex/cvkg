@@ -722,6 +722,17 @@ impl GpuRenderer {
     }
 
     pub fn set_config(&mut self, config: crate::subsystems::RendererConfig) {
+        for font in &config.custom_fonts {
+            let _ = cvkg_runic_text::register_font_bytes(font);
+        }
+        if let Some(family) = &config.default_font_family {
+            cvkg_runic_text::set_default_font_family(family.clone());
+        }
+        // Registered fonts change glyph metrics; drop cached shaped text.
+        if !config.custom_fonts.is_empty() || config.default_font_family.is_some() {
+            self.text.shaped_cache.clear();
+            self.text.glyph_cache.clear();
+        }
         self.config = config;
     }
 
@@ -805,14 +816,20 @@ impl GpuRenderer {
             if self.text.shaped_cache.contains(&cache_key) {
                 continue;
             }
-            let style = cvkg_runic_text::TextStyle::new("Inter", *size);
+            let default_family = cvkg_runic_text::effective_default_family();
+            let style = cvkg_runic_text::TextStyle::new(&default_family, *size);
             let spans = [cvkg_runic_text::TextSpan::new(text, style)];
-            if let Ok(shaped) = self.text.engine.shape_layout(
-                &spans,
-                None,
-                cvkg_runic_text::TextAlign::Start,
-                cvkg_runic_text::TextOverflow::Visible,
-            ) {
+            let shaped = cvkg_runic_text::with_shared_engine(|engine| {
+                engine
+                    .shape_layout(
+                        &spans,
+                        None,
+                        cvkg_runic_text::TextAlign::Start,
+                        cvkg_runic_text::TextOverflow::Visible,
+                    )
+                    .ok()
+            });
+            if let Some(shaped) = shaped {
                 self.text
                     .shaped_cache
                     .put(cache_key, std::sync::Arc::new(shaped));
