@@ -6,6 +6,7 @@ pub mod agent_components_scene;
 pub mod agent_liquid_scene;
 pub mod cli_scenes;
 pub mod cvkg_issues;
+pub mod ide_agentic_showcase;
 pub mod scenes;
 pub mod ui;
 
