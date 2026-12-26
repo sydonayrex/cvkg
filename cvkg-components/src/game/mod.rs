@@ -4,11 +4,14 @@
 //! plus the theme-derived game palette and wave game component modules.
 
 pub mod ability_slots;
+pub mod compass_styles;
 pub mod dpad;
 pub mod health_bar;
 pub mod inventory;
 pub mod inventory_view;
+pub mod hotbar_styles;
 pub mod menus;
+pub mod minimap_styles;
 pub mod meter_styles;
 pub mod meters;
 pub mod minimap;
@@ -20,7 +23,10 @@ pub mod spatial;
 
 pub use dpad::{DPadControl, DPadDirection};
 pub use health_bar::HealthBar;
+pub use compass_styles::{CompassWaypoint, StyledCompass};
+pub use hotbar_styles::{StyledAbility, StyledHotbar};
 pub use inventory_view::{InventoryItem, InventoryScreen};
+pub use minimap_styles::{MapPoint, MapPointKind, StyledMiniMap};
 pub use meters::*;
 pub use minimap::{MapMarker, MiniMap};
 pub use palette::*;
