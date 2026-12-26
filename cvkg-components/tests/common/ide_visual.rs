@@ -17,6 +17,23 @@ use cvkg_render_software::SoftwareRenderer;
 /// cannot produce a degenerate "all glyphs share one luminance" pass.
 pub const IDE_BACKGROUND: [f32; 4] = [0.05, 0.07, 0.10, 1.0];
 
+/// RGBA bytes of [`IDE_BACKGROUND`] using `pack_rgba`'s truncating conversion.
+///
+/// Single source of truth for every consumer that compares rendered pixels to
+/// the background; deriving it separately in each test would silently diverge
+/// if `IDE_BACKGROUND` changes.
+pub fn ide_background_rgba() -> [u8; 4] {
+    [
+        (IDE_BACKGROUND[0].clamp(0.0, 1.0) * 255.0) as u8,
+        (IDE_BACKGROUND[1].clamp(0.0, 1.0) * 255.0) as u8,
+        (IDE_BACKGROUND[2].clamp(0.0, 1.0) * 255.0) as u8,
+        (IDE_BACKGROUND[3].clamp(0.0, 1.0) * 255.0) as u8,
+    ]
+}
+
+/// Per-channel RGB difference above which a pixel counts as changed.
+pub const PIXEL_DIFF_THRESHOLD: u8 = 12;
+
 /// Render `view` headlessly at `width` x `height` and return PNG bytes.
 ///
 /// `SoftwareRenderer::with_color` fills the framebuffer with `IDE_BACKGROUND`
@@ -70,14 +87,10 @@ fn contrast_ratio(a: f32, b: f32) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// Background RGB derived from `IDE_BACKGROUND` through the same truncation as
-/// `pack_rgba` (`(c * 255.0) as u32`).
+/// Background RGB derived from [`ide_background_rgba`].
 fn background_rgb() -> [u8; 3] {
-    [
-        (IDE_BACKGROUND[0].clamp(0.0, 1.0) * 255.0) as u8,
-        (IDE_BACKGROUND[1].clamp(0.0, 1.0) * 255.0) as u8,
-        (IDE_BACKGROUND[2].clamp(0.0, 1.0) * 255.0) as u8,
-    ]
+    let rgba = ide_background_rgba();
+    [rgba[0], rgba[1], rgba[2]]
 }
 
 fn decode_rgba(png: &[u8]) -> image::RgbaImage {
@@ -86,10 +99,16 @@ fn decode_rgba(png: &[u8]) -> image::RgbaImage {
         .to_rgba8()
 }
 
+/// True when an opaque pixel's RGB differs from `background` in any channel.
+///
+/// Alpha is ignored in the comparison but required to be opaque so transparent
+/// no-op draws cannot be mistaken for visible content.
 fn differs_from(px: [u8; 4], background: [u8; 4]) -> bool {
-    px.iter()
-        .zip(background.iter())
-        .any(|(a, b)| a.abs_diff(*b) > 12)
+    px[3] >= 200
+        && px[..3]
+            .iter()
+            .zip(background[..3].iter())
+            .any(|(a, b)| a.abs_diff(*b) > PIXEL_DIFF_THRESHOLD)
 }
 
 /// Assert that a rendered PNG has enough distinct pixels and enough opaque
@@ -110,7 +129,7 @@ pub fn assert_legible(png: &[u8], min_distinct_pixels: usize, min_contrast_ratio
 
     for pixel in img.pixels() {
         let px = pixel.0;
-        distinct.insert(px);
+        distinct.insert([px[0], px[1], px[2]]);
         if px[3] < 200 {
             continue;
         }
@@ -118,7 +137,7 @@ pub fn assert_legible(png: &[u8], min_distinct_pixels: usize, min_contrast_ratio
         if rgb
             .iter()
             .zip(bg.iter())
-            .any(|(a, b)| a.abs_diff(*b) > 12)
+            .any(|(a, b)| a.abs_diff(*b) > PIXEL_DIFF_THRESHOLD)
             && contrast_ratio(relative_luminance(rgb), l_bg) >= min_contrast_ratio
         {
             high_contrast += 1;
@@ -148,10 +167,18 @@ pub fn assert_region_not_background(
     min_changed: usize,
 ) {
     let img = decode_rgba(png);
-    let x0 = region.x.max(0.0) as u32;
-    let y0 = region.y.max(0.0) as u32;
-    let x1 = (region.x + region.width).min(img.width() as f32) as u32;
-    let y1 = (region.y + region.height).min(img.height() as f32) as u32;
+    let w = img.width() as f32;
+    let h = img.height() as f32;
+    let x0 = region.x.max(0.0).min(w) as u32;
+    let y0 = region.y.max(0.0).min(h) as u32;
+    let x1 = (region.x + region.width).max(0.0).min(w) as u32;
+    let y1 = (region.y + region.height).max(0.0).min(h) as u32;
+    assert!(
+        x1 > x0 && y1 > y0,
+        "region {region:?} does not intersect the {}x{} frame",
+        img.width(),
+        img.height()
+    );
     let mut changed = 0usize;
     for y in y0..y1 {
         for x in x0..x1 {
@@ -172,6 +199,14 @@ pub fn assert_region_not_background(
 /// Creating the review directory on demand keeps the harness usable on a clean
 /// CI runner and makes the generated evidence easy to locate across tasks.
 pub fn save_review_png(name: &str, png: &[u8]) {
+    assert!(
+        !name.is_empty()
+            && !name.starts_with('.')
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'),
+        "review name must be a plain filename component (letters, digits, '_' or '-'), got {name:?}"
+    );
     let dir = std::env::temp_dir().join("opencode/ide-review");
     std::fs::create_dir_all(&dir).expect("create IDE review directory");
     let path = dir.join(format!("{name}.png"));
