@@ -1,0 +1,622 @@
+//! Next-gen design materials: physics-based liquids and tactile 3D solids.
+//!
+//! The nine canonical materials are split into two families:
+//! - [`LiquidMaterial`]: dynamic viscosity, pointer-reactive wave deformation,
+//!   and volumetric optics (glass, metal, ceramic, porcelain, resin).
+//! - [`SolidMaterial`]: tactile micro-textures and physical depth with **no**
+//!   viscosity or pointer physics (leather, machined metal, clay, prismatic metal).
+//!
+//! [`MaterialSpec`] carries both the sheet's exact physical constants and
+//! common tunable color controls (hue offset, brightness, contrast, tint).
+//! [`LiquidRippleState`] is a backend-independent pure-data simulation of
+//! pointer-driven ripples consumed by `cvkg-components::material_presets`.
+
+/// Physics-based dynamic-viscosity liquid materials.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiquidMaterial {
+    /// 01 — Refractive caustic glass (1850 mPa·s).
+    LiquidGlass,
+    /// 02 — Fluid mercury chrome (920 mPa·s).
+    LiquidMetal,
+    /// 03 — Viscous opaque ceramic slip (4200 mPa·s).
+    LiquidCeramic,
+    /// 04 — Heavy translucent porcelain glaze (6800 mPa·s).
+    LiquidPorcelain,
+    /// 05 — Self-healing sparkling amber resin (3100 mPa·s).
+    LiquidResin,
+}
+
+/// Tactile 3D solid materials with micro-textures and physical depth.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SolidMaterial {
+    /// 06 — Full-grain saddle leather with stitched seams.
+    Leather,
+    /// 07 — CNC brushed anodized titanium.
+    MachinedMetal,
+    /// 08 — Matte porous clay stoneware.
+    Clay,
+    /// 09 — Dichroic holographic faceted metal.
+    PrismaticMetal,
+}
+
+/// Two-family material taxonomy used by presets and surface renderers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaterialKind {
+    /// Physics-based, dynamic-viscosity, pointer-reactive liquid.
+    Liquid(LiquidMaterial),
+    /// Tactile 3D solid with micro-texture and physical depth.
+    Solid(SolidMaterial),
+}
+
+/// One ripple emitted by a pointer interaction on a liquid surface.
+///
+/// Coordinates are normalized `[0, 1]` fractions of the surface rect so the
+/// same state can drive hero panels and compact controls of different sizes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LiquidRipple {
+    /// Horizontal origin of the ripple in `[0, 1]`.
+    pub x: f32,
+    /// Vertical origin of the ripple in `[0, 1]`.
+    pub y: f32,
+    /// Elapsed time since emission in seconds.
+    pub age: f32,
+    /// Initial impulse strength in `[0, 1]`, scaled by `pointer_force`.
+    pub strength: f32,
+}
+
+/// Pure-data ripple simulation for pointer-reactive liquid materials.
+///
+/// # Contract
+/// - `step(dt, reduce_motion)` ages and expires ripples; when `reduce_motion`
+///   is true (reduced-motion preference or `NO_ANIMATIONS`), all ripples are
+///   cleared immediately so surfaces remain static.
+/// - `push_pointer(x, y, force, viscosity_enabled)` is a no-op when viscosity
+///   is disabled or the surface is a solid, and caps the ripple count.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiquidRippleState {
+    /// Currently active ripples, oldest first.
+    pub ripples: Vec<LiquidRipple>,
+    /// Maximum number of simultaneous ripples.
+    pub max_ripples: usize,
+    /// Ripple lifetime in seconds before full fade-out.
+    pub lifetime: f32,
+}
+
+impl Default for LiquidRippleState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LiquidRippleState {
+    /// Create an empty ripple state (8 ripple cap, 1.2 s lifetime).
+    pub fn new() -> Self {
+        Self {
+            ripples: Vec::new(),
+            max_ripples: 8,
+            lifetime: 1.2,
+        }
+    }
+
+    /// Age all active ripples by `dt` seconds and drop expired ones.
+    ///
+    /// When `reduce_motion` is true, the state is cleared so no animated
+    /// rings are drawn.
+    pub fn step(&mut self, dt: f32, reduce_motion: bool) {
+        if reduce_motion {
+            self.ripples.clear();
+            return;
+        }
+        let dt = dt.max(0.0);
+        for ripple in &mut self.ripples {
+            ripple.age += dt;
+        }
+        self.ripples.retain(|r| r.age < self.lifetime);
+    }
+
+    /// Emit a ripple at normalized `(x, y)` with `force` in `[0, 1]`.
+    ///
+    /// No-op when `viscosity_enabled` is false (solids or viscosity disabled).
+    pub fn push_pointer(&mut self, x: f32, y: f32, force: f32, viscosity_enabled: bool) {
+        if !viscosity_enabled || self.max_ripples == 0 || self.lifetime <= 0.0 {
+            return;
+        }
+        let strength = force.clamp(0.0, 1.0);
+        if strength <= 0.0 {
+            return;
+        }
+        self.ripples.retain(|r| r.age < self.lifetime);
+        if self.ripples.len() >= self.max_ripples {
+            self.ripples.remove(0);
+        }
+        self.ripples.push(LiquidRipple {
+            x: x.clamp(0.0, 1.0),
+            y: y.clamp(0.0, 1.0),
+            age: 0.0,
+            strength,
+        });
+    }
+
+    /// True when no ripples are active.
+    pub fn is_empty(&self) -> bool {
+        self.ripples.is_empty()
+    }
+}
+
+/// Full physical and tunable color specification for one of the nine materials.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialSpec {
+    /// Material family and variant.
+    pub kind: MaterialKind,
+    /// Dynamic viscosity in mPa·s; `None` for solids (which have no viscosity).
+    pub viscosity_mpas: Option<f32>,
+    /// Enables viscosity and pointer-driven ripple physics; `false` for solids.
+    pub viscosity_enabled: bool,
+    /// Pointer force factor in `[0, 1]`; `None` for solids.
+    pub pointer_force: Option<f32>,
+    /// Nominal design hue in degrees; `None` for multi-spectrum materials.
+    pub base_hue: Option<f32>,
+    /// User-adjustable hue rotation in degrees, applied on top of `base_hue`.
+    pub hue_offset: f32,
+    /// Nominal / tunable brightness in `[0, 1]`.
+    pub brightness: f32,
+    /// Nominal / tunable contrast in `[0, 1]`.
+    pub contrast: f32,
+    /// Optional user tint applied over theme-derived colors (linear RGBA).
+    pub tint: Option<[f32; 4]>,
+    /// Optical index of refraction (glass 1.54, internal resin 1.49).
+    pub refraction: f32,
+    /// Liquid surface tension in N/m (liquid metal 0.94).
+    pub surface_tension: f32,
+    /// Shear-thinning coefficient (liquid ceramic 0.65).
+    pub shear_thinning: f32,
+    /// Flow rate in mm/s (liquid porcelain 12).
+    pub flow_rate_mm_s: f32,
+    /// Volumetric caustics enabled (liquid glass).
+    pub caustics: bool,
+    /// Subsurface scattering strength (liquid ceramic 0.35, porcelain 0.45, resin 0.65).
+    pub sss: f32,
+    /// Self-healing volume and winter sparkle (liquid resin).
+    pub self_healing: bool,
+    /// Surface roughness in `[0, 1]` (solids; liquids use near-zero values).
+    pub roughness: f32,
+    /// Specular reflectance in `[0, 1]`.
+    pub specular: f32,
+    /// Leather grain scale in mm, or brush grain pitch for machined metal.
+    pub grain_scale_mm: f32,
+    /// Leather stitch depth in mm.
+    pub stitch_depth_mm: f32,
+    /// Machined-metal chamfer depth in mm.
+    pub chamfer_depth_mm: f32,
+    /// Clay porosity in `[0, 1]`.
+    pub porosity: f32,
+    /// Physical surface depth in mm (clay 2.2).
+    pub depth_mm: f32,
+    /// Dichroic facet depth in mm (prismatic metal 3.0).
+    pub facet_depth_mm: f32,
+    /// Spectral iridescence strength in `[0, 1]` (prismatic metal 1.0).
+    pub iridescence: f32,
+}
+
+impl MaterialSpec {
+    /// Resolve the exact sheet parameters for `kind`.
+    ///
+    /// Solids always have `viscosity_mpas == None`, `pointer_force == None`,
+    /// and `viscosity_enabled == false`; liquids always carry a positive
+    /// viscosity and `viscosity_enabled == true`.
+    pub fn preset(kind: MaterialKind) -> MaterialSpec {
+        // Baseline shared by every preset; family-specific fields override it.
+        let base = MaterialSpec {
+            kind,
+            viscosity_mpas: None,
+            viscosity_enabled: false,
+            pointer_force: None,
+            base_hue: None,
+            hue_offset: 0.0,
+            brightness: 0.85,
+            contrast: 0.85,
+            tint: None,
+            refraction: 0.0,
+            surface_tension: 0.0,
+            shear_thinning: 0.0,
+            flow_rate_mm_s: 0.0,
+            caustics: false,
+            sss: 0.0,
+            self_healing: false,
+            roughness: 0.0,
+            specular: 0.0,
+            grain_scale_mm: 0.0,
+            stitch_depth_mm: 0.0,
+            chamfer_depth_mm: 0.0,
+            porosity: 0.0,
+            depth_mm: 0.0,
+            facet_depth_mm: 0.0,
+            iridescence: 0.0,
+        };
+
+        match kind {
+            // ── PART I: LIQUID MATERIALS ──────────────────────────────────
+            MaterialKind::Liquid(LiquidMaterial::LiquidGlass) => MaterialSpec {
+                viscosity_mpas: Some(1850.0),
+                viscosity_enabled: true,
+                pointer_force: Some(0.72),
+                base_hue: Some(194.0),
+                brightness: 0.85,
+                contrast: 0.92,
+                refraction: 1.54,
+                caustics: true,
+                specular: 0.95,
+                ..base
+            },
+            MaterialKind::Liquid(LiquidMaterial::LiquidMetal) => MaterialSpec {
+                viscosity_mpas: Some(920.0),
+                viscosity_enabled: true,
+                pointer_force: Some(0.86),
+                base_hue: Some(0.0),
+                brightness: 1.0,
+                contrast: 0.88,
+                surface_tension: 0.94,
+                specular: 1.0,
+                ..base
+            },
+            MaterialKind::Liquid(LiquidMaterial::LiquidCeramic) => MaterialSpec {
+                viscosity_mpas: Some(4200.0),
+                viscosity_enabled: true,
+                pointer_force: Some(0.48),
+                base_hue: Some(24.0),
+                brightness: 0.78,
+                contrast: 0.82,
+                shear_thinning: 0.65,
+                sss: 0.35,
+                ..base
+            },
+            MaterialKind::Liquid(LiquidMaterial::LiquidPorcelain) => MaterialSpec {
+                viscosity_mpas: Some(6800.0),
+                viscosity_enabled: true,
+                pointer_force: Some(0.36),
+                base_hue: Some(38.0),
+                brightness: 0.84,
+                contrast: 0.76,
+                flow_rate_mm_s: 12.0,
+                sss: 0.45,
+                ..base
+            },
+            MaterialKind::Liquid(LiquidMaterial::LiquidResin) => MaterialSpec {
+                viscosity_mpas: Some(3100.0),
+                viscosity_enabled: true,
+                pointer_force: Some(0.60),
+                base_hue: Some(42.0),
+                brightness: 0.86,
+                contrast: 0.85,
+                refraction: 1.49,
+                sss: 0.65,
+                self_healing: true,
+                ..base
+            },
+
+            // ── PART II: SOLID MATERIALS ──────────────────────────────────
+            MaterialKind::Solid(SolidMaterial::Leather) => MaterialSpec {
+                base_hue: Some(28.0),
+                brightness: 0.62,
+                contrast: 0.78,
+                roughness: 0.72,
+                grain_scale_mm: 0.35,
+                stitch_depth_mm: 1.2,
+                depth_mm: 1.2,
+                ..base
+            },
+            MaterialKind::Solid(SolidMaterial::MachinedMetal) => MaterialSpec {
+                base_hue: Some(210.0),
+                brightness: 0.50,
+                contrast: 0.85,
+                roughness: 0.24,
+                grain_scale_mm: 0.18,
+                chamfer_depth_mm: 1.5,
+                depth_mm: 1.5,
+                specular: 0.82,
+                ..base
+            },
+            MaterialKind::Solid(SolidMaterial::Clay) => MaterialSpec {
+                base_hue: Some(18.0),
+                brightness: 0.70,
+                contrast: 0.65,
+                roughness: 0.94,
+                porosity: 0.68,
+                depth_mm: 2.2,
+                specular: 0.0,
+                ..base
+            },
+            MaterialKind::Solid(SolidMaterial::PrismaticMetal) => MaterialSpec {
+                base_hue: None, // Multi-Spectrum
+                brightness: 0.92,
+                contrast: 0.96,
+                roughness: 0.12,
+                facet_depth_mm: 3.0,
+                depth_mm: 3.0,
+                iridescence: 1.0,
+                specular: 0.98,
+                ..base
+            },
+        }
+    }
+
+    /// Apply a hue rotation in degrees on top of the nominal `hue_offset`.
+    pub fn with_hue(mut self, degrees: f32) -> Self {
+        self.hue_offset = degrees;
+        self
+    }
+
+    /// Override the nominal brightness in `[0, 1]`.
+    pub fn with_brightness(mut self, brightness: f32) -> Self {
+        self.brightness = brightness.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Override the nominal contrast in `[0, 1]`.
+    pub fn with_contrast(mut self, contrast: f32) -> Self {
+        self.contrast = contrast.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Apply an optional linear RGBA tint over the theme-derived palette.
+    pub fn with_tint(mut self, tint: Option<[f32; 4]>) -> Self {
+        self.tint = tint;
+        self
+    }
+
+    /// Toggle viscosity (and therefore pointer ripple physics) on a liquid.
+    ///
+    /// Solids ignore this flag and always remain non-viscous.
+    pub fn with_viscosity_enabled(mut self, enabled: bool) -> Self {
+        if matches!(self.kind, MaterialKind::Liquid(_)) {
+            self.viscosity_enabled = enabled;
+        }
+        self
+    }
+
+    /// True for the five physics-based liquid materials.
+    pub fn is_liquid(&self) -> bool {
+        matches!(self.kind, MaterialKind::Liquid(_))
+    }
+
+    /// Semantic theme roles consumed when rendering this material.
+    pub fn accent_roles(&self) -> &'static [&'static str] {
+        match self.kind {
+            MaterialKind::Liquid(LiquidMaterial::LiquidGlass) => {
+                &["background", "surface", "text", "text_dim", "accent", "success"]
+            }
+            MaterialKind::Liquid(LiquidMaterial::LiquidMetal) => {
+                &["background", "surface", "text", "text_dim", "primary"]
+            }
+            MaterialKind::Liquid(LiquidMaterial::LiquidCeramic) => {
+                &["background", "surface", "text", "warning", "error"]
+            }
+            MaterialKind::Liquid(LiquidMaterial::LiquidPorcelain) => {
+                &["background", "surface", "text", "text_dim", "warning"]
+            }
+            MaterialKind::Liquid(LiquidMaterial::LiquidResin) => {
+                &["background", "surface", "text", "warning", "primary", "success"]
+            }
+            MaterialKind::Solid(SolidMaterial::Leather) => {
+                &["background", "surface", "text", "warning", "text_dim"]
+            }
+            MaterialKind::Solid(SolidMaterial::MachinedMetal) => {
+                &["background", "surface", "text", "text_dim", "success"]
+            }
+            MaterialKind::Solid(SolidMaterial::Clay) => {
+                &["background", "surface", "text", "warning", "text_dim"]
+            }
+            MaterialKind::Solid(SolidMaterial::PrismaticMetal) => &[
+                "background",
+                "surface",
+                "primary",
+                "secondary",
+                "accent",
+                "success",
+                "warning",
+                "text",
+            ],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LIQUIDS: [LiquidMaterial; 5] = [
+        LiquidMaterial::LiquidGlass,
+        LiquidMaterial::LiquidMetal,
+        LiquidMaterial::LiquidCeramic,
+        LiquidMaterial::LiquidPorcelain,
+        LiquidMaterial::LiquidResin,
+    ];
+    const SOLIDS: [SolidMaterial; 4] = [
+        SolidMaterial::Leather,
+        SolidMaterial::MachinedMetal,
+        SolidMaterial::Clay,
+        SolidMaterial::PrismaticMetal,
+    ];
+
+    fn approx(actual: f32, expected: f32) {
+        assert!(
+            (actual - expected).abs() < 1e-6,
+            "expected {expected}, got {actual}"
+        );
+    }
+
+    #[test]
+    fn liquid_glass_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Liquid(LiquidMaterial::LiquidGlass));
+        approx(s.viscosity_mpas.unwrap(), 1850.0);
+        approx(s.refraction, 1.54);
+        assert!(s.caustics);
+        approx(s.pointer_force.unwrap(), 0.72);
+        approx(s.base_hue.unwrap(), 194.0);
+        approx(s.brightness, 0.85);
+        approx(s.contrast, 0.92);
+        assert!(s.viscosity_enabled && s.is_liquid());
+    }
+
+    #[test]
+    fn liquid_metal_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Liquid(LiquidMaterial::LiquidMetal));
+        approx(s.viscosity_mpas.unwrap(), 920.0);
+        approx(s.surface_tension, 0.94);
+        approx(s.base_hue.unwrap(), 0.0);
+        approx(s.brightness, 1.0);
+        approx(s.contrast, 0.88);
+        approx(s.specular, 1.0);
+    }
+
+    #[test]
+    fn liquid_ceramic_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Liquid(LiquidMaterial::LiquidCeramic));
+        approx(s.viscosity_mpas.unwrap(), 4200.0);
+        approx(s.shear_thinning, 0.65);
+        assert!(s.sss > 0.0);
+        approx(s.base_hue.unwrap(), 24.0);
+        approx(s.brightness, 0.78);
+        approx(s.contrast, 0.82);
+    }
+
+    #[test]
+    fn liquid_porcelain_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Liquid(LiquidMaterial::LiquidPorcelain));
+        approx(s.viscosity_mpas.unwrap(), 6800.0);
+        approx(s.flow_rate_mm_s, 12.0);
+        approx(s.sss, 0.45);
+        approx(s.base_hue.unwrap(), 38.0);
+        approx(s.brightness, 0.84);
+        approx(s.contrast, 0.76);
+    }
+
+    #[test]
+    fn liquid_resin_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Liquid(LiquidMaterial::LiquidResin));
+        approx(s.viscosity_mpas.unwrap(), 3100.0);
+        approx(s.refraction, 1.49);
+        assert!(s.self_healing);
+        approx(s.sss, 0.65);
+        approx(s.base_hue.unwrap(), 42.0);
+        approx(s.brightness, 0.86);
+        approx(s.contrast, 0.85);
+    }
+
+    #[test]
+    fn solid_leather_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Solid(SolidMaterial::Leather));
+        approx(s.roughness, 0.72);
+        approx(s.grain_scale_mm, 0.35);
+        approx(s.stitch_depth_mm, 1.2);
+        approx(s.base_hue.unwrap(), 28.0);
+        approx(s.brightness, 0.62);
+        approx(s.contrast, 0.78);
+        assert!(!s.is_liquid());
+    }
+
+    #[test]
+    fn solid_machined_metal_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Solid(SolidMaterial::MachinedMetal));
+        approx(s.roughness, 0.24);
+        approx(s.chamfer_depth_mm, 1.5);
+        approx(s.base_hue.unwrap(), 210.0);
+        approx(s.brightness, 0.50);
+        approx(s.contrast, 0.85);
+    }
+
+    #[test]
+    fn solid_clay_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Solid(SolidMaterial::Clay));
+        approx(s.roughness, 0.94);
+        approx(s.porosity, 0.68);
+        approx(s.depth_mm, 2.2);
+        approx(s.specular, 0.0);
+        approx(s.base_hue.unwrap(), 18.0);
+        approx(s.brightness, 0.70);
+        approx(s.contrast, 0.65);
+    }
+
+    #[test]
+    fn solid_prismatic_metal_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Solid(SolidMaterial::PrismaticMetal));
+        approx(s.roughness, 0.12);
+        approx(s.facet_depth_mm, 3.0);
+        approx(s.iridescence, 1.0);
+        assert_eq!(s.base_hue, None); // Multi-Spectrum
+        approx(s.brightness, 0.92);
+        approx(s.contrast, 0.96);
+    }
+
+    #[test]
+    fn solids_have_no_viscosity_or_pointer_physics() {
+        for solid in SOLIDS {
+            let s = MaterialSpec::preset(MaterialKind::Solid(solid));
+            assert_eq!(s.viscosity_mpas, None, "{solid:?} must have no viscosity");
+            assert_eq!(s.pointer_force, None, "{solid:?} must have no pointer force");
+            assert!(!s.viscosity_enabled, "{solid:?} must not enable viscosity");
+            let toggled = s.with_viscosity_enabled(true);
+            assert!(!toggled.viscosity_enabled, "solids ignore viscosity toggles");
+        }
+    }
+
+    #[test]
+    fn liquids_carry_viscosity_and_respond_to_toggles() {
+        for liquid in LIQUIDS {
+            let s = MaterialSpec::preset(MaterialKind::Liquid(liquid));
+            assert!(s.viscosity_mpas.unwrap() > 0.0);
+            assert!(s.pointer_force.unwrap() > 0.0);
+            assert!(s.viscosity_enabled);
+            assert!(!s.with_viscosity_enabled(false).viscosity_enabled);
+        }
+    }
+
+    #[test]
+    fn common_tunable_builders_apply_to_every_material() {
+        let all: Vec<MaterialKind> = LIQUIDS
+            .iter()
+            .copied()
+            .map(MaterialKind::Liquid)
+            .chain(SOLIDS.iter().copied().map(MaterialKind::Solid))
+            .collect();
+        assert_eq!(all.len(), 9);
+        for kind in all {
+            let s = MaterialSpec::preset(kind)
+                .with_hue(30.0)
+                .with_brightness(0.42)
+                .with_contrast(0.73)
+                .with_tint(Some([0.2, 0.4, 0.6, 1.0]));
+            approx(s.hue_offset, 30.0);
+            approx(s.brightness, 0.42);
+            approx(s.contrast, 0.73);
+            assert_eq!(s.tint, Some([0.2, 0.4, 0.6, 1.0]));
+        }
+    }
+
+    #[test]
+    fn ripple_state_decays_caps_and_respects_reduced_motion() {
+        let mut state = LiquidRippleState::new();
+        state.push_pointer(0.5, 0.5, 0.72, true);
+        assert_eq!(state.ripples.len(), 1);
+        assert_eq!(state.ripples[0].x, 0.5);
+        approx(state.ripples[0].strength, 0.72);
+
+        // Disabled viscosity and solids never emit ripples.
+        state.push_pointer(0.2, 0.2, 1.0, false);
+        assert_eq!(state.ripples.len(), 1);
+
+        for _ in 0..12 {
+            state.push_pointer(0.1, 0.1, 0.5, true);
+        }
+        assert_eq!(state.ripples.len(), state.max_ripples);
+
+        state.step(0.4, false);
+        assert!(state.ripples.iter().all(|r| (r.age - 0.4).abs() < 1e-6));
+        state.step(1.0, false);
+        assert!(state.is_empty(), "ripples must expire after lifetime");
+
+        state.push_pointer(0.3, 0.3, 0.8, true);
+        state.step(0.016, true);
+        assert!(state.is_empty(), "reduced motion clears ripple state");
+    }
+}

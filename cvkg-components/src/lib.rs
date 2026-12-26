@@ -327,7 +327,9 @@ pub use interactive::{
     Toggle, ValhallaRating,
 };
 pub use layer_system::*;
-pub use material_presets::{MaterialKind, MaterialPreset, draw_material_surface};
+pub use material_presets::{
+    LiquidKind, MaterialKind, MaterialPreset, MaterialSurface, SolidKind, draw_material_surface,
+};
 pub use memory::*;
 pub use mjolnir_frame::MjolnirFrame;
 pub use mjolnir_slider::MjolnirSlider;
