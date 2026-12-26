@@ -3,10 +3,29 @@
 //! Provides a prompt template editor with {{variable}} placeholders and
 //! a side panel for filling in variable values.
 
+use crate::flexiscope::{ContainerLayout, ScopeThreshold};
 use crate::theme;
 use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+
+/// Responsive layout mode selected by the container width of [`PromptForge`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ForgeLayout {
+    /// Narrow container: template only with an inline variable summary.
+    #[default]
+    Compact,
+    /// Wide container: template plus variable-binding side panel.
+    Wide,
+}
+
+impl ContainerLayout for ForgeLayout {}
+
+/// Container-query breakpoints for [`PromptForge`].
+pub const FORGE_BREAKPOINTS: &[ScopeThreshold<ForgeLayout>] = &[
+    ScopeThreshold { min_width: 0.0, mode: ForgeLayout::Compact },
+    ScopeThreshold { min_width: 420.0, mode: ForgeLayout::Wide },
+];
 
 /// Injectable palette for [`PromptForge`], derived from [`crate::theme`].
 #[derive(Debug, Clone)]
@@ -72,6 +91,8 @@ pub struct PromptForge {
     palette: Option<ForgePalette>,
     /// Name of the currently selected variable in the binding side panel.
     selected_var: Arc<Mutex<Option<String>>>,
+    /// Enable container-query layout selection (default `true`).
+    responsive: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -93,7 +114,22 @@ impl PromptForge {
             segments,
             palette: None,
             selected_var: Arc::new(Mutex::new(None)),
+            responsive: true,
         }
+    }
+
+    /// Toggle container-query layout adaptation.
+    pub fn responsive(mut self, responsive: bool) -> Self {
+        self.responsive = responsive;
+        self
+    }
+
+    /// Layout mode selected for a given container width.
+    pub fn layout_for_width(&self, width: f32) -> ForgeLayout {
+        if !self.responsive {
+            return ForgeLayout::Wide;
+        }
+        ForgeLayout::select_mode(width, FORGE_BREAKPOINTS)
     }
 
     /// Override the palette used for template and variable-binding rows.
@@ -220,7 +256,10 @@ impl View for PromptForge {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "PromptForge");
         let p = self.palette.clone().unwrap_or_default();
-        let panel_w = (rect.width * 0.38).max(160.0).min(rect.width * 0.5);
+        let panel_w = match self.layout_for_width(rect.width) {
+            ForgeLayout::Compact => 0.0,
+            ForgeLayout::Wide => (rect.width * 0.38).max(160.0).min(rect.width * 0.5),
+        };
         let template_rect = Rect::new(rect.x, rect.y, rect.width - panel_w, rect.height);
         let panel_rect = Rect::new(rect.x + template_rect.width, rect.y, panel_w, rect.height);
 
@@ -262,6 +301,16 @@ impl View for PromptForge {
 
         // Variable-binding side panel: one row per unique variable.
         let names = self.variable_names();
+        if panel_w == 0.0 {
+            let summary = format!("{} variables (widen pane to bind)", names.len());
+            renderer.draw_text_raw(
+                &summary,
+                template_rect.x + 10.0,
+                template_rect.y + template_rect.height - 24.0,
+                11.0,
+                p.muted,
+            );
+        }
         let selected = self.selected_var.lock().ok().and_then(|s| s.clone());
         let row_h = 28.0;
         let vars = self.variables.clone();

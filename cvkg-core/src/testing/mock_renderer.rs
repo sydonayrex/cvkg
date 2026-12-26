@@ -90,6 +90,8 @@ pub struct MockRenderer {
     pub calls: Vec<DrawCall>,
     /// Handlers registered during render, keyed by event name.
     pub handlers: Vec<(String, HandlerBox)>,
+    /// Live-region announcements emitted during render or interaction.
+    pub announcements: Vec<(String, AnnouncementPriority)>,
 }
 
 impl MockRenderer {
@@ -97,6 +99,7 @@ impl MockRenderer {
         Self {
             calls: Vec::new(),
             handlers: Vec::new(),
+            announcements: Vec::new(),
         }
     }
 
@@ -225,6 +228,10 @@ impl RendererPointer for MockRenderer {}
 impl RendererErrorHandler for MockRenderer {}
 
 impl Renderer for MockRenderer {
+    fn announce(&mut self, message: &str, priority: AnnouncementPriority) {
+        self.announcements.push((message.to_string(), priority));
+    }
+
     fn fill_rect(&mut self, rect: Rect, color: [f32; 4]) {
         self.calls.push(DrawCall::FillRect { rect, color });
     }

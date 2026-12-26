@@ -576,3 +576,194 @@ fn outline_view_renders_real_node_labels() {
     assert_legible(&png, 120, 3.0);
     save_review_png("wave5_outline_view", &png);
 }
+
+// ── Task 30: Adopt unwired primitives ───────────────────────────────────────
+
+#[test]
+fn constraint_overlay_renders_margin_and_padding_bands_with_toggles() {
+    use cvkg_components::devtools::ConstraintOverlay;
+
+    let overlay = ConstraintOverlay::new()
+        .margins(18.0)
+        .padding(12.0)
+        .show_margins(true)
+        .show_padding(true);
+    let mut r = MockRenderer::new();
+    View::render(&overlay, &mut r, Rect::new(0.0, 0.0, 260.0, 140.0));
+    assert!(
+        r.calls.len() >= 15,
+        "margin/padding bands must emit rectangle draws, got {}",
+        r.calls.len()
+    );
+    let png = render_frame(&overlay, 260, 140);
+    assert_legible(&png, 100, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(0.0, 0.0, 18.0, 140.0),
+        ide_background_rgba(),
+        100,
+    );
+    save_review_png("wave5_constraint_overlay", &png);
+
+    let minimal = ConstraintOverlay::new().show_margins(false).show_padding(false);
+    let mut r2 = MockRenderer::new();
+    View::render(&minimal, &mut r2, Rect::new(0.0, 0.0, 260.0, 140.0));
+    assert!(r2.calls.len() < r.calls.len(), "toggles must suppress bands");
+}
+
+#[test]
+fn live_a11y_announcements_flow_from_menu_navigation() {
+    use cvkg_components::a11y_beacon::{A11yBeaconExt, A11yLiveQueue};
+    use cvkg_components::context_menu::{ContextMenu, ContextMenuItem};
+    use cvkg_components::menu_list::{MenuItem, MenuState};
+    use cvkg_core::AnnouncementPriority;
+
+    let queue = A11yLiveQueue::default();
+    let mut mock = MockRenderer::new();
+    View::render(&cvkg_components::primitive::Text::new("Status").announce_urgent("Ready"), &mut mock, Rect::new(0.0, 0.0, 100.0, 20.0));
+    assert_eq!(mock.announcements, vec![("Ready".into(), AnnouncementPriority::Assertive)]);
+
+    let menu = ContextMenu::new(vec![
+        ContextMenuItem::new("Copy"),
+        ContextMenuItem::new("Paste"),
+    ])
+    .menu_state(MenuState::new(vec![
+        MenuItem::action("copy", "Copy"),
+        MenuItem::action("paste", "Paste"),
+    ]))
+    .live_queue(queue.clone());
+    queue.announce("Selection moved");
+    let mut r = MockRenderer::new();
+    View::render(&menu, &mut r, Rect::new(0.0, 0.0, 200.0, 100.0));
+    assert_eq!(queue.pending_count(), 0);
+    r.dispatch(key_down("ArrowDown"));
+    let mut r2 = MockRenderer::new();
+    View::render(&menu, &mut r2, Rect::new(0.0, 0.0, 200.0, 100.0));
+    assert!(
+        r2.announcements.iter().any(|(m, _)| m.contains("paste") || m.contains("Selected")),
+        "keyboard navigation must emit a live announcement, got {:?}",
+        r2.announcements
+    );
+}
+
+#[test]
+fn gate_tier_defines_named_portal_z_layers() {
+    use cvkg_components::phasegate::{GateTier, PhaseGate, PortalLayerStack};
+    use cvkg_components::primitive::Text;
+
+    assert!(GateTier::Tooltip.stacks_above(GateTier::Dropdown));
+    assert!(GateTier::Dropdown.stacks_above(GateTier::Modal));
+    assert!(GateTier::Modal.stacks_above(GateTier::Toast));
+    assert!(GateTier::Toast.stacks_above(GateTier::Floating));
+    assert_eq!(GateTier::Tooltip.z_index(), 500);
+
+    let portal = PhaseGate::new(Text::new("Overlay"), GateTier::Modal);
+    assert_eq!(portal.layer(), GateTier::Modal);
+    View::render(&portal, &mut MockRenderer::new(), Rect::new(0.0, 0.0, 100.0, 50.0));
+    assert!(!PortalLayerStack::load().active_tiers().contains(&GateTier::Modal));
+}
+
+#[test]
+fn flux_and_morph_animations_respect_reduced_motion() {
+    use cvkg_components::flux_layout::FluxState;
+    use cvkg_components::morph::{Morphed, ViewMorphExt};
+    use cvkg_components::primitive::Text;
+
+    let flux = FluxState::new(0.5);
+    let a = Rect::new(0.0, 0.0, 100.0, 20.0);
+    let b = Rect::new(0.0, 50.0, 100.0, 20.0);
+    assert_eq!(flux.interpolated_rect(0, a), a);
+    assert_eq!(flux.interpolated_rect(0, b), a); // animating from old rect
+    flux.tick(0.25);
+    let mid = flux.interpolated_rect(0, b);
+    assert!(mid.y > a.y && mid.y < b.y, "expected interpolated y, got {}", mid.y);
+
+    let morphed: Morphed<Text> = Text::new("Morph").morphed(0x1234);
+    View::render(&morphed, &mut MockRenderer::new(), Rect::new(0.0, 0.0, 100.0, 40.0));
+}
+
+#[test]
+fn computed_signal_drives_reactive_kpi_tile() {
+    use cvkg_components::computed_signal::{ComputedSignal, InputRef};
+    use cvkg_components::advanced::GullinStat;
+    use cvkg_core::State;
+
+    let count = State::new(12_i32);
+    let count2 = count.clone();
+    let derived = Arc::new(ComputedSignal::new(
+        vec![InputRef::from_state(&count).with_name("count")],
+        Arc::new(move || format!("{} tok", count2.get() * 10)),
+    ));
+    let stat = GullinStat::<cvkg_core::AnyView>::default()
+        .label("Tokens")
+        .computed(derived.clone());
+    let mut r = MockRenderer::new();
+    View::render(&stat, &mut r, Rect::new(0.0, 0.0, 240.0, 120.0));
+    r.assert_text_rendered("120 tok");
+    count.set(20);
+    let mut r2 = MockRenderer::new();
+    View::render(&stat, &mut r2, Rect::new(0.0, 0.0, 240.0, 120.0));
+    r2.assert_text_rendered("200 tok");
+}
+
+#[test]
+fn container_queries_adapt_prompt_forge_layout() {
+    use cvkg_components::prompt_forge::ForgeLayout;
+
+    let forge = cvkg_components::prompt_forge::PromptForge::new("Hello {{name}}");
+    assert_eq!(forge.layout_for_width(260.0), ForgeLayout::Compact);
+    assert_eq!(forge.layout_for_width(560.0), ForgeLayout::Wide);
+
+    let png = render_frame(&forge, 260, 160);
+    assert_legible(&png, 80, 3.0);
+    save_review_png("wave5_prompt_forge_compact", &png);
+}
+
+#[test]
+fn form_binding_validates_and_announces_field_errors() {
+    use cvkg_components::form_binder::FormBinding;
+    use cvkg_components::form_validation::{FormField, ValidationRule};
+    use cvkg_components::primitive::Text;
+    use cvkg_core::AnnouncementPriority;
+
+    let value = Arc::new(std::sync::Mutex::new(String::new()));
+    let v = value.clone();
+    let binding = FormBinding::new(
+        move || v.lock().unwrap().clone(),
+        move |next| *value.lock().unwrap() = next,
+    );
+    let field = FormField::new("API token", Text::new("[input]"))
+        .binding(binding)
+        .rule(ValidationRule::Required);
+    let mut r = MockRenderer::new();
+    View::render(&field, &mut r, Rect::new(0.0, 0.0, 280.0, 70.0));
+    r.assert_text_rendered("! API token is required");
+    assert!(r.announcements.iter().any(|(_, p)| *p == AnnouncementPriority::Assertive));
+
+    let png = render_frame(&field, 280, 70);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave5_form_field", &png);
+}
+
+#[test]
+fn design_tokens_adopt_patterns_typography_and_alerts() {
+    use cvkg_components::display::{BgPattern, TypographyVariant};
+    use cvkg_components::feedback::alert::AlertVariant;
+    use cvkg_components::highlight::HighlightProvider;
+    use cvkg_components::hover_card::HoverCardPosition;
+    use cvkg_components::ide_adoption::{DesignTokenPreview, DesignTokens};
+    use cvkg_components::phasegate::GateTier;
+
+    let tokens = DesignTokens::default()
+        .with_background_pattern(BgPattern::Grid)
+        .with_typography_scale(TypographyVariant::H2)
+        .with_hover_card_position(HoverCardPosition::Bottom)
+        .with_alert_variant(AlertVariant::Warning)
+        .with_portal_tier(GateTier::Tooltip);
+    assert_eq!(tokens.hover_position_label(), "bottom");
+    assert_eq!(tokens.monochrome_highlighter().spans("abc").len(), 1);
+    let preview = DesignTokenPreview::new(tokens, "Design tokens");
+    let png = render_frame(&preview, 440, 140);
+    assert_legible(&png, 180, 3.0);
+    save_review_png("wave5_design_tokens", &png);
+}

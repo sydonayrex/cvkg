@@ -47,6 +47,8 @@ pub struct FormField<V: View> {
     pub is_dirty: bool,
     /// The ordered set of validation rules to apply.
     pub rules: Vec<ValidationRule>,
+    /// Optional reactive binding to a parent-owned string value.
+    pub binding: Option<crate::form_binder::FormBinding<String>>,
 }
 
 impl<V: View> FormField<V> {
@@ -60,7 +62,17 @@ impl<V: View> FormField<V> {
             is_valid: true,
             is_dirty: false,
             rules: Vec::new(),
+            binding: None,
         }
+    }
+
+    /// Bind this field to a parent-owned value via [`FormBinding`].
+    ///
+    /// On render, the bound value is validated against `self.rules`; failures
+    /// populate `error_message` and emit an assertive live-region announcement.
+    pub fn binding(mut self, binding: crate::form_binder::FormBinding<String>) -> Self {
+        self.binding = Some(binding);
+        self
     }
 
     /// Mark this field as required. Adds the Required validation rule and
@@ -132,8 +144,14 @@ impl<V: View> View for FormField<V> {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "FormField");
 
+        let binding_error = self.binding.as_ref().and_then(|b| self.validate(&b.get()).err());
+        let effective_error = binding_error.as_deref().or(self.error_message.as_deref());
+        if let Some(err) = &binding_error {
+            renderer.announce(err, cvkg_core::AnnouncementPriority::Assertive);
+        }
+
         let label_height = 20.0;
-        let error_height = if self.error_message.is_some() {
+        let error_height = if effective_error.is_some() {
             18.0
         } else {
             0.0
@@ -165,27 +183,26 @@ impl<V: View> View for FormField<V> {
             height: content_height,
         };
 
-        // If invalid and dirty, draw a red border behind the content
-        if !self.is_valid && self.is_dirty {
+        // If invalid and dirty (or binding-driven), draw an error border.
+        if (!self.is_valid && self.is_dirty) || binding_error.is_some() {
             renderer.stroke_rounded_rect(content_rect, 4.0, theme::error_color(), 1.5);
         }
 
         self.content.render(renderer, content_rect);
 
-        // --- Error message ---
-        if let Some(ref msg) = self.error_message {
-            if self.is_dirty {
+        // --- Error message (glyph + text, never color alone) ---
+        if let Some(msg) = effective_error {
+            if self.is_dirty || binding_error.is_some() {
                 renderer.draw_text_raw(
-                    msg,
+                    &format!("! {msg}"),
                     rect.x,
                     content_top + content_height + 2.0,
                     11.0,
                     theme::error_color(),
                 );
             }
-
-            renderer.pop_vnode();
         }
+        renderer.pop_vnode();
     }
 
     fn intrinsic_size(&self, renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {

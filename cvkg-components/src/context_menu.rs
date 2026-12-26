@@ -5,6 +5,7 @@
 
 use crate::theme;
 use crate::{FONT_BASE, FONT_SM, RADIUS_MD, RADIUS_SM, SPACE_SM, SPACE_XS};
+use crate::a11y_beacon::A11yLiveQueue;
 use crate::menu_list::{MenuAction, MenuKey, MenuList, MenuState};
 use cvkg_core::{Event, KeyModifiers, Never, Rect, Renderer, View};
 use std::sync::{Arc, Mutex};
@@ -104,6 +105,8 @@ pub struct ContextMenu {
     is_open: bool,
     /// Shared keyboard-navigation controller from `menu_list`.
     menu_state: Option<Arc<Mutex<MenuState>>>,
+    /// Live-region queue drained on render to announce keyboard navigation.
+    live: A11yLiveQueue,
 }
 
 impl ContextMenu {
@@ -115,7 +118,15 @@ impl ContextMenu {
             pos_y: 0.0,
             is_open: true,
             menu_state: None,
+            live: A11yLiveQueue::default(),
         }
+    }
+
+    /// Attach a shared live-region queue so keyboard navigation announcements
+    /// can be observed/flushed by the host's accessibility bridge.
+    pub fn live_queue(mut self, queue: A11yLiveQueue) -> Self {
+        self.live = queue;
+        self
     }
 
     /// Attach a [`MenuState`] keyboard-navigation controller.
@@ -210,6 +221,7 @@ impl View for ContextMenu {
         if !self.is_open || self.items.is_empty() {
             return;
         }
+        self.live.flush(renderer);
 
         let menu_w = self.max_item_width(renderer).max(160.0);
         let menu_h = self.total_height();
@@ -317,6 +329,7 @@ impl View for ContextMenu {
 
         // Keyboard navigation driven by the shared MenuState controller.
         if let Some(state) = self.menu_state.clone() {
+            let live = self.live.clone();
             let actions: Vec<(String, bool, Option<Arc<dyn Fn() + Send + Sync>>)> = self
                 .items
                 .iter()
@@ -344,8 +357,16 @@ impl View for ContextMenu {
                                 if let Some(cb) = idx.and_then(|i| actions.get(i)).and_then(|(_, _, cb)| cb.as_ref()) {
                                     cb();
                                 }
+                                live.announce(format!("Activated {id}"));
                             }
-                            Some(MenuAction::Dismiss) | None => {}
+                            Some(MenuAction::Dismiss) => {
+                                live.announce("Menu dismissed");
+                            }
+                            None => {
+                                if let Some(selected) = state.lock().ok().and_then(|s| s.selected_id().map(str::to_string)) {
+                                    live.announce(format!("Selected {selected}"));
+                                }
+                            }
                         }
                     }
                 }),

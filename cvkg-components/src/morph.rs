@@ -68,7 +68,7 @@ impl<V: View> View for Morphed<V> {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        if self.morph_id == 0 {
+        if self.morph_id == 0 || cvkg_core::is_reduced_motion() {
             self.content.render(renderer, rect);
             return;
         }

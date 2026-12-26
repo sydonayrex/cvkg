@@ -21,8 +21,7 @@
 //! ```
 
 use cvkg_core::State;
-use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 /// A handle that extracts the current generation (version) from an input
 /// `State<T>`. Construct one with `InputRef::from_state`.
@@ -98,7 +97,7 @@ impl std::fmt::Debug for InputRef {
 ///   referenced by `inputs`. Reading untracked state makes change
 ///   detection unreliable.
 /// - `get()` and `refresh()` are safe to call from the main render thread.
-///   They use `RefCell` for interior mutability and are **not** `Sync`.
+///   They use `RwLock` for interior mutability and are `Send + Sync`.
 ///
 /// # Example
 /// ```no_run
@@ -126,9 +125,9 @@ pub struct ComputedSignal<T: Clone + Send + Sync + 'static> {
     /// The cached derived value, wrapped in a State.
     cache: State<T>,
     /// Generation (version) numbers captured at the last recomputation.
-    /// Interior mutability via RefCell so `get()` (which takes `&self`)
-    /// can update the snapshot when it recomputes.
-    last_generations: RefCell<Vec<u64>>,
+    /// Interior mutability via RwLock so `get()` (which takes `&self`)
+    /// can update the snapshot when it recomputes, while remaining `Sync`.
+    last_generations: RwLock<Vec<u64>>,
     /// Input references providing generation checks.
     inputs: Vec<InputRef>,
     /// The computation closure. Called when any input generation differs
@@ -151,7 +150,7 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
         let last_generations: Vec<u64> = inputs.iter().map(InputRef::current_generation).collect();
         Self {
             cache,
-            last_generations: RefCell::new(last_generations),
+            last_generations: RwLock::new(last_generations),
             inputs,
             compute,
         }
@@ -223,7 +222,7 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
 
     /// Return the captured generation snapshot (diagnostic).
     pub fn generations(&self) -> Vec<u64> {
-        self.last_generations.borrow().clone()
+        self.last_generations.read().map(|g| g.clone()).unwrap_or_default()
     }
 
     // -- internal helpers ------------------------------------------------
@@ -231,7 +230,7 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
     /// Return `true` if any input generation has changed since the last
     /// snapshot.
     fn is_stale(&self) -> bool {
-        let last = self.last_generations.borrow();
+        let last = self.last_generations.read().unwrap_or_else(|e| e.into_inner());
         self.inputs
             .iter()
             .enumerate()
@@ -243,7 +242,7 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
 
     /// Snapshot the current generations of all inputs.
     fn snapshot_generations(&self) {
-        let mut last = self.last_generations.borrow_mut();
+        let mut last = self.last_generations.write().unwrap_or_else(|e| e.into_inner());
         last.clear();
         last.extend(self.inputs.iter().map(InputRef::current_generation));
     }

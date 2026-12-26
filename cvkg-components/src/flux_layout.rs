@@ -43,10 +43,15 @@ impl FluxState {
         let mut prev = self.previous_rects.borrow_mut();
         let mut prog = self.progress.borrow_mut();
 
-        let result = if let Some(&old_rect) = prev.get(&child_idx) {
+        let result = if cvkg_core::is_reduced_motion() {
+            new_rect
+        } else if let Some(&old_rect) = prev.get(&child_idx) {
             if (old_rect.x - new_rect.x).abs() > 0.5 || (old_rect.y - new_rect.y).abs() > 0.5 {
-                // Child moved - interpolate
-                *prog = 0.0;
+                // Child moved: start the clock once, then interpolate with the
+                // progress advanced by `tick()` on subsequent frames.
+                if *prog >= 1.0 {
+                    *prog = 0.0;
+                }
                 lerp_rect(&old_rect, &new_rect, *prog)
             } else {
                 // No movement
@@ -57,7 +62,12 @@ impl FluxState {
             new_rect
         };
 
-        prev.insert(child_idx, new_rect);
+        // Keep the original `old_rect` as the interpolation origin until the
+        // animation settles; otherwise the next frame would see old == new and
+        // snap immediately instead of sliding.
+        if *prog >= 1.0 {
+            prev.insert(child_idx, new_rect);
+        }
         result
     }
 

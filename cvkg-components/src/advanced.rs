@@ -1,3 +1,4 @@
+use crate::computed_signal::ComputedSignal;
 use crate::theme;
 use crate::{RADIUS_LG, RADIUS_MD};
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
@@ -681,6 +682,7 @@ pub struct GullinStat<V> {
     delta: Option<(String, bool)>,
     sparkline: Vec<f32>,
     palette: Option<StatPalette>,
+    computed: Option<Arc<ComputedSignal<String>>>,
     content: Option<V>,
 }
 
@@ -692,6 +694,7 @@ impl<V> Default for GullinStat<V> {
             delta: None,
             sparkline: Vec::new(),
             palette: None,
+            computed: None,
             content: None,
         }
     }
@@ -723,6 +726,15 @@ impl<V> GullinStat<V> {
         self.palette = Some(palette);
         self
     }
+    /// Bind the displayed value to a derived [`ComputedSignal`].
+    ///
+    /// Each render pulls `signal.get()`, which lazily recomputes only when an
+    /// input `State` generation changed. This adopts reactive derived state in
+    /// a real IDE/KPI surface.
+    pub fn computed(mut self, signal: Arc<ComputedSignal<String>>) -> Self {
+        self.computed = Some(signal);
+        self
+    }
     /// Optional child content rendered below the stat row.
     pub fn content(mut self, content: V) -> Self {
         self.content = Some(content);
@@ -743,7 +755,12 @@ impl<V: View> View for GullinStat<V> {
 
         let pad = 14.0;
         renderer.draw_text_raw(&self.label, rect.x + pad, rect.y + 12.0, 12.0, p.label);
-        renderer.draw_text_raw(&self.value, rect.x + pad, rect.y + 34.0, 28.0, p.value);
+        let value = self
+            .computed
+            .as_ref()
+            .map(|signal| signal.get())
+            .unwrap_or_else(|| self.value.clone());
+        renderer.draw_text_raw(&value, rect.x + pad, rect.y + 34.0, 28.0, p.value);
 
         if let Some((text, positive)) = &self.delta {
             let glyph = if *positive { "▲" } else { "▼" };

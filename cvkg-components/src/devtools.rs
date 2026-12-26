@@ -240,6 +240,12 @@ pub struct ConstraintOverlay {
     pub constraint_color: [f32; 4],
     /// Color for padding areas (RGBA)
     pub padding_color: [f32; 4],
+    /// Color for margin bands (RGBA)
+    pub margin_color: [f32; 4],
+    /// Width of the outer margin band in pixels.
+    pub margin: f32,
+    /// Width of the inner padding band in pixels.
+    pub padding: f32,
     /// Show margin visualization
     pub show_margins: bool,
     /// Show padding visualization
@@ -250,8 +256,11 @@ impl Default for ConstraintOverlay {
     fn default() -> Self {
         Self {
             enabled: true,
-            constraint_color: theme::accent(),   // Cyan
-            padding_color: [1.0, 0.0, 1.0, 0.3], // Magenta (semi-transparent)
+            constraint_color: theme::accent(),
+            padding_color: theme::with_alpha(theme::warning(), 0.30),
+            margin_color: theme::with_alpha(theme::info(), 0.25),
+            margin: 16.0,
+            padding: 12.0,
             show_margins: true,
             show_padding: true,
         }
@@ -269,8 +278,56 @@ impl View for ConstraintOverlay {
             return;
         }
 
+        // Margin band: outer ring between `rect` and the inset content box.
+        if self.show_margins && self.margin > 0.0 {
+            let m = self.margin.min(rect.width * 0.45).min(rect.height * 0.45);
+            let inner = Rect::new(rect.x + m, rect.y + m, rect.width - 2.0 * m, rect.height - 2.0 * m);
+            renderer.fill_rect(Rect::new(rect.x, rect.y, rect.width, m), self.margin_color);
+            renderer.fill_rect(
+                Rect::new(rect.x, inner.y + inner.height, rect.width, m),
+                self.margin_color,
+            );
+            renderer.fill_rect(Rect::new(rect.x, inner.y, m, inner.height), self.margin_color);
+            renderer.fill_rect(
+                Rect::new(inner.x + inner.width, inner.y, m, inner.height),
+                self.margin_color,
+            );
+            renderer.stroke_rect(inner, self.margin_color, 1.0);
+        }
+
+        // Padding band: inner ring between the inset content box and the inner content.
+        if self.show_padding && self.padding > 0.0 {
+            let m = self.margin.min(rect.width * 0.45).min(rect.height * 0.45);
+            let middle = Rect::new(rect.x + m, rect.y + m, rect.width - 2.0 * m, rect.height - 2.0 * m);
+            let p = self.padding.min(middle.width * 0.45).min(middle.height * 0.45);
+            let content = Rect::new(
+                middle.x + p,
+                middle.y + p,
+                middle.width - 2.0 * p,
+                middle.height - 2.0 * p,
+            );
+            renderer.fill_rect(Rect::new(middle.x, middle.y, middle.width, p), self.padding_color);
+            renderer.fill_rect(
+                Rect::new(middle.x, content.y + content.height, middle.width, p),
+                self.padding_color,
+            );
+            renderer.fill_rect(Rect::new(middle.x, content.y, p, content.height), self.padding_color);
+            renderer.fill_rect(
+                Rect::new(content.x + content.width, content.y, p, content.height),
+                self.padding_color,
+            );
+            renderer.stroke_rect(content, self.padding_color, 1.0);
+        }
+
         // Draw main constraint boundary
         renderer.stroke_rect(rect, self.constraint_color, 1.0);
+        renderer.draw_text_raw(
+            &format!("M {:.0} / P {:.0}", self.margin, self.padding),
+            rect.x + 12.0,
+            rect.y + 12.0,
+            12.0,
+            theme::text(),
+        );
 
         // Draw corner markers for precise alignment
         let marker_size = 8.0;
@@ -372,6 +429,36 @@ impl ConstraintOverlay {
     /// Set the padding visualization color.
     pub fn padding_color(mut self, color: [f32; 4]) -> Self {
         self.padding_color = color;
+        self
+    }
+
+    /// Set the margin band color.
+    pub fn margin_color(mut self, color: [f32; 4]) -> Self {
+        self.margin_color = color;
+        self
+    }
+
+    /// Set the margin band width in pixels.
+    pub fn margins(mut self, margin: f32) -> Self {
+        self.margin = margin.max(0.0);
+        self
+    }
+
+    /// Set the padding band width in pixels.
+    pub fn padding(mut self, padding: f32) -> Self {
+        self.padding = padding.max(0.0);
+        self
+    }
+
+    /// Toggle margin band visualization.
+    pub fn show_margins(mut self, show: bool) -> Self {
+        self.show_margins = show;
+        self
+    }
+
+    /// Toggle padding band visualization.
+    pub fn show_padding(mut self, show: bool) -> Self {
+        self.show_padding = show;
         self
     }
 }

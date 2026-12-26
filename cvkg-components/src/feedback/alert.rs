@@ -5,8 +5,8 @@
 //! and can be embedded inline in layouts.
 
 use crate::theme;
-use cvkg_core::layout::{LayoutCache, LayoutView, Size, SizeProposal};
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
+use cvkg_core::{Never, Rect, Renderer, Size, View};
 
 /// An inline alert component.
 ///
@@ -14,7 +14,7 @@ use cvkg_core::{Never, Rect, Renderer, View};
 ///
 /// # Examples
 /// ```
-/// use cvkg_components::Alert;
+/// use cvkg_components::feedback::alert::{Alert, AlertVariant};
 /// let alert = Alert::new("Changes saved")
 ///         .description("Your changes have been saved successfully.")
 ///     .variant(AlertVariant::Success);
@@ -90,7 +90,7 @@ impl View for Alert {
             AlertVariant::Info => (theme::info(), [0.05, 0.1, 0.2, 0.8]),
             AlertVariant::Success => (theme::success(), [0.02, 0.15, 0.05, 0.8]),
             AlertVariant::Warning => (theme::warning(), [0.15, 0.1, 0.02, 0.8]),
-            AlertVariant::Error => (theme::error(), [0.15, 0.02, 0.02, 0.8]),
+            AlertVariant::Error => (theme::error_color(), [0.15, 0.02, 0.02, 0.8]),
         };
 
         let padding = 12.0;
@@ -121,13 +121,13 @@ impl View for Alert {
         // Title text
         let text_x = icon_rect.x + icon_size + padding;
         let mut text_y = rect.y + padding;
-        let (tw, th) = renderer.measure_text(&self.title, 14.0);
+        let (_, th) = renderer.measure_text(&self.title, 14.0);
         renderer.draw_text_raw(&self.title, text_x, text_y, 14.0, theme::text());
 
         // Description text
         if !self.description.is_empty() {
             text_y += th + 4.0;
-            let (dw, _dh) = renderer.measure_text(&self.description, 12.0);
+            let _ = renderer.measure_text(&self.description, 12.0);
             renderer.draw_text_raw(&self.description, text_x, text_y, 12.0, theme::text_dim());
         }
 
