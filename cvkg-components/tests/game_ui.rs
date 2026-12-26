@@ -6,8 +6,8 @@ mod ide_visual;
 
 use cvkg_components::{ColorblindMode, GameInputMode, GamePalette, theme};
 use ide_visual::{
-    assert_legible, assert_region_not_background, ide_background_rgba, render_frame,
-    save_review_png,
+    assert_legible, assert_region_contrast, assert_region_not_background, ide_background_rgba,
+    render_frame, save_review_png,
 };
 
 /// G1.1: the game palette resolves every role from `crate::theme::*` and each
@@ -1070,6 +1070,9 @@ fn wave_g3_prompts_render_legibly() {
         ide_background_rgba(),
         1000,
     );
+    assert_region_contrast(&png, Rect::new(328.0, 12.0, 180.0, 52.0), 4.5, 0.04);
+    assert_region_contrast(&png, Rect::new(520.0, 12.0, 188.0, 52.0), 4.5, 0.04);
+    assert_region_contrast(&png, Rect::new(434.0, 128.0, 224.0, 224.0), 4.5, 0.04);
     save_review_png("game_prompts", &png);
 }
 

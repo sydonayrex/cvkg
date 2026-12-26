@@ -66,6 +66,25 @@ fn baseline(top: f32, size: f32) -> f32 {
     hud_layout::baseline(top, size)
 }
 
+/// Vertically center uppercase HUD glyph ink on `anchor_y`.
+///
+/// `hud_layout::center_y` centers the full em box, whose descender half is
+/// empty for uppercase labels and digits, leaving the ink slightly high. The
+/// correction is derived from the `hud_layout` grid constants so every centered
+/// rail shares one optical center without magic pixel offsets.
+fn optical_center_y(anchor_y: f32, size: f32) -> f32 {
+    let cap_deficit = size * hud_layout::GAP / (hud_layout::HEADER_H + hud_layout::PAD);
+    hud_layout::center_y(
+        Rect {
+            x: 0.0,
+            y: anchor_y - size * 0.5 + cap_deficit,
+            width: 1.0,
+            height: size,
+        },
+        size,
+    )
+}
+
 /// Draw the four chamfered corner brackets of a HUD frame.
 fn chamfer_frame(renderer: &mut dyn Renderer, rect: Rect, color: [f32; 4], cut: f32, w: f32) {
     let (x0, y0) = (rect.x, rect.y);
@@ -703,10 +722,10 @@ impl View for DiegeticTag {
         );
         chamfer_frame(renderer, frame, accent, 8.0, 1.5);
 
-        // World-space anchor diamond and a distance tick band.
-        let ax = frame.x + 14.0;
+        // One vertical center rail for the anchor diamond, label and distance.
         let ay = frame.y + frame.height * 0.5;
         let r = 5.0 * scale.clamp(0.8, 1.2);
+        let ax = frame.x + hud_layout::PAD + r;
         for (x1, y1, x2, y2) in [
             (ax, ay - r, ax + r, ay),
             (ax + r, ay, ax, ay + r),
@@ -717,32 +736,50 @@ impl View for DiegeticTag {
         }
 
         // Glyph size scales with distance but never drops below the 10px HUD floor.
+        // The label shares the diamond's `ay` rail via a box centered on `ay`.
         let size = (11.0 * scale).clamp(10.0, 18.0);
         let label = self.label.trim();
+        let label_x = ax + r + hud_layout::GAP;
         renderer.draw_text_raw(
             label,
-            frame.x + 26.0,
-            baseline(frame.y + 7.0, size),
+            label_x,
+            optical_center_y(ay, size),
             size,
             p.text,
         );
+
+        // Distance readout shares the PAD right rail with the frame and arc ticks,
+        // and the `ay` center rail with the diamond and label.
         let dist = format!("{:.0}m", self.distance);
-        let dx = hud_layout::right_x(renderer, frame, &dist, hud_layout::MIN_GLYPH, 8.0);
+        let dist_box = Rect {
+            x: frame.x,
+            y: ay - hud_layout::MIN_GLYPH * 0.5,
+            width: frame.width,
+            height: hud_layout::MIN_GLYPH,
+        };
+        let dx = hud_layout::right_x(
+            renderer,
+            dist_box,
+            &dist,
+            hud_layout::MIN_GLYPH,
+            hud_layout::PAD,
+        );
         renderer.draw_text_raw(
             &dist,
             dx,
-            baseline(frame.y + frame.height - 17.0, hud_layout::MIN_GLYPH),
+            optical_center_y(ay, hud_layout::MIN_GLYPH),
             hud_layout::MIN_GLYPH,
             accent,
         );
 
         match self.style {
             HudVisualStyle::Diegetic | HudVisualStyle::Runic => {
+                // Arc band anchored to the PAD inset rails, clear of the distance rail.
                 draw_arc_ticks(
                     renderer,
-                    frame.x + frame.width - 12.0,
-                    frame.y + 12.0,
-                    7.0,
+                    frame.x + frame.width - hud_layout::PAD - hud_layout::GAP,
+                    frame.y + hud_layout::PAD + hud_layout::GAP,
+                    hud_layout::GAP * 0.5,
                     scale / 1.8,
                     theme::with_alpha(p.prompt, 0.8),
                     1.2,
@@ -751,12 +788,13 @@ impl View for DiegeticTag {
             }
             _ => {
                 for i in 0..3 {
-                    let x = frame.x + frame.width - 40.0 + i as f32 * 10.0;
+                    let x = frame.x + frame.width - hud_layout::PAD
+                        - (3 - i) as f32 * hud_layout::GAP * 2.0;
                     renderer.draw_line(
                         x,
-                        frame.y + frame.height - 8.0,
-                        x + 5.0,
-                        frame.y + frame.height - 14.0,
+                        frame.y + frame.height - hud_layout::PAD,
+                        x + hud_layout::GAP,
+                        frame.y + frame.height - hud_layout::PAD - hud_layout::GAP,
                         theme::with_alpha(p.border, 0.8),
                         1.2,
                     );
@@ -1070,55 +1108,60 @@ impl View for GameRadialWheel {
                 );
             }
 
-            // Glyph plate plus sector label at 12px for legibility.
-            let gx = cx + mid.cos() * (ir + 18.0);
-            let gy = cy + mid.sin() * (ir + 18.0);
+            // One radial rail per sector: glyph plate and label share `mid`.
+            // Radii are explicit fractions of the annulus span, and both boxes
+            // are centered exactly on their ray point via `hud_layout` helpers.
+            let span = or - ir;
+            let glyph_r = ir + span * 0.32;
+            let label_r = ir + span * 0.72;
+            let gx = cx + mid.cos() * glyph_r;
+            let gy = cy + mid.sin() * glyph_r;
+            let plate_size = hud_layout::HEADER_H;
             let plate = Rect {
-                x: gx - 12.0,
-                y: gy - 12.0,
-                width: 24.0,
-                height: 24.0,
+                x: gx - plate_size * 0.5,
+                y: gy - plate_size * 0.5,
+                width: plate_size,
+                height: plate_size,
             };
             renderer.fill_rounded_rect(plate, 4.0, if active { p.prompt } else { p.track });
             chamfer_frame(
                 renderer,
                 plate,
                 if active { p.focus } else { p.border },
-                4.0,
+                hud_layout::GAP * 0.5,
                 1.2,
             );
             let glyph = self.sector_glyph(i);
-            let plate_glyph = Rect {
-                x: gx - 12.0,
-                y: gy - 6.0,
-                width: 24.0,
-                height: 12.0,
-            };
-            let glyph_x = hud_layout::center_x(renderer, plate_glyph, glyph, 12.0);
+            let glyph_size = hud_layout::HEADER_H * 0.5;
+            let glyph_x = hud_layout::center_x(renderer, plate, glyph, glyph_size);
             renderer.draw_text_raw(
                 glyph,
                 glyph_x,
-                hud_layout::center_y(plate_glyph, 12.0),
-                12.0,
+                optical_center_y(gy, glyph_size),
+                glyph_size,
                 if active { p.surface } else { p.text },
             );
 
-            let lx = cx + mid.cos() * (ir + (or - ir) * 0.72);
-            let ly = cy + mid.sin() * (ir + (or - ir) * 0.72);
+            let lx = cx + mid.cos() * label_r;
+            let ly = cy + mid.sin() * label_r;
             let label = &self.items[i].label;
+            // Measured box clamped to the sector chord at `label_r`, not a fixed width.
+            let sector_arc = std::f32::consts::TAU / n as f32;
+            let chord = 2.0 * label_r * (sector_arc * 0.5).sin();
+            let label_size = hud_layout::HEADER_H * 0.5;
+            let label_w = (chord - hud_layout::PAD * 2.0).max(label_size);
             let label_box = Rect {
-                x: lx - 60.0,
-                y: ly - 6.0,
-                width: 120.0,
-                height: 12.0,
+                x: lx - label_w * 0.5,
+                y: ly - label_size * 0.5,
+                width: label_w,
+                height: label_size,
             };
-            let label_x = hud_layout::center_x(renderer, label_box, label, 12.0)
-                .clamp(cx - or - 16.0, cx + or + 16.0);
+            let label_x = hud_layout::center_x(renderer, label_box, label, label_size);
             renderer.draw_text_raw(
                 label,
                 label_x,
-                hud_layout::center_y(label_box, 12.0),
-                12.0,
+                optical_center_y(ly, label_size),
+                label_size,
                 p.text,
             );
         }
@@ -1146,33 +1189,34 @@ impl View for GameRadialWheel {
         let ratio = self.spring_hold_ratio(renderer);
         draw_arc_ticks(renderer, cx, cy, ir - 4.0, ratio, p.focus, 3.0, 28);
         let pct = format!("{:.0}%", ratio * 100.0);
+        let pct_size = hud_layout::HEADER_H * 0.5;
         let pct_box = Rect {
-            x: cx - ir,
-            y: cy - 7.0,
-            width: ir * 2.0,
-            height: 12.0,
+            x: hub.x,
+            y: cy - pct_size * 0.5,
+            width: hub.width,
+            height: pct_size,
         };
-        let pct_x = hud_layout::center_x(renderer, pct_box, &pct, 12.0);
+        let pct_x = hud_layout::center_x(renderer, pct_box, &pct, pct_size);
         renderer.draw_text_raw(
             &pct,
             pct_x,
-            hud_layout::center_y(pct_box, 12.0),
-            12.0,
+            optical_center_y(cy, pct_size),
+            pct_size,
             p.text,
         );
-        // Dismiss hint sits in a dedicated footer band, clear of all sector labels.
+        // Dismiss hint sits in a dedicated footer band, centered on `cx`.
         let back = format!("{} BACK", p.input_mode.back_glyph());
         let footer = Rect {
             x: cx - or,
-            y: cy + or + 8.0,
+            y: cy + or + hud_layout::GAP + hud_layout::PAD,
             width: or * 2.0,
-            height: hud_layout::MIN_GLYPH + 6.0,
+            height: hud_layout::HEADER_H,
         };
         renderer.draw_line(
             footer.x,
-            footer.y - 4.0,
+            footer.y - hud_layout::GAP,
             footer.x + footer.width,
-            footer.y - 4.0,
+            footer.y - hud_layout::GAP,
             theme::with_alpha(p.border, 0.6),
             1.0,
         );
@@ -1180,7 +1224,10 @@ impl View for GameRadialWheel {
         renderer.draw_text_raw(
             &back,
             back_x,
-            hud_layout::center_y(footer, hud_layout::MIN_GLYPH),
+            optical_center_y(
+                footer.y + footer.height * 0.5,
+                hud_layout::MIN_GLYPH,
+            ),
             hud_layout::MIN_GLYPH,
             p.text_muted,
         );
