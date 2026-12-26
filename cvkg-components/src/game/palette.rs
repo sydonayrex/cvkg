@@ -52,6 +52,28 @@ pub enum InventoryLayout {
     StashContainer,
 }
 
+/// Layout archetype for game journals and quest overview screens.
+///
+/// Maps the six reference designs: branching mission tree, fantasy chronicle
+/// tome, cyberpunk dossier, scavenged field journal, detective evidence board,
+/// and military deployment briefing. All derive from [`GamePalette`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum JournalLayout {
+    /// Branching objective tree with primary/optional/reward cards.
+    #[default]
+    MissionTree,
+    /// Open tome with chapter prose on the left and quest checklist on the right.
+    ChronicleTome,
+    /// High-tech dossier with target portrait, data stream and threat level.
+    Dossier,
+    /// Scavenged field journal with taped photograph and diary log.
+    FieldJournal,
+    /// Case board with suspect photos, red thread connections and active leads.
+    EvidenceBoard,
+    /// Operational briefing with phased timeline, objectives and squad status.
+    DeploymentBriefing,
+}
+
 /// Input device whose activation/face-button glyphs are shown in HUD prompts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameInputMode {
