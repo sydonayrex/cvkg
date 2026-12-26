@@ -14,7 +14,6 @@ use cvkg_core::{Rect, Renderer, Transform3D};
 use glam::{Quat, Vec3};
 
 /// Slightly larger glyph size for the Cyberpunk IDE (~10.2px crisp cap height).
-const CYBER_LABEL: f32 = 17.0;
 const CYBER_SMALL: f32 = 15.5;
 
 impl ThemedChrome {
@@ -65,20 +64,45 @@ impl ThemedChrome {
     /// Soft volumetric cyan glow along the top chassis edge, matching the
     /// reference's luminous glass header without hard 1px pink outlines.
     pub(super) fn cyber_top_glow_2d(&self, r: &mut dyn Renderer, frame: Rect) {
-        let c = &self.chrome_accent();
+        let c = self.chrome_accent();
         let p = &self.palette.primary;
-        for i in 0..6 {
-            let inset = 4.0 + i as f32 * 6.0;
-            let alpha = 0.05 + (5 - i) as f32 * 0.018;
-            r.fill_rect(
+        // Wide, soft low-alpha caustic halo sweeping down from the top chassis
+        // edge: overlapping ellipses give smooth volumetric falloff instead of
+        // hard-edged horizontal scan stripes.
+        for i in 0..7 {
+            let inset = 6.0 + i as f32 * 14.0;
+            let alpha = 0.012 + (6 - i) as f32 * 0.004;
+            r.fill_ellipse(
                 Rect::new(
                     frame.x + inset,
-                    frame.y + inset * 0.35,
+                    frame.y - 16.0 + i as f32 * 4.0,
                     frame.width - inset * 2.0,
-                    2.0 + i as f32 * 0.6,
+                    44.0 + i as f32 * 7.0,
                 ),
                 [c[0], c[1], c[2], alpha],
             );
+        }
+        // Soft elliptical top sweep and corner glass bloom (volumetric falloff).
+        r.fill_ellipse(
+            Rect::new(frame.x - 30.0, frame.y - 26.0, frame.width + 60.0, 62.0),
+            [c[0], c[1], c[2], 0.030],
+        );
+        r.fill_ellipse(
+            Rect::new(frame.x + frame.width * 0.16, frame.y - 18.0, frame.width * 0.68, 40.0),
+            [c[0], c[1], c[2], 0.035],
+        );
+        for (cx, cy) in [
+            (frame.x + 6.0, frame.y + 6.0),
+            (frame.x + frame.width - 6.0, frame.y + 6.0),
+            (frame.x + 6.0, frame.y + frame.height - 6.0),
+            (frame.x + frame.width - 6.0, frame.y + frame.height - 6.0),
+        ] {
+            for (rad, alpha) in [(34.0_f32, 0.018_f32), (22.0, 0.026), (12.0, 0.040)] {
+                r.fill_ellipse(
+                    Rect::new(cx - rad, cy - rad, rad * 2.0, rad * 2.0),
+                    [c[0], c[1], c[2], alpha],
+                );
+            }
         }
         r.fill_rect(
             Rect::new(frame.x + 12.0, frame.y + 2.0, frame.width - 24.0, 1.5),
@@ -316,17 +340,70 @@ impl ThemedChrome {
         let dim = self.text_dim();
         let p = &self.palette.primary;
 
-        // Activity rail glyphs on calm dark backing.
+        // Activity rail: five evenly spaced, measured icon cells with centered
+        // vector glyphs (font-independent) instead of stray floating characters.
         r.fill_rect(rail, self.bg());
-        for (i, glyph) in ["=", "O", "/", "<", ">"].iter().enumerate() {
-            let y = body.y + 36.0 + i as f32 * 30.0;
-            self.cyber_label(
-                r,
-                glyph,
-                Rect::new(rail.x + 4.0, y, rail.width - 8.0, 20.0),
-                if i == 0 { c } else { dim },
-                CYBER_LABEL,
-            );
+        let cell_h = 34.0;
+        let cell_y = ThemedChrome::measured_bands(body.y + 32.0, 26.0, cell_h, 5);
+        let rail_cx = rail.x + rail.width * 0.5;
+        for (i, y) in cell_y.iter().enumerate() {
+            let cell = Rect::new(rail.x + 2.0, *y, rail.width - 4.0, 26.0);
+            let col = if i == 0 { c } else { dim };
+            if i == 0 {
+                r.fill_rect(cell, [c[0], c[1], c[2], 0.14]);
+                r.fill_rect(Rect::new(cell.x, cell.y, 2.0, cell.height), [c[0], c[1], c[2], 0.95]);
+            }
+            let cy = cell.y + cell.height * 0.5;
+            match i {
+                // Files / menu: three horizontal rules.
+                0 => {
+                    for dy in [-5.0, 0.0, 5.0] {
+                        r.draw_line(rail_cx - 6.0, cy + dy, rail_cx + 6.0, cy + dy, col, 1.5);
+                    }
+                }
+                // Search: lens + handle.
+                1 => {
+                    r.stroke_ellipse(
+                        Rect::new(rail_cx - 5.5, cy - 5.5, 11.0, 11.0),
+                        col,
+                        1.4,
+                    );
+                    r.draw_line(rail_cx + 3.5, cy + 3.5, rail_cx + 7.0, cy + 7.0, col, 1.4);
+                }
+                // Branch: three nodes with connectors.
+                2 => {
+                    r.draw_line(rail_cx, cy - 5.0, rail_cx, cy + 5.0, col, 1.2);
+                    r.draw_line(rail_cx, cy - 2.0, rail_cx + 5.0, cy - 5.0, col, 1.2);
+                    for (dx, dy) in [(0.0, -6.0), (0.0, 6.0), (6.0, -6.0)] {
+                        r.fill_ellipse(
+                            Rect::new(rail_cx + dx - 1.8, cy + dy - 1.8, 3.6, 3.6),
+                            col,
+                        );
+                    }
+                }
+                // Split panes: 2x2 grid.
+                3 => {
+                    for (dx, dy) in [(-6.0, -5.0), (1.0, -5.0), (-6.0, 2.0), (1.0, 2.0)] {
+                        r.stroke_rect(
+                            Rect::new(rail_cx + dx, cy + dy, 5.0, 5.0),
+                            col,
+                            1.2,
+                        );
+                    }
+                }
+                // Settings: nested gear rings.
+                _ => {
+                    r.stroke_ellipse(
+                        Rect::new(rail_cx - 6.0, cy - 6.0, 12.0, 12.0),
+                        col,
+                        1.3,
+                    );
+                    r.fill_ellipse(
+                        Rect::new(rail_cx - 2.0, cy - 2.0, 4.0, 4.0),
+                        col,
+                    );
+                }
+            }
         }
 
         // Tab row above the three columns.
@@ -393,9 +470,9 @@ impl ThemedChrome {
             CYBER_SMALL,
         );
         for (i, (name, state)) in [
-            ("ARCHITECT_AI", "IDLE"),
+            ("ARCH_AI", "IDLE"),
             ("CODER_BOT", "PATCH"),
-            ("SHADER_VERIFY", "RUN"),
+            ("VERIFIER", "RUN"),
         ]
         .iter()
         .enumerate()
@@ -403,13 +480,30 @@ impl ThemedChrome {
             let y = agents_y + 24.0 + i as f32 * 16.0;
             let row = Rect::new(ex + 4.0, y, ew_in - 8.0, 15.0);
             self.cyber_row_backing(r, row, false);
-            self.cyber_label(r, name, Rect::new(row.x + 6.0, row.y, 92.0, 15.0), self.text(), CYBER_SMALL);
+            // Right-align the state inside a measured cell, then shrink the
+            // name to fit the remaining width with a 6px gutter.
+            let state_cell = Rect::new(row.x + row.width - 52.0, row.y, 48.0, row.height);
+            let state_size = 12.5;
+            let sx = super::hud_layout::right_x(r, state_cell, state, state_size, 4.0);
+            r.draw_text_raw(
+                state,
+                sx,
+                super::hud_layout::center_y(state_cell, state_size),
+                state_size,
+                if i == 1 { [p.r, p.g, p.b, 1.0] } else { dim },
+            );
+            let name_size = 12.5;
+            let max_name = state_cell.x - (row.x + 6.0) - 6.0;
+            let mut display = *name;
+            while r.measure_text(display, name_size).0 > max_name && display.len() > 3 {
+                display = &display[..display.len() - 1];
+            }
             self.cyber_label(
                 r,
-                state,
-                Rect::new(row.x + row.width - 38.0, row.y, 34.0, 15.0),
-                if i == 1 { [p.r, p.g, p.b, 1.0] } else { dim },
-                CYBER_SMALL,
+                display,
+                Rect::new(row.x + 6.0, row.y, max_name, row.height),
+                self.text(),
+                name_size,
             );
         }
 

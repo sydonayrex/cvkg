@@ -510,22 +510,22 @@ impl ThemedChrome {
             renderer.stroke_rect(search, self.chrome_accent(), 1.0);
             self.label_in(
                 renderer,
-                "Search Netrunner modules...",
+                "Search Netrunner modules",
                 search.x + 10.0,
                 search.y,
                 search.height,
-                14.0,
+                13.0,
                 self.text_dim(),
             );
             let status = Rect::new(search.x + search.width + 12.0, body.y + 5.0, 185.0, 22.0);
             renderer.fill_rect(status, self.bg());
-            self.label_in(
-                renderer,
-                "SESSION: NETRUNNER_01  |  SECURE",
-                status.x + 6.0,
-                status.y,
-                status.height,
-                13.0,
+            let status_text = "NETRUNNER_01 | SECURE";
+            let sx = hud_layout::center_x(renderer, status, status_text, 12.5);
+            renderer.draw_text_raw(
+                status_text,
+                sx,
+                hud_layout::center_y(status, 12.5),
+                12.5,
                 self.chrome_accent(),
             );
         }
@@ -657,11 +657,12 @@ impl ThemedChrome {
             ThemeFlair::ModernTactical => self.render_tactical_3d(renderer, body),
         }
 
-        // Pass 2: opaque text backings, labels, ornaments, and frame chrome.
-        self.frame_overlay_2d(renderer, frame);
+        // Pass 2: soft volumetric glow first, then opaque text backings, labels,
+        // ornaments, and frame chrome so chrome text keeps full contrast.
         if self.preset.flair == ThemeFlair::Cyberpunk {
             self.cyber_top_glow_2d(renderer, frame);
         }
+        self.frame_overlay_2d(renderer, frame);
 
         match self.preset.flair {
             ThemeFlair::Cyberpunk => self.render_cyberpunk_2d(renderer, body),
