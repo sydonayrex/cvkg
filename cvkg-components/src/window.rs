@@ -1,6 +1,19 @@
 use crate::clipped_corner::ClippedCornerNode;
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{Event, Never, Rect, Renderer, View};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
+
+/// Persistent drag / resize gesture state for `YggdrasilWindow`.
+#[derive(Clone, Copy, Debug, Default)]
+struct WindowDrag {
+    dragging: bool,
+    resizing: bool,
+    last_x: f32,
+    last_y: f32,
+}
 
 /// YggdrasilWindow - A tactical, draggable, resizable window container.
 /// Named after the World Tree, the central pillar of the Norse cosmos.
@@ -10,21 +23,69 @@ pub struct YggdrasilWindow<V: View> {
     pub content: V,
     pub is_minimized: bool,
     pub border_color: [f32; 4],
+    /// Callback fired when the minimize/restore control is activated.
+    pub on_minimize_toggle: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Callback fired with the new `(x, y)` offset after a titlebar drag.
+    pub on_move: Option<Arc<dyn Fn(f32, f32) + Send + Sync>>,
+    /// Callback fired with the new `(width, height)` after a resize.
+    pub on_resize: Option<Arc<dyn Fn(f32, f32) + Send + Sync>>,
+    drag: Arc<Mutex<WindowDrag>>,
+    id: u64,
 }
 
 impl<V: View> YggdrasilWindow<V> {
     pub fn new(title: impl Into<String>, content: V) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         Self {
             title: title.into(),
             content,
             is_minimized: false,
-            border_color: [1.0, 0.84, 0.0, 0.9], // Viking Gold
+            border_color: theme::accent(),
+            on_minimize_toggle: None,
+            on_move: None,
+            on_resize: None,
+            drag: Arc::new(Mutex::new(WindowDrag::default())),
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
         }
     }
 
     pub fn minimized(mut self, minimized: bool) -> Self {
         self.is_minimized = minimized;
         self
+    }
+
+    /// Set the minimize/restore callback.
+    pub fn on_minimize_toggle(mut self, cb: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_minimize_toggle = Some(Arc::new(cb));
+        self
+    }
+
+    /// Set the move callback receiving `(x, y)` offset delta.
+    pub fn on_move(mut self, cb: impl Fn(f32, f32) + Send + Sync + 'static) -> Self {
+        self.on_move = Some(Arc::new(cb));
+        self
+    }
+
+    /// Set the resize callback receiving `(width, height)`.
+    pub fn on_resize(mut self, cb: impl Fn(f32, f32) + Send + Sync + 'static) -> Self {
+        self.on_resize = Some(Arc::new(cb));
+        self
+    }
+
+    /// Current `(x, y)` offset accumulated from titlebar drags.
+    pub fn drag_offset(&self) -> (f32, f32) {
+        cvkg_core::load_system_state()
+            .get_component_state::<(f32, f32)>(self.id)
+            .and_then(|a| a.read().ok().map(|g| *g))
+            .unwrap_or((0.0, 0.0))
+    }
+
+    /// Current `(width, height)` including resize drags (0 = use layout rect).
+    pub fn drag_size(&self) -> (f32, f32) {
+        cvkg_core::load_system_state()
+            .get_component_state::<(f32, f32)>(self.id ^ 0x1357)
+            .and_then(|a| a.read().ok().map(|g| *g))
+            .unwrap_or((0.0, 0.0))
     }
 }
 
@@ -36,6 +97,135 @@ impl<V: View> View for YggdrasilWindow<V> {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let header_height = 28.0;
+        let minimize_rect = Rect {
+            x: rect.x + rect.width - 24.0,
+            y: rect.y + 4.0,
+            width: 18.0,
+            height: 18.0,
+        };
+        let resize_rect = Rect {
+            x: rect.x + rect.width - 14.0,
+            y: rect.y + rect.height - 14.0,
+            width: 14.0,
+            height: 14.0,
+        };
+        renderer.register_a11y("window", &self.title);
+        if let Some(cb) = &self.on_minimize_toggle {
+            let cb = cb.clone();
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event: Event| {
+                    if matches!(event, Event::PointerClick { x, y, .. }
+                        if x >= minimize_rect.x && x <= minimize_rect.x + minimize_rect.width
+                            && y >= minimize_rect.y && y <= minimize_rect.y + minimize_rect.height)
+                    {
+                        (cb)();
+                    }
+                }),
+            );
+        }
+        let drag = self.drag.clone();
+        let title_rect = Rect {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width - 30.0,
+            height: header_height,
+        };
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |event: Event| {
+                if let Event::PointerDown { x, y, .. } = event {
+                    if let Ok(mut d) = drag.lock() {
+                        d.last_x = x;
+                        d.last_y = y;
+                        d.dragging = x >= title_rect.x
+                            && x <= title_rect.x + title_rect.width
+                            && y >= title_rect.y
+                            && y <= title_rect.y + title_rect.height;
+                        d.resizing = x >= resize_rect.x && y >= resize_rect.y;
+                    }
+                }
+            }),
+        );
+        let drag = self.drag.clone();
+        let state_id = self.id;
+        renderer.register_handler(
+            "pointermove",
+            Arc::new(move |event: Event| {
+                if let Event::PointerMove { x, y, .. } = event {
+                    let d = match drag.lock() {
+                        Ok(d) => *d,
+                        Err(_) => return,
+                    };
+                    let dx = x - d.last_x;
+                    let dy = y - d.last_y;
+                    if let Ok(mut guard) = drag.lock() {
+                        guard.last_x = x;
+                        guard.last_y = y;
+                    }
+                    if d.dragging {
+                        cvkg_core::update_system_state(move |s| {
+                            let mut next = s.clone();
+                            let cur = next
+                                .get_component_state::<(f32, f32)>(state_id)
+                                .and_then(|a| a.read().ok().map(|g| *g))
+                                .unwrap_or((0.0, 0.0));
+                            next.set_component_state(state_id, (cur.0 + dx, cur.1 + dy));
+                            next
+                        });
+                    } else if d.resizing {
+                        cvkg_core::update_system_state(move |s| {
+                            let mut next = s.clone();
+                            let cur = next
+                                .get_component_state::<(f32, f32)>(state_id ^ 0x1357)
+                                .and_then(|a| a.read().ok().map(|g| *g))
+                                .unwrap_or((rect.width, rect.height));
+                            next.set_component_state(
+                                state_id ^ 0x1357,
+                                ((cur.0 + dx).max(180.0), (cur.1 + dy).max(120.0)),
+                            );
+                            next
+                        });
+                    }
+                }
+            }),
+        );
+        let drag = self.drag.clone();
+        let move_cb = self.on_move.clone();
+        let resize_cb = self.on_resize.clone();
+        let state_id = self.id;
+        renderer.register_handler(
+            "pointerup",
+            Arc::new(move |_| {
+                let d = match drag.lock() {
+                    Ok(mut d) => {
+                        let prev = *d;
+                        d.dragging = false;
+                        d.resizing = false;
+                        prev
+                    }
+                    Err(_) => return,
+                };
+                let s = cvkg_core::load_system_state();
+                if d.dragging {
+                    if let (Some(cb), Some(pos)) = (
+                        &move_cb,
+                        s.get_component_state::<(f32, f32)>(state_id)
+                            .and_then(|a| a.read().ok().map(|g| *g)),
+                    ) {
+                        (cb)(pos.0, pos.1);
+                    }
+                } else if d.resizing {
+                    if let (Some(cb), Some(size)) = (
+                        &resize_cb,
+                        s.get_component_state::<(f32, f32)>(state_id ^ 0x1357)
+                            .and_then(|a| a.read().ok().map(|g| *g)),
+                    ) {
+                        (cb)(size.0, size.1);
+                    }
+                }
+            }),
+        );
 
         // 1. Background (Bifrost Frost)
         if crate::theme::glassmorphism_enabled() {
@@ -67,9 +257,19 @@ impl<V: View> View for YggdrasilWindow<V> {
         renderer.draw_text_raw(
             &self.title,
             rect.x + 12.0,
-            rect.y + 18.0,
+            rect.y + 6.0,
             12.0,
             theme::text(),
+        );
+        renderer.fill_rounded_rect(minimize_rect, 4.0, theme::hover());
+        renderer.draw_text_raw("_", minimize_rect.x + 6.0, minimize_rect.y + 1.0, 12.0, theme::text());
+        renderer.draw_line(
+            resize_rect.x + 3.0,
+            resize_rect.y + 10.0,
+            resize_rect.x + 10.0,
+            resize_rect.y + 3.0,
+            theme::text_muted(),
+            1.5,
         );
 
         // Header Underline

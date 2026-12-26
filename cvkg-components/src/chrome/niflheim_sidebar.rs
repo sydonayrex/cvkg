@@ -2,7 +2,7 @@
 //! Named after Niflheim, the realm of ice and mist.
 
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{Event, Never, Rect, Renderer, View};
 use std::sync::Arc;
 
 /// A sidebar item in the source list.
@@ -150,7 +150,7 @@ impl NiflheimSidebar {
         }
 
         // Label
-        let text_color = [1.0, 1.0, 1.0, 1.0]; // Force white text
+        let text_color = theme::text();
         renderer.draw_text_raw(
             &item.label,
             rect.x + indent + 20.0,
@@ -158,6 +158,16 @@ impl NiflheimSidebar {
             12.0,
             text_color,
         );
+        if self.source_list_style && depth == 0 {
+            renderer.draw_line(
+                rect.x + 8.0,
+                rect.y + rect.height - 0.5,
+                rect.x + rect.width - 8.0,
+                rect.y + rect.height - 0.5,
+                theme::border(),
+                0.5,
+            );
+        }
 
         // Badge
         if let Some(count) = item.badge {
@@ -194,76 +204,96 @@ impl View for NiflheimSidebar {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.register_a11y("tree", "Sidebar");
         // Glass background
         self.render_background(renderer, rect);
 
-        // Get pointer position for hover/click detection
         let pointer = renderer.get_pointer_position();
-
-        // Render each item recursively
-        let mut y = rect.y + 4.0;
         let item_height = 28.0;
+        let mut y = rect.y + 4.0;
+        let mut rows: Vec<(Rect, String, usize)> = Vec::new();
         for item in &self.items {
-            y = self.render_item_recursive(renderer, rect, item, &mut y, item_height, 0, pointer);
+            self.layout_rows(renderer, rect, item, &mut y, item_height, 0, &mut rows);
+        }
+
+        let hovered = rows.iter().find(|(r, _, _)| {
+            pointer[0] >= r.x
+                && pointer[0] <= r.x + r.width
+                && pointer[1] >= r.y
+                && pointer[1] <= r.y + r.height
+        });
+
+        for (row_rect, id, depth) in &rows {
+            let item = find_item(&self.items, id);
+            let Some(item) = item else { continue };
+            let is_selected = self.selected_id.as_ref() == Some(id);
+            let is_hovered = hovered.is_some_and(|(_, hid, _)| hid == id);
+            self.render_row(renderer, *row_rect, item, is_selected, is_hovered, *depth);
+        }
+
+        // A single hit-tested click handler replaces per-row handlers that all
+        // fired regardless of the pointer position.
+        if let Some(cb) = &self.on_select {
+            let cb = cb.clone();
+            let hit_rows: Vec<(Rect, String)> = rows
+                .iter()
+                .map(|(r, id, _)| (*r, id.clone()))
+                .collect();
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerClick { x, y, .. } = event {
+                        for (r, id) in &hit_rows {
+                            if x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height {
+                                (cb)(id);
+                                break;
+                            }
+                        }
+                    }
+                }),
+            );
         }
     }
 }
 
 impl NiflheimSidebar {
-    fn render_item_recursive(
+    fn layout_rows(
         &self,
-        renderer: &mut dyn Renderer,
+        _renderer: &mut dyn Renderer,
         rect: Rect,
         item: &SidebarItem,
         y: &mut f32,
         item_height: f32,
         depth: usize,
-        _pointer: [f32; 2],
-    ) -> f32 {
+        rows: &mut Vec<(Rect, String, usize)>,
+    ) {
         if *y + item_height > rect.y + rect.height {
-            return *y;
+            return;
         }
-
-        let item_rect = Rect {
-            x: rect.x,
-            y: *y,
-            width: rect.width,
-            height: item_height,
-        };
-        let is_selected = self.selected_id.as_ref() == Some(&item.id);
-        self.render_row(renderer, item_rect, item, is_selected, false, depth);
-
-        // Register click handler for this item
-        let on_select = self.on_select.clone();
-        let item_id = item.id.clone();
-        renderer.register_handler(
-            "pointerclick",
-            std::sync::Arc::new(move |_| {
-                if let Some(ref cb) = on_select {
-                    cb(&item_id);
-                }
-            }),
-        );
-
+        rows.push((
+            Rect { x: rect.x, y: *y, width: rect.width, height: item_height },
+            item.id.clone(),
+            depth,
+        ));
         *y += item_height;
-
-        // Render children if expanded
-        if item.is_expanded && !item.children.is_empty() {
+        if item.is_expanded {
             for child in &item.children {
-                *y = self.render_item_recursive(
-                    renderer,
-                    rect,
-                    child,
-                    y,
-                    item_height,
-                    depth + 1,
-                    _pointer,
-                );
+                self.layout_rows(_renderer, rect, child, y, item_height, depth + 1, rows);
             }
         }
-
-        *y
     }
+}
+
+fn find_item<'a>(items: &'a [SidebarItem], id: &str) -> Option<&'a SidebarItem> {
+    for item in items {
+        if item.id == id {
+            return Some(item);
+        }
+        if let Some(found) = find_item(&item.children, id) {
+            return Some(found);
+        }
+    }
+    None
 }
 
 #[cfg(test)]

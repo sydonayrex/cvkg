@@ -1339,3 +1339,175 @@ fn wave6_raven_messenger_and_scribing_note_interact() {
     assert!(note.on_key_event("Delete", KeyModifiers::default()));
     assert!(note.strokes.lock().unwrap().is_empty());
 }
+
+// ── Task 34: IDE chrome, window, file drop, async image ──────────────────────
+
+#[test]
+fn wave6_niflheim_sidebar_hit_tests_rows_and_hover() {
+    use cvkg_components::chrome::niflheim_sidebar::{NiflheimSidebar, SidebarItem};
+
+    let selected = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let s = selected.clone();
+    let sidebar = NiflheimSidebar::new(vec![
+        SidebarItem::new("inbox", "Inbox").icon(">").badge(3),
+        SidebarItem::new("sent", "Sent").icon(">"),
+    ])
+    .on_select(move |id| s.lock().unwrap().push(id.to_string()));
+    let mut r = MockRenderer::new();
+    View::render(&sidebar, &mut r, Rect::new(0.0, 0.0, 220.0, 120.0));
+    assert_eq!(r.handler_count("pointerclick"), 1);
+    r.dispatch(pointer_click(40.0, 18.0));
+    assert_eq!(*selected.lock().unwrap(), vec!["inbox".to_string()]);
+    r.dispatch(pointer_click(40.0, 46.0));
+    assert_eq!(*selected.lock().unwrap(), vec!["inbox".to_string(), "sent".to_string()]);
+
+    let png = render_frame(&sidebar, 220, 120);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("wave6_niflheim_sidebar", &png);
+}
+
+#[test]
+fn wave6_rune_inspector_detaches_resizes_and_closes() {
+    use cvkg_components::chrome::rune_inspector::{InspectorPosition, RuneInspector};
+
+    let closed = Arc::new(AtomicUsize::new(0));
+    let detached = Arc::new(AtomicUsize::new(0));
+    let c = closed.clone();
+    let d = detached.clone();
+    let inspector = RuneInspector::new("Properties")
+        .on_close(move || {
+            c.fetch_add(1, Ordering::SeqCst);
+        })
+        .on_detach_toggle(move || {
+            d.fetch_add(1, Ordering::SeqCst);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&inspector, &mut r, Rect::new(0.0, 0.0, 280.0, 400.0));
+    assert!(r.dispatch(pointer_click(267.0, 18.0)) >= 1);
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+    assert!(r.dispatch(pointer_click(236.0, 18.0)) >= 1);
+    assert_eq!(detached.load(Ordering::SeqCst), 1);
+    // Titlebar drag + bottom-right resize
+    r.dispatch(pointer_down(120.0, 18.0));
+    r.dispatch(pointer_move(140.0, 30.0));
+    r.dispatch(pointer_up(140.0, 30.0));
+    assert!(matches!(inspector.inspector_position(), InspectorPosition::Floating { x, y } if x > 100.0 && y > 100.0));
+    r.dispatch(pointer_down(274.0, 394.0));
+    r.dispatch(pointer_move(300.0, 420.0));
+    r.dispatch(pointer_up(300.0, 420.0));
+    assert!(inspector.inspector_size().0 > 280.0);
+
+    let png = render_frame(&inspector, 280, 400);
+    assert_legible(&png, 140, 3.0);
+    save_review_png("wave6_rune_inspector", &png);
+}
+
+#[test]
+fn wave6_yggdrasil_window_drags_resizes_and_minimizes() {
+    use cvkg_components::window::YggdrasilWindow;
+    use cvkg_components::primitive::Text;
+
+    let minimizes = Arc::new(AtomicUsize::new(0));
+    let m = minimizes.clone();
+    let window = YggdrasilWindow::new("Console", Text::new("Ready"))
+        .on_minimize_toggle(move || {
+            m.fetch_add(1, Ordering::SeqCst);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&window, &mut r, Rect::new(0.0, 0.0, 360.0, 220.0));
+    r.dispatch(pointer_click(346.0, 14.0));
+    assert_eq!(minimizes.load(Ordering::SeqCst), 1);
+    r.dispatch(pointer_down(120.0, 14.0));
+    r.dispatch(pointer_move(160.0, 40.0));
+    r.dispatch(pointer_up(160.0, 40.0));
+    assert!(window.drag_offset().0 > 0.0);
+    r.dispatch(pointer_down(354.0, 214.0));
+    r.dispatch(pointer_move(390.0, 250.0));
+    r.dispatch(pointer_up(390.0, 250.0));
+    assert!(window.drag_size().0 > 360.0);
+
+    let png = render_frame(&window, 360, 220);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave6_yggdrasil_window", &png);
+}
+
+#[test]
+fn wave6_drop_vault_filedrop_feeds_upload_queue() {
+    use cvkg_components::drop_vault::{DropVault, VaultFile, VaultStatus};
+
+    let path = std::env::temp_dir().join("opencode/ide-review/wave6_drop_fixture.txt");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"hello cvkg").unwrap();
+
+    let selected = Arc::new(std::sync::Mutex::new(Vec::<VaultFile>::new()));
+    let s = selected.clone();
+    let vault = DropVault::new()
+        .accepted_types(vec!["text/plain".to_string()])
+        .max_size(1024)
+        .max_files(2)
+        .on_files_selected(move |files| {
+            s.lock().unwrap().extend(files);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&vault, &mut r, Rect::new(0.0, 0.0, 320.0, 140.0));
+    assert!(r.handler_count("filedrop") >= 1);
+    r.dispatch(Event::FileDrop { x: 100.0, y: 40.0, path: path.to_string_lossy().to_string() });
+    assert_eq!(selected.lock().unwrap().len(), 1);
+    assert_eq!(selected.lock().unwrap()[0].name, "wave6_drop_fixture.txt");
+    assert_eq!(selected.lock().unwrap()[0].size, 10);
+    assert_eq!(vault.uploads.lock().unwrap().len(), 1);
+    assert_eq!(vault.uploads.lock().unwrap()[0].status, VaultStatus::Pending);
+
+    // Oversized file is rejected by the vault's validation seam.
+    let bad = Arc::new(AtomicUsize::new(0));
+    let b = bad.clone();
+    let strict = DropVault::new().max_size(1).on_files_selected(move |_| {
+        b.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&strict, &mut r, Rect::new(0.0, 0.0, 320.0, 140.0));
+    r.dispatch(Event::FileDrop { x: 100.0, y: 40.0, path: path.to_string_lossy().to_string() });
+    assert_eq!(bad.load(Ordering::SeqCst), 0);
+
+    let png = render_frame(&vault, 320, 140);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("wave6_drop_vault", &png);
+}
+
+#[test]
+fn wave6_async_image_renders_placeholder_ready_and_error_states() {
+    use cvkg_components::image::AsyncImage;
+    use cvkg_components::primitive::Text;
+    use cvkg_core::{AssetKey, AssetManager, AssetState};
+    use std::sync::Arc;
+
+    struct TestAssets;
+    impl AssetManager for TestAssets {
+        fn load_image(&self, url: &str) -> AssetState<Arc<Vec<u8>>> {
+            match url {
+                "ready://logo" => AssetState::Ready(Arc::new(vec![1, 2, 3])),
+                "error://broken" => AssetState::Error("404".to_string()),
+                _ => AssetState::Loading,
+            }
+        }
+        fn preload_image(&self, _url: &str) {}
+    }
+    cvkg_core::insert::<AssetKey>(Arc::new(TestAssets));
+    let placeholder = Text::new("Loading...");
+    let mut r = MockRenderer::new();
+    View::render(&AsyncImage::new("loading://slow", placeholder.clone()), &mut r, Rect::new(0.0, 0.0, 120.0, 60.0));
+    r.assert_text_rendered("Loading...");
+    assert!(r.handler_count("pointerclick") == 0);
+
+    let ready = AsyncImage::new("ready://logo", placeholder.clone());
+    assert_eq!(ready.state(), cvkg_components::image::AsyncImageState::Ready);
+    let mut r = MockRenderer::new();
+    View::render(&ready, &mut r, Rect::new(0.0, 0.0, 120.0, 60.0));
+    assert!(!r.calls.iter().any(|c| format!("{:?}", c).contains("Loading...")));
+
+    let err = AsyncImage::new("error://broken", placeholder.clone());
+    assert!(matches!(err.state(), cvkg_components::image::AsyncImageState::Error(_)));
+    let png = render_frame(&err, 120, 60);
+    assert_legible(&png, 40, 3.0);
+    save_review_png("wave6_async_image_error", &png);
+}

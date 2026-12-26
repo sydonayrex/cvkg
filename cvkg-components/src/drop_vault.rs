@@ -145,6 +145,55 @@ impl DropVault {
             entry.status = VaultStatus::Failed(error.into());
         }
     }
+
+    /// Sets the drag-over highlight state used by OS file-drag feedback.
+    pub fn set_drag_over(&self, over: bool) {
+        if let Ok(mut flag) = self.is_drag_over.lock() {
+            *flag = over;
+        }
+    }
+
+    /// Validates a dropped/selected file against `accepted_types`, `max_files`
+    /// and `max_file_size`; on success queues an entry and fires `on_files_selected`.
+    ///
+    /// Returns `true` when the file was accepted. The app owns the actual
+    /// upload transport; this seam merely validates and queues the entry.
+    pub fn accept_file(&self, file: VaultFile) -> bool {
+        if file.size > self.max_file_size {
+            return false;
+        }
+        if !self.accepted_types.is_empty()
+            && !self.accepted_types.iter().any(|t| mime_matches(t, &file.mime_type, &file.name))
+        {
+            return false;
+        }
+        let count = self.uploads.lock().map(|u| u.len()).unwrap_or(0);
+        if count >= self.max_files {
+            return false;
+        }
+        self.add_file(file.clone());
+        if let Some(cb) = &self.on_files_selected {
+            (cb)(vec![file]);
+        }
+        true
+    }
+}
+
+/// Returns true when an accepted type filter matches a file's MIME or extension.
+fn mime_matches(accepted: &str, mime: &str, name: &str) -> bool {
+    if accepted == mime || accepted == "*/*" || accepted.starts_with("image/") && mime.starts_with("image/") {
+        return true;
+    }
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let map = [
+        ("text/plain", "txt"),
+        ("image/png", "png"),
+        ("image/jpeg", "jpg"),
+        ("image/jpeg", "jpeg"),
+        ("application/pdf", "pdf"),
+        ("application/json", "json"),
+    ];
+    map.iter().any(|(t, e)| *t == accepted && ext == *e)
 }
 
 impl View for DropVault {
@@ -173,9 +222,9 @@ impl View for DropVault {
 
         // Prompt text
         let prompt = if is_drag {
-            crate::lingua_tong::t("dropvault.drop_here")
+            "Drop files here"
         } else {
-            crate::lingua_tong::t("dropvault.browse")
+            "+ Click to browse or drop files"
         };
         let (tw, _th) = renderer.measure_text(&prompt, 14.0);
         renderer.draw_text_raw(
@@ -229,25 +278,34 @@ impl View for DropVault {
             }),
         );
 
-        let on_select_drop = self.on_files_selected.clone();
+        let vault = self.clone();
         renderer.register_handler(
             "filedrop",
             Arc::new(move |event| {
-                if let cvkg_core::Event::FileDrop { path, .. } = event
-                    && let Some(ref cb) = on_select_drop
-                {
+                if let cvkg_core::Event::FileDrop { path, .. } = event {
+                    vault.set_drag_over(false);
                     let path_buf = std::path::PathBuf::from(path);
                     let meta = std::fs::metadata(&path_buf).ok();
-                    let vf = VaultFile {
-                        name: path_buf
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                            .to_string(),
-                        size: meta.as_ref().map(|m| m.len()).unwrap_or(0),
-                        mime_type: "application/octet-stream".to_string(),
+                    let name = path_buf
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string();
+                    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+                    let mime_type = match ext.as_str() {
+                        "txt" | "md" => "text/plain",
+                        "png" => "image/png",
+                        "jpg" | "jpeg" => "image/jpeg",
+                        "pdf" => "application/pdf",
+                        "json" => "application/json",
+                        _ => "application/octet-stream",
                     };
-                    cb(vec![vf]);
+                    let vf = VaultFile {
+                        name,
+                        size: meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                        mime_type: mime_type.to_string(),
+                    };
+                    vault.accept_file(vf);
                 }
             }),
         );
@@ -295,9 +353,9 @@ fn render_upload_entry(renderer: &mut dyn Renderer, entry: &VaultEntry, rect: Re
 
     // Status text
     let status_text = match &entry.status {
-        VaultStatus::Pending => crate::lingua_tong::t("dropvault.waiting"),
+        VaultStatus::Pending => "Waiting".to_string(),
         VaultStatus::Uploading => format!("{}%", (entry.progress * 100.0) as u32),
-        VaultStatus::Complete => crate::lingua_tong::t("dropvault.done"),
+        VaultStatus::Complete => "Done".to_string(),
         VaultStatus::Failed(msg) => {
             let mut msg = msg.clone();
             if msg.len() > 30 {
