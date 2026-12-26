@@ -13,6 +13,7 @@ use cvkg_components::ide_extras::reasoning_accordion::{
 use cvkg_components::ide_extras::streaming_bubble::{
     BubbleActions, BubbleState, StreamingMessageBubble,
 };
+use cvkg_components::ide_extras::task_ledger::{TaskLedger, TaskStatus, TaskStep, status_glyph};
 use cvkg_components::ide_extras::linter_palette::{
     LinterColorScheme, LinterPalette, LinterRole, color_for, draw_squiggle, glyph_for,
     render_linter_legend, role_from_severity,
@@ -326,4 +327,56 @@ fn streaming_bubble_actions_and_render() {
     let png = render_frame(&Pair(&streaming, &bubble), 420, 236);
     save_review_png("streaming_bubble", &png);
     assert_legible(&png, 200, 3.0);
+}
+
+#[test]
+fn task_ledger_status_glyphs_callbacks_and_render() {
+    let statuses = [
+        TaskStatus::Pending, TaskStatus::InProgress, TaskStatus::Done,
+        TaskStatus::Blocked, TaskStatus::Failed, TaskStatus::Skipped,
+    ];
+    let mut glyphs = std::collections::HashSet::new();
+    for status in statuses {
+        assert!(glyphs.insert(status_glyph(status)), "duplicate glyph for {status:?}");
+    }
+    let steps: Vec<TaskStep> = statuses.iter().enumerate().map(|(i, status)| TaskStep {
+        id: format!("step-{i}"),
+        title: format!("Work item {i}"),
+        status: status.clone(),
+        elapsed_ms: (i as u64 + 1) * 340,
+        output: (i == 2).then(|| "Compiled 12 targets cleanly".into()),
+        error: (i == 4).then(|| "dependency unavailable".into()),
+    }).collect();
+
+    let retried = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let skipped = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let r = retried.clone();
+    let s = skipped.clone();
+    let ledger = TaskLedger {
+        steps: steps.clone(),
+        selected: 2,
+        on_retry: Some(Arc::new(move |id: String| { r.lock().unwrap().push(id); })),
+        on_skip: Some(Arc::new(move |id: String| { s.lock().unwrap().push(id); })),
+    };
+    assert_eq!(ledger.aria_properties().unwrap().role, cvkg_core::AriaRole::List);
+
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    ledger.render(&mut renderer, Rect::new(0.0, 0.0, 420.0, 320.0));
+    let click = |x: f32, y: f32| cvkg_core::Event::PointerDown {
+        x, y, button: 0, proximity_field: 0.0, tilt: None, azimuth: None,
+        pressure: None, barrel_rotation: None, pointer_precision: 1.0,
+    };
+    // Failed step index 4: row_y = 24 + 4*28 = 136, button 140..158
+    renderer.dispatch(click(268.0, 148.0));
+    // Blocked step index 3: row_y = 24 + 3*28 = 108, button 112..130
+    renderer.dispatch(click(268.0, 120.0));
+    // Pending step index 0: row_y = 24, button 28..46
+    renderer.dispatch(click(268.0, 36.0));
+    assert_eq!(&*retried.lock().unwrap(), &vec!["step-4".to_string()]);
+    assert_eq!(&*skipped.lock().unwrap(), &vec!["step-3".to_string(), "step-0".to_string()]);
+
+    let png = render_frame(&ledger, 420, 320);
+    save_review_png("task_ledger", &png);
+    assert_legible(&png, 200, 3.0);
+    assert_region_not_background(&png, Rect::new(0.0, 0.0, 420.0, 24.0), ide_background_rgba(), 80);
 }
