@@ -726,3 +726,40 @@ fn ten_thousand_line_editor_mid_scroll_renders_legibly() {
     ide_visual::save_review_png("editor_virtual_mid", &png);
 }
 
+/// Find bar must render in a 44px band above the code area with the query and
+/// match counter visible, without panicking on invalid regex queries.
+#[test]
+fn find_bar_renders_query_and_match_counter() {
+    use cvkg_components::editor::find_bar::FindQuery;
+    let editor = TextEditor::new(|_| {})
+        .text("fn alpha() {}\nfn beta() {}\nfn gamma() {}\n")
+        .focused(false)
+        .visible_lines(3)
+        .state_id(0xED_1400_0001)
+        .find_bar(true)
+        .find_query(FindQuery {
+            pattern: "fn".into(),
+            regex: false,
+            case_sensitive: false,
+            whole_word: false,
+        });
+    let png = ide_visual::render_frame(&editor, 480, 200);
+    let bg = ide_visual::ide_background_rgba();
+    ide_visual::assert_region_not_background(&png, Rect::new(0.0, 0.0, 480.0, 44.0), bg, 300);
+    ide_visual::assert_legible(&png, 400, 3.0);
+    ide_visual::save_review_png("editor_find_bar", &png);
+
+    // Invalid regex surfaces inline instead of panicking.
+    let invalid = TextEditor::new(|_| {})
+        .text("fn alpha() {}\n")
+        .visible_lines(2)
+        .state_id(0xED_1400_0002)
+        .find_bar(true)
+        .find_query(FindQuery {
+            pattern: "[".into(),
+            regex: true,
+            case_sensitive: false,
+            whole_word: false,
+        });
+    let _ = ide_visual::render_frame(&invalid, 480, 160);
+}

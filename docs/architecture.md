@@ -247,6 +247,10 @@ Widget library built on public CVKG APIs. Includes buttons, sliders, toggles, te
 
 OKLCH color model with `OklchColor { l, c, h, a }`. Semantic design tokens for typography, spacing, radius, motion, and density. `Theme::from_seed` generates a complete theme from a single color.
 
+### IDE seams
+
+CVKG hosts IDE UI widgets and narrow app-layer protocol seams; it does not embed LSP, DAP, ripgrep, git, or PTY backends in `cvkg-core` or `cvkg-components`. Five `Send + Sync` traits in `cvkg-components/src/ide_seams.rs` define the boundary: `WorkspaceFS` (read/write/list/watch), `LanguageServer` (diagnostics, completions, hover, definition, semantic tokens), `DebugAdapter` (breakpoints, call stack, variables, continue), `SearchBackend` (workspace search), and `FileDropHandler` (OS file drops forwarded from `Event::FileDrop`). Each has a `Noop*` implementation so components render and behave deterministically before a host attaches real backends. Pure IDE state (`WorkspaceFile`, `Diagnostic`, `Breakpoint`, `SearchMatch`, `StackFrame`, `WorkspaceModel`) lives in `cvkg-core/src/ide/file_model.rs`; layout solving, dock interaction state, editor decorations, find/replace, and virtualized result/panel views live in `cvkg-components`.
+
 ### Flow (cvkg-flow)
 
 Interactive node-graph editor. `FlowGraph` stores nodes and edges. `FlowCanvas` manages camera/viewport. Bezier edges via `tessellate_bezier`. Force-directed layout via `apply_force_directed_layout`.

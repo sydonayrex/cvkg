@@ -12,9 +12,7 @@ use cvkg_core::{
     Never, Rect, Renderer, View, compute_virtual_list_window, load_system_state,
     update_system_state,
 };
-use cvkg_runic_text::{
-    ShapedText, TextAlign, TextOverflow, TextSpan, TextStyle,
-};
+use cvkg_runic_text::{ShapedText, TextAlign, TextOverflow, TextSpan, TextStyle};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tracing::info;
@@ -47,6 +45,10 @@ pub struct TextEditor {
     pub decorations: Vec<crate::editor::gutter::EditorDecoration>,
     /// Zero-based active line index highlighted in the gutter.
     pub active_line: u32,
+    /// Whether the 44px in-document find bar is shown above the code area.
+    pub find_bar_enabled: bool,
+    /// Current find query rendered in the find bar.
+    pub find_query: crate::editor::find_bar::FindQuery,
 }
 
 /// Internal text editor state stored in system state map.
@@ -574,7 +576,21 @@ impl TextEditor {
             gutter_config: crate::editor::gutter::GutterConfig::default(),
             decorations: Vec::new(),
             active_line: 0,
+            find_bar_enabled: false,
+            find_query: crate::editor::find_bar::FindQuery::default(),
         }
+    }
+
+    /// Show or hide the 44px in-document find bar above the code area.
+    pub fn find_bar(mut self, enabled: bool) -> Self {
+        self.find_bar_enabled = enabled;
+        self
+    }
+
+    /// Set the find bar query (pattern and regex/case/whole-word flags).
+    pub fn find_query(mut self, query: crate::editor::find_bar::FindQuery) -> Self {
+        self.find_query = query;
+        self
     }
 
     /// Configure the editor gutter (line numbers, fold arrows, guides).
@@ -1239,7 +1255,9 @@ impl View for TextEditor {
 
         let line_h = 18.0; // Line height in pixels
         let pad = 8.0;
-        let editor_h = line_h * self.visible_lines as f32 + pad * 2.0;
+        let find_bar_h = if self.find_bar_enabled { 44.0 } else { 0.0 };
+        let body_y = rect.y + find_bar_h;
+        let editor_h = line_h * self.visible_lines as f32 + pad * 2.0 + find_bar_h;
 
         // Background
         renderer.fill_rounded_rect(
@@ -1276,16 +1294,30 @@ impl View for TextEditor {
         let gutter_w = crate::editor::gutter::gutter_width(&self.gutter_config, total_lines);
         let gutter_rect = Rect {
             x: rect.x + 2.0,
-            y: rect.y + pad,
+            y: body_y + pad,
             width: gutter_w,
-            height: editor_h - pad * 2.0 - 8.0,
+            height: editor_h - pad * 2.0 - 8.0 - find_bar_h,
         };
         let content_rect = Rect {
             x: rect.x + pad + gutter_w,
-            y: rect.y + pad,
+            y: body_y + pad,
             width: (rect.width - pad * 2.0 - gutter_w - 8.0).max(0.0), // reserve scrollbars
-            height: editor_h - pad * 2.0 - 8.0,
+            height: editor_h - pad * 2.0 - 8.0 - find_bar_h,
         };
+
+        // In-document find bar sits above the code area; invalid regexes
+        // surface as an inline error inside `render_find_bar`, never a panic.
+        if self.find_bar_enabled {
+            let matches = crate::editor::find_bar::find_matches(&state.text, &self.find_query)
+                .unwrap_or_default();
+            crate::editor::find_bar::render_find_bar(
+                renderer,
+                Rect::new(rect.x, rect.y, rect.width, find_bar_h),
+                &self.find_query,
+                &matches,
+                0,
+            );
+        }
 
         // Gutter strip: line numbers, fold arrows, decorations, active-line tint.
         crate::editor::gutter::render_gutter(
@@ -1420,7 +1452,8 @@ impl View for TextEditor {
         );
         let cache_start = virtual_window.first_visible;
         let cache_end = virtual_window.last_visible.min(lines.len());
-        let mut line_layouts: Vec<cvkg_core::TextLayout> = Vec::with_capacity(cache_end - cache_start);
+        let mut line_layouts: Vec<cvkg_core::TextLayout> =
+            Vec::with_capacity(cache_end - cache_start);
         let mut allowed_keys: HashSet<(String, u32, u32)> = HashSet::new();
         let mut max_line_w = 0.0f32;
         for line_idx in cache_start..cache_end {
@@ -1432,7 +1465,9 @@ impl View for TextEditor {
             }
             let key = (line.to_owned(), font_size, wrap_width_u32);
             allowed_keys.insert(key.clone());
-            if !state.shaped_line_cache.contains_key(&key) {
+            if let std::collections::hash_map::Entry::Vacant(entry) =
+                state.shaped_line_cache.entry(key)
+            {
                 let spans = [TextSpan::new(
                     line,
                     TextStyle::new("monospace", font_size as f32),
@@ -1443,7 +1478,7 @@ impl View for TextEditor {
                     TextAlign::Start,
                     TextOverflow::Clip,
                 ) {
-                    state.shaped_line_cache.insert(key, shaped);
+                    entry.insert(shaped);
                 }
             }
         }
@@ -2368,9 +2403,9 @@ impl View for TextEditor {
             // ── Pointer down: caret placement / start drag selection ──
             let content_rect_for_mouse = Rect {
                 x: rect.x + 8.0 + gutter_w,
-                y: rect.y + 8.0,
+                y: body_y + 8.0,
                 width: (rect.width - 16.0 - gutter_w - 8.0).max(0.0),
-                height: editor_h - 16.0 - 8.0,
+                height: editor_h - 16.0 - 8.0 - find_bar_h,
             };
             renderer.register_handler(
                 "pointerdown",

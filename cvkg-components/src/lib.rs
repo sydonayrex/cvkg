@@ -491,6 +491,24 @@ pub use responsive::{Breakpoint, Responsive};
 pub use streaming::{Auth, ReconnectPolicy, StreamConfig, StreamError, StreamEvent, StreamHandle};
 pub use sync_weave::{PeerCursor, SyncEditor, SyncWeave, WeaveOp};
 pub use text_editor::TextEditor;
+
+// ── IDE component public surface ──
+pub use docking::{
+    DockDrag, DockRect, DockState, dock_state_hash, solve_layout, split_key, stable_group_key,
+};
+pub use editor::{
+    DecorationKind, EditorDecoration, FindBarView, FindMatch, FindQuery, GutterConfig,
+    active_line_rect, decoration_from_breakpoint, decoration_from_diagnostic, find_matches,
+    gutter_width, matching_brackets, render_find_bar, replace_all,
+};
+pub use ide_project_panel::{
+    CallStackPanel, DebugConsole, IdePanelPalette, ProblemsPanel, VariablesPanel,
+};
+pub use ide_seams::{
+    DebugAdapter, FileDropHandler, LanguageServer, NoopDebugAdapter, NoopFileDropHandler,
+    NoopLanguageServer, NoopSearchBackend, NoopWorkspaceFS, SearchBackend, WorkspaceFS,
+};
+pub use ide_search::{SearchResultsModel, SearchResultsPanel, group_by_file};
 pub use toast::*;
 pub use token_stream::TokenStream;
 
