@@ -474,3 +474,229 @@ impl View for AbilityScene {
         let _ = rect;
     }
 }
+
+// ── Wave G2.1: Inventory & Item Tiles ────────────────────────────────────────
+
+use cvkg_components::game::inventory::{CompareTooltip, InventoryGrid, ItemState, ItemTile};
+
+fn pointer_drag(x: f32, y: f32) -> Event {
+    Event::DragStart {
+        x,
+        y,
+        button: 0,
+        pointer_precision: 1.0,
+    }
+}
+
+fn pointer_drop(x: f32, y: f32) -> Event {
+    Event::DragEnd {
+        x,
+        y,
+        pointer_precision: 1.0,
+    }
+}
+
+#[test]
+fn wave_g2_inventory_rarity_dots_stack_bars_and_states() {
+    let p = meter_palette();
+    let tile = ItemTile::new(2, "Runic Blade", "!")
+        .palette(p.clone())
+        .rarity(4)
+        .stack(7, 20)
+        .weight(6.5, 10.0)
+        .durability(4.0, 20.0)
+        .state(ItemState::Broken);
+    assert_eq!(tile.rarity_dots(), p.rarity_dots(4));
+    assert_eq!(tile.rarity_border_color(), p.rarity[4]);
+    assert_eq!(tile.stack_text(), "7/20");
+    assert!((tile.weight_ratio() - 0.65).abs() < 0.001);
+    assert!((tile.durability_ratio() - 0.2).abs() < 0.001);
+    assert_eq!(tile.state_cue(), "X"); // broken pairs color with glyph
+
+    let mut r = MockRenderer::new();
+    tile.render(&mut r, Rect::new(0.0, 0.0, 72.0, 72.0));
+    r.assert_text_rendered("Runic Blade");
+    r.assert_text_rendered("7/20");
+    r.assert_text_rendered("X");
+
+    // All required interaction/lifecycle states have distinct non-color cues.
+    let states = [
+        ItemState::Empty,
+        ItemState::Occupied,
+        ItemState::Hovered,
+        ItemState::Selected,
+        ItemState::Dragging,
+        ItemState::Equipped,
+        ItemState::New,
+        ItemState::Broken,
+    ];
+    let cues: std::collections::HashSet<_> = states.iter().map(|s| s.cue_glyph()).collect();
+    assert_eq!(cues.len(), states.len(), "every item state needs a unique glyph");
+    assert_eq!(ItemTile::new(0, "Empty", "").state(ItemState::Empty).rarity_dots(), 0);
+}
+
+#[test]
+fn wave_g2_inventory_drag_start_drop_callbacks_and_compare_tooltip() {
+    let p = meter_palette();
+    let starts = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let s_cb = starts.clone();
+    let d_cb = drops.clone();
+    let tiles = vec![
+        ItemTile::new(0, "Iron Axe", "/")
+            .palette(p.clone())
+            .rarity(1)
+            .stack(1, 1)
+            .weight(3.0, 10.0)
+            .durability(18.0, 20.0),
+        ItemTile::new(1, "Runic Axe", "*")
+            .palette(p.clone())
+            .rarity(4)
+            .stack(1, 1)
+            .weight(4.0, 10.0)
+            .durability(20.0, 20.0)
+            .state(ItemState::Equipped),
+        ItemTile::new(2, "Health Potion", "+")
+            .palette(p.clone())
+            .rarity(2)
+            .stack(5, 10)
+            .state(ItemState::New),
+    ];
+    let grid = InventoryGrid::new(tiles, 3, 1)
+        .palette(p.clone())
+        .on_drag_start(move |slot| {
+            assert_eq!(slot, 0);
+            s_cb.fetch_add(1, Ordering::SeqCst);
+        })
+        .on_drop(move |from, to| {
+            assert_eq!((from, to), (0, 1));
+            d_cb.fetch_add(1, Ordering::SeqCst);
+        });
+    assert_eq!(grid.slot_count(), 3);
+
+    let mut r = MockRenderer::new();
+    grid.render(&mut r, Rect::new(0.0, 0.0, 240.0, 80.0));
+    assert!(r.handler_count("dragstart") >= 1);
+    assert!(r.handler_count("dragend") >= 1);
+    r.dispatch(pointer_drag(36.0, 40.0));
+    r.dispatch(pointer_drop(108.0, 40.0));
+    assert_eq!(starts.load(Ordering::SeqCst), 1);
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+
+    let tooltip = CompareTooltip::new("Iron Axe", "Runic Axe")
+        .palette(p.clone())
+        .anchor(Rect::new(10.0, 10.0, 72.0, 72.0));
+    assert_eq!(tooltip.anchor_rect().x, 10.0);
+    assert!(tooltip.anchored_rect(800.0, 600.0).x >= 0.0);
+    let mut r2 = MockRenderer::new();
+    tooltip.render(&mut r2, Rect::new(0.0, 0.0, 220.0, 110.0));
+    r2.assert_text_rendered("Iron Axe");
+    r2.assert_text_rendered("Runic Axe");
+}
+
+#[test]
+fn wave_g2_inventory_renders_legibly() {
+    let p = meter_palette();
+    let scene = InventoryScene(p.clone());
+    let png = render_frame(&scene, 660, 340);
+    save_review_png("game_inventory", &png);
+    assert_legible(&png, 150, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(12.0, 12.0, 380.0, 168.0),
+        ide_background_rgba(),
+        600,
+    );
+    assert_region_not_background(
+        &png,
+        Rect::new(404.0, 12.0, 240.0, 168.0),
+        ide_background_rgba(),
+        300,
+    );
+    save_review_png("game_inventory", &png);
+}
+
+/// Display-only [`View`] composing item tiles, an inventory grid and a compare tooltip.
+struct InventoryScene(GamePalette);
+
+impl View for InventoryScene {
+    type Body = cvkg_core::Never;
+
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+
+    fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+        let p = &self.0;
+        let tiles = vec![
+            ItemTile::new(0, "Iron Axe", "/")
+                .palette(p.clone())
+                .rarity(0)
+                .stack(1, 1)
+                .weight(3.0, 10.0)
+                .durability(18.0, 20.0),
+            ItemTile::new(1, "Runic Axe", "*")
+                .palette(p.clone())
+                .rarity(4)
+                .stack(1, 1)
+                .weight(4.0, 10.0)
+                .durability(20.0, 20.0)
+                .state(ItemState::Equipped),
+            ItemTile::new(2, "Health Potion", "+")
+                .palette(p.clone())
+                .rarity(1)
+                .stack(5, 10)
+                .state(ItemState::New),
+            ItemTile::new(3, "Mythic Crown", "#")
+                .palette(p.clone())
+                .rarity(5)
+                .stack(1, 1)
+                .weight(2.0, 10.0)
+                .durability(10.0, 10.0)
+                .state(ItemState::Selected),
+            ItemTile::new(4, "Broken Shield", "X")
+                .palette(p.clone())
+                .rarity(2)
+                .stack(1, 1)
+                .weight(8.0, 10.0)
+                .durability(1.0, 20.0)
+                .state(ItemState::Broken),
+            ItemTile::new(5, "Arcane Orb", "O")
+                .palette(p.clone())
+                .rarity(3)
+                .stack(3, 5)
+                .weight(1.5, 10.0)
+                .durability(14.0, 20.0)
+                .state(ItemState::Hovered),
+            ItemTile::new(6, "Moving Relic", ">")
+                .palette(p.clone())
+                .rarity(2)
+                .stack(1, 1)
+                .state(ItemState::Dragging),
+            ItemTile::new(7, "Empty", "")
+                .palette(p.clone())
+                .state(ItemState::Empty),
+        ];
+        InventoryGrid::new(tiles, 4, 2)
+            .palette(p.clone())
+            .render(renderer, Rect::new(12.0, 12.0, 376.0, 168.0));
+
+        CompareTooltip::new("Iron Axe", "Runic Axe")
+            .palette(p.clone())
+            .left_stat("DMG", "24")
+            .right_stat("DMG", "38")
+            .left_stat("WGT", "3.0")
+            .right_stat("WGT", "4.0")
+            .anchor(Rect::new(404.0, 12.0, 240.0, 168.0))
+            .render(renderer, Rect::new(404.0, 12.0, 240.0, 168.0));
+
+        ItemTile::new(9, "Solo Rarity", "@")
+            .palette(p.clone())
+            .rarity(5)
+            .stack(12, 99)
+            .weight(9.0, 10.0)
+            .durability(6.0, 20.0)
+            .render(renderer, Rect::new(12.0, 196.0, 92.0, 92.0));
+        let _ = rect;
+    }
+}
