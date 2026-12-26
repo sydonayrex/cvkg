@@ -37,8 +37,8 @@ impl View for SankeyChart {
         }
 
         // Simulating node blocks on left and right, and connectors
-        let left_x = rect.x + 20.0;
-        let right_x = rect.x + rect.width - 40.0;
+        let left_x = rect.x + 76.0;
+        let right_x = rect.x + rect.width - 96.0;
         let node_w = 20.0;
 
         let total_flow: f32 = self.flows.iter().map(|(_, _, v)| v).sum();
@@ -76,23 +76,34 @@ impl View for SankeyChart {
                 theme::success(),
             );
 
-            // Draw flowing connector line
-            renderer.draw_line(
-                left_x + node_w,
-                left_y + flow_h / 2.0,
-                right_x,
-                right_y + flow_h / 2.0,
-                [
-                    theme::accent()[0],
-                    theme::accent()[1],
-                    theme::accent()[2],
-                    0.25,
-                ],
-                flow_h.max(1.0),
-            );
+            // Draw flowing connector as a few translucent ribbons so the
+            // relationship stays visible without washing out into a solid block.
+            let ribbons = 4;
+            for r in 0..ribbons {
+                let offset = ((r as f32 + 0.5) / ribbons as f32 - 0.5) * flow_h * 0.7;
+                renderer.draw_line(
+                    left_x + node_w,
+                    left_y + flow_h / 2.0 + offset,
+                    right_x,
+                    right_y + flow_h / 2.0 + offset,
+                    [
+                        theme::accent()[0],
+                        theme::accent()[1],
+                        theme::accent()[2],
+                        0.10,
+                    ],
+                    (flow_h / ribbons as f32).max(1.0),
+                );
+            }
 
-            renderer.draw_text_raw(from, left_x - 10.0, left_y - 8.0, 9.0, theme::text_muted());
-            renderer.draw_text_raw(to, right_x, right_y - 8.0, 9.0, theme::text_muted());
+            renderer.draw_text_raw(from, rect.x + 8.0, left_y + 2.0, 10.0, theme::text());
+            renderer.draw_text_raw(
+                to,
+                right_x + node_w + 6.0,
+                right_y + 2.0,
+                10.0,
+                theme::text(),
+            );
 
             left_y += flow_h + 10.0;
             right_y += flow_h + 10.0;

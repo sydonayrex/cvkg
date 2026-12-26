@@ -70,6 +70,28 @@ impl View for CandlestickChart {
         let count = self.data.len();
         let candle_w = chart_w / count as f32;
 
+        // Horizontal grid and value labels give the candles a readable scale.
+        renderer.fill_rect(rect, theme::surface());
+        for i in 0..=4 {
+            let y = rect.y + padding + (i as f32 / 4.0) * chart_h;
+            renderer.draw_line(
+                rect.x + padding,
+                y,
+                rect.x + rect.width - padding,
+                y,
+                theme::border(),
+                0.75,
+            );
+            let value = max_val - (i as f32 / 4.0) * range;
+            renderer.draw_text_raw(
+                &format!("{value:.1}"),
+                rect.x + 4.0,
+                y - 5.0,
+                9.0,
+                theme::text_dim(),
+            );
+        }
+
         for (i, candle) in self.data.iter().enumerate() {
             let x = rect.x + padding + i as f32 * candle_w;
             let cx = x + candle_w * 0.5;

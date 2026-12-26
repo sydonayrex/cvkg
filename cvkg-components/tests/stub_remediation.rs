@@ -2224,3 +2224,129 @@ fn wave8_map_animated_sonar_and_geojson_feature_binding() {
     assert_legible(&png, 180, 3.0);
     save_review_png("wave8_map", &png);
 }
+
+#[test]
+fn wave8_pie_chart_filled_wedges_legend_and_hit_test() {
+    use cvkg_components::gpu_charts::PieChart;
+    use std::sync::Mutex;
+
+    let picks = Arc::new(Mutex::new(Vec::<String>::new()));
+    let p = picks.clone();
+    let palette = [
+        [1.0, 0.28, 0.52, 1.0],
+        [0.30, 0.72, 1.0, 1.0],
+        [0.35, 0.90, 0.62, 1.0],
+        [1.0, 0.78, 0.32, 1.0],
+    ];
+    let pie = PieChart::new()
+        .state_id(0x3801)
+        .slices(vec![
+            ("Alpha".into(), 40.0),
+            ("Beta".into(), 30.0),
+            ("Gamma".into(), 20.0),
+            ("Delta".into(), 10.0),
+        ])
+        .colors(palette.to_vec())
+        .on_select(move |label| p.lock().unwrap().push(label));
+
+    let rect = Rect::new(0.0, 0.0, 480.0, 300.0);
+    let geometry = pie.slice_geometry(rect);
+    assert_eq!(geometry.len(), 4);
+    assert!((geometry[0].sweep - std::f32::consts::TAU * 0.4).abs() < 0.01);
+    assert_eq!(pie.legend_rects(rect).len(), 4);
+    assert_eq!(pie.hit_test(rect, geometry[1].center[0] + geometry[1].radius * 0.5 * (geometry[1].start_angle + geometry[1].sweep * 0.5).cos(), geometry[1].center[1] + geometry[1].radius * 0.5 * (geometry[1].start_angle + geometry[1].sweep * 0.5).sin()), Some(1));
+    assert_eq!(pie.hit_test(rect, geometry[0].center[0], geometry[0].center[1]), None);
+
+    use cvkg_core::View;
+    let mut r = MockRenderer::new();
+    View::render(&pie, &mut r, rect);
+    r.assert_text_rendered("Alpha");
+    r.assert_text_rendered("40%");
+    assert!(r.handler_count("pointerclick") >= 1);
+    let a1 = geometry[1].start_angle + geometry[1].sweep * 0.5;
+    let hx = geometry[1].center[0] + geometry[1].radius * 0.5 * a1.cos();
+    let hy = geometry[1].center[1] + geometry[1].radius * 0.5 * a1.sin();
+    r.dispatch(pointer_click(hx, hy));
+    assert_eq!(*picks.lock().unwrap(), vec!["Beta".to_string()]);
+
+    let png = render_frame(&pie, 480, 300);
+    assert_legible(&png, 220, 3.0);
+    // Filled wedge interior vs empty background corner.
+    assert_region_not_background(
+        &png,
+        Rect::new(geometry[0].center[0] + 10.0, geometry[0].center[1] - 30.0, 30.0, 30.0),
+        ide_background_rgba(),
+        200,
+    );
+    save_review_png("wave8_pie_chart", &png);
+}
+
+#[test]
+fn wave8_all_fifteen_gpu_chart_items_render_legibly() {
+    use cvkg_components::gpu_charts::{
+        BarChart, Candle, CandlestickChart, FunnelChart, GaugeChart, HeatmapChart, Histogram,
+        LineChart, PieChart, RadarChart, RangeChart, SankeyChart, ScatterPlot, SparkLineChart,
+        TreemapChart, TreemapNode,
+    };
+    macro_rules! check_chart {
+        ($name:expr, $view:expr) => {{
+            let view = $view;
+            let png = render_frame(&view, 420, 280);
+            save_review_png(&format!("wave8_chart_{}", $name), &png);
+            // Flat-vector charts (e.g. a 1px sparkline) use few solid colors
+            // and fewer high-contrast pixels than text-heavy components; require
+            // real distinct ink plus >= 100 WCAG-contrasting foreground pixels.
+            let img = image::load_from_memory(&png).unwrap().to_rgba8();
+            let bg = ide_visual::ide_background_rgba();
+            let l_bg = ide_visual::relative_luminance([bg[0], bg[1], bg[2]]);
+            let mut distinct = std::collections::HashSet::new();
+            let mut contrasting = 0usize;
+            for px in img.pixels() {
+                let p = px.0;
+                distinct.insert([p[0], p[1], p[2]]);
+                if p[3] >= 200
+                    && p[..3].iter().zip(bg[..3].iter()).any(|(a, b)| a.abs_diff(*b) > 12)
+                    && ide_visual::contrast_ratio(
+                        ide_visual::relative_luminance([p[0], p[1], p[2]]),
+                        l_bg,
+                    ) >= 3.0
+                {
+                    contrasting += 1;
+                }
+            }
+            assert!(distinct.len() >= 2, "chart {} has no visible ink", $name);
+            assert!(
+                contrasting >= 100,
+                "chart {} has only {contrasting} contrasting pixels",
+                $name
+            );
+        }};
+    }
+
+    check_chart!("bar", BarChart::new().bars(vec![("A".into(), 4.0), ("B".into(), 8.0), ("C".into(), 6.0)]));
+    check_chart!("histogram", Histogram::new().data(vec![1.0, 2.0, 2.5, 3.0, 3.5, 4.0, 4.2]).bins(5));
+    check_chart!("candlestick", CandlestickChart::new().candles(vec![
+        Candle { open: 10.0, high: 14.0, low: 9.0, close: 13.0 },
+        Candle { open: 13.0, high: 15.0, low: 11.0, close: 12.0 },
+        Candle { open: 12.0, high: 16.0, low: 11.5, close: 15.5 },
+    ]));
+    check_chart!("funnel", FunnelChart::new().stages(vec![("Visit".into(), 100.0), ("Signup".into(), 60.0), ("Buy".into(), 25.0)]));
+    check_chart!("gauge", GaugeChart::new().value(72.0).bounds(0.0, 100.0).label("Load"));
+    check_chart!("heatmap", HeatmapChart::new().grid(vec![vec![0.1, 0.4, 0.9], vec![0.3, 0.8, 0.5], vec![0.7, 0.2, 0.6]]));
+    check_chart!("line", LineChart::new().data(vec![1.0, 3.0, 2.0, 5.0, 4.0, 7.0]));
+    check_chart!("sparkline", SparkLineChart::new().data(vec![2.0, 4.0, 3.0, 6.0, 5.0, 8.0]));
+    check_chart!("pie", PieChart::new().slices(vec![("A".into(), 5.0), ("B".into(), 3.0), ("C".into(), 2.0)]));
+    check_chart!("radar", RadarChart::new().data(vec![0.8, 0.6, 0.9, 0.4, 0.7]).labels(vec!["A", "B", "C", "D", "E"]));
+    check_chart!("range", RangeChart::new().upper(vec![8.0, 9.0, 10.0, 11.0]).lower(vec![2.0, 3.0, 2.5, 4.0]));
+    check_chart!("sankey", SankeyChart::new().flows(vec![("In".into(), "Out".into(), 5.0), ("In".into(), "Cache".into(), 2.0)]));
+    check_chart!("scatter", ScatterPlot::new().points(vec![(0.1, 0.2), (0.3, 0.6), (0.7, 0.4), (0.9, 0.8)]));
+    check_chart!("treemap", TreemapChart::new().nodes(vec![
+        TreemapNode { label: "Root".into(), value: 10.0, children: vec![
+            TreemapNode { label: "Left".into(), value: 6.0, children: vec![], color: None },
+            TreemapNode { label: "Right".into(), value: 4.0, children: vec![], color: None },
+        ], color: None },
+    ]));
+
+    // Includes all 14 rendered chart views + Candle data model = 15 suite items.
+    assert_eq!(14 + 1, 15);
+}

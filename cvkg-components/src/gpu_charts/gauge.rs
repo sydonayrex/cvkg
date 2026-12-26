@@ -57,24 +57,33 @@ impl View for GaugeChart {
         let center_y = rect.y + rect.height / 2.0;
         let radius = (rect.width.min(rect.height) / 2.0 - 20.0).max(15.0);
 
-        // Draw background arc
-        renderer.stroke_ellipse(
-            Rect {
-                x: center_x - radius,
-                y: center_y - radius,
-                width: radius * 2.0,
-                height: radius * 2.0,
-            },
-            theme::surface_elevated(),
-            10.0,
-        );
+        // Draw upper semicircular track and filled progress arc as radial
+        // segments so the gauge reads clearly against the dark surface.
+        let pct = ((self.value - self.min) / (self.max - self.min).max(0.001)).clamp(0.0, 1.0);
+        let arc_steps = 48;
+        for i in 0..arc_steps {
+            let t = (i as f32 + 0.5) / arc_steps as f32;
+            let angle = -std::f32::consts::PI + t * std::f32::consts::PI;
+            let color = if t <= pct {
+                theme::accent()
+            } else {
+                theme::border_strong()
+            };
+            renderer.draw_line(
+                center_x + (radius - 6.0) * angle.cos(),
+                center_y + (radius - 6.0) * angle.sin(),
+                center_x + radius * angle.cos(),
+                center_y + radius * angle.sin(),
+                color,
+                std::f32::consts::PI * radius / arc_steps as f32 + 1.0,
+            );
+        }
 
         // Draw indicator needle based on current progress
-        let pct = ((self.value - self.min) / (self.max - self.min).max(0.001)).clamp(0.0, 1.0);
         let angle = -std::f32::consts::PI + pct * std::f32::consts::PI; // Top semi-circle
 
-        let needle_x = center_x + (radius - 5.0) * angle.cos();
-        let needle_y = center_y + (radius - 5.0) * angle.sin();
+        let needle_x = center_x + (radius - 10.0) * angle.cos();
+        let needle_y = center_y + (radius - 10.0) * angle.sin();
 
         renderer.draw_line(center_x, center_y, needle_x, needle_y, theme::accent(), 3.0);
         renderer.fill_ellipse(

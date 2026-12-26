@@ -171,6 +171,22 @@ impl View for Histogram {
 
         let max_count = *counts.iter().max().unwrap_or(&1);
 
+        // Grid and count labels make bin heights readable against the dark surface.
+        renderer.fill_rect(rect, theme::surface());
+        for i in 0..=4 {
+            let y = rect.y + padding + (i as f32 / 4.0) * chart_h;
+            renderer.draw_line(
+                rect.x + padding,
+                y,
+                rect.x + rect.width - padding,
+                y,
+                theme::border(),
+                0.75,
+            );
+            let label = format!("{}", max_count - (max_count * i / 4));
+            renderer.draw_text_raw(&label, rect.x + 6.0, y - 5.0, 9.0, theme::text_dim());
+        }
+
         for (i, &count) in counts.iter().enumerate() {
             let bar_h = (count as f32 / max_count as f32) * chart_h;
             let x = rect.x + padding + i as f32 * bin_w + 2.0;
