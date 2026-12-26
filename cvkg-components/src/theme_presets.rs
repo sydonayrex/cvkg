@@ -8,7 +8,9 @@
 //! and all draw calls use SoftwareRenderer-safe primitives (`fill_rect`,
 //! `stroke_rounded_rect`, `draw_line`, `fill_ellipse`, `stroke_ellipse`).
 
-use cvkg_core::{Color, Rect, Renderer};
+use crate::material_presets::{LiquidKind, MaterialKind, MaterialPreset, SolidKind, draw_material_surface};
+use cvkg_core::{Color, Rect, Renderer, SemanticColors};
+use cvkg_materials::MaterialSpec;
 use cvkg_themes::ThemeFlair;
 
 /// How the corners of a themed frame are cut or adorned.
@@ -100,6 +102,56 @@ pub struct ThemePreset {
     pub typography_family: &'static str,
 }
 
+/// Height of the reserved bottom embellishment band (hazard stripes, meter
+/// segments, accent rail) in logical pixels.
+pub const FOOTER_EMBELLISHMENT_HEIGHT: f32 = 6.0;
+
+/// Height of the dedicated footer status row in logical pixels.
+pub const FOOTER_STATUS_HEIGHT: f32 = 26.0;
+
+/// Geometry of the dedicated status row for a framed window.
+///
+/// The row sits directly above the reserved embellishment band so status text
+/// can never collide with hazard stripes, meter segments, or accent rails.
+pub fn footer_status_row(rect: Rect, preset: &ThemePreset) -> Rect {
+    let inset = match preset.corner_cut {
+        CornerCut::Floating(n) => n as f32,
+        _ => 3.0,
+    };
+    let body_bottom = rect.y + rect.height - inset;
+    let band_top = body_bottom - 1.0 - FOOTER_EMBELLISHMENT_HEIGHT;
+    Rect::new(
+        rect.x + inset + 2.0,
+        band_top - FOOTER_STATUS_HEIGHT,
+        rect.width - inset * 2.0 - 4.0,
+        FOOTER_STATUS_HEIGHT,
+    )
+}
+
+/// Baseline `(x, y)` for 12–13px footer status text inside the dedicated row.
+///
+/// The CVKG runic text shaper adds a half-leading offset below the baseline,
+/// so the baseline sits near the top of the row to center glyphs vertically.
+pub fn footer_status_baseline(rect: Rect, preset: &ThemePreset) -> (f32, f32) {
+    let row = footer_status_row(rect, preset);
+    // Floating cards place connector dots near their lower corners; indent
+    // the status label so it never collides with those ornaments.
+    let x_pad = if matches!(preset.corner_cut, CornerCut::Floating(_)) {
+        30.0
+    } else {
+        10.0
+    };
+    (row.x + x_pad, row.y + 4.5)
+}
+
+/// Opaque backing of the footer status row for a given semantic palette.
+///
+/// Uses `background` (the darkest rung of the neutral ladder) so footer text
+/// always clears 4.5:1 contrast and decorative bands cannot bleed through.
+pub fn footer_status_backing(palette: &crate::theme::SemanticColors) -> [f32; 4] {
+    rgba(&palette.background)
+}
+
 impl ThemePreset {
     /// Resolve the exact preset for a [`ThemeFlair`].
     pub fn for_flair(flair: ThemeFlair) -> Self {
@@ -166,6 +218,75 @@ impl ThemePreset {
             },
         }
     }
+
+    /// The signature physical material model for this theme's flair.
+    pub fn material(&self) -> MaterialKind {
+        match self.flair {
+            ThemeFlair::Cyberpunk => MaterialKind::Liquid(LiquidKind::LiquidGlass),
+            ThemeFlair::FantasyRune => MaterialKind::Solid(SolidKind::Leather),
+            ThemeFlair::PostApocalyptic => MaterialKind::Solid(SolidKind::MachinedMetal),
+            ThemeFlair::Holographic => MaterialKind::Liquid(LiquidKind::LiquidGlass),
+            ThemeFlair::NodalSpatial => MaterialKind::Solid(SolidKind::PrismaticMetal),
+            ThemeFlair::ModernTactical => MaterialKind::Solid(SolidKind::MachinedMetal),
+        }
+    }
+
+    /// Resolve a tuned material preset bound to `palette`, preserving the
+    /// theme's single accent hue and dark neutral text contrast.
+    pub fn material_preset(&self, palette: &SemanticColors) -> MaterialPreset {
+        let mut spec = MaterialSpec::preset(self.material());
+        match self.flair {
+            ThemeFlair::Cyberpunk => {
+                // Cyan+magenta hued liquid glass: cool cyan caustic body with
+                // magenta UI accents and a darkened base for legible text.
+                spec.base_hue = Some(196.0);
+                spec.brightness = 0.42;
+                spec.contrast = 0.96;
+                spec.tint = Some([0.30, 0.12, 0.34, 0.30]);
+            }
+            ThemeFlair::FantasyRune => {
+                spec.base_hue = Some(32.0);
+                spec.brightness = 0.44;
+                spec.contrast = 0.90;
+            }
+            ThemeFlair::PostApocalyptic => {
+                spec.base_hue = Some(220.0);
+                spec.brightness = 0.42;
+                spec.contrast = 0.90;
+            }
+            ThemeFlair::Holographic => {
+                spec.base_hue = Some(194.0);
+                spec.brightness = 0.46;
+                spec.contrast = 0.94;
+                spec.tint = Some([0.12, 0.45, 0.56, 0.28]);
+            }
+            ThemeFlair::NodalSpatial => {
+                spec.hue_offset = -12.0;
+                spec.brightness = 0.56;
+                spec.contrast = 0.92;
+            }
+            ThemeFlair::ModernTactical => {
+                spec.base_hue = Some(222.0);
+                spec.brightness = 0.44;
+                spec.contrast = 0.90;
+            }
+        }
+        MaterialPreset {
+            kind: self.material(),
+            spec,
+            palette: palette.clone(),
+        }
+    }
+
+    /// Render the flair's material into `rect` with the supplied palette.
+    pub fn draw_material(
+        &self,
+        renderer: &mut dyn Renderer,
+        rect: Rect,
+        palette: &SemanticColors,
+    ) {
+        draw_material_surface(renderer, rect, &self.material_preset(palette), None);
+    }
 }
 
 // ── Color helpers (all derived from the caller's palette) ────────────────────
@@ -231,23 +352,10 @@ fn draw_texture(
     palette: &crate::theme::SemanticColors,
 ) {
     match preset.surface_texture {
-        SurfaceTexture::HazardStripes => {
-            // Keep stripes along the very bottom lip, clear of footer status text.
-            let y0 = body.y + body.height - 8.0;
-            let step = 12.0;
-            let mut x = body.x + 8.0;
-            while x < body.x + body.width - 12.0 {
-                renderer.draw_line(
-                    x,
-                    y0 + 6.0,
-                    x + 7.0,
-                    y0,
-                    faded(&palette.warning, 0.55),
-                    2.0,
-                );
-                x += step;
-            }
-        }
+        // Hazard stripes and segmented status bars belong to the reserved
+        // bottom embellishment band, drawn by `draw_footer_band` after the
+        // status row so they can never overlap footer text.
+        SurfaceTexture::HazardStripes | SurfaceTexture::SegmentedBars => {}
         SurfaceTexture::Parchment => {
             // Subtle folio horizontal rules and warm speckle.
             let mut y = header_bottom + 18.0;
@@ -314,24 +422,81 @@ fn draw_texture(
                 y += 24.0;
             }
         }
+    }
+}
+
+/// Draw the reserved bottom embellishment band (6px tall) below the status row.
+///
+/// Every flair gets a distinct band treatment; Cyberpunk hazard stripes and
+/// Modern Tactical segmented bars live here, isolated from status text.
+fn draw_footer_band(
+    renderer: &mut dyn Renderer,
+    body: Rect,
+    preset: &ThemePreset,
+    palette: &crate::theme::SemanticColors,
+) {
+    let band = Rect::new(
+        body.x + 2.0,
+        body.y + body.height - 1.0 - FOOTER_EMBELLISHMENT_HEIGHT,
+        body.width - 4.0,
+        FOOTER_EMBELLISHMENT_HEIGHT,
+    );
+    renderer.fill_rect(band, mix(&palette.surface, &palette.background, 0.50));
+    hline(
+        renderer,
+        band.x,
+        band.y,
+        band.width,
+        faded(&palette.primary, 0.45),
+    );
+
+    match preset.surface_texture {
+        SurfaceTexture::HazardStripes => {
+            let step = 12.0;
+            let mut x = band.x + 4.0;
+            while x + 7.0 < band.x + band.width {
+                renderer.draw_line(
+                    x,
+                    band.y + band.height - 1.0,
+                    x + 6.0,
+                    band.y + 1.0,
+                    faded(&palette.primary, 0.70),
+                    2.0,
+                );
+                x += step;
+            }
+        }
         SurfaceTexture::SegmentedBars => {
-            let bar_y = footer_top - 10.0;
-            let total = (body.width - 28.0).max(0.0);
             let seg = 10.0;
-            let mut x = body.x + 14.0;
+            let mut x = band.x + 4.0;
             let mut i = 0usize;
-            while x + seg <= body.x + 14.0 + total {
-                let c = if i % 7 == 0 {
-                    faded(&palette.warning, 0.45)
-                } else if i % 3 == 0 {
-                    faded(&palette.primary, 0.35)
+            while x + seg - 2.0 < band.x + band.width {
+                let c = if i % 5 == 0 {
+                    faded(&palette.secondary, 0.85)
                 } else {
-                    faded(&palette.secondary, 0.25)
+                    faded(&palette.primary, 0.70)
                 };
-                renderer.fill_rect(Rect::new(x, bar_y, seg - 2.0, 3.0), c);
+                renderer.fill_rect(Rect::new(x, band.y + 2.0, seg - 2.0, 3.0), c);
                 x += seg;
                 i += 1;
             }
+        }
+        _ => {
+            // Subtle flair-tinted rail with small terminal nodes.
+            hline(
+                renderer,
+                band.x + 6.0,
+                band.y + 3.0,
+                band.width - 12.0,
+                faded(&palette.primary, 0.65),
+            );
+            connector_dot(renderer, band.x + 6.0, band.y + 3.0, faded(&palette.secondary, 0.95));
+            connector_dot(
+                renderer,
+                band.x + band.width - 6.0,
+                band.y + 3.0,
+                faded(&palette.secondary, 0.95),
+            );
         }
     }
 }
@@ -377,18 +542,18 @@ fn draw_header_ornament(
             let gx = right - 44.0;
             renderer.stroke_ellipse(
                 Rect::new(gx - 8.0, mid_y - 8.0, 16.0, 16.0),
-                faded(&palette.accent, 0.9),
+                faded(&palette.primary, 0.9),
                 1.5,
             );
-            renderer.draw_line(gx, mid_y, gx + 5.0, mid_y - 5.0, rgba(&palette.warning), 1.5);
-            renderer.fill_rect(Rect::new(gx - 1.5, mid_y - 1.5, 3.0, 3.0), rgba(&palette.primary));
+            renderer.draw_line(gx, mid_y, gx + 5.0, mid_y - 5.0, rgba(&palette.primary), 1.5);
+            renderer.fill_rect(Rect::new(gx - 1.5, mid_y - 1.5, 3.0, 3.0), rgba(&palette.secondary));
             for i in 0..3 {
                 renderer.fill_rect(
                     Rect::new(right - 22.0 + i as f32 * 7.0, mid_y - 2.0, 4.0, 4.0),
-                    if i == 0 { rgba(&palette.success) } else { faded(&palette.text_dim, 0.5) },
+                    if i == 0 { rgba(&palette.primary) } else { faded(&palette.text_dim, 0.55) },
                 );
             }
-            hline(renderer, left, mid_y, (right - left - 60.0).max(0.0), faded(&palette.primary, 0.35));
+            hline(renderer, left, mid_y, (right - left - 60.0).max(0.0), faded(&palette.secondary, 0.55));
         }
         HeaderOrnament::HoloBracketRail => {
             hline(renderer, left, mid_y, (right - left).max(0.0), faded(&palette.primary, 0.45));
@@ -419,15 +584,13 @@ fn draw_header_ornament(
             for i in 0..8 {
                 let c = if i < 5 {
                     rgba(&palette.primary)
-                } else if i == 5 {
-                    rgba(&palette.success)
                 } else {
-                    faded(&palette.secondary, 0.45)
+                    faded(&palette.secondary, 0.65)
                 };
                 renderer.fill_rect(Rect::new(x, mid_y - 3.0, seg - 3.0, 6.0), c);
                 x += seg;
             }
-            hline(renderer, x + 4.0, mid_y, right - x - 4.0, faded(&palette.secondary, 0.35));
+            hline(renderer, x + 4.0, mid_y, right - x - 4.0, faded(&palette.secondary, 0.45));
         }
     }
 }
@@ -533,8 +696,8 @@ fn draw_frame_border(
                 CornerCut::Taped(n) => n as f32,
                 _ => 12.0,
             };
-            let tape = faded(&palette.warning, 0.30);
-            let tape_edge = faded(&palette.accent, 0.45);
+            let tape = faded(&palette.secondary, 0.55);
+            let tape_edge = faded(&palette.primary, 0.70);
             for (cx, cy, sx, sy) in [
                 (x + 2.0, y + 2.0, 1.0, 1.0),
                 (x + w - 2.0, y + 2.0, -1.0, 1.0),
@@ -665,28 +828,26 @@ pub fn apply_frame(
         rect.height - inset * 2.0,
     );
 
-    // Opaque surface fill tinted toward the flair's primary accent.
-    let surface_tint = mix(&palette.surface, &palette.primary, 0.05);
-    renderer.fill_rect(body, surface_tint);
+    // Opaque calm neutral surface (no accent tint muddied into body fill).
+    renderer.fill_rect(body, rgba(&palette.surface));
 
-    // Header rail and footer status bar.
+    // Header rail with the flair's signature material, then a calm matte wash
+    // over the left title zone so title text clears 4.5:1 contrast.
     let header_h = 32.0;
-    let footer_h = 26.0;
     let header = Rect::new(body.x + 1.0, body.y + 1.0, body.width - 2.0, header_h);
     let header_bottom = header.y + header.height;
-    let footer_top = body.y + body.height - footer_h - 1.0;
-    renderer.fill_rect(header, mix(&palette.surface, &palette.accent, 0.12));
+    let status_row = footer_status_row(rect, preset);
+    preset.draw_material(renderer, header, palette);
     renderer.fill_rect(
-        Rect::new(body.x + 1.0, footer_top, body.width - 2.0, footer_h),
-        mix(&palette.surface, &palette.background, 0.35),
+        Rect::new(header.x, header.y, header.width * 0.32, header.height),
+        [palette.background.r, palette.background.g, palette.background.b, 0.78],
     );
-    hline(renderer, body.x + 2.0, header_bottom, body.width - 4.0, faded(&palette.primary, 0.55));
-    hline(renderer, body.x + 2.0, footer_top, body.width - 4.0, faded(&palette.primary, 0.40));
+    hline(renderer, body.x + 2.0, header_bottom, body.width - 4.0, rgba(&palette.secondary));
 
     // Three window control pips at the right of the header.
     let pip_y = body.y + header_h * 0.5;
     let pip_right = body.x + body.width - 14.0;
-    for (i, c) in [palette.primary, palette.warning, palette.success]
+    for (i, c) in [palette.primary, palette.secondary, palette.text_dim]
         .iter()
         .enumerate()
     {
@@ -694,7 +855,24 @@ pub fn apply_frame(
         renderer.fill_rect(Rect::new(px - 3.0, pip_y - 3.0, 6.0, 6.0), faded(c, 0.9));
     }
 
-    draw_texture(renderer, body, header_bottom, footer_top, preset, palette);
+    // Surface textures stay strictly above the status row.
+    draw_texture(renderer, body, header_bottom, status_row.y, preset, palette);
     draw_header_ornament(renderer, body, header_bottom, preset, palette);
+
+    // Opaque dedicated status backing, drawn after textures to prevent bleed.
+    renderer.fill_rect(
+        Rect::new(body.x + 1.0, status_row.y - 1.0, body.width - 2.0, FOOTER_STATUS_HEIGHT + 1.0),
+        footer_status_backing(palette),
+    );
+    hline(
+        renderer,
+        body.x + 2.0,
+        status_row.y - 1.0,
+        body.width - 4.0,
+        faded(&palette.primary, 0.45),
+    );
+
+    // Isolated bottom embellishment band, then the framed perimeter.
+    draw_footer_band(renderer, body, preset, palette);
     draw_frame_border(renderer, body, preset, palette);
 }

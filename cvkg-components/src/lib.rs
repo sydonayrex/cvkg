@@ -366,7 +366,9 @@ pub use visual::{
     SleipnirGait, SpinnerVariant, StatusBar, TelemetryView, UrdrTimeline, VölvaScan,
 };
 pub use theme_presets::{
-    BorderStyle, CornerCut, HeaderOrnament, SurfaceTexture, ThemePreset, apply_frame,
+    BorderStyle, CornerCut, FOOTER_EMBELLISHMENT_HEIGHT, FOOTER_STATUS_HEIGHT, HeaderOrnament,
+    SurfaceTexture, ThemePreset, apply_frame, footer_status_backing, footer_status_baseline,
+    footer_status_row,
 };
 pub use window::{GinnungagapWindow, YggdrasilWindow};
 pub use wyrd_hud::WyrdHUD;
