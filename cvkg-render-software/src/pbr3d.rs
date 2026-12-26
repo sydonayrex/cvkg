@@ -233,6 +233,8 @@ pub(crate) struct PbrSurface {
     pub roughness: f32,
     pub emissive: Vec3,
     pub opacity: f32,
+    /// Thin-film interference strength for dichroic prismatic surfaces.
+    pub iridescence: f32,
     /// Optional texture-name driven analytic normal strength / MR modulation.
     pub normal_map_strength: f32,
     pub mr_map_variation: f32,
@@ -263,6 +265,7 @@ impl PbrSurface {
             roughness: material.roughness.clamp(0.045, 1.0),
             emissive: Vec3::from(material.emissive).max(Vec3::ZERO),
             opacity: material.opacity.clamp(0.0, 1.0),
+            iridescence: material.iridescence.clamp(0.0, 1.0),
             normal_map_strength,
             mr_map_variation,
             map_phase,
@@ -384,6 +387,25 @@ fn perturb_normal(n: Vec3, tangent: Vec4, uv: Vec2, surface: &PbrSurface) -> Vec
     safe_normalize((n + t * du + b * dv).normalize_or_zero(), n)
 }
 
+/// Dichroic thin-film interference tint for prismatic/anodized surfaces.
+///
+/// The optical path difference through the film grows with grazing angle and
+/// varies with facet normal orientation, rotating the reflected spectral peak
+/// across bevel faces while leaving the flat front face dark and calm. Three
+/// phase-shifted cosine lobes stand in for the RGB spectral bands.
+fn thin_film_tint(n: Vec3, v: Vec3, uv: Vec2, strength: f32) -> Vec3 {
+    let cos_theta = n.dot(v).clamp(0.0, 1.0);
+    let opd = (1.0 - cos_theta) * 5.4
+        + (n.x * 2.3 + n.y * 1.6) * 2.6
+        + (uv.x * 0.5 + uv.y * 0.35);
+    let spectral = Vec3::new(
+        0.50 + 0.50 * opd.cos(),
+        0.50 + 0.50 * (opd + 2.094).cos(),
+        0.50 + 0.50 * (opd + 4.188).cos(),
+    );
+    Vec3::ONE.lerp(spectral * 1.65, strength)
+}
+
 /// Evaluate the full PBR BRDF at a shaded fragment.
 ///
 /// Returns linear HDR radiance (before tone mapping).
@@ -417,6 +439,7 @@ pub(crate) fn shade_pbr(
     let albedo = surface.albedo;
     let f0 = Vec3::splat(0.04).lerp(albedo, metallic);
     let n_dot_v = n.dot(v).max(0.0001);
+    let film = thin_film_tint(n, v, uv, surface.iridescence);
 
     // Three-light studio rig: warm directional key, cool fill, soft rim.
     let key_dir = Vec3::new(0.45, 0.82, 0.52).normalize();
@@ -448,7 +471,7 @@ pub(crate) fn shade_pbr(
         // (1 - metallic) removes the portion carried by conductor reflections.
         let k_d = (Vec3::ONE - f) * (1.0 - metallic);
         let diffuse = k_d * albedo * oren_nayar(n_dot_l, n_dot_v, roughness) / PI;
-        direct += (diffuse + spec) * light_color * n_dot_l;
+        direct += (diffuse + spec * film) * light_color * n_dot_l;
     }
 
     // Image-based lighting analogue (split-sum style): specular reflection of the
@@ -458,11 +481,14 @@ pub(crate) fn shade_pbr(
     let env_spec = sample_studio_env(r, roughness);
     let f_ibl = fresnel_schlick(n_dot_v, f0);
     let spec_occlusion = 1.0 - roughness * 0.55;
-    let ibl_spec = env_spec * f_ibl * spec_occlusion;
+    let ibl_spec = env_spec * f_ibl * spec_occlusion * film;
     let ibl_diffuse = diffuse_irradiance(n) * albedo * (1.0 - metallic) * (Vec3::ONE - f_ibl);
 
-    // Subtle Fresnel rim to keep silhouette readable against dark backgrounds.
-    let rim = (1.0 - n_dot_v).powi(4) * 0.06 * (Vec3::ONE - f0);
+    // Subtle Fresnel rim to keep silhouette readable against dark backgrounds;
+    // iridescent surfaces carry the film's spectral tint on grazing bevels.
+    let rim_tint = Vec3::ONE.lerp(film, surface.iridescence * 0.85);
+    let rim = (1.0 - n_dot_v).powi(3) * (0.06 + surface.iridescence * 0.22)
+        * (Vec3::ONE - f0) * rim_tint;
 
     let mut color = direct + ibl_spec + ibl_diffuse + rim + surface.emissive;
     // Gentle distance fog matching the GPU shader's depth attenuation.

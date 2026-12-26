@@ -5,6 +5,46 @@
 //! embedding raw RGBA literals. Critical distinctions always carry a
 //! non-color glyph or pattern cue selected by [`ColorblindMode`].
 
+/// Shared HUD layout grid constants (logical pixels).
+///
+/// Every game HUD view anchors frames, labels, and graphics to this 4px grid
+/// so components align when composed into one screen.
+pub mod hud_layout {
+    /// Outer inset from a component's bounds.
+    pub const PAD: f32 = 10.0;
+    /// Gap between sibling groups or cells.
+    pub const GAP: f32 = 6.0;
+    /// Standard header band height.
+    pub const HEADER_H: f32 = 24.0;
+    /// Minimum readable glyph size at 10-foot distance.
+    pub const MIN_GLYPH: f32 = 10.0;
+
+    /// Convert a desired glyph top edge into `Renderer::draw_text_raw`'s y.
+    ///
+    /// `cvkg_runic_text` shapes text with a half-leading baseline offset that
+    /// renderers add to the supplied y, so top-edge placement must subtract it.
+    pub fn baseline(top: f32, size: f32) -> f32 {
+        top - size * 0.25
+    }
+
+    /// X coordinate that horizontally centers measured `text` inside `container`.
+    pub fn center_x(renderer: &mut dyn cvkg_core::Renderer, container: cvkg_core::Rect, text: &str, size: f32) -> f32 {
+        let w = renderer.measure_text(text, size).0;
+        container.x + (container.width - w) * 0.5
+    }
+
+    /// X coordinate that right-aligns measured `text` inside `container` with `pad`.
+    pub fn right_x(renderer: &mut dyn cvkg_core::Renderer, container: cvkg_core::Rect, text: &str, size: f32, pad: f32) -> f32 {
+        let w = renderer.measure_text(text, size).0;
+        container.x + container.width - pad - w
+    }
+
+    /// Vertically center a glyph of `size` inside `container`.
+    pub fn center_y(container: cvkg_core::Rect, size: f32) -> f32 {
+        baseline(container.y + (container.height - size) * 0.5, size)
+    }
+}
+
 /// Shared HUD visual language across meters, hotbars, and minimaps.
 ///
 /// The six archetypes follow the game-HUD design reference: holographic sci-fi,

@@ -287,6 +287,11 @@ pub struct Material3D {
     pub emissive: [f32; 3],
     /// Opacity (0 = transparent, 1 = opaque).
     pub opacity: f32,
+    /// Thin-film iridescence strength (0 = standard PBR, 1 = dichroic film).
+    ///
+    /// Drives a normal- and view-dependent spectral shift on specular/IBL
+    /// reflections so bevel facets of prismatic metals vary hue by orientation.
+    pub iridescence: f32,
     /// UV tiling scale.
     pub uv_scale: [f32; 2],
     /// UV offset.
@@ -304,6 +309,7 @@ impl Default for Material3D {
             roughness: 0.5,
             emissive: [0.0, 0.0, 0.0],
             opacity: 1.0,
+            iridescence: 0.0,
             uv_scale: [1.0, 1.0],
             uv_offset: [0.0, 0.0],
         }
@@ -322,6 +328,7 @@ impl Material3D {
             roughness: 1.0,
             emissive: [0.0, 0.0, 0.0],
             opacity: color[3],
+            iridescence: 0.0,
             uv_scale: [1.0, 1.0],
             uv_offset: [0.0, 0.0],
         }
@@ -338,6 +345,7 @@ impl Material3D {
             roughness: roughness.clamp(0.0, 1.0),
             emissive: [0.0, 0.0, 0.0],
             opacity: color[3],
+            iridescence: 0.0,
             uv_scale: [1.0, 1.0],
             uv_offset: [0.0, 0.0],
         }

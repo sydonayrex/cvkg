@@ -342,6 +342,7 @@ pub fn material_3d(spec: &MaterialSpec, colors: &SemanticColors) -> cvkg_core::M
             accent[2] * emissive_scale,
         ],
         opacity: params.opacity,
+        iridescence: spec.iridescence.clamp(0.0, 1.0),
         uv_scale: [1.0, 1.0],
         uv_offset: [0.0, 0.0],
     }

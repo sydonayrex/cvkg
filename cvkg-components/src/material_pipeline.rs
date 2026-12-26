@@ -785,6 +785,25 @@ fn stage_albedo(
     for ch in 0..3 {
         albedo[ch] = pane[ch] * 0.72 + albedo[ch] * 0.28;
     }
+    if matches!(spec.kind, MaterialKind::Solid(S::PrismaticMetal)) {
+        // Dichroic thin-film interference: facet normal and grazing angle rotate
+        // the reflected spectral peak across bevels, matching pbr3d's 3D film.
+        let ndv = clamp01(dot3(s.normal, s.view));
+        let phase = (1.0 - ndv) * 5.4
+            + (s.normal[0] * 2.3 + s.normal[1] * 1.6) * 2.6
+            + s.u * 0.5 + s.v * 0.35;
+        let film = [
+            0.50 + 0.50 * phase.cos(),
+            0.50 + 0.50 * (phase + 2.094).cos(),
+            0.50 + 0.50 * (phase + 4.188).cos(),
+        ];
+        let lum = (albedo[0] + albedo[1] + albedo[2]) / 3.0;
+        let mean_film = (film[0] + film[1] + film[2]) / 3.0;
+        for ch in 0..3 {
+            let spectral = clamp01(lum * (film[ch] / mean_film.max(0.2)) * 1.25);
+            albedo[ch] = albedo[ch] * 0.40 + spectral * 0.60;
+        }
+    }
     albedo
 }
 

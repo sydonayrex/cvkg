@@ -182,6 +182,7 @@ fn convert_material(gltf_mat: gltf::Material<'_>) -> Material3D {
         roughness: pbr.roughness_factor(),
         emissive,
         opacity: base_color[3],
+        iridescence: 0.0,
         uv_scale: [1.0, 1.0],
         uv_offset: [0.0, 0.0],
     }

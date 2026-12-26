@@ -12,7 +12,7 @@
 //! Each test asserts WCAG legibility including regional interior contrast and
 //! saves a review PNG under `<temp_dir>/opencode/ide-review/theme_<flair>.png`.
 
-use cvkg_components::game::palette::hud_layout;
+pub(crate) use cvkg_components::game::palette::hud_layout;
 use cvkg_components::material_presets::material_graph::material_3d;
 use cvkg_components::theme_presets::{
     beveled_plate, footer_status_baseline, footer_status_row, FOOTER_EMBELLISHMENT_HEIGHT,
@@ -26,6 +26,8 @@ use glam::{Quat, Vec3};
 
 #[path = "common/ide_visual.rs"]
 mod ide_visual;
+#[path = "cyberpunk_shell.rs"]
+mod cyberpunk_shell;
 
 /// Nominal label size; the runic shaper renders ~0.64x cap height, so 13px
 /// gives ~8.3px crisp glyphs with ≥12.5:1 contrast on the dark neutral well.
@@ -235,6 +237,47 @@ impl ThemedChrome {
         )
     }
 
+    /// Cyan/teal optical glass derived from the theme's 190-degree liquid-glass
+    /// albedo (`material_3d`), not from the magenta UI accent. Used for the
+    /// thick beveled Cyberpunk chassis and glass shells.
+    fn cyan_glass_mat(&self, gain: f32, emissive: f32) -> cvkg_core::Material3D {
+        let a = self.mat.base_color;
+        self.mat_variant(
+            [
+                (a[0] * gain * 0.72).clamp(0.02, 0.85),
+                (a[1] * gain * 1.08).clamp(0.02, 0.95),
+                (a[2] * gain * 1.20).clamp(0.02, 0.98),
+                1.0,
+            ],
+            0.10,
+            0.18,
+            [a[0] * emissive * 0.45, a[1] * emissive, a[2] * emissive * 1.15],
+        )
+    }
+
+    /// 2D cyan/teal chrome accent derived from the 3D liquid-glass albedo,
+    /// lifted toward the neutral text rung for ≥4.5:1 label contrast.
+    fn chrome_accent(&self) -> [f32; 4] {
+        if self.preset.flair != ThemeFlair::Cyberpunk {
+            return self.accent();
+        }
+        let a = self.mat.base_color;
+        let t = &self.palette.text;
+        [
+            (a[0] * 0.55 + t.r * 0.45).clamp(0.0, 1.0),
+            (a[1] * 0.65 + t.g * 0.35).clamp(0.0, 1.0),
+            (a[2] * 0.68 + t.b * 0.32).clamp(0.0, 1.0),
+            1.0,
+        ]
+    }
+
+    /// Measured, non-overlapping vertical row bands derived from `hud_layout`.
+    fn measured_bands(start_y: f32, row_h: f32, stride: f32, count: usize) -> Vec<f32> {
+        assert!(stride >= row_h, "measured bands must not overlap");
+        assert!(row_h >= hud_layout::MIN_GLYPH, "row band below min glyph");
+        (0..count).map(|i| start_y + i as f32 * stride).collect()
+    }
+
     /// Draw a beveled 3D plate covering `rect` at depth `z`, shaded by `mat`.
     fn plate3d(
         &self,
@@ -290,6 +333,9 @@ impl ThemedChrome {
             }
             ThemeFlair::Cyberpunk => self.fresnel_glass(0.90, 0.05),
             ThemeFlair::Holographic => self.rim_mat(0.92),
+            // Softened slate bevel: text stays the focal point while the 3D rim
+            // still reads as dimensional metal rather than a bright white stripe.
+            ThemeFlair::NodalSpatial => self.rim_mat(0.40),
             _ => self.rim_mat(0.74),
         };
         self.plate3d(r, rect, 19.0, 5.0, 3.5, &frame);
@@ -305,10 +351,67 @@ impl ThemedChrome {
         }
     }
 
+    /// Calm opaque telemetry chip with a single lit cyan bevel rail on the left.
+    /// Replaces bright white outlined boxes that read like debug widgets.
+    fn telemetry_chip(&self, r: &mut dyn Renderer, rect: Rect, text: &str) {
+        r.fill_rect(rect, self.bg());
+        let rail = self.rgba(&self.palette.primary, 0.95);
+        r.fill_rect(Rect::new(rect.x, rect.y + 1.0, 3.0, rect.height - 2.0), rail);
+        let ca = self.chrome_accent();
+        r.fill_rect(
+            Rect::new(rect.x + 3.0, rect.y, rect.width - 3.0, 1.0),
+            [ca[0], ca[1], ca[2], 0.60],
+        );
+        r.fill_rect(
+            Rect::new(rect.x + rect.width - 1.0, rect.y + 2.0, 1.0, rect.height - 4.0),
+            self.rgba(&self.palette.secondary, 0.35),
+        );
+        self.label_in(r, text, rect.x + 8.0, rect.y, rect.height, LABEL, self.text());
+    }
+
+    /// Measured content band below a panel header, derived from `hud_layout`.
+    ///
+    /// Both the 3D geometry pass and the 2D text pass anchor to this exact rect
+    /// so no beveled backing can drift into a neighboring text row.
+    fn content_rect(&self, well: Rect) -> Rect {
+        let header = hud_layout::HEADER_H + 2.0;
+        Rect::new(
+            well.x + 2.0,
+            well.y + header,
+            well.width - 4.0,
+            well.height - header - 1.0,
+        )
+    }
+
+    /// Measured interior well of one outer column panel.
+    fn well_rect(&self, c: Rect) -> Rect {
+        Rect::new(c.x + 9.0, c.y + 9.0, c.width - 18.0, c.height - 18.0)
+    }
+
+    /// Measured content band of one outer column panel (3D pass anchor).
+    fn content_of(&self, c: Rect) -> Rect {
+        self.content_rect(self.well_rect(c))
+    }
+
+    /// Draw the three 2D panel headers and return their measured content bands.
+    fn panel_headers(
+        &self,
+        r: &mut dyn Renderer,
+        cols: [Rect; 3],
+        headings: [&str; 3],
+    ) -> [Rect; 3] {
+        let mut content = [Rect::new(0.0, 0.0, 1.0, 1.0); 3];
+        for (i, (c, heading)) in cols.iter().zip(headings).enumerate() {
+            content[i] = self.panel(r, self.well_rect(*c), heading);
+        }
+        content
+    }
+
     /// Crisp opaque panel with a measured one-line header on a dark backing.
     fn panel(&self, renderer: &mut dyn Renderer, rect: Rect, heading: &str) -> Rect {
+        let header_h = hud_layout::HEADER_H;
         renderer.fill_rect(
-            Rect::new(rect.x + 2.0, rect.y + 1.0, rect.width - 4.0, 24.0),
+            Rect::new(rect.x + 2.0, rect.y + 1.0, rect.width - 4.0, header_h),
             self.bg(),
         );
         self.label_in(
@@ -316,20 +419,15 @@ impl ThemedChrome {
             heading,
             rect.x + 10.0,
             rect.y + 1.0,
-            24.0,
+            header_h,
             LABEL,
             self.text(),
         );
         renderer.fill_rect(
-            Rect::new(rect.x + 2.0, rect.y + 25.0, rect.width - 4.0, 1.0),
+            Rect::new(rect.x + 2.0, rect.y + header_h + 1.0, rect.width - 4.0, 1.0),
             self.border(),
         );
-        Rect::new(
-            rect.x + 2.0,
-            rect.y + 26.0,
-            rect.width - 4.0,
-            rect.height - 27.0,
-        )
+        self.content_rect(rect)
     }
 
     /// Footer status text placed on the dedicated opaque status row.
@@ -353,17 +451,31 @@ impl ThemedChrome {
         let header_bottom = body.y + 33.0;
         let status_row = footer_status_row(frame, preset);
 
+        if preset.flair == ThemeFlair::Cyberpunk {
+            let mark = Rect::new(body.x + 6.0, body.y + 8.0, 14.0, 14.0);
+            renderer.fill_rect(mark, self.chrome_accent());
+            renderer.fill_rect(Rect::new(mark.x + 3.0, mark.y + 3.0, 8.0, 8.0), self.bg());
+        }
+        let title_w = if preset.flair == ThemeFlair::Cyberpunk {
+            330.0
+        } else {
+            body.width * 0.32
+        };
         renderer.fill_rect(
-            Rect::new(body.x + 1.0, body.y + 1.0, body.width * 0.32, 32.0),
+            Rect::new(body.x + 1.0, body.y + 1.0, title_w, 32.0),
             self.bg(),
         );
         self.label_in(
             renderer,
-            preset.name,
+            if preset.flair == ThemeFlair::Cyberpunk {
+                "CYBER_IDE // NETRUNNER_OS v4.82"
+            } else {
+                preset.name
+            },
             frame.x + 26.0,
             frame.y + 1.0,
             32.0,
-            LABEL,
+            if preset.flair == ThemeFlair::Cyberpunk { 18.0 } else { LABEL },
             self.text(),
         );
         renderer.draw_line(
@@ -391,11 +503,37 @@ impl ThemedChrome {
         let left = body.x + (body.width * 0.32).max(210.0);
         let right = body.x + body.width - 58.0;
         let mid_y = body.y + 16.0;
-        renderer.draw_line(left, mid_y, right - 16.0, mid_y, self.accent(), 1.0);
+        if preset.flair == ThemeFlair::Cyberpunk {
+            // Search field and compact status readouts in the measured header rail.
+            let search = Rect::new(body.x + 340.0, body.y + 5.0, 270.0, 22.0);
+            renderer.fill_rect(search, self.bg());
+            renderer.stroke_rect(search, self.chrome_accent(), 1.0);
+            self.label_in(
+                renderer,
+                "Search Netrunner modules...",
+                search.x + 10.0,
+                search.y,
+                search.height,
+                14.0,
+                self.text_dim(),
+            );
+            let status = Rect::new(search.x + search.width + 12.0, body.y + 5.0, 185.0, 22.0);
+            renderer.fill_rect(status, self.bg());
+            self.label_in(
+                renderer,
+                "SESSION: NETRUNNER_01  |  SECURE",
+                status.x + 6.0,
+                status.y,
+                status.height,
+                13.0,
+                self.chrome_accent(),
+            );
+        }
+        renderer.draw_line(left, mid_y, right - 16.0, mid_y, self.chrome_accent(), 1.0);
         for i in 0..4 {
             renderer.fill_rect(
                 Rect::new(left + 12.0 + i as f32 * 30.0, mid_y - 1.5, 4.0, 3.0),
-                self.accent(),
+                self.chrome_accent(),
             );
         }
 
@@ -413,7 +551,7 @@ impl ThemedChrome {
             status_row.y - 1.0,
             body.x + body.width - 2.0,
             status_row.y - 1.0,
-            self.rgba(&palette.primary, 0.45),
+            self.rgba(&palette.primary, 0.25),
             1.0,
         );
 
@@ -429,19 +567,26 @@ impl ThemedChrome {
             band.y,
             band.x + band.width,
             band.y,
-            self.accent(),
+            self.chrome_accent(),
             1.0,
         );
         let mut x = band.x + 4.0;
         while x + 6.0 < band.x + band.width {
-            renderer.draw_line(
-                x,
-                band.y + band.height - 1.0,
-                x + 5.0,
-                band.y + 1.0,
-                self.rgba(&palette.primary, 0.65),
-                1.0,
-            );
+            if preset.flair == ThemeFlair::Cyberpunk {
+                renderer.fill_rect(
+                    Rect::new(x, band.y + 2.0, 6.0, band.height - 3.0),
+                    [self.chrome_accent()[0], self.chrome_accent()[1], self.chrome_accent()[2], 0.35],
+                );
+            } else {
+                renderer.draw_line(
+                    x,
+                    band.y + band.height - 1.0,
+                    x + 5.0,
+                    band.y + 1.0,
+                    self.rgba(&palette.primary, 0.65),
+                    1.0,
+                );
+            }
             x += 12.0;
         }
 
@@ -457,8 +602,8 @@ impl ThemedChrome {
                 -1.0,
             ),
         ] {
-            renderer.draw_line(cx, cy, cx + sx * 10.0, cy, self.accent(), 1.5);
-            renderer.draw_line(cx, cy, cx, cy + sy * 10.0, self.accent(), 1.5);
+            renderer.draw_line(cx, cy, cx + sx * 10.0, cy, self.chrome_accent(), 1.5);
+            renderer.draw_line(cx, cy, cx, cy + sy * 10.0, self.chrome_accent(), 1.5);
         }
     }
 
@@ -496,7 +641,12 @@ impl ThemedChrome {
             &self.shade_mat(0.62, Some(0.32)),
         );
         let seam = Rect::new(frame.x + 3.0, frame.y + 33.0, frame.width - 6.0, 3.0);
-        self.bar3d(renderer, seam, 5.0, &self.accent_mat(0.08));
+        let seam_mat = if self.preset.flair == ThemeFlair::Cyberpunk {
+            self.cyan_glass_mat(1.55, 0.10)
+        } else {
+            self.accent_mat(0.08)
+        };
+        self.bar3d(renderer, seam, 5.0, &seam_mat);
 
         match self.preset.flair {
             ThemeFlair::Cyberpunk => self.render_cyberpunk_3d(renderer, body),
@@ -509,6 +659,9 @@ impl ThemedChrome {
 
         // Pass 2: opaque text backings, labels, ornaments, and frame chrome.
         self.frame_overlay_2d(renderer, frame);
+        if self.preset.flair == ThemeFlair::Cyberpunk {
+            self.cyber_top_glow_2d(renderer, frame);
+        }
 
         match self.preset.flair {
             ThemeFlair::Cyberpunk => self.render_cyberpunk_2d(renderer, body),
@@ -523,7 +676,9 @@ impl ThemedChrome {
             ThemeFlair::NodalSpatial => {
                 "Canvas: agent graph  |  Active nodes: 6  |  Zoom 100%  |  Ready"
             }
-            ThemeFlair::Cyberpunk => "Netlink: active  |  Mesh: 3 nodes  |  Build pass  |  Ready",
+            ThemeFlair::Cyberpunk => {
+                "BRANCH: dev/ray-tracer  |  FPS: 144  |  VRAM: 4.8/16 GB  |  BUILD: SUCCESS  |  AI AGENT: READY"
+            }
             ThemeFlair::FantasyRune => "Codex: open  |  Runes: 12 bound  |  Build pass  |  Ready",
             ThemeFlair::PostApocalyptic => {
                 "Salvage: sorted  |  Gauges: nominal  |  Build pass  |  Ready"
@@ -572,7 +727,7 @@ impl ThemedChrome {
             ThemeFlair::PostApocalyptic => {
                 self.mat_variant([0.50, 0.44, 0.34, 1.0], 0.68, 0.40, [0.008, 0.006, 0.004])
             }
-            ThemeFlair::Cyberpunk => self.fresnel_glass(0.95, 0.04),
+            ThemeFlair::Cyberpunk => self.cyan_glass_mat(1.35, 0.05),
             ThemeFlair::Holographic => self.fresnel_glass(0.92, 0.05),
             _ => self.rim_mat(0.64),
         };
@@ -617,9 +772,7 @@ impl ThemedChrome {
     /// and chamfered corner blocks, mirroring the reference harness frames.
     fn chassis_mat(&self) -> cvkg_core::Material3D {
         match self.preset.flair {
-            ThemeFlair::Cyberpunk => {
-                self.mat_variant([0.16, 0.56, 0.70, 1.0], 0.30, 0.18, [0.01, 0.04, 0.06])
-            }
+            ThemeFlair::Cyberpunk => self.cyan_glass_mat(1.55, 0.08),
             ThemeFlair::FantasyRune => {
                 self.mat_variant([0.72, 0.50, 0.20, 1.0], 0.32, 0.26, [0.02, 0.012, 0.002])
             }
@@ -731,50 +884,7 @@ impl ThemedChrome {
         )
     }
 
-    /// Draw a volumetric 3D halo ring from rotated bevelled glass facets with
-    /// layered emissive bloom, replacing flat 1px wireframe ellipses.
-    fn halo_ring_3d(
-        &self,
-        r: &mut dyn Renderer,
-        cx: f32,
-        cy: f32,
-        radius: f32,
-        z: f32,
-        segments: usize,
-    ) {
-        let seg_len = 2.0 * std::f32::consts::PI * radius / segments as f32 + 2.0;
-        let seg = beveled_plate(seg_len, 3.2, 2.4, 1.1);
-        let core = self.fresnel_glass(0.85, 0.18);
-        let bloom = self.fresnel_glass(0.35, 0.06);
-        for i in 0..segments {
-            let a = i as f32 * std::f32::consts::TAU / segments as f32;
-            let pos = Vec3::new(cx + radius * a.cos(), cy + radius * a.sin(), z);
-            let rot = Quat::from_rotation_z(a + std::f32::consts::FRAC_PI_2);
-            // Broad soft bloom facet beneath the crisp Fresnel edge.
-            r.draw_mesh_3d(
-                &seg,
-                &bloom,
-                &Transform3D {
-                    position: pos - Vec3::new(0.0, 0.0, 1.5),
-                    rotation: rot,
-                    scale: Vec3::new(1.04, 3.4, 1.0),
-                },
-            );
-            r.draw_mesh_3d(
-                &seg,
-                &core,
-                &Transform3D {
-                    position: pos,
-                    rotation: rot,
-                    scale: Vec3::ONE,
-                },
-            );
-        }
-    }
-
     /// Add soft horizontal refraction ribs along a glass panel's upper rim.
-    /// Kept at low albedo with broad roughness so light bends gently across
-    /// the beveled glass without slashing bright stripes over content.
     fn caustic_bands_3d(&self, r: &mut dyn Renderer, rect: Rect, z: f32, count: usize) {
         let glass = self.glass_mat(0.18);
         for i in 0..count {
@@ -789,337 +899,12 @@ impl ThemedChrome {
     }
 }
 
-// ── 1. Cyberpunk: 3D cyan+magenta liquid-glass netrunner console ────────────
-
-impl ThemedChrome {
-    fn render_cyberpunk_3d(&self, r: &mut dyn Renderer, body: Rect) {
-        let cols = self.columns(body, 180.0, 220.0);
-        let wells = self.three_panel_bases_3d(r, cols);
-
-        // Cyan+magenta refractive liquid glass: layered Fresnel slabs with
-        // magenta accent light bleeding through the glass thickness.
-        let cyan = self.fresnel_glass(0.90, 0.06);
-        let deep_glass =
-            self.mat_variant([0.06, 0.24, 0.34, 1.0], 0.06, 0.16, [0.008, 0.03, 0.045]);
-        let magenta_core = self.accent_mat(0.14);
-        for c in &cols {
-            // Thick bottom refractive glass rib with magenta underglow.
-            self.bar3d(
-                r,
-                Rect::new(c.x + 2.0, c.y + c.height - 8.0, c.width - 4.0, 6.0),
-                15.0,
-                &deep_glass,
-            );
-            self.bar3d(
-                r,
-                Rect::new(c.x + 4.0, c.y + c.height - 6.0, c.width - 8.0, 2.5),
-                18.0,
-                &magenta_core,
-            );
-            self.caustic_bands_3d(
-                r,
-                Rect::new(c.x + 9.0, c.y + 30.0, c.width - 18.0, c.height - 40.0),
-                13.0,
-                3,
-            );
-        }
-        // Thick header refraction slab: cyan glass over a magenta luminous core.
-        self.plate3d(
-            r,
-            Rect::new(cols[1].x + 9.0, cols[1].y + 9.0, cols[1].width - 18.0, 18.0),
-            15.0,
-            10.0,
-            5.0,
-            &deep_glass,
-        );
-        self.bar3d(
-            r,
-            Rect::new(
-                cols[1].x + 13.0,
-                cols[1].y + 22.0,
-                cols[1].width - 26.0,
-                3.0,
-            ),
-            19.0,
-            &cyan,
-        );
-        self.bar3d(
-            r,
-            Rect::new(
-                cols[1].x + 16.0,
-                cols[1].y + 25.0,
-                cols[1].width - 32.0,
-                1.5,
-            ),
-            21.0,
-            &magenta_core,
-        );
-
-        // Left: 3D liquid-glass node keys with magenta caustic underlight.
-        let l = wells[0];
-        for i in 0..6 {
-            let y = l.y + 40.0 + i as f32 * 34.0;
-            let key = Rect::new(l.x + 8.0, y, l.width - 16.0, 26.0);
-            self.bar3d(r, key, 16.0, &deep_glass);
-            self.bar3d(
-                r,
-                Rect::new(key.x + 3.0, key.y + 3.0, key.width - 6.0, key.height - 6.0),
-                19.0,
-                &cyan,
-            );
-            self.bar3d(
-                r,
-                Rect::new(key.x + 1.0, key.y + 1.0, 4.0, key.height - 2.0),
-                21.0,
-                &magenta_core,
-            );
-        }
-
-        // Middle: 3D glass code-trace active rows and multi-layer refractive shard.
-        let m = wells[1];
-        for i in [0, 3] {
-            let y = m.y + 40.0 + i as f32 * 24.0;
-            self.bar3d(
-                r,
-                Rect::new(m.x + 1.0, y, m.width - 2.0, 20.0),
-                16.0,
-                &deep_glass,
-            );
-            self.bar3d(
-                r,
-                Rect::new(m.x + 5.0, y + 3.0, m.width - 10.0, 14.0),
-                19.0,
-                &cyan,
-            );
-            self.bar3d(
-                r,
-                Rect::new(m.x + 2.0, y + 1.0, 3.5, 18.0),
-                21.0,
-                &magenta_core,
-            );
-        }
-        let shard = Rect::new(m.x + 8.0, m.y + m.height - 106.0, m.width - 16.0, 64.0);
-        // Dark recessed well behind the glass, then two staggered refractive
-        // cyan slabs with a magenta luminous core visible through thickness.
-        self.plate3d(
-            r,
-            Rect::new(shard.x + 3.0, shard.y + 4.0, shard.width, shard.height),
-            12.0,
-            6.0,
-            4.0,
-            &self.recess_mat(),
-        );
-        self.plate3d(r, shard, 16.0, 16.0, 8.0, &deep_glass);
-        self.plate3d(
-            r,
-            Rect::new(
-                shard.x + 4.0,
-                shard.y + 4.0,
-                shard.width - 8.0,
-                shard.height - 8.0,
-            ),
-            20.0,
-            9.0,
-            6.0,
-            &cyan,
-        );
-        self.bar3d(
-            r,
-            Rect::new(
-                shard.x + 6.0,
-                shard.y + shard.height - 6.0,
-                shard.width - 12.0,
-                2.5,
-            ),
-            23.0,
-            &magenta_core,
-        );
-        self.bar3d(
-            r,
-            Rect::new(shard.x + 4.0, shard.y + 3.0, shard.width - 8.0, 4.0),
-            23.0,
-            &self.glass_mat(0.55),
-        );
-
-        // Right: thick bevelled liquid-glass telemetry bars with magenta core
-        // and Fresnel rim, not flat solid rectangles.
-        let rr = wells[2];
-        for (i, pct) in [0.72_f32, 0.55, 0.38, 0.88].iter().enumerate() {
-            let y = rr.y + 168.0 + i as f32 * 30.0;
-            let track = Rect::new(rr.x + 80.0, y + 3.0, rr.width - 92.0, 16.0);
-            self.bar3d(r, track, 15.0, &self.rim_mat(0.72));
-            self.bar3d(
-                r,
-                Rect::new(
-                    track.x + 3.0,
-                    track.y + 3.0,
-                    track.width - 6.0,
-                    track.height - 6.0,
-                ),
-                18.0,
-                &self.recess_mat(),
-            );
-            let fill = Rect::new(track.x, track.y, track.width * pct, track.height);
-            self.bar3d(r, fill, 20.0, &deep_glass);
-            self.bar3d(
-                r,
-                Rect::new(
-                    fill.x + 2.0,
-                    fill.y + 2.0,
-                    (fill.width - 4.0).max(2.0),
-                    fill.height - 4.0,
-                ),
-                23.0,
-                &magenta_core,
-            );
-            self.bar3d(
-                r,
-                Rect::new(fill.x + 2.0, fill.y + 2.0, (fill.width - 4.0).max(2.0), 2.0),
-                25.0,
-                &cyan,
-            );
-        }
-    }
-
-    fn render_cyberpunk_2d(&self, r: &mut dyn Renderer, body: Rect) {
-        let cols = self.columns(body, 180.0, 220.0);
-        let wells = self.three_panel_bases_3d(r, cols);
-        let l = self.panel(r, wells[0], "Mesh nodes");
-        for (i, name) in [
-            "Architect",
-            "Builder",
-            "Tester",
-            "Sentinel",
-            "Mirror",
-            "Cipher",
-        ]
-        .iter()
-        .enumerate()
-        {
-            let y = l.y + 40.0 + i as f32 * 34.0;
-            self.row_well(r, Rect::new(l.x + 8.0, y, l.width - 16.0, 26.0), 12.0);
-            self.label_in(r, name, l.x + 18.0, y, 26.0, LABEL, self.text());
-            self.label_in(
-                r,
-                if i % 2 == 0 { "LIVE" } else { "IDLE" },
-                l.x + l.width - 48.0,
-                y,
-                26.0,
-                LABEL,
-                self.text_dim(),
-            );
-        }
-        self.label_in(
-            r,
-            "Netlink active",
-            l.x + 8.0,
-            l.y + l.height - 24.0,
-            22.0,
-            LABEL,
-            self.text_dim(),
-        );
-
-        let m = self.panel(r, wells[1], "Netrunner trace");
-        let code = [
-            ("01", "def breach(mesh):", true),
-            ("02", "  route = mesh.scan()", false),
-            ("03", "  for node in route:", false),
-            ("04", "    node.handshake()", true),
-            ("05", "  return verify_all()", false),
-            ("06", "", false),
-            ("07", "# netlink: 4/4 live", false),
-            ("08", "  emit(telemetry)", false),
-            ("09", "  commit(shard)", false),
-            ("10", "  release(graph)", false),
-        ];
-        for (i, (num, line, active)) in code.iter().enumerate() {
-            let y = m.y + 40.0 + i as f32 * 24.0;
-            if *active {
-                r.fill_rect(Rect::new(m.x + 6.0, y, m.width - 12.0, 20.0), self.bg());
-            }
-            self.label_in(r, num, m.x + 10.0, y, 20.0, LABEL, self.text_dim());
-            self.label_in(
-                r,
-                line,
-                m.x + 38.0,
-                y,
-                20.0,
-                LABEL,
-                if *active { self.accent() } else { self.text() },
-            );
-        }
-        let shard = Rect::new(m.x + 8.0, m.y + m.height - 106.0, m.width - 16.0, 64.0);
-        let inner = Rect::new(
-            shard.x + 10.0,
-            shard.y + 10.0,
-            shard.width - 20.0,
-            shard.height - 20.0,
-        );
-        r.fill_rect(inner, self.bg());
-        r.stroke_rect(inner, self.border(), 1.0);
-        self.label_in(
-            r,
-            "Mesh sync: 3 nodes linked",
-            inner.x + 8.0,
-            inner.y + 2.0,
-            20.0,
-            LABEL,
-            self.text(),
-        );
-        self.label_in(
-            r,
-            "[OK] Build pass  |  cycle 42",
-            inner.x + 8.0,
-            inner.y + 22.0,
-            20.0,
-            LABEL,
-            self.text_dim(),
-        );
-
-        let rr = self.panel(r, wells[2], "Signal lattice");
-        let cx = rr.x + rr.width * 0.5;
-        let cy = rr.y + 64.0;
-        for rad in [20.0, 34.0, 48.0] {
-            r.stroke_ellipse(
-                Rect::new(cx - rad, cy - rad, rad * 2.0, rad * 2.0),
-                self.rgba(&self.palette.text, 0.65),
-                1.5,
-            );
-        }
-        for i in 0..6 {
-            let a = i as f32 * std::f32::consts::TAU / 6.0;
-            r.draw_line(
-                cx,
-                cy,
-                cx + 48.0 * a.cos(),
-                cy + 48.0 * a.sin(),
-                self.accent(),
-                1.0,
-            );
-        }
-        r.fill_ellipse(Rect::new(cx - 3.0, cy - 3.0, 6.0, 6.0), self.accent());
-        for (i, label) in ["Tokens", "Cycles", "Latency", "Uptime"].iter().enumerate() {
-            let y = rr.y + 168.0 + i as f32 * 30.0;
-            self.label_in(r, label, rr.x + 10.0, y, 22.0, LABEL, self.text());
-        }
-        self.label_in(
-            r,
-            "Mesh: 3 nodes  |  Ready",
-            rr.x + 10.0,
-            rr.y + rr.height - 24.0,
-            22.0,
-            LABEL,
-            self.text(),
-        );
-    }
-}
-
 // ── 2. FantasyRune: 3D stitched leather tome + gilded seal ──────────────────
 
 impl ThemedChrome {
     fn render_fantasy_3d(&self, r: &mut dyn Renderer, body: Rect) {
         let cols = self.columns(body, 150.0, 210.0);
-        let wells = self.three_panel_bases_3d(r, cols);
+        let _wells = self.three_panel_bases_3d(r, cols);
         let gold = self.mat_variant([0.78, 0.56, 0.24, 1.0], 0.92, 0.18, [0.05, 0.03, 0.005]);
         let leather = self.mat_variant([0.34, 0.22, 0.13, 1.0], 0.05, 0.62, [0.0; 3]);
         // Gilded double rules and stitched leather band across the codex.
@@ -1151,7 +936,7 @@ impl ThemedChrome {
             &gold,
         );
         // Raised gilded seal medallion on the right column.
-        let s = wells[2];
+        let s = self.content_of(cols[2]);
         self.plate3d(
             r,
             Rect::new(s.x + s.width * 0.5 - 34.0, s.y + 26.0, 68.0, 68.0),
@@ -1179,7 +964,7 @@ impl ThemedChrome {
             &leather,
         );
         // Two columns of 3D beveled vellum/leather rune tiles.
-        let f = wells[1];
+        let f = self.content_of(cols[1]);
         let col_w = (f.width - 10.0) * 0.5;
         for c in 0..2 {
             let cx = f.x + 4.0 + c as f32 * (col_w + 2.0);
@@ -1214,14 +999,12 @@ impl ThemedChrome {
 
     fn render_fantasy_2d(&self, r: &mut dyn Renderer, body: Rect) {
         let cols = self.columns(body, 150.0, 210.0);
-        let wells = self.three_panel_bases_3d(r, cols);
-        let f = self.panel(r, wells[1], "Rune codex");
+        let [s, f, sr] = self.panel_headers(r, cols, ["Grimoire", "Rune codex", "Gilded seal"]);
         let ccx = cols[1].x + cols[1].width * 0.5;
         let ccy = cols[1].y + 16.0;
         for (dx, dy) in [(0.0, 6.0), (6.0, 0.0), (0.0, -6.0), (-6.0, 0.0)] {
             r.draw_line(ccx, ccy, ccx + dx, ccy + dy, self.accent(), 1.5);
         }
-        let s = self.panel(r, wells[0], "Grimoire");
         for (i, name) in ["Architect", "Scribe", "Warden", "Seer", "Smith", "Oracle"]
             .iter()
             .enumerate()
@@ -1303,7 +1086,6 @@ impl ThemedChrome {
             LABEL,
             self.text(),
         );
-        let sr = self.panel(r, wells[2], "Gilded seal");
         let sx = sr.x + sr.width * 0.5;
         let sy = sr.y + 60.0;
         for rad in [18.0, 30.0] {
@@ -1340,7 +1122,7 @@ impl ThemedChrome {
 impl ThemedChrome {
     fn render_salvage_3d(&self, r: &mut dyn Renderer, body: Rect) {
         let cols = self.columns(body, 185.0, 225.0);
-        let wells = self.three_panel_bases_3d(r, cols);
+        let _wells = self.three_panel_bases_3d(r, cols);
         let steel = self.mat_variant([0.40, 0.43, 0.46, 1.0], 0.85, 0.44, [0.0; 3]);
         for c in &cols {
             self.bar3d(
@@ -1362,7 +1144,7 @@ impl ThemedChrome {
                 rx += 44.0;
             }
         }
-        let l = wells[0];
+        let l = self.content_of(cols[0]);
         for i in 0..6 {
             let y = l.y + 40.0 + i as f32 * 34.0;
             self.bar3d(
@@ -1378,7 +1160,7 @@ impl ThemedChrome {
                 &self.accent_mat(0.10),
             );
         }
-        let m = wells[1];
+        let m = self.content_of(cols[1]);
         for i in 0..8 {
             let y = m.y + 38.0 + i as f32 * 30.0;
             self.bar3d(
@@ -1396,7 +1178,7 @@ impl ThemedChrome {
             22.0,
             &self.accent_mat(0.12),
         );
-        let rr = wells[2];
+        let rr = self.content_of(cols[2]);
         // Machined gauge bezels as 3D discs (octagonal beveled plates).
         for i in 0..2 {
             let cx = rr.x + 48.0 + i as f32 * 100.0;
@@ -1444,8 +1226,11 @@ impl ThemedChrome {
 
     fn render_salvage_2d(&self, r: &mut dyn Renderer, body: Rect) {
         let cols = self.columns(body, 185.0, 225.0);
-        let wells = self.three_panel_bases_3d(r, cols);
-        let l = self.panel(r, wells[0], "Scrap roster");
+        let [l, m, rr] = self.panel_headers(
+            r,
+            cols,
+            ["Scrap roster", "Salvage manifest", "Salvage gauges"],
+        );
         for (i, (name, ok)) in [
             ("Architect v1", true),
             ("Builder Rex", true),
@@ -1479,7 +1264,6 @@ impl ThemedChrome {
             LABEL,
             self.text_dim(),
         );
-        let m = self.panel(r, wells[1], "Salvage manifest");
         for (i, name) in [
             "Sync coil",
             "Fuel cell",
@@ -1543,7 +1327,6 @@ impl ThemedChrome {
             LABEL,
             self.text(),
         );
-        let rr = self.panel(r, wells[2], "Salvage gauges");
         for i in 0..2 {
             let cx = rr.x + 48.0 + i as f32 * 100.0;
             let cy = rr.y + 62.0;
@@ -1598,7 +1381,7 @@ impl ThemedChrome {
 impl ThemedChrome {
     fn render_holographic_3d(&self, r: &mut dyn Renderer, body: Rect) {
         let cols = self.columns(body, 185.0, 225.0);
-        let wells = self.three_panel_bases_3d(r, cols);
+        let _wells = self.three_panel_bases_3d(r, cols);
         let emitter = self.mat_variant([0.10, 0.34, 0.46, 1.0], 0.22, 0.24, [0.010, 0.045, 0.065]);
         let cyan_glass = self.fresnel_glass(0.72, 0.08);
         let soft_halo = self.fresnel_glass(0.30, 0.03);
@@ -1617,7 +1400,7 @@ impl ThemedChrome {
                 2,
             );
         }
-        let l = wells[0];
+        let l = self.content_of(cols[0]);
         for i in 0..6 {
             let y = l.y + 12.0 + i as f32 * 34.0;
             let row = Rect::new(l.x + 6.0, y, l.width - 12.0, 26.0);
@@ -1630,17 +1413,18 @@ impl ThemedChrome {
             );
         }
 
-        // Central holographic emitter: tilted, layered Fresnel glass planes
-        // rising from a bevelled base, hollow beveled edge frames, additive
-        // bloom rings, and cyan caustic ribs fanning through the volume.
-        let m = wells[1];
+        // Central holographic emitter: layered translucent Fresnel planes with
+        // depth-separated tilts rising out of a luminous pedestal. Flat
+        // concentric rings are replaced by a volumetric light field composited
+        // in the 2D additive glow pass (see `holographic_field_2d`).
+        let m = self.content_of(cols[1]);
         let cx = m.x + m.width * 0.5;
         let cy = m.y + 112.0;
-        // Dark recessed emitter well with a thick lit bevel catches the key and
-        // rim light; the projection rises out of it instead of a flat cyan box.
+        // Dark recessed emitter chamber with a thick lit bevel catching the key
+        // and rim light; the projection rises out of it instead of a flat box.
         self.plate3d(
             r,
-            Rect::new(cx - 90.0, cy - 90.0, 180.0, 180.0),
+            Rect::new(cx - 88.0, cy - 88.0, 176.0, 176.0),
             13.0,
             14.0,
             40.0,
@@ -1648,115 +1432,71 @@ impl ThemedChrome {
         );
         self.plate3d(
             r,
-            Rect::new(cx - 86.0, cy - 86.0, 172.0, 172.0),
+            Rect::new(cx - 84.0, cy - 84.0, 168.0, 168.0),
             14.0,
             8.0,
-            36.0,
+            34.0,
             &emitter,
         );
-        // Soft radial bloom: nested low-emissive beveled planes.
-        for (half, z, gain, emit) in [
-            (84.0_f32, 16.0_f32, 0.12_f32, 0.015_f32),
-            (68.0, 18.0, 0.20, 0.028),
-            (52.0, 20.0, 0.30, 0.045),
-        ] {
-            self.plate3d(
-                r,
-                Rect::new(cx - half, cy - half, half * 2.0, half * 2.0),
-                z,
-                2.6,
-                14.0,
-                &self.fresnel_glass(gain, emit),
-            );
-        }
-        // Tilted translucent projection planes with directional bevel lighting,
-        // each rotated slightly so faces and bevels separate in the studio rig.
-        for (i, (half, z, tilt, gain)) in [
-            (76.0_f32, 23.0_f32, 0.13_f32, 0.42_f32),
-            (58.0, 27.0, -0.09, 0.58),
-            (38.0, 31.0, 0.07, 0.75),
+        // Layered tilted Fresnel planes with additive glow falloff: each plane
+        // is offset in depth and tilt so its lit bevel separates from the rest
+        // and produces visible volumetric depth rather than concentric rings.
+        for (i, (half, z, tilt_y, tilt_x, dx, gain, emit)) in [
+            (76.0_f32, 20.0_f32, 0.42_f32, -0.14_f32, -8.0_f32, 0.32_f32, 0.030_f32),
+            (58.0, 24.0, -0.34, -0.10, 10.0, 0.48, 0.055),
+            (38.0, 28.0, 0.26, -0.06, -4.0, 0.68, 0.090),
         ]
         .iter()
         .enumerate()
         {
-            let mat = self.fresnel_glass(*gain, 0.06 + i as f32 * 0.04);
-            let mesh = beveled_plate(half * 2.0, half * 2.0, 5.0, 12.0);
+            let mat = self.fresnel_glass(*gain, *emit);
+            let mesh = beveled_plate(half * 2.0, half * 1.75, 5.0, 12.0);
             r.push_transform_3d(&Transform3D {
-                position: Vec3::new(cx, cy, *z),
-                rotation: Quat::from_rotation_y(*tilt)
-                    * Quat::from_rotation_x(-0.08 - i as f32 * 0.03),
+                position: Vec3::new(cx + *dx, cy - 6.0 - i as f32 * 4.0, *z),
+                rotation: Quat::from_rotation_y(*tilt_y)
+                    * Quat::from_rotation_x(*tilt_x),
                 scale: Vec3::ONE,
             });
             r.draw_mesh_3d(&mesh, &mat, &Transform3D::default());
             r.pop_transform_3d();
         }
-        // Additive Fresnel edge rings with soft bloom halo instead of 1px circles.
-        self.halo_ring_3d(r, cx, cy, 86.0, 33.0, 26);
-        self.halo_ring_3d(r, cx, cy, 58.0, 35.0, 20);
-        self.halo_ring_3d(r, cx, cy, 30.0, 37.0, 14);
         // Volumetric dome crown: shrinking bevelled Fresnel arcs rising above
         // the emitter, echoing the curved quantum projection in reference 04.
-        for (i, (half, y_off)) in [(54.0_f32, -32.0_f32), (40.0, -56.0), (24.0, -74.0)]
+        for (i, (half, y_off)) in [(56.0_f32, -34.0_f32), (42.0, -58.0), (26.0, -76.0)]
             .iter()
             .enumerate()
         {
             let mesh = beveled_plate(half * 2.0, 12.0, 4.0, 4.0);
             r.push_transform_3d(&Transform3D {
-                position: Vec3::new(cx, cy + y_off, 32.0 + i as f32),
+                position: Vec3::new(cx, cy + y_off, 30.0 + i as f32),
                 rotation: Quat::from_rotation_x(-0.22 - i as f32 * 0.08),
                 scale: Vec3::ONE,
             });
             r.draw_mesh_3d(
                 &mesh,
-                &self.fresnel_glass(0.72 + i as f32 * 0.12, 0.10),
+                &self.fresnel_glass(0.62 + i as f32 * 0.10, 0.08),
                 &Transform3D::default(),
             );
             r.pop_transform_3d();
         }
-        // Volumetric holo-emitter pedestal and converging light beams, echoing
-        // the glowing quantum projector in the reference harness.
-        let pedestal = self.fresnel_glass(0.95, 0.16);
+        // Volumetric holo-emitter pedestal: the bright base of the light field.
+        let pedestal = self.fresnel_glass(0.95, 0.20);
         self.plate3d(
             r,
-            Rect::new(cx - 42.0, cy + 86.0, 84.0, 10.0),
-            30.0,
+            Rect::new(cx - 48.0, cy + 86.0, 96.0, 10.0),
+            28.0,
             6.0,
             4.0,
             &emitter,
         );
         self.plate3d(
             r,
-            Rect::new(cx - 34.0, cy + 88.0, 68.0, 5.0),
-            34.0,
+            Rect::new(cx - 38.0, cy + 88.0, 76.0, 5.0),
+            32.0,
             4.0,
             2.5,
             &pedestal,
         );
-        for i in 0..6 {
-            let x = cx - 30.0 + i as f32 * 12.0;
-            let beam = beveled_plate(3.0, 74.0, 2.0, 0.8);
-            let tilt = (x - cx) / 140.0;
-            r.push_transform_3d(&Transform3D {
-                position: Vec3::new((x + cx) * 0.5, cy + 50.0, 28.0 + i as f32 * 0.1),
-                rotation: Quat::from_rotation_z(tilt),
-                scale: Vec3::ONE,
-            });
-            r.draw_mesh_3d(&beam, &soft_halo, &Transform3D::default());
-            r.pop_transform_3d();
-        }
-
-        // Caustic projection ribs radiating from the emitter center.
-        for i in 0..8 {
-            let a = i as f32 * std::f32::consts::TAU / 8.0 + 0.2;
-            let rib = beveled_plate(46.0, 3.0, 2.4, 1.0);
-            r.push_transform_3d(&Transform3D {
-                position: Vec3::new(cx + 58.0 * a.cos(), cy + 58.0 * a.sin(), 38.0),
-                rotation: Quat::from_rotation_z(a),
-                scale: Vec3::ONE,
-            });
-            r.draw_mesh_3d(&rib, &cyan_glass, &Transform3D::default());
-            r.pop_transform_3d();
-        }
 
         // Projection log tray: thick bevelled glass slab over a shaded recess.
         let log_y = cy + 106.0;
@@ -1785,7 +1525,7 @@ impl ThemedChrome {
             &self.recess_mat(),
         );
 
-        let rr = wells[2];
+        let rr = self.content_of(cols[2]);
         for (i, pct) in [0.82_f32, 0.64, 0.48, 0.76].iter().enumerate() {
             let y = rr.y + 12.0 + i as f32 * 32.0;
             let track = Rect::new(rr.x + 90.0, y + 3.0, rr.width - 102.0, 16.0);
@@ -1837,10 +1577,71 @@ impl ThemedChrome {
         }
     }
 
+    /// Volumetric additive glow field composited over the 3D emitter: soft
+    /// Fresnel shell falloff, converging caustic beams, horizontal projection
+    /// scanlines, and a bright elliptical base — matching reference panel 04.
+    fn holographic_field_2d(&self, r: &mut dyn Renderer, m: Rect) {
+        let cx = m.x + m.width * 0.5;
+        let cy = m.y + 112.0;
+        let p = &self.palette.primary;
+        let a = &self.palette.accent;
+        let t = &self.palette.text;
+        // Nested translucent ellipses accumulate a soft additive bloom that
+        // fades out radially instead of drawing hard concentric rings.
+        for (rx, ry, dy, alpha) in [
+            (92.0_f32, 108.0_f32, -8.0_f32, 0.045_f32),
+            (76.0, 94.0, -12.0, 0.055),
+            (60.0, 78.0, -14.0, 0.070),
+            (44.0, 58.0, -12.0, 0.085),
+            (28.0, 38.0, -8.0, 0.095),
+        ] {
+            r.fill_ellipse(
+                Rect::new(cx - rx, cy + dy - ry, rx * 2.0, ry * 2.0),
+                self.rgba(p, alpha),
+            );
+        }
+        // Converging caustic beams rising from the pedestal into the field.
+        for i in 0..9 {
+            let f = (i as f32 / 8.0) * 2.0 - 1.0;
+            let top_x = cx + f * 78.0;
+            let top_y = cy - 72.0 + f.abs() * 34.0;
+            r.draw_line(cx, cy + 88.0, top_x, top_y, self.rgba(p, 0.10), 3.0);
+            r.draw_line(cx, cy + 88.0, top_x, top_y, self.rgba(t, 0.18), 1.0);
+        }
+        // Fine horizontal holographic scanlines clipped to the dome silhouette.
+        for i in 0..19 {
+            let y = cy - 88.0 + i as f32 * 9.0;
+            let dy = (y - (cy - 12.0)) / 100.0;
+            if dy.abs() >= 0.98 {
+                continue;
+            }
+            let half = 82.0 * (1.0 - dy * dy).sqrt();
+            r.draw_line(cx - half, y, cx + half, y, self.rgba(a, 0.12), 1.0);
+        }
+        // Soft Fresnel shell silhouettes (translucent, not solid teal rings).
+        r.stroke_ellipse(
+            Rect::new(cx - 80.0, cy - 100.0, 160.0, 188.0),
+            self.rgba(p, 0.30),
+            1.5,
+        );
+        r.stroke_ellipse(
+            Rect::new(cx - 58.0, cy - 78.0, 116.0, 146.0),
+            self.rgba(t, 0.18),
+            1.0,
+        );
+        // Bright emitter base: the volumetric source of the projection.
+        r.fill_ellipse(Rect::new(cx - 44.0, cy + 82.0, 88.0, 14.0), self.rgba(p, 0.42));
+        r.fill_ellipse(Rect::new(cx - 26.0, cy + 85.0, 52.0, 8.0), self.rgba(t, 0.55));
+    }
+
     fn render_holographic_2d(&self, r: &mut dyn Renderer, body: Rect) {
         let cols = self.columns(body, 185.0, 225.0);
-        let wells = self.three_panel_bases_3d(r, cols);
-        let l = self.panel(r, wells[0], "Projection stack");
+        let [l, m, rr] = self.panel_headers(
+            r,
+            cols,
+            ["Projection stack", "Holographic reticle", "Emission spectrum"],
+        );
+        self.holographic_field_2d(r, m);
         for (i, name) in [
             "Architect beam",
             "Builder beam",
@@ -1865,7 +1666,6 @@ impl ThemedChrome {
             LABEL,
             self.text_dim(),
         );
-        let m = self.panel(r, wells[1], "Holographic reticle");
         let log_y = m.y + 112.0 + 106.0;
         let inner = Rect::new(m.x + 18.0, log_y + 10.0, m.width - 36.0, 56.0);
         for (i, line) in [
@@ -1886,25 +1686,14 @@ impl ThemedChrome {
                 self.text(),
             );
         }
-        let rr = self.panel(r, wells[2], "Emission spectrum");
         for (i, name) in ["Lumen", "Coherence", "Phase", "Depth"].iter().enumerate() {
             let y = rr.y + 12.0 + i as f32 * 32.0;
-            self.row_well(r, Rect::new(rr.x + 6.0, y, 78.0, 22.0), 0.0);
-            self.label_in(r, name, rr.x + 10.0, y, 22.0, LABEL, self.text());
+            self.telemetry_chip(r, Rect::new(rr.x + 6.0, y, 78.0, 22.0), name);
         }
-        self.row_well(
+        self.telemetry_chip(
             r,
             Rect::new(rr.x + 6.0, rr.y + rr.height - 26.0, rr.width - 12.0, 24.0),
-            0.0,
-        );
-        self.label_in(
-            r,
             "Signal: nominal  |  Ready",
-            rr.x + 10.0,
-            rr.y + rr.height - 24.0,
-            22.0,
-            LABEL,
-            self.text(),
         );
     }
 }
@@ -2079,10 +1868,10 @@ impl ThemedChrome {
                 2.0,
                 &self.recess_mat(),
             );
-            self.plate3d(r, c, 7.0, 14.0, 9.0, &self.rim_mat(0.64));
+            self.plate3d(r, c, 7.0, 14.0, 9.0, &self.rim_mat(0.46));
             let inner = Rect::new(c.x + 9.0, c.y + 9.0, c.width - 18.0, c.height - 18.0);
             self.plate3d(r, inner, 11.0, 7.0, 5.0, &self.recess_mat());
-            let rim = self.glass_mat(0.48);
+            let rim = self.glass_mat(0.22);
             self.bar3d(
                 r,
                 Rect::new(c.x + 9.0, c.y + 2.0, c.width - 18.0, 3.5),
@@ -2273,7 +2062,7 @@ impl ThemedChrome {
 impl ThemedChrome {
     fn render_tactical_3d(&self, r: &mut dyn Renderer, body: Rect) {
         let cols = self.columns(body, 180.0, 220.0);
-        let wells = self.three_panel_bases_3d(r, cols);
+        let _wells = self.three_panel_bases_3d(r, cols);
         let titanium = self.mat_variant([0.44, 0.47, 0.51, 1.0], 0.86, 0.40, [0.0; 3]);
         for c in &cols {
             self.bar3d(
@@ -2301,7 +2090,7 @@ impl ThemedChrome {
             17.0,
             &deck_rim,
         );
-        let l = wells[0];
+        let l = self.content_of(cols[0]);
         for i in 0..8 {
             let y = l.y + 40.0 + i as f32 * 34.0;
             self.bar3d(
@@ -2317,7 +2106,7 @@ impl ThemedChrome {
                 &self.accent_mat(0.10),
             );
         }
-        let m = wells[1];
+        let m = self.content_of(cols[1]);
         self.plate3d(
             r,
             Rect::new(m.x + 12.0, m.y + 40.0, m.width - 24.0, 136.0),
@@ -2334,7 +2123,7 @@ impl ThemedChrome {
             5.0,
             &self.glass_mat(0.45),
         );
-        let rr = wells[2];
+        let rr = self.content_of(cols[2]);
         for (i, pct) in [0.72_f32, 0.55, 0.38, 0.88, 0.62, 0.80].iter().enumerate() {
             let y = rr.y + 12.0 + i as f32 * 32.0;
             let track = Rect::new(rr.x + 82.0, y + 4.0, rr.width - 94.0, 14.0);
@@ -2361,8 +2150,7 @@ impl ThemedChrome {
 
     fn render_tactical_2d(&self, r: &mut dyn Renderer, body: Rect) {
         let cols = self.columns(body, 180.0, 220.0);
-        let wells = self.three_panel_bases_3d(r, cols);
-        let l = self.panel(r, wells[0], "Sectors");
+        let [l, m, rr] = self.panel_headers(r, cols, ["Sectors", "Command deck", "Deck telemetry"]);
         for (i, (name, state)) in [
             ("Alpha", "Nominal"),
             ("Bravo", "Nominal"),
@@ -2398,7 +2186,6 @@ impl ThemedChrome {
             LABEL,
             self.text(),
         );
-        let m = self.panel(r, wells[1], "Command deck");
         let gx0 = m.x + 12.0;
         let gy0 = m.y + 40.0;
         let gw = m.width - 24.0;
@@ -2489,7 +2276,6 @@ impl ThemedChrome {
                 self.text(),
             );
         }
-        let rr = self.panel(r, wells[2], "Deck telemetry");
         for (i, name) in ["Tokens", "Cycles", "Latency", "Uptime", "Load", "Relay"]
             .iter()
             .enumerate()

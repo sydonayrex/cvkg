@@ -1409,6 +1409,7 @@ impl cvkg_core::Renderer for GpuRenderer {
                 roughness: 0.5,
                 emissive: [0.0, 0.0, 0.0],
                 opacity: color[3],
+                iridescence: 0.0,
                 uv_scale: [1.0, 1.0],
                 uv_offset: [0.0, 0.0],
             };
@@ -1423,6 +1424,7 @@ impl cvkg_core::Renderer for GpuRenderer {
                 roughness: 0.5,
                 emissive: [0.0, 0.0, 0.0],
                 opacity: color[3],
+                iridescence: 0.0,
                 uv_scale: [1.0, 1.0],
                 uv_offset: [0.0, 0.0],
             };
