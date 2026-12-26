@@ -2,6 +2,7 @@
 //! and multi-caret clicks driven through MockRenderer event dispatch.
 //! Covers WS-T1 of plans/remaining-open-items-plan-2026-12-22.md.
 
+use cvkg_components::editor::gutter::{GutterConfig, gutter_width};
 use cvkg_components::text_editor::TextEditor;
 use cvkg_core::testing::MockRenderer;
 use cvkg_core::{Event, Rect, View, load_system_state, update_system_state};
@@ -76,12 +77,18 @@ fn state_of(sid: u64) -> cvkg_components::text_editor::EditorState {
 // Layout constants (mirrors text_editor.rs): pad = 8.
 const PAD: f32 = 8.0;
 
+/// X origin of the code area, including the gutter width for `text`.
+fn code_x(text: &str) -> f32 {
+    PAD + gutter_width(&GutterConfig::default(), text.split('\n').count())
+}
+
 #[test]
 fn double_click_selects_word() {
     let _guard = lock();
-    let (r, sid) = setup("hello world\nsecond line", 5);
+    let text = "hello world\nsecond line";
+    let (r, sid) = setup(text, 5);
     // Inside "hello" on line 0 (y within 8..26).
-    let x = PAD + 10.0;
+    let x = code_x(text) + 10.0;
     let y = PAD + 9.0;
     r.dispatch(pointer_down(x, y));
     r.dispatch(pointer_down(x, y)); // streak -> word select
@@ -93,8 +100,9 @@ fn double_click_selects_word() {
 #[test]
 fn triple_click_selects_line() {
     let _guard = lock();
-    let (r, sid) = setup("hello world\nsecond line", 5);
-    let x = PAD + 10.0;
+    let text = "hello world\nsecond line";
+    let (r, sid) = setup(text, 5);
+    let x = code_x(text) + 10.0;
     let y = PAD + 9.0;
     r.dispatch(pointer_down(x, y));
     r.dispatch(pointer_down(x, y));
@@ -111,12 +119,14 @@ fn triple_click_selects_line() {
 #[test]
 fn drag_selection_extends_range() {
     let _guard = lock();
-    let (r, sid) = setup("hello world", 5);
+    let text = "hello world";
+    let (r, sid) = setup(text, 5);
     let y = PAD + 9.0;
-    r.dispatch(pointer_down(PAD + 4.0, y)); // anchor near col ~1
-    r.dispatch(pointer_move(PAD + 60.0, y)); // extend right
+    let origin = code_x(text);
+    r.dispatch(pointer_down(origin + 4.0, y)); // anchor near col ~1
+    r.dispatch(pointer_move(origin + 60.0, y)); // extend right
     r.dispatch(Event::PointerUp {
-        x: PAD + 60.0,
+        x: origin + 60.0,
         y,
         button: 0,
         tilt: None,
@@ -169,10 +179,11 @@ fn drag_autoscrolls_beyond_viewport() {
         .join("\n");
     let (r, sid) = setup(&text, 5);
     // Start a drag inside the viewport.
-    r.dispatch(pointer_down(PAD + 10.0, PAD + 9.0));
+    let x = code_x(&text) + 10.0;
+    r.dispatch(pointer_down(x, PAD + 9.0));
     // Move far below the bottom edge: each move scrolls one line.
     let before = state_of(sid).scroll_offset();
-    r.dispatch(pointer_move(PAD + 10.0, 300.0));
+    r.dispatch(pointer_move(x, 300.0));
     let st = state_of(sid);
     assert!(
         st.scroll_offset() > before,
