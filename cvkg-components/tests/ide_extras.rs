@@ -6,6 +6,9 @@ use cvkg_core::{Rect, View};
 use cvkg_components::ide_extras::citation_chip::CitationChip;
 use cvkg_components::ide_extras::log_viewer::{LogEntry, LogLevel, LogViewer, filter_entries};
 use cvkg_components::ide_extras::rich_text_editor::{RichSpan, RichSpanKind, RichTextEditor, spans_to_plain};
+use cvkg_components::ide_extras::reasoning_accordion::{
+    ReasoningAccordion, ReasoningState, ReasoningStep, fmt_elapsed, toggle_reasoning,
+};
 use cvkg_components::ide_extras::linter_palette::{
     LinterColorScheme, LinterPalette, LinterRole, color_for, draw_squiggle, glyph_for,
     render_linter_legend, role_from_severity,
@@ -193,4 +196,58 @@ fn rich_text_editor_formats_spans_and_annotations() {
     let png = render_frame(&view, 480, 140);
     save_review_png("rich_text_editor", &png);
     assert_legible(&png, 180, 3.0);
+}
+
+#[test]
+fn reasoning_accordion_formats_toggles_and_renders() {
+    assert_eq!(fmt_elapsed(840), "840ms");
+    assert_eq!(fmt_elapsed(1200), "1.2s");
+
+    let steps = vec![
+        ReasoningStep { label: "Parse".into(), detail: "tokenize input".into() },
+        ReasoningStep { label: "Plan".into(), detail: "order edits".into() },
+    ];
+    let view = ReasoningAccordion {
+        summary: "Analyzing workspace".into(),
+        steps: steps.clone(),
+        state: ReasoningState::Complete,
+        elapsed_ms: 1200,
+        expanded: false,
+    };
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    view.render(&mut renderer, Rect::new(0.0, 0.0, 420.0, 140.0));
+    assert!(renderer.handler_count("keydown") >= 1);
+    assert!(renderer.dispatch(cvkg_core::Event::KeyDown {
+        key: "Enter".into(),
+        modifiers: cvkg_core::KeyModifiers::default(),
+    }) >= 1);
+    assert!(toggle_reasoning(&mut renderer, 99110022));
+
+    let collapsed = ReasoningAccordion {
+        summary: "Thinking about layout".into(),
+        steps: steps.clone(),
+        state: ReasoningState::Thinking,
+        elapsed_ms: 840,
+        expanded: false,
+    };
+    let expanded = ReasoningAccordion {
+        summary: "Analyzing workspace".into(),
+        steps,
+        state: ReasoningState::Complete,
+        elapsed_ms: 1200,
+        expanded: true,
+    };
+    struct Pair<'a>(&'a ReasoningAccordion, &'a ReasoningAccordion);
+    impl View for Pair<'_> {
+        type Body = cvkg_core::Never;
+        fn body(self) -> Self::Body { unreachable!() }
+        fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+            self.0.render(renderer, Rect::new(rect.x, rect.y, rect.width, 44.0));
+            self.1.render(renderer, Rect::new(rect.x, rect.y + 50.0, rect.width, 100.0));
+        }
+    }
+    let png = render_frame(&Pair(&collapsed, &expanded), 420, 160);
+    save_review_png("reasoning_accordion", &png);
+    assert_legible(&png, 180, 3.0);
+    assert_region_not_background(&png, Rect::new(0.0, 0.0, 420.0, 44.0), ide_background_rgba(), 120);
 }
