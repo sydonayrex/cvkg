@@ -904,3 +904,227 @@ impl View for SpatialScene {
         let _ = rect;
     }
 }
+
+// ── Wave G3.1: Prompt & Interaction Callouts ─────────────────────────────────
+
+use cvkg_components::game::prompts::{
+    DiegeticTag, GameRadialWheel, HoldPrompt, PromptState,
+};
+
+#[test]
+fn wave_g3_prompts_hold_states_spring_and_toggle_accessibility() {
+    let p = GamePalette::default();
+    let states = [
+        PromptState::InRange,
+        PromptState::Holding,
+        PromptState::Completed,
+        PromptState::Unavailable,
+    ];
+    let cues: std::collections::HashSet<_> = states.iter().map(|s| s.cue_glyph()).collect();
+    assert_eq!(cues.len(), states.len(), "each prompt state needs a unique glyph cue");
+
+    let hits = Arc::new(AtomicUsize::new(0));
+    let cb = hits.clone();
+    let prompt = HoldPrompt::new("Open Relic")
+        .palette(p.clone())
+        .state(PromptState::Holding)
+        .hold_duration(2.0)
+        .hold_elapsed(1.0)
+        .spring_id(93_101)
+        .on_complete(move || {
+            cb.fetch_add(1, Ordering::SeqCst);
+        });
+    assert_eq!(prompt.prompt_state(), PromptState::Holding);
+    assert!((prompt.hold_ratio() - 0.5).abs() < 0.001);
+    assert_eq!(prompt.key_glyph(), "E");
+
+    let mut r = MockRenderer::new();
+    prompt.render(&mut r, Rect::new(0.0, 0.0, 260.0, 84.0));
+    r.assert_text_rendered("Open Relic");
+    r.assert_text_rendered("E");
+    assert!(r.handler_count("pointerclick") >= 1);
+    assert!(r.handler_count("keydown") >= 1);
+    r.dispatch(key_down("E"));
+    r.dispatch(pointer_click(130.0, 42.0));
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+
+    // Toggle-instead-of-hold accessibility option completes on a single press.
+    let toggle_hits = Arc::new(AtomicUsize::new(0));
+    let tcb = toggle_hits.clone();
+    let toggle = HoldPrompt::new("Toggle Lever")
+        .palette(p.clone())
+        .toggle_mode(true)
+        .on_complete(move || {
+            tcb.fetch_add(1, Ordering::SeqCst);
+        });
+    assert!(toggle.is_toggle_mode());
+    assert_eq!(toggle.mode_glyph(), "T");
+    let mut r2 = MockRenderer::new();
+    toggle.render(&mut r2, Rect::new(0.0, 0.0, 260.0, 84.0));
+    r2.assert_text_rendered("T");
+    r2.dispatch(key_down("E"));
+    assert_eq!(toggle_hits.load(Ordering::SeqCst), 1);
+
+    // Gamepad input swaps the activate glyph to a face button.
+    let gamepad = prompt.clone().input_mode(GameInputMode::Gamepad);
+    assert_eq!(gamepad.key_glyph(), "A");
+    let mut r3 = MockRenderer::new();
+    gamepad.render(&mut r3, Rect::new(0.0, 0.0, 260.0, 84.0));
+    r3.assert_text_rendered("A");
+
+    let unavailable = HoldPrompt::new("Locked Gate")
+        .palette(p.clone())
+        .state(PromptState::Unavailable);
+    let mut r4 = MockRenderer::new();
+    unavailable.render(&mut r4, Rect::new(0.0, 0.0, 260.0, 84.0));
+    r4.assert_text_rendered("X");
+    assert!((unavailable.hold_ratio() - 0.0).abs() < 0.001);
+}
+
+#[test]
+fn wave_g3_prompts_diegetic_tag_inverse_distance_scale_is_clamped() {
+    let p = GamePalette::default();
+    let near = DiegeticTag::new("Chest").palette(p.clone()).distance(2.0);
+    let reference = DiegeticTag::new("Chest").palette(p.clone()).distance(10.0);
+    let far = DiegeticTag::new("Chest").palette(p.clone()).distance(100.0);
+    assert!(near.scale() > reference.scale(), "closer tags scale up");
+    assert!(far.scale() < reference.scale(), "farther tags scale down");
+    assert!((near.scale() - 1.8).abs() < 0.001, "near clamp must be 1.8");
+    assert!((far.scale() - 0.6).abs() < 0.001, "far clamp must be 0.6");
+    assert!((DiegeticTag::scale_for_distance(10.0, 10.0) - 1.0).abs() < 0.001);
+    assert_eq!(near.label(), "Chest");
+
+    let mut r = MockRenderer::new();
+    near.render(&mut r, Rect::new(0.0, 0.0, 180.0, 60.0));
+    r.assert_text_rendered("Chest");
+    r.assert_text_rendered("2m");
+    assert!(r.calls.len() >= 8, "diegetic tag must draw chamfered frame and bands");
+}
+
+#[test]
+fn wave_g3_prompts_radial_wheel_sectors_hold_and_dismiss() {
+    let p = GamePalette::default().with_input_mode(GameInputMode::Gamepad);
+    let selects = Arc::new(AtomicUsize::new(0));
+    let dismisses = Arc::new(AtomicUsize::new(0));
+    let s_cb = selects.clone();
+    let d_cb = dismisses.clone();
+    let wheel = GameRadialWheel::new(vec!["Attack", "Guard", "Interact", "Flee"])
+        .palette(p.clone())
+        .at(160.0, 160.0)
+        .hold_progress(0.5)
+        .spring_id(93_201)
+        .on_select(move |index| {
+            assert_eq!(index, 1);
+            s_cb.fetch_add(1, Ordering::SeqCst);
+        })
+        .on_dismiss(move || {
+            d_cb.fetch_add(1, Ordering::SeqCst);
+        });
+    assert_eq!(wheel.len(), 4);
+    assert_eq!(wheel.sector_glyph(0), "A");
+    assert_eq!(wheel.sector_glyph(1), "B");
+    assert_eq!(wheel.sector_glyph(2), "X");
+    assert_eq!(wheel.sector_glyph(3), "Y");
+    assert!((wheel.hold_ratio() - 0.5).abs() < 0.001);
+    assert_eq!(wheel.hit_test(160.0, 100.0), Some(0), "north is first sector");
+    assert_eq!(wheel.hit_test(220.0, 160.0), Some(1), "east is second sector");
+    assert_eq!(wheel.hit_test(160.0, 160.0), None, "center is the hold hub");
+
+    let mut r = MockRenderer::new();
+    wheel.render(&mut r, Rect::new(0.0, 0.0, 320.0, 320.0));
+    r.assert_text_rendered("Attack");
+    r.assert_text_rendered("B");
+    assert!(r.handler_count("pointerclick") >= 1);
+    assert!(r.handler_count("keydown") >= 1);
+    r.dispatch(pointer_click(220.0, 160.0));
+    r.dispatch(key_down("Escape"));
+    assert_eq!(selects.load(Ordering::SeqCst), 1);
+    assert_eq!(dismisses.load(Ordering::SeqCst), 1);
+
+    // Keyboard/mouse mode keeps the standard interact glyph.
+    let kbm = GameRadialWheel::new(vec!["Talk", "Trade"])
+        .palette(GamePalette::default())
+        .at(160.0, 160.0);
+    assert_eq!(kbm.sector_glyph(0), "E");
+    let mut r2 = MockRenderer::new();
+    kbm.render(&mut r2, Rect::new(0.0, 0.0, 320.0, 320.0));
+    r2.assert_text_rendered("Talk");
+}
+
+#[test]
+fn wave_g3_prompts_render_legibly() {
+    let p = GamePalette::default();
+    let scene = PromptScene(p.clone());
+    let png = render_frame(&scene, 720, 420);
+    save_review_png("game_prompts", &png);
+    assert_legible(&png, 150, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(12.0, 12.0, 300.0, 96.0),
+        ide_background_rgba(),
+        500,
+    );
+    assert_region_not_background(
+        &png,
+        Rect::new(384.0, 12.0, 324.0, 396.0),
+        ide_background_rgba(),
+        1000,
+    );
+    save_review_png("game_prompts", &png);
+}
+
+/// Display-only [`View`] composing G3.1 prompt widgets for headless visual review.
+struct PromptScene(GamePalette);
+
+impl View for PromptScene {
+    type Body = cvkg_core::Never;
+
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+
+    fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+        let p = &self.0;
+        HoldPrompt::new("Open Relic")
+            .palette(p.clone())
+            .state(PromptState::Holding)
+            .hold_duration(2.0)
+            .hold_elapsed(1.2)
+            .spring_id(93_901)
+            .render(renderer, Rect::new(12.0, 12.0, 300.0, 96.0));
+        HoldPrompt::new("Toggle Lever")
+            .palette(p.clone())
+            .state(PromptState::InRange)
+            .toggle_mode(true)
+            .spring_id(93_903)
+            .render(renderer, Rect::new(12.0, 124.0, 300.0, 84.0));
+        HoldPrompt::new("Runic Gate")
+            .palette(p.clone())
+            .state(PromptState::Completed)
+            .spring_id(93_904)
+            .render(renderer, Rect::new(12.0, 224.0, 300.0, 84.0));
+        HoldPrompt::new("Sealed Door")
+            .palette(p.clone())
+            .state(PromptState::Unavailable)
+            .spring_id(93_905)
+            .render(renderer, Rect::new(12.0, 324.0, 300.0, 84.0));
+
+        DiegeticTag::new(" Ancient Chest")
+            .palette(p.clone())
+            .distance(3.0)
+            .render(renderer, Rect::new(328.0, 12.0, 180.0, 52.0));
+        DiegeticTag::new("Waystone")
+            .palette(p.clone())
+            .distance(40.0)
+            .render(renderer, Rect::new(520.0, 12.0, 188.0, 52.0));
+
+        GameRadialWheel::new(vec!["Attack", "Guard", "Interact", "Flee"])
+            .palette(p.clone().with_input_mode(GameInputMode::Gamepad))
+            .at(546.0, 240.0)
+            .selected(1)
+            .hold_progress(0.62)
+            .spring_id(93_902)
+            .render(renderer, Rect::new(384.0, 80.0, 324.0, 328.0));
+        let _ = rect;
+    }
+}
