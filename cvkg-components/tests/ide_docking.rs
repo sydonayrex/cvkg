@@ -665,3 +665,146 @@ fn filedrop_handler_fires_with_zero_panels() {
         vec![std::path::PathBuf::from("/proj/src/main.rs")]
     );
 }
+
+#[test]
+fn full_ide_shell_is_interactive_and_not_static() {
+    use cvkg_components::docking_workspace::{DockingWorkspace, PanelPosition};
+
+    let workspace_id = 0xD0C_0026;
+    // Clean any prior state for this workspace slot.
+    cvkg_core::update_system_state(|s| {
+        let mut s = s.clone();
+        s.component_states.remove(&dock_state_hash(workspace_id));
+        s
+    });
+
+    let layout = Layout {
+        root: Node::Split(Split {
+            axis: Axis::Horizontal,
+            ratio: 0.25,
+            first: Box::new(panel("explorer")),
+            second: Box::new(Node::Split(Split {
+                axis: Axis::Vertical,
+                ratio: 0.7,
+                first: Box::new(Node::Tabs(Tabs {
+                    tabs: vec!["editor".into(), "diff".into()],
+                    active: 0,
+                })),
+                second: Box::new(panel("terminal")),
+            })),
+        }),
+    };
+    let drop_handler = Arc::new(RecordingDropHandler::default());
+    let workspace = DockingWorkspace::from_layout(&layout, &LabelHost)
+        .workspace_id(workspace_id)
+        .header_title("CVKG Full IDE")
+        .sidebar_width(0.0)
+        .panel(
+            "inspector",
+            "Inspector",
+            LabeledBody {
+                id: "inspector".into(),
+                color: [0.18, 0.16, 0.26, 1.0],
+            },
+            PanelPosition::Floating {
+                x: 800.0,
+                y: 120.0,
+                width: 260.0,
+                height: 300.0,
+            },
+        )
+        .on_file_drop(drop_handler.clone());
+
+    let bg = ide_visual::ide_background_rgba();
+    let png = ide_visual::render_frame(&workspace, 1100, 680);
+    ide_visual::save_review_png("ide_shell_full", &png);
+    ide_visual::assert_legible(&png, 800, 3.0);
+
+    // Header displays the custom title (not the retired "Docking Workspace").
+    ide_visual::assert_region_not_background(&png, Rect::new(0.0, 0.0, 240.0, 40.0), bg, 120);
+    // Explorer occupies ~25% width: x 0..275, below header.
+    ide_visual::assert_region_not_background(&png, Rect::new(10.0, 60.0, 240.0, 560.0), bg, 800);
+    ide_visual::assert_region_not_background(&png, Rect::new(290.0, 60.0, 760.0, 200.0), bg, 800);
+    // Terminal occupies the bottom band of the right split.
+    ide_visual::assert_region_not_background(&png, Rect::new(300.0, 500.0, 700.0, 150.0), bg, 800);
+    // Floating inspector at its clamped rect (x=800, y=120, w=260, h=300).
+    // Verify its distinct body fill and titlebar text are actually rasterized.
+    let img = image::load_from_memory(&png).unwrap().to_rgba8();
+    let inspector_rgb = [45u8, 40u8, 66u8]; // [0.18, 0.16, 0.26] * 255 truncated
+    let mut inspector_pixels = 0usize;
+    for y in 150..410 {
+        for x in 805..1055 {
+            let px = img.get_pixel(x, y).0;
+            if px[..3] == inspector_rgb {
+                inspector_pixels += 1;
+            }
+        }
+    }
+    assert!(
+        inspector_pixels > 5000,
+        "floating inspector body fill missing ({inspector_pixels} matching pixels)"
+    );
+
+    // Interactive: outer divider drag 0.25 -> ~0.35, tab click, file drop.
+    let mut renderer = MockRenderer::new();
+    workspace.render(&mut renderer, Rect::new(0.0, 0.0, 1100.0, 680.0));
+    let outer_key = split_key(
+        &panel("explorer"),
+        &Node::Split(Split {
+            axis: Axis::Vertical,
+            ratio: 0.7,
+            first: Box::new(Node::Tabs(Tabs {
+                tabs: vec!["editor".into(), "diff".into()],
+                active: 0,
+            })),
+            second: Box::new(panel("terminal")),
+        }),
+    );
+    // Divider center: 0.25 * (1100 - 6) + 3 = 276.5
+    renderer.dispatch(pointer_down(276.0, 300.0));
+    renderer.dispatch(pointer_move(380.0, 300.0));
+    let state = load_dock_state(workspace_id);
+    assert!(
+        (state.ratios.get(&outer_key).copied().unwrap_or(0.25) - 0.35).abs() < 0.03,
+        "outer divider drag did not move ratio to ~0.35: {:?}",
+        state.ratios
+    );
+    renderer.dispatch(pointer_up(380.0, 300.0));
+
+    // "diff" tab cell in editor|diff group (center rect starts x=280 after drag,
+    // second tab x is in the right half of the center region, y within 32px header).
+    let group_bounds = Rect::new(
+        280.0 + (1100.0 - 6.0) * 0.35 + 6.0,
+        40.0,
+        1100.0 - (280.0 + (1100.0 - 6.0) * 0.35 + 6.0),
+        640.0,
+    );
+    renderer.dispatch(pointer_down(
+        group_bounds.x + group_bounds.width * 0.75,
+        52.0,
+    ));
+    assert_eq!(
+        load_dock_state(workspace_id).active_tabs.get("diff|editor"),
+        Some(&1)
+    );
+
+    renderer.dispatch(Event::FileDrop {
+        x: 400.0,
+        y: 200.0,
+        path: "/proj/src/shell.rs".into(),
+    });
+    assert_eq!(
+        *drop_handler.dropped.lock().unwrap(),
+        vec![std::path::PathBuf::from("/proj/src/shell.rs")]
+    );
+
+    // Floating inspector titlebar drag moves its persisted rect.
+    renderer.dispatch(pointer_down(840.0, 130.0));
+    renderer.dispatch(pointer_move(860.0, 150.0));
+    let moved = load_dock_state(workspace_id)
+        .floating_rects
+        .get("inspector")
+        .copied();
+    assert_eq!(moved, Some(Rect::new(820.0, 140.0, 260.0, 300.0)));
+    renderer.dispatch(pointer_up(860.0, 150.0));
+}

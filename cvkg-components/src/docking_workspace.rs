@@ -349,7 +349,115 @@ impl View for DockingWorkspace {
             renderer.stroke_rect(status_rect, theme::border(), 1.0);
             render_clipped_panel(renderer, panel, status_rect);
         }
+
+        // Floating panels declared through `PanelPosition::Floating` are drawn last
+        // so they sit above docked content, clamped inside the workspace frame.
+        for panel in &self.panels {
+            if let PanelPosition::Floating {
+                x,
+                y,
+                width,
+                height,
+            } = panel.position
+            {
+                let w = width.max(0.0).min(rect.width);
+                let h = height.max(0.0).min(rect.height);
+                let floating = Rect::new(
+                    x.clamp(rect.x, rect.x + (rect.width - w).max(0.0)),
+                    y.clamp(rect.y, rect.y + (rect.height - h).max(0.0)),
+                    w,
+                    h,
+                );
+                render_floating_panel(renderer, panel, floating, rect, self.workspace_id);
+            }
+        }
     }
+}
+
+/// Draw a floating panel with a 24px titlebar, clipped body, and drag handler.
+///
+/// Geometry is clamped inside `frame` so a host-supplied floating rect can never
+/// escape the workspace bounds; dragging updates the persisted `DockState`.
+fn render_floating_panel(
+    renderer: &mut dyn Renderer,
+    panel: &Panel,
+    rect: Rect,
+    frame: Rect,
+    workspace_id: u64,
+) {
+    renderer.fill_rect(rect, theme::surface_elevated());
+    renderer.stroke_rect(rect, theme::border_strong(), 1.0);
+    let titlebar = Rect::new(rect.x, rect.y, rect.width, DOCK_TITLEBAR_HEIGHT);
+    renderer.fill_rect(titlebar, theme::hover());
+    renderer.draw_text_raw(
+        &panel.title,
+        titlebar.x + 8.0,
+        titlebar.y + 6.0,
+        12.0,
+        theme::text(),
+    );
+    let body = Rect::new(
+        rect.x,
+        rect.y + DOCK_TITLEBAR_HEIGHT,
+        rect.width,
+        (rect.height - DOCK_TITLEBAR_HEIGHT).max(0.0),
+    );
+    render_clipped_panel(renderer, panel, body);
+
+    let id = panel.id.clone();
+    let down_id = id.clone();
+    let tb = titlebar;
+    renderer.register_handler(
+        "pointerdown",
+        Arc::new(move |event: Event| {
+            if let Event::PointerDown { x, y, .. } = event
+                && tb.contains(x, y)
+            {
+                let mut state = load_dock_state(workspace_id);
+                state.drag = Some(crate::docking::controller::DockDrag::PanelDrag {
+                    id: down_id.clone(),
+                    offset: [x - tb.x, y - tb.y],
+                });
+                save_dock_state(workspace_id, state);
+            }
+        }),
+    );
+    renderer.register_handler(
+        "pointermove",
+        Arc::new(move |event: Event| {
+            let mut state = load_dock_state(workspace_id);
+            if let Some(crate::docking::controller::DockDrag::PanelDrag {
+                id: drag_id,
+                offset,
+            }) = state.drag.clone()
+                && drag_id == id
+                && let Event::PointerMove { x, y, .. } = event
+            {
+                let w = rect.width.min(frame.width);
+                let h = rect.height.min(frame.height);
+                state.floating_rects.insert(
+                    drag_id,
+                    Rect::new(
+                        (x - offset[0]).clamp(frame.x, frame.x + (frame.width - w).max(0.0)),
+                        (y - offset[1]).clamp(frame.y, frame.y + (frame.height - h).max(0.0)),
+                        w,
+                        h,
+                    ),
+                );
+                save_dock_state(workspace_id, state);
+            }
+        }),
+    );
+    renderer.register_handler(
+        "pointerup",
+        Arc::new(move |_event: Event| {
+            let mut state = load_dock_state(workspace_id);
+            if state.drag.is_some() {
+                state.drag = None;
+                save_dock_state(workspace_id, state);
+            }
+        }),
+    );
 }
 
 impl DockingWorkspace {
