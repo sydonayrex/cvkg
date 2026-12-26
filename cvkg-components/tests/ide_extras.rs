@@ -3,11 +3,12 @@ mod ide_visual;
 
 use cvkg_core::ide::file_model::DiagnosticSeverity;
 use cvkg_core::{Rect, View};
+use cvkg_components::ide_extras::citation_chip::CitationChip;
 use cvkg_components::ide_extras::linter_palette::{
     LinterColorScheme, LinterPalette, LinterRole, color_for, draw_squiggle, glyph_for,
     render_linter_legend, role_from_severity,
 };
-use ide_visual::{IDE_BACKGROUND, assert_legible, contrast_ratio, relative_luminance, render_frame, save_review_png};
+use ide_visual::{IDE_BACKGROUND, assert_legible, assert_region_not_background, contrast_ratio, ide_background_rgba, relative_luminance, render_frame, save_review_png};
 
 fn rgb_u8(c: [f32; 4]) -> [u8; 3] {
     [
@@ -93,4 +94,36 @@ fn linter_palette_renders_legibly() {
     let mut legend_renderer = cvkg_core::testing::MockRenderer::new();
     render_linter_legend(&mut legend_renderer, Rect::new(0.0, 0.0, 420.0, 80.0), &scheme);
     assert!(!legend_renderer.calls.is_empty());
+}
+
+struct CitationProse;
+
+impl View for CitationProse {
+    type Body = cvkg_core::Never;
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+    fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+        let text = cvkg_components::theme::text();
+        renderer.draw_text_raw("Layout invariants are defined in", rect.x + 8.0, rect.y + 5.0, 14.0, text);
+        let chip = CitationChip::new("[1]", "docs/spec.md")
+            .preview("Section 2: layout invariants")
+            .active(true);
+        chip.render(renderer, Rect::new(rect.x + 8.0, rect.y + 32.0, 340.0, 100.0));
+        let broken = CitationChip::new("[2]", "missing/file.rs").broken(true);
+        broken.render(renderer, Rect::new(rect.x + 8.0, rect.y + 138.0, 340.0, 28.0));
+    }
+}
+
+#[test]
+fn citation_chip_renders_pill_and_preview() {
+    let png = render_frame(&CitationProse, 420, 180);
+    save_review_png("citation_chip", &png);
+    assert_legible(&png, 180, 3.0);
+    assert_region_not_background(&png, Rect::new(0.0, 30.0, 220.0, 28.0), ide_background_rgba(), 120);
+    assert_region_not_background(&png, Rect::new(0.0, 62.0, 320.0, 70.0), ide_background_rgba(), 200);
+
+    let broken = CitationChip::new("[2]", "missing/file.rs").broken(true);
+    let broken_png = render_frame(&broken, 420, 48);
+    assert_legible(&broken_png, 60, 3.0);
 }
