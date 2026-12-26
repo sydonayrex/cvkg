@@ -4,6 +4,8 @@ mod ide_visual;
 use cvkg_core::ide::file_model::DiagnosticSeverity;
 use cvkg_core::{Rect, View};
 use cvkg_components::ide_extras::citation_chip::CitationChip;
+use cvkg_components::ide_extras::log_viewer::{LogEntry, LogLevel, LogViewer, filter_entries};
+use cvkg_components::ide_extras::rich_text_editor::{RichSpan, RichSpanKind, RichTextEditor, spans_to_plain};
 use cvkg_components::ide_extras::linter_palette::{
     LinterColorScheme, LinterPalette, LinterRole, color_for, draw_squiggle, glyph_for,
     render_linter_legend, role_from_severity,
@@ -126,4 +128,69 @@ fn citation_chip_renders_pill_and_preview() {
     let broken = CitationChip::new("[2]", "missing/file.rs").broken(true);
     let broken_png = render_frame(&broken, 420, 48);
     assert_legible(&broken_png, 60, 3.0);
+}
+
+#[test]
+fn log_viewer_filters_and_renders_virtualized() {
+    let entries: Vec<LogEntry> = (0..1000)
+        .map(|i| LogEntry {
+            level: match i % 5 {
+                0 => LogLevel::Trace,
+                1 => LogLevel::Debug,
+                2 => LogLevel::Info,
+                3 => LogLevel::Warn,
+                _ => LogLevel::Error,
+            },
+            message: format!("event {i}: pipeline tick"),
+            timestamp: Some(format!("12.00.{:02}", i % 60)),
+        })
+        .collect();
+    let filtered = filter_entries(
+        &entries,
+        &[LogLevel::Warn, LogLevel::Error],
+        "event 3",
+    );
+    assert!(filtered.iter().all(|e| matches!(e.level, LogLevel::Warn | LogLevel::Error)));
+    assert!(filtered.iter().all(|e| e.message.contains("event 3")));
+    assert!(!filtered.is_empty());
+
+    let view = LogViewer {
+        entries: entries.clone(),
+        filters: vec![LogLevel::Trace, LogLevel::Debug, LogLevel::Info, LogLevel::Warn, LogLevel::Error],
+        query: String::new(),
+        tailing: false,
+        row_height: 22.0,
+    };
+    let png = render_frame(&view, 480, 220);
+    save_review_png("log_viewer", &png);
+    assert_legible(&png, 200, 3.0);
+    assert_region_not_background(&png, Rect::new(0.0, 0.0, 480.0, 24.0), ide_background_rgba(), 100);
+    assert_region_not_background(&png, Rect::new(350.0, 0.0, 120.0, 24.0), ide_background_rgba(), 40);
+}
+
+#[test]
+fn rich_text_editor_formats_spans_and_annotations() {
+    let spans = vec![
+        RichSpan { text: "Plain ".into(), kind: RichSpanKind::Plain },
+        RichSpan { text: "bold ".into(), kind: RichSpanKind::Bold },
+        RichSpan { text: "italic ".into(), kind: RichSpanKind::Italic },
+        RichSpan { text: "code() ".into(), kind: RichSpanKind::Code },
+        RichSpan { text: "link".into(), kind: RichSpanKind::Link("https://example.com".into()) },
+    ];
+    assert_eq!(spans_to_plain(&spans), "Plain bold italic code() link");
+    let view = RichTextEditor {
+        spans,
+        diagnostics: vec![cvkg_core::ide::file_model::Diagnostic {
+            path: std::path::PathBuf::from("src/main.rs"),
+            line: 0,
+            column: 1,
+            message: "unused variable".into(),
+            severity: cvkg_core::ide::file_model::DiagnosticSeverity::Error,
+        }],
+        scheme: LinterColorScheme::for_test_dark(),
+        is_focused: true,
+    };
+    let png = render_frame(&view, 480, 140);
+    save_review_png("rich_text_editor", &png);
+    assert_legible(&png, 180, 3.0);
 }
