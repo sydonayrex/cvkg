@@ -8,7 +8,7 @@
 //! without publishing test utilities as library API.
 
 use cvkg_core::{Rect, View};
-use cvkg_export_raster::{CapturedFrame, encode_png};
+use cvkg_export_raster::{encode_png, CapturedFrame};
 use cvkg_render_software::SoftwareRenderer;
 
 /// Opaque dark IDE surface used as the background for every headless render.
@@ -145,6 +145,54 @@ pub fn assert_legible(png: &[u8], min_distinct_pixels: usize, min_contrast_ratio
     assert!(
         high_contrast >= required_contrast,
         "frame has {high_contrast} pixels with contrast >= {min_contrast_ratio}, expected at least {required_contrast}"
+    );
+}
+
+/// Assert that foreground pixels inside `region` meet WCAG contrast against
+/// that region's own dominant (median luminance) background color.
+///
+/// This catches dark-on-dark interior panels whose bright outer frame would
+/// otherwise satisfy `assert_legible` against `IDE_BACKGROUND`. At least
+/// `min_fraction` of the region's non-background pixels must clear
+/// `min_contrast_ratio`.
+pub fn assert_region_contrast(
+    png: &[u8],
+    region: Rect,
+    min_contrast_ratio: f32,
+    min_fraction: f32,
+) {
+    let img = decode_rgba(png);
+    let w = img.width() as f32;
+    let h = img.height() as f32;
+    let x0 = region.x.max(0.0).min(w) as u32;
+    let y0 = region.y.max(0.0).min(h) as u32;
+    let x1 = (region.x + region.width).max(0.0).min(w) as u32;
+    let y1 = (region.y + region.height).max(0.0).min(h) as u32;
+    assert!(x1 > x0 && y1 > y0, "region {region:?} is outside the frame");
+    let mut pixels = Vec::new();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let p = img.get_pixel(x, y).0;
+            if p[3] >= 200 {
+                pixels.push([p[0], p[1], p[2]]);
+            }
+        }
+    }
+    let mut lum: Vec<f32> = pixels.iter().map(|rgb| relative_luminance(*rgb)).collect();
+    lum.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    // Dominant surface luminance is the lower quartile (most UI panels are dark
+    // with sparse bright foreground text/graphics).
+    let bg_lum = lum.get(lum.len() / 4).copied().unwrap_or(0.0);
+    let fg = pixels
+        .iter()
+        .filter(|rgb| contrast_ratio(relative_luminance(**rgb), bg_lum) >= min_contrast_ratio)
+        .count();
+    let denom = pixels.len().max(1);
+    let fraction = fg as f32 / denom as f32;
+    assert!(
+        fraction >= min_fraction,
+        "region {region:?}: only {} of {} pixels ({:.3}) clear {:.1}:1 against regional background luminance {:.3}, expected >= {:.3}",
+        fg, denom, fraction, min_contrast_ratio, bg_lum, min_fraction
     );
 }
 
