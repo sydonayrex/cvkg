@@ -50,8 +50,8 @@ graph LR
 - **Display:** `Typography`, `Icon`, `Badge`, `Avatar`, `Spinner`, `ProgressBar`, `Carousel`, `Marquee`, `Loader`
 - **Charts:** `BarChart`, `LineChart`, `PieChart`, `CandlestickChart`, `ScatterPlot`, `HeatmapChart`, `GaugeChart`, `RadarChart`, `TreemapChart`, `SankeyChart`, `SparkLineChart`, `FunnelChart`, `Histogram`, `RangeChart`
 - **Navigation:** `Tabs`, `Drawer`, `Menubar`, `NavigationMenu`, `Breadcrumb`, `DisclosureGroup`, `List`, `Section`
-- **Forms:** `DateTimePicker`, `DateRangePicker`, `TimePicker`, `SearchField`, `Tag`, `Label`, `Link`, `FormBinder`, `Binding`
-- **Advanced:** `Scheduler`, `Gantt`, `Kanban`, `TreeView`, `RichTreeView`, `TextEditor`, `Codeblock`, `Audio`, `Video`, `Map`
+- **Forms:** `DateTimePicker`, `DatePicker`, `TimePicker`, `SearchField`, `Tag`, `Label`, `Link`, `FormBinder`, `Binding`
+- **Advanced:** `Scheduler`, `Gantt`, `Kanban`, `TreeView`, `RichTreeView`, `TextEditor`, `CodeBlockView`, `Audio`, `Video`, `Map`
 - **Effects:** `TextAnimate`, `TypewriterEffect`, `ShimmerButton`, `RippleButton`, `NumberTicker`, `CardStack`, `DraggableCard`, `ExpandableCard`
 
 ### Extension trait

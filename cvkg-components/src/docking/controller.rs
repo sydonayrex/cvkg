@@ -15,7 +15,7 @@ use crate::docking::layout_solver::{solve_layout, split_key, stable_group_key};
 
 /// Width of the draggable split divider strip in logical pixels.
 pub const DOCK_GUTTER: f32 = 6.0;
-/// Height of the tab header strip in logical pixels (matches `WorkspaceTabs`).
+/// Height of the tab header strip in logical pixels.
 pub const DOCK_TAB_HEIGHT: f32 = 32.0;
 /// Height of the floating panel titlebar strip in logical pixels.
 pub const DOCK_TITLEBAR_HEIGHT: f32 = 24.0;

@@ -85,7 +85,6 @@ name; the Norse name is the canonical type.
 |---|---|
 | `Accordion` | `SagaAccordion<AnyView>` |
 | `Alert` | `GjallarAlert` |
-| `Analytics` | `ValkyrieAnalytics` |
 | `Avatar` | `MuninAvatar` |
 | `ColorPicker` | `BifrostColorPicker` |
 | `CommandPalette` | `MimirSpotlight` |

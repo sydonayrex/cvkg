@@ -3,8 +3,6 @@ use cvkg_core::{
     AnyView, Never, Rect, Renderer, Size, View,
     layout::{LayoutCache, LayoutView, SizeProposal},
 };
-use std::sync::Arc;
-
 /// Column definition for a VirtualTable.
 pub struct TableColumn<D> {
     pub header: String,
@@ -121,83 +119,3 @@ where
     }
 }
 
-/// DataTable adds sorting, filtering, and pagination support to VirtualTable.
-pub struct DataTable<D>
-where
-    D: Send + Sync + 'static,
-{
-    pub(crate) table: VirtualTable<D>,
-    pub(crate) on_sort: Option<Arc<dyn Fn(String, SortOrder) + Send + Sync>>,
-}
-
-#[deprecated(note = "Use data_grid::SortOrder instead")]
-pub use crate::data_grid::SortOrder;
-
-impl<D> DataTable<D>
-where
-    D: Send + Sync + 'static,
-{
-    pub fn new(data: Vec<D>) -> Self {
-        Self {
-            table: VirtualTable::new(data),
-            on_sort: None,
-        }
-    }
-
-    pub fn column<F, V>(mut self, header: &str, width: f32, builder: F) -> Self
-    where
-        F: Fn(&D) -> V + Send + Sync + 'static,
-        V: View + Clone + 'static,
-    {
-        self.table = self.table.column(header, width, builder);
-        self
-    }
-
-    pub fn on_sort(mut self, f: impl Fn(String, SortOrder) + Send + Sync + 'static) -> Self {
-        self.on_sort = Some(Arc::new(f));
-        self
-    }
-}
-
-impl<D> View for DataTable<D>
-where
-    D: Send + Sync + 'static,
-{
-    type Body = Never;
-    fn body(self) -> Self::Body {
-        unreachable!()
-    }
-
-    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        // Render Header
-        let header_h = 32.0;
-        let mut current_x = rect.x;
-        for col in &self.table.columns {
-            let col_rect = Rect {
-                x: current_x,
-                y: rect.y,
-                width: col.width,
-                height: header_h,
-            };
-            renderer.fill_rect(col_rect, theme::surface());
-            renderer.stroke_rect(col_rect, theme::text_dim(), 1.0);
-            renderer.draw_text_raw(
-                &col.header,
-                col_rect.x + 8.0,
-                col_rect.y + 8.0,
-                14.0,
-                theme::text(),
-            );
-            current_x += col.width;
-        }
-
-        // Render Body (VirtualTable)
-        let body_rect = Rect {
-            x: rect.x,
-            y: rect.y + header_h,
-            width: rect.width,
-            height: rect.height - header_h,
-        };
-        self.table.render(renderer, body_rect);
-    }
-}

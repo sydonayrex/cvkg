@@ -50,18 +50,17 @@ pub use crate::tree_view::RichTreeView as TreeView;
 
 // === English aliases from lib.rs ===
 pub use crate::{
-    AccessibilityTree, Accordion, Alert, Analytics, Avatar, CodeEditor, ColorPicker,
-    CommandPalette, CreativeTools, Decoder, DevToolsInspector, HUD, HolographicDisplay, Indicator,
-    Inspector, Markdown, Messenger, Orb, Persistence, Progress, PromptBuilder, Rating,
-    ScribingNote, Scripting, SecurityGate, Sheet, Spinner, Splitter, StepIndicator, Telemetry,
-    ThemeConfig, Timeline, Tooltip, Well, Window,
+    AccessibilityTree, Accordion, Alert, Avatar, CodeEditor, ColorPicker, CommandPalette,
+    CreativeTools, Decoder, DevToolsInspector, HUD, HolographicDisplay, Indicator, Inspector,
+    Markdown, Messenger, Orb, Persistence, Progress, PromptBuilder, Rating, ScribingNote,
+    Scripting, SecurityGate, Sheet, Spinner, Splitter, StepIndicator, Telemetry, ThemeConfig,
+    Timeline, Tooltip, Well, Window,
 };
 
 // === Naming-map closure (see docs/naming-map.md) ===
 pub use crate::{
-    AINode, AccordionItem, BreadcrumbTrail, CodeBlock, Editor, MediaCarousel, MediaTimeline,
-    OrnamentalStyle, Pulse, Rate, SkeletonPlaceholder, Stream, Table, ToastHost, ToastMessage,
-    ToastPosition, ToastStyle, Toolbar,
+    AINode, AccordionItem, BreadcrumbTrail, Editor, MediaCarousel, MediaTimeline, OrnamentalStyle,
+    Pulse, Rate, SkeletonPlaceholder, Table,
 };
 
 // === Landing page components ===

@@ -359,40 +359,6 @@ impl View for DamageNumber {
     }
 }
 
-/// Minimap placeholder.
-#[derive(Default, Clone)]
-pub struct Minimap {
-    size: f32,
-}
-
-impl Minimap {
-    pub fn new() -> Self {
-        Self { size: 120.0 }
-    }
-
-    pub fn size(mut self, s: f32) -> Self {
-        self.size = s;
-        self
-    }
-}
-
-impl View for Minimap {
-    type Body = Never;
-    fn body(self) -> Self::Body {
-        unreachable!()
-    }
-    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        let bg = Rect {
-            x: rect.x,
-            y: rect.y,
-            width: self.size,
-            height: self.size,
-        };
-        renderer.fill_rounded_rect(bg, 8.0, [0.1, 0.1, 0.15, 0.8]);
-        renderer.stroke_rounded_rect(bg, 8.0, [0.3, 0.3, 0.4, 0.6], 1.0);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -525,11 +491,5 @@ mod smoke_tests {
     fn damage_number_constructs() {
         let dmg = DamageNumber::new(42);
         assert!(!dmg.is_animating());
-    }
-
-    #[test]
-    fn minimap_new_constructs() {
-        let mm = Minimap::new();
-        assert_eq!(mm.size, 120.0);
     }
 }

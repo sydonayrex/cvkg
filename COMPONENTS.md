@@ -138,7 +138,6 @@ Every entry implements `cvkg_core::View`. Standard English names come first; the
 | **NiflheimSidebar** | Glass chrome configuration for sidebar panels. | `chrome/niflheim_sidebar` |
 | **NornirBar** | The application menu bar. | `chrome/nornir_bar` |
 | **RuneInspector** | *no description* | `chrome/rune_inspector` |
-| **Toolbar** (ValkyrieToolbar) | A floating glass toolbar with leading, center, and trailing item groups. | `chrome/valkyrie_toolbar` |
 
 ## Overlays
 
@@ -157,13 +156,11 @@ Every entry implements `cvkg_core::View`. Standard English names come first; the
 | Component | Description | Module |
 |---|---|---|
 | **Toast** (ToastManager) | *no description* | `toast` |
-| **ToastHost** (Sonner) | *no description* | `sonner` |
 
 ## Visuals & Media
 
 | Component | Description | Module |
 |---|---|---|
-| **Analytics** (ValkyrieAnalytics) | *no description* | `visual/analytics` |
 | **Avatar** (MuninAvatar) | *no description* | `visual/decorators` |
 | **CooldownOverlay** | *no description* | `visual/cooldown` |
 | **EmptyState** | *no description* | `visual/empty_state` |
@@ -226,18 +223,14 @@ Every entry implements `cvkg_core::View`. Standard English names come first; the
 | **AgentChat** | *no description* | `agent_chat` |
 | **AIExecutionDebugger** | AI execution debugger for step-by-step debugging | `ai_workflow_builder` |
 | **AINode** (FenrirNode) | *no description* | `ai_components` |
-| **AIWorkflowBuilder** | AI workflow builder for constructing agent workflows | `ai_workflow_builder` |
 | **AssistantMessage** | *no description* | `agent_chat` |
 | **CopyToolbar** | *no description* | `agent_chat` |
 | **DainnSkill** | *no description* | `ai_components` |
 | **DvalinMedia** | *no description* | `ai_components` |
 | **FrekiDrawer** | *no description* | `ai_components` |
-| **GeriPrompt** | *no description* | `ai_components` |
 | **GeriSpark** | *no description* | `ai_components` |
 | **GullinSnip** | *no description* | `ai_components` |
 | **HeidruMask** | *no description* | `ai_components` |
-| **HuginChat** | *no description* | `ai_components` |
-| **HuginGhost** | *no description* | `ai_components` |
 | **InputBar** | *no description* | `agent_chat` |
 | **Markdown** also `ScribingStone` | *no description* | `agent_chat` |
 | **MemoryGraphViewer** | Memory graph viewer for visualizing memory relationships | `ai_workflow_builder` |
@@ -245,20 +238,16 @@ Every entry implements `cvkg_core::View`. Standard English names come first; the
 | **ModelPicker** | *no description* | `agent_chat` |
 | **MultiAgentOrchestrator** | *no description* | `multi_agent_orchestrator` |
 | **MultiAgentPanel** | Multi-agent orchestration panel for managing agent workflows Displays agent tasks with status visualization and progress tracking | `ai_workflow_builder` |
-| **MuninPill** | *no description* | `ai_components` |
 | **PromptBuilder** (PromptForge) | *no description* | `prompt_forge` |
 | **PromptChainVisualizer** | Prompt chain visualizer for displaying prompt sequences | `ai_workflow_builder` |
 | **Pulse** (SkollPulse) | *no description* | `ai_components` |
-| **RatatoChip** | *no description* | `ai_components` |
 | **Rate** (GraniRate) | *no description* | `ai_components` |
 | **ReasoningTraceInspector** | Reasoning trace inspector for debugging AI decision paths | `ai_workflow_builder` |
 | **SleipnFlow** | *no description* | `ai_components` |
-| **Stream** (HatiStream) | *no description* | `ai_components` |
 | **SuggestionChips** | *no description* | `agent_chat` |
 | **TextShimmer** | *no description* | `agent_chat` |
 | **TokenStreamViewer** | Token streaming viewer for real-time token visualization | `ai_workflow_builder` |
 | **ToolCard** | *no description* | `agent_chat` |
-| **ToolInvocationInspector** | Tool invocation inspector for monitoring tool calls | `ai_workflow_builder` |
 | **UserMessage** | *no description* | `agent_chat` |
 
 ## Workspace & Docking
@@ -267,7 +256,6 @@ Every entry implements `cvkg_core::View`. Standard English names come first; the
 |---|---|---|
 | **DockingWorkspace** | A docking workspace with sidebar navigation, split panes, and floating panels. | `docking_workspace` |
 | **SplitPane** | SplitPane divides the workspace into resizable sections. | `docking_workspace` |
-| **WorkspaceTabs** | WorkspaceTabs provides tabbed interface for workspace panels. | `docking_workspace` |
 
 ## Collaboration
 
@@ -319,12 +307,10 @@ Every entry implements `cvkg_core::View`. Standard English names come first; the
 | **BentoGrid** | *no description* | `layout_components` |
 | **BgMediaHero** | *no description* | `m3_components` |
 | **BifrostLauncher** (Launcher) | Launcher provides a quick search and launch interface, representing the bridge between worlds. | `command_palette` |
-| **ButtonGroup** | *no description* | `button_group` |
 | **CardHoverEffect** | *no description* | `text_anim` |
 | **CardStack** | *no description* | `text_anim` |
 | **Carousel** | *no description* | `layout_components` |
 | **ClippedCornerNode** | ClippedCornerNode - A tactical, editorial-grade UI node with clipped corners and neon borders. | `clipped_corner` |
-| **Codeblock** also `FenrirCode` | *no description* | `m3_components` |
 | **CodeEditor** (RunestoneEditor) also `Editor` | A code editor with runic syntax highlighting. | `runestone_editor` |
 | **Combobox** | *no description* | `combobox` |
 | **Command** | Command palette component for quick actions and navigation. | `command` |
@@ -332,9 +318,7 @@ Every entry implements `cvkg_core::View`. Standard English names come first; the
 | **ComponentErrorBoundary** | ComponentErrorBoundary provides fault isolation for a component subtree. | `error` |
 | **ConsentGate** | *no description* | `consent_gate` |
 | **CreativeTools** (BragiCreative) | *no description* | `bragi_creative` |
-| **DataTable** | DataTable adds sorting, filtering, and pagination support to VirtualTable. | `virtual_table` |
 | **DataTrail** | *no description* | `consent_gate` |
-| **DateRangePicker** | *no description* | `m3_components` |
 | **Decoder** (RunestoneDecoder) | *no description* | `runestone_decoder` |
 | **DevToolsInspector** (GullveigInspector) | Gullveig Inspector for deep component analysis | `gullveig_inspector` |
 | **DirectionProvider** | *no description* | `direction` |
@@ -362,10 +346,8 @@ Every entry implements `cvkg_core::View`. Standard English names come first; the
 | **GullinStat** | *no description* | `advanced` |
 | **HatiSwipe** | *no description* | `advanced` |
 | **HeroColorPanels** | *no description* | `m3_components` |
-| **HiminnModal** | HiminnModal - An elevated, glassmorphic modal dialog. | `window` |
 | **HolographicDisplay** (HolographicRunestone) | *no description* | `holographic_runestone` |
 | **HUD** (WyrdHUD) | *no description* | `wyrd_hud` |
-| **HuginContextMenu** | *no description* | `advanced` |
 | **HuginHoverCard** | *no description* | `advanced` |
 | **Icon** | *no description* | `display` |
 | **Image** | Static image view | `image` |

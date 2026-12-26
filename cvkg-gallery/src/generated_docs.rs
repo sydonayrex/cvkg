@@ -9,9 +9,6 @@ pub fn summary(name: &str) -> Option<&'static str> {
             Some("Advanced — AI execution debugger for step-by-step debugging")
         }
         "AINode" => Some("Advanced — Part of the CVKG component library."),
-        "AIWorkflowBuilder" => {
-            Some("Advanced — AI workflow builder for constructing agent workflows")
-        }
         "AccessibilityTree" => Some(
             "Advanced — Hlin Accessibility Infrastructure for inclusive design Also available as `AccessibilityTree` via `cvkg::prelude::*` or directly via `use Hl...",
         ),
@@ -19,7 +16,6 @@ pub fn summary(name: &str) -> Option<&'static str> {
         "AgentChat" => Some("Advanced — Part of the CVKG component library."),
         "Alert" => Some("Feedback — Inline alert messages"),
         "AlertDialog" => Some("Overlays — Part of the CVKG component library."),
-        "Analytics" => Some("Visuals — Part of the CVKG component library."),
         "Animated" => Some("Visuals — Part of the CVKG component library."),
         "ArrowNav" => Some("Advanced — Part of the CVKG component library."),
         "AspectRatio" => Some("Layout — Part of the CVKG component library."),
@@ -44,7 +40,6 @@ pub fn summary(name: &str) -> Option<&'static str> {
         ),
         "Breadcrumb" => Some("Navigation — Hierarchical breadcrumb trail"),
         "Button" => Some("Forms — Interactive button with variants and states"),
-        "ButtonGroup" => Some("Advanced — Part of the CVKG component library."),
         "ButtonSkeleton" => Some("Layout — Part of the CVKG component library."),
         "Calendar" => Some("Forms — Calendar component"),
         "CandlestickChart" => {
@@ -59,7 +54,6 @@ pub fn summary(name: &str) -> Option<&'static str> {
             "Advanced — ClippedCornerNode - A tactical, editorial-grade UI node with clipped corners and neon borders.",
         ),
         "CodeEditor" => Some("Advanced — A code editor with runic syntax highlighting."),
-        "Codeblock" => Some("Advanced — Part of the CVKG component library."),
         "CollaborationEngine" => {
             Some("Advanced — Collaboration engine for real-time multi-user editing")
         }
@@ -90,12 +84,8 @@ pub fn summary(name: &str) -> Option<&'static str> {
         "DataGrid" => Some(
             "Data Display — A virtualized data grid with advanced features including sorting, filtering, and column management.",
         ),
-        "DataTable" => Some(
-            "Advanced — DataTable adds sorting, filtering, and pagination support to VirtualTable.",
-        ),
         "DataTrail" => Some("Advanced — Part of the CVKG component library."),
         "DatePicker" => Some("Forms — Date picker with calendar"),
-        "DateRangePicker" => Some("Advanced — Part of the CVKG component library."),
         "DateTimePicker" => Some("Forms — Part of the CVKG component library."),
         "Decoder" => Some("Advanced — Part of the CVKG component library."),
         "DevToolsInspector" => Some("Advanced — Gullveig Inspector for deep component analysis"),
@@ -144,7 +134,6 @@ pub fn summary(name: &str) -> Option<&'static str> {
         "Gantt" => Some("Advanced — Gantt project timeline rendering component."),
         "GarmSpeedDial" => Some("Advanced — Part of the CVKG component library."),
         "GaugeChart" => Some("Data Display — Part of the CVKG component library."),
-        "GeriPrompt" => Some("Advanced — Part of the CVKG component library."),
         "GeriSpark" => Some("Advanced — Part of the CVKG component library."),
         "GeriTransfer" => Some("Forms — Part of the CVKG component library."),
         "GinnungagapWindow" => {
@@ -170,13 +159,9 @@ pub fn summary(name: &str) -> Option<&'static str> {
             "Advanced — Hero section for landing pages with title, subtitle, and call-to-action.",
         ),
         "HeroColorPanels" => Some("Advanced — Part of the CVKG component library."),
-        "HiminnModal" => Some("Advanced — HiminnModal - An elevated, glassmorphic modal dialog."),
         "Histogram" => Some("Data Display — Histogram component"),
         "HolographicDisplay" => Some("Advanced — Part of the CVKG component library."),
         "HoverCard" => Some("Overlays — Part of the CVKG component library."),
-        "HuginChat" => Some("Advanced — Part of the CVKG component library."),
-        "HuginContextMenu" => Some("Advanced — Part of the CVKG component library."),
-        "HuginGhost" => Some("Advanced — Part of the CVKG component library."),
         "HuginHoverCard" => Some("Advanced — Part of the CVKG component library."),
         "Hvergelmir" => Some("Layout — Part of the CVKG component library."),
         "Icon" => Some("Advanced — Part of the CVKG component library."),
@@ -241,14 +226,11 @@ pub fn summary(name: &str) -> Option<&'static str> {
         "MultiSelect" => Some("Forms — MultiSelect component"),
         "MultiStepLoader" => Some("Advanced — Part of the CVKG component library."),
         "MuninMenubar" => Some("Advanced — Part of the CVKG component library."),
-        "MuninPill" => Some("Advanced — Part of the CVKG component library."),
         "MuninSpy" => Some("Advanced — Part of the CVKG component library."),
         "NativeSelect" => Some("Advanced — Part of the CVKG component library."),
         "NavbarMenu" => Some("Advanced — Part of the CVKG component library."),
         "NavigationMenu" => Some("Navigation — Part of the CVKG component library."),
-        "NavigationSplitView" => Some(
-            "Layout — Navigation split view for sidebar layouts Manages a two-pane layout with a collapsible sidebar and a detail pane.",
-        ),
+        "NavigationSplitView" => Some("Layout — Part of the CVKG component library."),
         "NavigationStack" => Some(
             "Layout — Navigation stack for push/pop navigation Manages a stack of views and renders the topmost active view.",
         ),
@@ -293,7 +275,6 @@ pub fn summary(name: &str) -> Option<&'static str> {
         "RadialMenu" => Some("Advanced — Part of the CVKG component library."),
         "RadioGroup" => Some("Advanced — Part of the CVKG component library."),
         "RangeChart" => Some("Data Display — Part of the CVKG component library."),
-        "RatatoChip" => Some("Advanced — Part of the CVKG component library."),
         "RatatoKey" => Some("Advanced — Part of the CVKG component library."),
         "Rate" => Some("Advanced — Part of the CVKG component library."),
         "Rating" => Some("Forms — Part of the CVKG component library."),
@@ -359,8 +340,8 @@ pub fn summary(name: &str) -> Option<&'static str> {
         "StatusBar" => Some("Visuals — Part of the CVKG component library."),
         "StepIndicator" => Some("Visuals — Part of the CVKG component library."),
         "Stepper" => Some("Forms — Part of the CVKG component library."),
-        "Stream" => Some("Advanced — Part of the CVKG component library."),
         "SuggestionChips" => Some("Advanced — Part of the CVKG component library."),
+        "Surface" => Some("Advanced — Part of the CVKG component library."),
         "SvadilVeil" => Some("Advanced — Part of the CVKG component library."),
         "SyncEditor" => Some("Advanced — The collaborative text editor component."),
         "Table" => Some("Data Display — Sortable, selectable data table"),
@@ -388,7 +369,6 @@ pub fn summary(name: &str) -> Option<&'static str> {
         "Timeline" => Some("Visuals — Part of the CVKG component library."),
         "TimelineEditor" => Some("Advanced — Animation timeline component"),
         "Toast" => Some("Feedback — Transient notifications"),
-        "ToastHost" => Some("Feedback — Part of the CVKG component library."),
         "Toggle" => Some("Forms — Animated toggle switch"),
         "ToggleGroup" => Some("Advanced — Part of the CVKG component library."),
         "TokenStream" => Some("Advanced — Part of the CVKG component library."),
@@ -396,12 +376,6 @@ pub fn summary(name: &str) -> Option<&'static str> {
             Some("Advanced — Token streaming viewer for real-time token visualization")
         }
         "ToolCard" => Some("Advanced — Part of the CVKG component library."),
-        "ToolInvocationInspector" => {
-            Some("Advanced — Tool invocation inspector for monitoring tool calls")
-        }
-        "Toolbar" => Some(
-            "Navigation — A floating glass toolbar with leading, center, and trailing item groups.",
-        ),
         "Tooltip" => Some("Overlays — Hover tooltip with positioning"),
         "TreeView" => Some("Advanced — RichTreeView component presenting hierarchical tree data."),
         "TreemapChart" => Some(
@@ -427,9 +401,6 @@ pub fn summary(name: &str) -> Option<&'static str> {
         "Well" => Some("Visuals — Part of the CVKG component library."),
         "Window" => Some("Advanced — Part of the CVKG component library."),
         "Wizard" => Some("Advanced — Multi-step onboarding Wizard workflow component.]"),
-        "WorkspaceTabs" => {
-            Some("Advanced — WorkspaceTabs provides tabbed interface for workspace panels.")
-        }
         "YggdrasilTree" => Some("Navigation — Part of the CVKG component library."),
         "ZStack" => Some("Layout — Part of the CVKG component library."),
         "ÆttiFrame" => Some(

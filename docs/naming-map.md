@@ -11,7 +11,6 @@ already taken, the alias actually exported is listed instead.
 |---|----|--------|-------|
 | `SagaAccordion<V>` | `Accordion` | **ALIASED** | `pub type Accordion = SagaAccordion<AnyView>` |
 | `GjallarAlert` | `Alert` | **ALIASED** | `pub type Alert = GjallarAlert` |
-| `ValkyrieAnalytics` | `Analytics` | **ALIASED** | `pub type Analytics = ValkyrieAnalytics` |
 | `MuninAvatar` | `Avatar` | **ALIASED** | `pub type Avatar = MuninAvatar` |
 | `GraniBreadcrumb<V>` | `BreadcrumbTrail` | **ALIASED** | File: `advanced.rs:638` |
 | `BifrostColorPicker` | `ColorPicker` | **ALIASED** | `pub type ColorPicker = BifrostColorPicker` |
@@ -25,7 +24,6 @@ already taken, the alias actually exported is listed instead.
 | `WyrdHUD` | `HUD` | **ALIASED** | `pub type HUD = WyrdHUD` |
 | `ValkyrieIndicator` | `Indicator` | **ALIASED** | `pub type Indicator = ValkyrieIndicator` |
 | `SagaItem<V>` | `AccordionItem` | **ALIASED** | File: `container/disclosure.rs:359` |
-| `FenrirCode` | `CodeBlock` | **ALIASED** | File: `ai_components.rs:456` |
 | `FenrirNode` | `AINode` | **ALIASED** | File: `ai_components.rs:1032` |
 | `RavenMessenger` | `Messenger` | **ALIASED** | `pub type Messenger = RavenMessenger` |
 | `OracleOrb` | `Orb` | **ALIASED** | `pub type Orb = OracleOrb` |
@@ -40,7 +38,6 @@ already taken, the alias actually exported is listed instead.
 | `HatiSpinner` | `Spinner` | **ALIASED** | `pub type Spinner = HatiSpinner` |
 | `GjallarSplitter<V1,V2>` | `Splitter` | **ALIASED** | `pub type Splitter = GjallarSplitter<AnyView, AnyView>` |
 | `SleipnirGait` | `StepIndicator` | **ALIASED** | `pub type StepIndicator = SleipnirGait` |
-| `HatiStream` | `Stream` | **ALIASED** | File: `ai_components.rs:399` — name conflict with `std::stream::Stream`? |
 | `HatiSwipe<V>` | `Swipe` | **ALIASED** | File: `advanced.rs:1104` |
 | `RunesTable<D>` | `Table` | **ALIASED** | File: `data_grid.rs:18` |
 | `BifrostTabs` | `Tabs` | **ALIASED** | `pub type Tabs = BifrostTabs` |
@@ -48,11 +45,6 @@ already taken, the alias actually exported is listed instead.
 | `SkollTime<V>` | `Time` | **ALIASED** | File: `advanced.rs:1085` |
 | `SkollTimeline<V>` | `MediaTimeline` | **ALIASED** | File: `advanced.rs:255` — separate from `UrdrTimeline` |
 | `UrdrTimeline` | `Timeline` | **ALIASED** | `pub type Timeline = UrdrTimeline` |
-| `Sonner` | `ToastHost` | **ALIASED** | File: `sonner.rs:131` — the manager |
-| `SonnerToast` | `ToastMessage` | **ALIASED** | File: `sonner.rs:64` — a single toast |
-| `SonnerType` | `ToastStyle` | **ALIASED** | File: `sonner.rs:14` — success/error/info |
-| `SonnerPosition` | `ToastPosition` | **ALIASED** | File: `sonner.rs:53` |
-| `ValkyrieToolbar` | `Toolbar` | **ALIASED** | File: `chrome/valkyrie_toolbar.rs:128` |
 | `RunicTooltip<V>` | `Tooltip` | **ALIASED** | `pub type Tooltip = RunicTooltip<AnyView>` |
 | `YggdrasilTree` | `TreeView` | **ALIASED** | `pub type TreeView = YggdrasilTree` |
 | `MimirsWell` | `Well` | **ALIASED** | `pub type Well = MimirsWell` |
@@ -83,8 +75,8 @@ already taken, the alias actually exported is listed instead.
 
 ## Total
 
-- **49** Norse-named public types found across the workspace
-- **49** have English aliases
+- **41** Norse-named public types found across the workspace
+- **41** have English aliases
 - **0** still need English aliases; every listed type is ALIASED
 
 ## Notes
@@ -92,4 +84,3 @@ already taken, the alias actually exported is listed instead.
 - `Popover`, `RadioGroup`, `FormBinder`, `FormBinding` — already English, no Norse counterpart.
 - `Skeleton` exists as a standalone type (`primitive.rs:663`) and in `skeleton.rs`; `DraumaSkeleton` is exported as `SkeletonPlaceholder`.
 - `SkollTimeline<V>` and `UrdrTimeline` are two distinct types with different APIs: `Timeline` is `UrdrTimeline`, and `MediaTimeline` is `SkollTimeline`.
-- `HatiStream` is aliased as `Stream`; qualify it if it collides with `std::stream::Stream` in your imports.

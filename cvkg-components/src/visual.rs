@@ -1,8 +1,7 @@
 //! Visual components for CVKG.
 //!
-//! Progress bars, spinners, status bars, analytics displays, and decorative elements.
+//! Progress bars, spinners, status bars, and decorative elements.
 
-pub mod analytics;
 pub mod carousel;
 pub mod cooldown;
 pub mod decorators;
@@ -14,7 +13,6 @@ pub mod status_bar;
 pub mod telemetry;
 pub mod well;
 
-pub use analytics::{ChartType, ValkyrieAnalytics};
 pub use carousel::HatiCarousel;
 pub use decorators::*;
 pub use effects::*;

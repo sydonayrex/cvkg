@@ -12,6 +12,3 @@ pub use nornir_bar::NornirBar;
 
 pub mod rune_inspector;
 pub use rune_inspector::{InspectorPosition, RuneInspector};
-
-pub mod valkyrie_toolbar;
-pub use valkyrie_toolbar::{ToolbarItem, ToolbarSearchField, ToolbarSegmented, ValkyrieToolbar};

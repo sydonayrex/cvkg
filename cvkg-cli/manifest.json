@@ -12,6 +12,11 @@
       "category": "src"
     },
     {
+      "name": "A11yLiveQueue",
+      "path": "cvkg-components/src/a11y_beacon.rs",
+      "category": "src"
+    },
+    {
       "name": "A11yNode",
       "path": "cvkg-components/src/a11y_inspector.rs",
       "category": "src"
@@ -22,8 +27,13 @@
       "category": "src"
     },
     {
-      "name": "AIWorkflowBuilder",
-      "path": "cvkg-components/src/ai_workflow_builder.rs",
+      "name": "ActivityCenter",
+      "path": "cvkg-components/src/activity_center.rs",
+      "category": "src"
+    },
+    {
+      "name": "ActivityItem",
+      "path": "cvkg-components/src/activity_center.rs",
       "category": "src"
     },
     {
@@ -62,9 +72,24 @@
       "category": "src"
     },
     {
+      "name": "ApprovalCard",
+      "path": "cvkg-components/src/approval_card.rs",
+      "category": "src"
+    },
+    {
+      "name": "ApprovalRequest",
+      "path": "cvkg-components/src/agent_run.rs",
+      "category": "src"
+    },
+    {
       "name": "ArrowNav",
       "path": "cvkg-components/src/keyboard_nav.rs",
       "category": "src"
+    },
+    {
+      "name": "ArtifactPane",
+      "path": "cvkg-components/src/ide_extras/artifact_pane.rs",
+      "category": "ide_extras"
     },
     {
       "name": "AspectRatio",
@@ -167,18 +192,23 @@
       "category": "src"
     },
     {
+      "name": "BubbleActions",
+      "path": "cvkg-components/src/ide_extras/streaming_bubble.rs",
+      "category": "ide_extras"
+    },
+    {
       "name": "Button",
       "path": "cvkg-components/src/interactive/button.rs",
       "category": "interactive"
     },
     {
-      "name": "ButtonGroup",
-      "path": "cvkg-components/src/button_group.rs",
+      "name": "Calendar",
+      "path": "cvkg-components/src/advanced_forms.rs",
       "category": "src"
     },
     {
-      "name": "Calendar",
-      "path": "cvkg-components/src/advanced_forms.rs",
+      "name": "CallStackPanel",
+      "path": "cvkg-components/src/ide_project_panel.rs",
       "category": "src"
     },
     {
@@ -227,13 +257,28 @@
       "category": "interactive"
     },
     {
+      "name": "CitationChip",
+      "path": "cvkg-components/src/ide_extras/citation_chip.rs",
+      "category": "ide_extras"
+    },
+    {
       "name": "ClippedCornerNode",
       "path": "cvkg-components/src/clipped_corner.rs",
       "category": "src"
     },
     {
-      "name": "Codeblock",
-      "path": "cvkg-components/src/m3_components.rs",
+      "name": "ClockPalette",
+      "path": "cvkg-components/src/advanced.rs",
+      "category": "src"
+    },
+    {
+      "name": "ClockZone",
+      "path": "cvkg-components/src/advanced.rs",
+      "category": "src"
+    },
+    {
+      "name": "CodeBlockView",
+      "path": "cvkg-components/src/code_block_view.rs",
       "category": "src"
     },
     {
@@ -317,6 +362,11 @@
       "category": "src"
     },
     {
+      "name": "ContextUsage",
+      "path": "cvkg-components/src/agent_run.rs",
+      "category": "src"
+    },
+    {
       "name": "CooldownOverlay",
       "path": "cvkg-components/src/visual/cooldown.rs",
       "category": "visual"
@@ -357,11 +407,6 @@
       "category": "src"
     },
     {
-      "name": "DataTable",
-      "path": "cvkg-components/src/virtual_table.rs",
-      "category": "src"
-    },
-    {
       "name": "DataTrail",
       "path": "cvkg-components/src/consent_gate.rs",
       "category": "src"
@@ -382,13 +427,13 @@
       "category": "src"
     },
     {
-      "name": "DateRangePicker",
-      "path": "cvkg-components/src/m3_components.rs",
+      "name": "DateTimePicker",
+      "path": "cvkg-components/src/form_controls.rs",
       "category": "src"
     },
     {
-      "name": "DateTimePicker",
-      "path": "cvkg-components/src/form_controls.rs",
+      "name": "DebugConsole",
+      "path": "cvkg-components/src/ide_project_panel.rs",
       "category": "src"
     },
     {
@@ -397,9 +442,44 @@
       "category": "src"
     },
     {
+      "name": "DesignTokenPreview",
+      "path": "cvkg-components/src/ide_adoption.rs",
+      "category": "src"
+    },
+    {
+      "name": "DesignTokens",
+      "path": "cvkg-components/src/ide_adoption.rs",
+      "category": "src"
+    },
+    {
       "name": "DialogAction",
       "path": "cvkg-components/src/container/modal.rs",
       "category": "container"
+    },
+    {
+      "name": "DiffDocument",
+      "path": "cvkg-components/src/diff.rs",
+      "category": "src"
+    },
+    {
+      "name": "DiffFile",
+      "path": "cvkg-components/src/diff.rs",
+      "category": "src"
+    },
+    {
+      "name": "DiffHunk",
+      "path": "cvkg-components/src/diff.rs",
+      "category": "src"
+    },
+    {
+      "name": "DiffLine",
+      "path": "cvkg-components/src/diff.rs",
+      "category": "src"
+    },
+    {
+      "name": "DiffView",
+      "path": "cvkg-components/src/diff_view.rs",
+      "category": "src"
     },
     {
       "name": "DirectionProvider",
@@ -420,6 +500,16 @@
       "name": "DockItem",
       "path": "cvkg-components/src/chrome/heimdall_dock.rs",
       "category": "chrome"
+    },
+    {
+      "name": "DockRect",
+      "path": "cvkg-components/src/docking/layout_solver.rs",
+      "category": "docking"
+    },
+    {
+      "name": "DockState",
+      "path": "cvkg-components/src/docking/controller.rs",
+      "category": "docking"
     },
     {
       "name": "DockingWorkspace",
@@ -482,6 +572,11 @@
       "category": "src"
     },
     {
+      "name": "EditorDecoration",
+      "path": "cvkg-components/src/editor/gutter.rs",
+      "category": "editor"
+    },
+    {
       "name": "EditorState",
       "path": "cvkg-components/src/text_editor.rs",
       "category": "src"
@@ -537,19 +632,34 @@
       "category": "landing"
     },
     {
-      "name": "FenrirCode",
+      "name": "FenrirNode",
       "path": "cvkg-components/src/ai_components.rs",
       "category": "src"
     },
     {
-      "name": "FenrirNode",
-      "path": "cvkg-components/src/ai_components.rs",
+      "name": "FieldDescriptor",
+      "path": "cvkg-components/src/form_validation.rs",
       "category": "src"
     },
     {
       "name": "FileItem",
       "path": "cvkg-components/src/file_tree.rs",
       "category": "src"
+    },
+    {
+      "name": "FindBarView",
+      "path": "cvkg-components/src/editor/find_bar.rs",
+      "category": "editor"
+    },
+    {
+      "name": "FindMatch",
+      "path": "cvkg-components/src/editor/find_bar.rs",
+      "category": "editor"
+    },
+    {
+      "name": "FindQuery",
+      "path": "cvkg-components/src/editor/find_bar.rs",
+      "category": "editor"
     },
     {
       "name": "FlexBox",
@@ -594,6 +704,11 @@
     {
       "name": "FontAxisPanel",
       "path": "cvkg-components/src/font_axis_panel.rs",
+      "category": "src"
+    },
+    {
+      "name": "ForgePalette",
+      "path": "cvkg-components/src/prompt_forge.rs",
       "category": "src"
     },
     {
@@ -672,6 +787,11 @@
       "category": "gpu_charts"
     },
     {
+      "name": "GeoFeature",
+      "path": "cvkg-components/src/ide_seams.rs",
+      "category": "src"
+    },
+    {
       "name": "GerdTelemetry",
       "path": "cvkg-components/src/gerd_telemetry.rs",
       "category": "src"
@@ -680,11 +800,6 @@
       "name": "GeriDialog",
       "path": "cvkg-components/src/container/modal.rs",
       "category": "container"
-    },
-    {
-      "name": "GeriPrompt",
-      "path": "cvkg-components/src/ai_components.rs",
-      "category": "src"
     },
     {
       "name": "GeriSpark",
@@ -737,6 +852,11 @@
       "category": "src"
     },
     {
+      "name": "GraphInteraction",
+      "path": "cvkg-components/src/ai_workflow_builder.rs",
+      "category": "src"
+    },
+    {
       "name": "GraphInteractionState",
       "path": "cvkg-components/src/node_graph_editor.rs",
       "category": "src"
@@ -744,6 +864,11 @@
     {
       "name": "GraphNode",
       "path": "cvkg-components/src/node_graph_editor.rs",
+      "category": "src"
+    },
+    {
+      "name": "GraphViewport",
+      "path": "cvkg-components/src/ai_workflow_builder.rs",
       "category": "src"
     },
     {
@@ -777,6 +902,11 @@
       "category": "src"
     },
     {
+      "name": "GutterConfig",
+      "path": "cvkg-components/src/editor/gutter.rs",
+      "category": "editor"
+    },
+    {
       "name": "HStack",
       "path": "cvkg-components/src/container/stacks.rs",
       "category": "container"
@@ -790,11 +920,6 @@
       "name": "HatiSpinner",
       "path": "cvkg-components/src/visual/spinner.rs",
       "category": "visual"
-    },
-    {
-      "name": "HatiStream",
-      "path": "cvkg-components/src/ai_components.rs",
-      "category": "src"
     },
     {
       "name": "HatiSwipe",
@@ -842,8 +967,8 @@
       "category": "src"
     },
     {
-      "name": "HiminnModal",
-      "path": "cvkg-components/src/window.rs",
+      "name": "HighlightTheme",
+      "path": "cvkg-components/src/highlight.rs",
       "category": "src"
     },
     {
@@ -859,6 +984,11 @@
     {
       "name": "HlinNode",
       "path": "cvkg-components/src/hlin_accessibility.rs",
+      "category": "src"
+    },
+    {
+      "name": "HologramPalette",
+      "path": "cvkg-components/src/holographic_runestone.rs",
       "category": "src"
     },
     {
@@ -882,18 +1012,8 @@
       "category": "interactive"
     },
     {
-      "name": "HuginChat",
-      "path": "cvkg-components/src/ai_components.rs",
-      "category": "src"
-    },
-    {
-      "name": "HuginContextMenu",
-      "path": "cvkg-components/src/advanced.rs",
-      "category": "src"
-    },
-    {
-      "name": "HuginGhost",
-      "path": "cvkg-components/src/ai_components.rs",
+      "name": "HudPalette",
+      "path": "cvkg-components/src/wyrd_hud.rs",
       "category": "src"
     },
     {
@@ -914,6 +1034,11 @@
     {
       "name": "Idavoll",
       "path": "cvkg-components/src/shapes.rs",
+      "category": "src"
+    },
+    {
+      "name": "IdePanelPalette",
+      "path": "cvkg-components/src/ide_project_panel.rs",
       "category": "src"
     },
     {
@@ -962,6 +1087,11 @@
       "category": "src"
     },
     {
+      "name": "JsonInspector",
+      "path": "cvkg-components/src/ide_extras/json_inspector.rs",
+      "category": "ide_extras"
+    },
+    {
       "name": "Kanban",
       "path": "cvkg-components/src/m3_components.rs",
       "category": "src"
@@ -982,6 +1112,11 @@
       "category": "src"
     },
     {
+      "name": "KeyPalette",
+      "path": "cvkg-components/src/advanced.rs",
+      "category": "src"
+    },
+    {
       "name": "KeyboardShortcuts",
       "path": "cvkg-components/src/keyboard_nav.rs",
       "category": "src"
@@ -989,6 +1124,11 @@
     {
       "name": "Label",
       "path": "cvkg-components/src/form_controls.rs",
+      "category": "src"
+    },
+    {
+      "name": "LanguageHighlightProvider",
+      "path": "cvkg-components/src/runestone_editor.rs",
       "category": "src"
     },
     {
@@ -1047,19 +1187,44 @@
       "category": "src"
     },
     {
+      "name": "LinterColorScheme",
+      "path": "cvkg-components/src/ide_extras/linter_palette.rs",
+      "category": "ide_extras"
+    },
+    {
+      "name": "LinterPalette",
+      "path": "cvkg-components/src/ide_extras/linter_palette.rs",
+      "category": "ide_extras"
+    },
+    {
       "name": "List",
       "path": "cvkg-components/src/navigation.rs",
       "category": "src"
     },
     {
+      "name": "ListBlock",
+      "path": "cvkg-components/src/markdown.rs",
+      "category": "src"
+    },
+    {
       "name": "ListItem",
-      "path": "cvkg-components/src/virtual_list.rs",
+      "path": "cvkg-components/src/markdown.rs",
       "category": "src"
     },
     {
       "name": "Loader",
       "path": "cvkg-components/src/layout_components.rs",
       "category": "src"
+    },
+    {
+      "name": "LogEntry",
+      "path": "cvkg-components/src/ide_extras/log_viewer.rs",
+      "category": "ide_extras"
+    },
+    {
+      "name": "LogViewer",
+      "path": "cvkg-components/src/ide_extras/log_viewer.rs",
+      "category": "ide_extras"
     },
     {
       "name": "Login",
@@ -1092,6 +1257,11 @@
       "category": "src"
     },
     {
+      "name": "MarkdownDocument",
+      "path": "cvkg-components/src/markdown.rs",
+      "category": "src"
+    },
+    {
       "name": "MarkdownEditor",
       "path": "cvkg-components/src/bragi_creative.rs",
       "category": "src"
@@ -1099,6 +1269,16 @@
     {
       "name": "Marquee",
       "path": "cvkg-components/src/layout_components.rs",
+      "category": "src"
+    },
+    {
+      "name": "MediaPalette",
+      "path": "cvkg-components/src/multimedia.rs",
+      "category": "src"
+    },
+    {
+      "name": "MediaTransport",
+      "path": "cvkg-components/src/ide_seams.rs",
       "category": "src"
     },
     {
@@ -1129,6 +1309,26 @@
     {
       "name": "MentionInput",
       "path": "cvkg-components/src/mention_input.rs",
+      "category": "src"
+    },
+    {
+      "name": "MenuItem",
+      "path": "cvkg-components/src/menu_list.rs",
+      "category": "src"
+    },
+    {
+      "name": "MenuList",
+      "path": "cvkg-components/src/menu_list.rs",
+      "category": "src"
+    },
+    {
+      "name": "MenuSection",
+      "path": "cvkg-components/src/menu_list.rs",
+      "category": "src"
+    },
+    {
+      "name": "MenuState",
+      "path": "cvkg-components/src/menu_list.rs",
       "category": "src"
     },
     {
@@ -1242,11 +1442,6 @@
       "category": "src"
     },
     {
-      "name": "MuninPill",
-      "path": "cvkg-components/src/ai_components.rs",
-      "category": "src"
-    },
-    {
       "name": "MuninSpy",
       "path": "cvkg-components/src/advanced.rs",
       "category": "src"
@@ -1322,6 +1517,41 @@
       "category": "multi_agent_orchestrator"
     },
     {
+      "name": "NoopDebugAdapter",
+      "path": "cvkg-components/src/ide_seams.rs",
+      "category": "src"
+    },
+    {
+      "name": "NoopFileDropHandler",
+      "path": "cvkg-components/src/ide_seams.rs",
+      "category": "src"
+    },
+    {
+      "name": "NoopHighlightProvider",
+      "path": "cvkg-components/src/highlight.rs",
+      "category": "src"
+    },
+    {
+      "name": "NoopLanguageServer",
+      "path": "cvkg-components/src/ide_seams.rs",
+      "category": "src"
+    },
+    {
+      "name": "NoopMediaBackend",
+      "path": "cvkg-components/src/ide_seams.rs",
+      "category": "src"
+    },
+    {
+      "name": "NoopSearchBackend",
+      "path": "cvkg-components/src/ide_seams.rs",
+      "category": "src"
+    },
+    {
+      "name": "NoopWorkspaceFS",
+      "path": "cvkg-components/src/ide_seams.rs",
+      "category": "src"
+    },
+    {
       "name": "NornirBar",
       "path": "cvkg-components/src/chrome/nornir_bar.rs",
       "category": "chrome"
@@ -1362,8 +1592,18 @@
       "category": "src"
     },
     {
+      "name": "OrbPalette",
+      "path": "cvkg-components/src/oracle_orb.rs",
+      "category": "src"
+    },
+    {
       "name": "OrchestratorEdge",
       "path": "cvkg-components/src/multi_agent_orchestrator/types.rs",
+      "category": "multi_agent_orchestrator"
+    },
+    {
+      "name": "OrchestratorInteraction",
+      "path": "cvkg-components/src/multi_agent_orchestrator/mod.rs",
       "category": "multi_agent_orchestrator"
     },
     {
@@ -1394,6 +1634,11 @@
     {
       "name": "OutlineView",
       "path": "cvkg-components/src/outline_view.rs",
+      "category": "src"
+    },
+    {
+      "name": "OverlayAnchor",
+      "path": "cvkg-components/src/overlay.rs",
       "category": "src"
     },
     {
@@ -1452,6 +1697,16 @@
       "category": "gpu_charts"
     },
     {
+      "name": "PiePalette",
+      "path": "cvkg-components/src/gpu_charts/pie.rs",
+      "category": "gpu_charts"
+    },
+    {
+      "name": "PieSlice",
+      "path": "cvkg-components/src/gpu_charts/pie.rs",
+      "category": "gpu_charts"
+    },
+    {
       "name": "PolygonFrame",
       "path": "cvkg-components/src/shapes.rs",
       "category": "src"
@@ -1472,6 +1727,11 @@
       "category": "src"
     },
     {
+      "name": "PortalLayerStack",
+      "path": "cvkg-components/src/phasegate.rs",
+      "category": "src"
+    },
+    {
       "name": "PricingCard",
       "path": "cvkg-components/src/landing/pricing_table.rs",
       "category": "landing"
@@ -1480,6 +1740,11 @@
       "name": "PricingTable",
       "path": "cvkg-components/src/landing/pricing_table.rs",
       "category": "landing"
+    },
+    {
+      "name": "ProblemsPanel",
+      "path": "cvkg-components/src/ide_project_panel.rs",
+      "category": "src"
     },
     {
       "name": "PromptChainVisualizer",
@@ -1499,6 +1764,11 @@
     {
       "name": "Property",
       "path": "cvkg-components/src/freyr_inspector.rs",
+      "category": "src"
+    },
+    {
+      "name": "PtyTerminal",
+      "path": "cvkg-components/src/terminal.rs",
       "category": "src"
     },
     {
@@ -1547,11 +1817,6 @@
       "category": "gpu_charts"
     },
     {
-      "name": "RatatoChip",
-      "path": "cvkg-components/src/ai_components.rs",
-      "category": "src"
-    },
-    {
       "name": "RatatoKey",
       "path": "cvkg-components/src/advanced.rs",
       "category": "src"
@@ -1562,6 +1827,11 @@
       "category": "src"
     },
     {
+      "name": "ReasoningAccordion",
+      "path": "cvkg-components/src/ide_extras/reasoning_accordion.rs",
+      "category": "ide_extras"
+    },
+    {
       "name": "ReasoningStep",
       "path": "cvkg-components/src/ai_workflow_builder.rs",
       "category": "src"
@@ -1569,6 +1839,11 @@
     {
       "name": "ReasoningTraceInspector",
       "path": "cvkg-components/src/ai_workflow_builder.rs",
+      "category": "src"
+    },
+    {
+      "name": "ReconnectPolicy",
+      "path": "cvkg-components/src/streaming.rs",
       "category": "src"
     },
     {
@@ -1602,9 +1877,19 @@
       "category": "multi_agent_orchestrator"
     },
     {
+      "name": "RichSpan",
+      "path": "cvkg-components/src/ide_extras/rich_text_editor.rs",
+      "category": "ide_extras"
+    },
+    {
       "name": "RichText",
       "path": "cvkg-components/src/richtext.rs",
       "category": "src"
+    },
+    {
+      "name": "RichTextEditor",
+      "path": "cvkg-components/src/ide_extras/rich_text_editor.rs",
+      "category": "ide_extras"
     },
     {
       "name": "RichTextState",
@@ -1619,6 +1904,16 @@
     {
       "name": "RippleButton",
       "path": "cvkg-components/src/text_anim.rs",
+      "category": "src"
+    },
+    {
+      "name": "RunController",
+      "path": "cvkg-components/src/agent_run.rs",
+      "category": "src"
+    },
+    {
+      "name": "RunEventReducer",
+      "path": "cvkg-components/src/agent_run.rs",
       "category": "src"
     },
     {
@@ -1737,6 +2032,16 @@
       "category": "src"
     },
     {
+      "name": "SearchResultsModel",
+      "path": "cvkg-components/src/ide_search.rs",
+      "category": "src"
+    },
+    {
+      "name": "SearchResultsPanel",
+      "path": "cvkg-components/src/ide_search.rs",
+      "category": "src"
+    },
+    {
       "name": "SearchState",
       "path": "cvkg-components/src/multi_agent_orchestrator/types.rs",
       "category": "multi_agent_orchestrator"
@@ -1777,8 +2082,18 @@
       "category": "src"
     },
     {
+      "name": "SessionEntry",
+      "path": "cvkg-components/src/session_list.rs",
+      "category": "src"
+    },
+    {
       "name": "SessionInfo",
       "path": "cvkg-components/src/tyr_security.rs",
+      "category": "src"
+    },
+    {
+      "name": "SessionList",
+      "path": "cvkg-components/src/session_list.rs",
       "category": "src"
     },
     {
@@ -1892,16 +2207,6 @@
       "category": "interactive"
     },
     {
-      "name": "Sonner",
-      "path": "cvkg-components/src/sonner.rs",
-      "category": "src"
-    },
-    {
-      "name": "SonnerToast",
-      "path": "cvkg-components/src/sonner.rs",
-      "category": "src"
-    },
-    {
       "name": "Spacer",
       "path": "cvkg-components/src/primitive.rs",
       "category": "src"
@@ -1912,8 +2217,18 @@
       "category": "gpu_charts"
     },
     {
+      "name": "SplitButton",
+      "path": "cvkg-components/src/ide_extras/split_button.rs",
+      "category": "ide_extras"
+    },
+    {
       "name": "SplitPane",
       "path": "cvkg-components/src/docking_workspace.rs",
+      "category": "src"
+    },
+    {
+      "name": "SpringFrame",
+      "path": "cvkg-components/src/spring_hook.rs",
       "category": "src"
     },
     {
@@ -1922,18 +2237,23 @@
       "category": "integration"
     },
     {
+      "name": "StatPalette",
+      "path": "cvkg-components/src/advanced.rs",
+      "category": "src"
+    },
+    {
       "name": "StatefulButton",
       "path": "cvkg-components/src/text_anim.rs",
       "category": "src"
     },
     {
       "name": "StatusBar",
-      "path": "cvkg-components/src/visual/progress.rs",
+      "path": "cvkg-components/src/visual/status_bar.rs",
       "category": "visual"
     },
     {
       "name": "StatusSegment",
-      "path": "cvkg-components/src/visual/progress.rs",
+      "path": "cvkg-components/src/visual/status_bar.rs",
       "category": "visual"
     },
     {
@@ -1942,8 +2262,28 @@
       "category": "interactive"
     },
     {
+      "name": "StreamConfig",
+      "path": "cvkg-components/src/streaming.rs",
+      "category": "src"
+    },
+    {
+      "name": "StreamHandle",
+      "path": "cvkg-components/src/streaming.rs",
+      "category": "src"
+    },
+    {
+      "name": "StreamingMessageBubble",
+      "path": "cvkg-components/src/ide_extras/streaming_bubble.rs",
+      "category": "ide_extras"
+    },
+    {
       "name": "SuggestionChips",
       "path": "cvkg-components/src/agent_chat.rs",
+      "category": "src"
+    },
+    {
+      "name": "Surface",
+      "path": "cvkg-components/src/panel.rs",
       "category": "src"
     },
     {
@@ -1962,6 +2302,11 @@
       "category": "src"
     },
     {
+      "name": "SwipePalette",
+      "path": "cvkg-components/src/advanced.rs",
+      "category": "src"
+    },
+    {
       "name": "SyncEditor",
       "path": "cvkg-components/src/sync_weave.rs",
       "category": "src"
@@ -1972,8 +2317,8 @@
       "category": "src"
     },
     {
-      "name": "Tab",
-      "path": "cvkg-components/src/docking_workspace.rs",
+      "name": "TableBlock",
+      "path": "cvkg-components/src/markdown.rs",
       "category": "src"
     },
     {
@@ -2000,6 +2345,16 @@
       "name": "TagInput",
       "path": "cvkg-components/src/advanced_forms.rs",
       "category": "src"
+    },
+    {
+      "name": "TaskLedger",
+      "path": "cvkg-components/src/ide_extras/task_ledger.rs",
+      "category": "ide_extras"
+    },
+    {
+      "name": "TaskStep",
+      "path": "cvkg-components/src/ide_extras/task_ledger.rs",
+      "category": "ide_extras"
     },
     {
       "name": "TelemetryOverlay",
@@ -2077,6 +2432,16 @@
       "category": "src"
     },
     {
+      "name": "ThreadEntry",
+      "path": "cvkg-components/src/ide_extras/thread_switcher.rs",
+      "category": "ide_extras"
+    },
+    {
+      "name": "ThreadSwitcher",
+      "path": "cvkg-components/src/ide_extras/thread_switcher.rs",
+      "category": "ide_extras"
+    },
+    {
       "name": "TimePicker",
       "path": "cvkg-components/src/advanced_forms.rs",
       "category": "src"
@@ -2088,6 +2453,11 @@
     },
     {
       "name": "TimelineKeyframe",
+      "path": "cvkg-components/src/timeline_editor.rs",
+      "category": "src"
+    },
+    {
+      "name": "TimelinePalette",
       "path": "cvkg-components/src/timeline_editor.rs",
       "category": "src"
     },
@@ -2137,29 +2507,19 @@
       "category": "multi_agent_orchestrator"
     },
     {
+      "name": "ToolCallCard",
+      "path": "cvkg-components/src/tool_call_card.rs",
+      "category": "src"
+    },
+    {
       "name": "ToolCard",
       "path": "cvkg-components/src/agent_chat.rs",
       "category": "src"
     },
     {
-      "name": "ToolInvocation",
-      "path": "cvkg-components/src/ai_workflow_builder.rs",
+      "name": "ToolRun",
+      "path": "cvkg-components/src/agent_run.rs",
       "category": "src"
-    },
-    {
-      "name": "ToolInvocationInspector",
-      "path": "cvkg-components/src/ai_workflow_builder.rs",
-      "category": "src"
-    },
-    {
-      "name": "ToolbarSearchField",
-      "path": "cvkg-components/src/chrome/valkyrie_toolbar.rs",
-      "category": "chrome"
-    },
-    {
-      "name": "ToolbarSegmented",
-      "path": "cvkg-components/src/chrome/valkyrie_toolbar.rs",
-      "category": "chrome"
     },
     {
       "name": "TrailSource",
@@ -2209,6 +2569,11 @@
     {
       "name": "TyrSecurity",
       "path": "cvkg-components/src/tyr_security.rs",
+      "category": "src"
+    },
+    {
+      "name": "UndoEntry",
+      "path": "cvkg-components/src/text_editor.rs",
       "category": "src"
     },
     {
@@ -2267,19 +2632,14 @@
       "category": "src"
     },
     {
-      "name": "ValkyrieAnalytics",
-      "path": "cvkg-components/src/visual/analytics.rs",
-      "category": "visual"
-    },
-    {
       "name": "ValkyrieIndicator",
       "path": "cvkg-components/src/valkyrie_indicator.rs",
       "category": "src"
     },
     {
-      "name": "ValkyrieToolbar",
-      "path": "cvkg-components/src/chrome/valkyrie_toolbar.rs",
-      "category": "chrome"
+      "name": "VariablesPanel",
+      "path": "cvkg-components/src/ide_project_panel.rs",
+      "category": "src"
     },
     {
       "name": "VaultEntry",
@@ -2342,16 +2702,6 @@
       "category": "src"
     },
     {
-      "name": "WorkflowEdge",
-      "path": "cvkg-components/src/ai_workflow_builder.rs",
-      "category": "src"
-    },
-    {
-      "name": "WorkflowNode",
-      "path": "cvkg-components/src/ai_workflow_builder.rs",
-      "category": "src"
-    },
-    {
       "name": "WorkflowTemplate",
       "path": "cvkg-components/src/multi_agent_orchestrator/types.rs",
       "category": "multi_agent_orchestrator"
@@ -2359,11 +2709,6 @@
     {
       "name": "WorkspaceSnapshot",
       "path": "cvkg-components/src/idunn_persistence.rs",
-      "category": "src"
-    },
-    {
-      "name": "WorkspaceTabs",
-      "path": "cvkg-components/src/docking_workspace.rs",
       "category": "src"
     },
     {

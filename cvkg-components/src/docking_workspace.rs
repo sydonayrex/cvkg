@@ -634,7 +634,7 @@ fn render_clipped_panel(renderer: &mut dyn Renderer, panel: &Panel, bounds: Rect
     renderer.pop_vnode();
 }
 
-/// Draw a 32px tab header matching `WorkspaceTabs`, highlighting the active tab.
+/// Draw a 32px tab header, highlighting the active tab.
 fn render_tab_header(renderer: &mut dyn Renderer, bounds: Rect, tabs: &Tabs, state: &DockState) {
     if tabs.tabs.is_empty() {
         return;
@@ -819,125 +819,6 @@ impl LayoutView for SplitPane {
         Size {
             width: 400.0,
             height: 300.0,
-        }
-    }
-
-    fn place_subviews(
-        &self,
-        _bounds: Rect,
-        _subviews: &mut [&mut dyn LayoutView],
-        _cache: &mut LayoutCache,
-    ) {
-    }
-}
-
-/// WorkspaceTabs provides tabbed interface for workspace panels.
-pub struct WorkspaceTabs {
-    pub(crate) tabs: Vec<Tab>,
-    pub(crate) active_tab: Option<usize>,
-}
-
-pub struct Tab {
-    pub label: String,
-    pub content: AnyView,
-}
-
-impl Default for WorkspaceTabs {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl WorkspaceTabs {
-    pub fn new() -> Self {
-        Self {
-            tabs: Vec::new(),
-            active_tab: None,
-        }
-    }
-
-    pub fn tab(mut self, label: impl Into<String>, content: impl View + Clone + 'static) -> Self {
-        self.tabs.push(Tab {
-            label: label.into(),
-            content: content.erase(),
-        });
-        self
-    }
-
-    pub fn active(mut self, index: usize) -> Self {
-        self.active_tab = Some(index.min(self.tabs.len().saturating_sub(1)));
-        self
-    }
-}
-
-impl View for WorkspaceTabs {
-    type Body = Never;
-    fn body(self) -> Self::Body {
-        unreachable!()
-    }
-
-    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        if self.tabs.is_empty() {
-            return;
-        }
-
-        let tab_height = 32.0;
-        let tab_width = rect.width / self.tabs.len() as f32;
-
-        for (i, tab) in self.tabs.iter().enumerate() {
-            let is_active = self.active_tab == Some(i);
-            let tab_rect = Rect {
-                x: rect.x + i as f32 * tab_width,
-                y: rect.y,
-                width: tab_width,
-                height: tab_height,
-            };
-
-            let bg = if is_active {
-                [0.1, 0.2, 0.3, 1.0]
-            } else {
-                theme::input_bg()
-            };
-            renderer.fill_rounded_rect(tab_rect, 4.0, bg);
-
-            let color = if is_active {
-                theme::text()
-            } else {
-                theme::text_muted()
-            };
-            renderer.draw_text_raw(&tab.label, tab_rect.x + 8.0, tab_rect.y + 10.0, 13.0, color);
-
-            if is_active {
-                renderer.stroke_rect(tab_rect, theme::accent(), 1.0);
-            }
-        }
-
-        // Render active tab content
-        if let Some(active_idx) = self.active_tab
-            && let Some(tab) = self.tabs.get(active_idx)
-        {
-            let content_rect = Rect {
-                x: rect.x,
-                y: rect.y + tab_height,
-                width: rect.width,
-                height: rect.height - tab_height,
-            };
-            tab.content.render(renderer, content_rect);
-        }
-    }
-}
-
-impl LayoutView for WorkspaceTabs {
-    fn size_that_fits(
-        &self,
-        _proposal: SizeProposal,
-        _subviews: &[&dyn LayoutView],
-        _cache: &mut LayoutCache,
-    ) -> Size {
-        let width = (self.tabs.len() as f32 * 120.0).max(200.0);
-        Size {
-            width,
-            height: 200.0,
         }
     }
 

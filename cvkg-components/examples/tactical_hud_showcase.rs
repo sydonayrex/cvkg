@@ -30,18 +30,6 @@ fn tactical_hud_showcase() -> impl View {
             // 2. Data Visualization
             HStack::new(20.0)
                 .child(
-                    Analytics::new("Radar")
-                        .chart_type(ChartType::Radar)
-                        .data(vec![
-                            ("A".to_string(), 0.8),
-                            ("B".to_string(), 0.6),
-                            ("C".to_string(), 0.9),
-                            ("D".to_string(), 0.4),
-                            ("E".to_string(), 0.7),
-                        ])
-                        .erase(),
-                )
-                .child(
                     TacticalGauge::new("Kinetics", 0.85)
                         .warning_level(0.7)
                         .critical_level(0.9)

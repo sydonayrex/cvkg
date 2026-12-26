@@ -1291,26 +1291,6 @@ impl<V: View> View for GarmSpeedDial<V> {
     }
 }
 
-#[cfg(feature = "experimental-stubs")]
-#[derive(Clone, Default)]
-pub struct HuginContextMenu<V> {
-    _items: Vec<V>,
-}
-#[cfg(feature = "experimental-stubs")]
-impl<V: View> View for HuginContextMenu<V> {
-    type Body = Never;
-    fn body(self) -> Self::Body {
-        unreachable!()
-    }
-    fn render(&self, _renderer: &mut dyn Renderer, _rect: Rect) {}
-    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
-        Size {
-            width: 0.0,
-            height: 0.0,
-        }
-    }
-}
-
 #[derive(Clone, Default)]
 pub struct MuninMenubar<V> {
     items: Vec<V>,

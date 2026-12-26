@@ -355,12 +355,11 @@ pub use timeline_editor::*;
 pub use valkyrie_indicator::ValkyrieIndicator;
 pub use virtual_list::*;
 pub use visual::{
-    AvatarStatus, ChartType, DraumaSkeleton, EmptyState, HatiCarousel, HatiSpinner, MerkiBadge,
+    AvatarStatus, DraumaSkeleton, EmptyState, HatiCarousel, HatiSpinner, MerkiBadge,
     MimirsWell, MuninAvatar, ProgressVariant, RuneScript, RunicTooltip, SkollProgress,
-    SleipnirGait, SpinnerVariant, StatusBar, TelemetryView, UrdrTimeline, ValkyrieAnalytics,
-    VölvaScan,
+    SleipnirGait, SpinnerVariant, StatusBar, TelemetryView, UrdrTimeline, VölvaScan,
 };
-pub use window::{GinnungagapWindow, HiminnModal, YggdrasilWindow};
+pub use window::{GinnungagapWindow, YggdrasilWindow};
 pub use wyrd_hud::WyrdHUD;
 pub mod advanced;
 pub mod autocomplete;
@@ -407,7 +406,6 @@ pub mod vtree;
 
 // ── New UI parity components ──
 pub mod breadcrumb;
-pub mod button_group;
 pub mod context_menu;
 pub mod direction;
 pub mod editable;
@@ -422,7 +420,6 @@ pub mod native_select;
 pub mod phone_input;
 pub mod popconfirm;
 pub mod qrcode;
-pub mod sonner;
 pub mod toggle_group;
 
 // ── New HIGH priority components from cvkg-com-pool ──
@@ -454,7 +451,6 @@ pub use autocomplete::*;
 pub use await_veil::AwaitVeil;
 pub use bragi_creative::*;
 pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
-pub use button_group::ButtonGroup;
 pub use combobox::*;
 pub use computed_signal::{ComputedSignal, InputRef};
 pub use consent_gate::{ConsentGate, DataTrail, TrailKind};
@@ -480,7 +476,6 @@ pub use popconfirm::Popconfirm;
 pub use popover::Popover;
 pub use qrcode::QRCode;
 pub use radio_group::RadioGroup;
-pub use sonner::{Sonner, SonnerPosition, SonnerToast, SonnerType};
 pub use toast::ToastManager;
 pub use toggle_group::ToggleGroup;
 
@@ -552,8 +547,8 @@ pub use layout_primitives::{
     AspectRatio, Group, GroupBox, LazyHGrid, LazyHStack, LazyVGrid, Resizable, Separator, ZStack,
 };
 pub use m3_components::{
-    BgMediaHero, Codeblock, DateRangePicker, DynamicIsland, ExtendedFAB, FAB, HeroColorPanels,
-    Kanban, KanbanCard, KanbanColumn, LogoCarousel, SidePanel, TimePicker,
+    BgMediaHero, DynamicIsland, ExtendedFAB, FAB, HeroColorPanels, Kanban, KanbanCard,
+    KanbanColumn, LogoCarousel, SidePanel, TimePicker,
 };
 pub use morph::{MorphState, Morphed, ViewMorphExt};
 pub use multimedia::{Audio, Map, Video};
@@ -688,7 +683,6 @@ impl<V: cvkg_core::View> cvkg_core::View for MicroFeedback<V> {
 
 pub type Accordion = SagaAccordion<cvkg_core::AnyView>;
 pub type Alert = GjallarAlert;
-pub type Analytics = ValkyrieAnalytics;
 pub type Avatar = MuninAvatar;
 pub type ColorPicker = BifrostColorPicker;
 pub type CommandPalette = MimirSpotlight;
@@ -736,21 +730,14 @@ pub type Window = YggdrasilWindow<cvkg_core::AnyView>;
 pub type BreadcrumbTrail<V> = GraniBreadcrumb<V>;
 pub type Editor = RunestoneEditor;
 pub type AccordionItem<V> = crate::container::SagaItem<V>;
-pub type CodeBlock = FenrirCode;
 pub type AINode = FenrirNode;
 pub type Rate = GraniRate;
 pub type SkeletonPlaceholder = DraumaSkeleton;
-pub type Stream = HatiStream;
 pub type Swipe<V> = HatiSwipe<V>;
 pub type Table<D> = RunesTable<D>;
 pub type Pulse = SkollPulse;
 pub type Time<V> = SkollTime<V>;
 pub type MediaTimeline<V> = SkollTimeline<V>;
-pub type ToastHost = Sonner;
-pub type ToastMessage = SonnerToast;
-pub type ToastStyle = SonnerType;
-pub type ToastPosition = SonnerPosition;
-pub type Toolbar = crate::chrome::ValkyrieToolbar;
 pub type MediaCarousel = HatiCarousel;
 pub type Card<V> = RunesCard<V>;
 pub type OrnamentalStyle = crate::ornamental::RunicStyle;

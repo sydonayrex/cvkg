@@ -4,8 +4,8 @@
 // Run with: cargo run --example ai_workflow_example
 
 use cvkg_components::{
-    AIExecutionDebugger, AIWorkflowBuilder, AgentStatus, MemoryGraphViewer, MultiAgentPanel,
-    NodeType, PromptChainVisualizer, ReasoningTraceInspector, WorkflowNodeType,
+    AIExecutionDebugger, AgentStatus, MemoryGraphViewer, MultiAgentPanel, NodeType,
+    PromptChainVisualizer, ReasoningTraceInspector,
 };
 
 fn main() {
@@ -58,21 +58,6 @@ fn main() {
         );
 
     println!("Reasoning Steps: {}", reasoning.steps.len());
-
-    // Create an AI workflow builder
-    let workflow = AIWorkflowBuilder::new()
-        .node("input", "Input", WorkflowNodeType::Input, (100.0, 200.0))
-        .node(
-            "process",
-            "Process",
-            WorkflowNodeType::Process,
-            (300.0, 200.0),
-        )
-        .node("output", "Output", WorkflowNodeType::Output, (500.0, 200.0))
-        .edge("input", "process")
-        .edge("process", "output");
-
-    println!("Workflow Nodes: {}", workflow.nodes.len());
 
     // Create an execution debugger
     let debugger = AIExecutionDebugger::new()

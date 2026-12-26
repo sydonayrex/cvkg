@@ -160,7 +160,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "NavigationSplitView",
             "Layout",
-            "Navigation split view for sidebar layouts Manages a two-pane layout with a collapsible sidebar and a detail pane.",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -469,12 +469,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
-            "Toolbar",
-            "Navigation",
-            "A floating glass toolbar with leading, center, and trailing item groups.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
             "AlertDialog",
             "Overlays",
             "Part of the CVKG component library.",
@@ -501,18 +495,6 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "HoverCard",
             "Overlays",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
-            "ToastHost",
-            "Feedback",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
-            "Analytics",
-            "Visuals",
             "Part of the CVKG component library.",
             docs_only,
         ),
@@ -721,12 +703,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
-            "AIWorkflowBuilder",
-            "Advanced",
-            "AI workflow builder for constructing agent workflows",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
             "AssistantMessage",
             "Advanced",
             "Part of the CVKG component library.",
@@ -757,12 +733,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
-            "GeriPrompt",
-            "Advanced",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
             "GeriSpark",
             "Advanced",
             "Part of the CVKG component library.",
@@ -776,18 +746,6 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "HeidruMask",
-            "Advanced",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
-            "HuginChat",
-            "Advanced",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
-            "HuginGhost",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -835,12 +793,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
-            "MuninPill",
-            "Advanced",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
             "PromptBuilder",
             "Advanced",
             "Part of the CVKG component library.",
@@ -859,12 +811,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
-            "RatatoChip",
-            "Advanced",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
             "Rate",
             "Advanced",
             "Part of the CVKG component library.",
@@ -878,12 +824,6 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "SleipnFlow",
-            "Advanced",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
-            "Stream",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -913,12 +853,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
-            "ToolInvocationInspector",
-            "Advanced",
-            "Tool invocation inspector for monitoring tool calls",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
             "UserMessage",
             "Advanced",
             "Part of the CVKG component library.",
@@ -928,12 +862,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             "SplitPane",
             "Advanced",
             "SplitPane divides the workspace into resizable sections.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
-            "WorkspaceTabs",
-            "Advanced",
-            "WorkspaceTabs provides tabbed interface for workspace panels.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1051,12 +979,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
-            "ButtonGroup",
-            "Advanced",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
             "CardHoverEffect",
             "Advanced",
             "Part of the CVKG component library.",
@@ -1078,12 +1000,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             "ClippedCornerNode",
             "Advanced",
             "ClippedCornerNode - A tactical, editorial-grade UI node with clipped corners and neon borders.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
-            "Codeblock",
-            "Advanced",
-            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1123,19 +1039,7 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
-            "DataTable",
-            "Advanced",
-            "DataTable adds sorting, filtering, and pagination support to VirtualTable.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
             "DataTrail",
-            "Advanced",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
-            "DateRangePicker",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1303,12 +1207,6 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
-            "HiminnModal",
-            "Advanced",
-            "HiminnModal - An elevated, glassmorphic modal dialog.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
             "HolographicDisplay",
             "Advanced",
             "Part of the CVKG component library.",
@@ -1316,12 +1214,6 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "HUD",
-            "Advanced",
-            "Part of the CVKG component library.",
-            docs_only,
-        ),
-        ComponentMeta::docs_only(
-            "HuginContextMenu",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1719,6 +1611,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "StatefulButton",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "Surface",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,

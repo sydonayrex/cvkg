@@ -1,7 +1,7 @@
 //! API Docs tab — shows component props, usage examples, and copy-to-clipboard.
 
 use crate::state::{ComponentMeta, Registry};
-use cvkg_components::{Badge, BadgeVariant, Codeblock, CopyButton};
+use cvkg_components::{Badge, BadgeVariant, CodeBlockView, CopyButton};
 use cvkg_core::{Rect, Renderer, Size, SizeProposal, View};
 
 /// API Documentation panel — shows props table, usage examples, and copy buttons.
@@ -192,7 +192,7 @@ impl View for DocsPanel {
             let example = Self::get_usage_example(meta.name);
             let extra = Self::get_usage_example_extra(meta.name);
             let example = if extra.is_empty() { example } else { extra };
-            let code_block = Codeblock::new(example).language("rust");
+            let code_block = CodeBlockView::new(example, Some("rust"));
             let code_rect = Rect {
                 x: rect.x + pad,
                 y,
