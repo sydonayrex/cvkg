@@ -7,6 +7,7 @@ use cvkg_core::{Never, Rect, Renderer, Size, SizeProposal, View};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A custom GPU-rasterized vector QR Code generator and viewer.
 #[derive(Clone)]
 pub struct QRCode {

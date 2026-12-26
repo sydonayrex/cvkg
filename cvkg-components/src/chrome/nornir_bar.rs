@@ -4,6 +4,7 @@
 use crate::theme;
 use cvkg_core::{MenuBar, MenuItem, Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// The application menu bar. Renders at the top of the window with
 /// glass background, horizontal menu items, and cascading submenus.
 pub struct NornirBar {

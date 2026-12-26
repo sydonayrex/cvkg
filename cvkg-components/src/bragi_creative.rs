@@ -47,6 +47,7 @@ pub enum SvgType {
     Group,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Bragi Creative Suite for rich content editing
 #[doc(alias = "CreativeTools")]
 pub struct BragiCreative {

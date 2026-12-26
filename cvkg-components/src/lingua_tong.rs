@@ -213,7 +213,7 @@ pub fn init_english_translations() {
     en.insert("datepicker.day.fr".to_string(), "Fr".to_string());
     en.insert("datepicker.day.sa".to_string(), "Sa".to_string());
 
-    // Abbreviated month names (used by DateRangePicker and calendar headers)
+    // Abbreviated month names (used by calendar headers)
     en.insert("datepicker.month.jan".to_string(), "Jan".to_string());
     en.insert("datepicker.month.feb".to_string(), "Feb".to_string());
     en.insert("datepicker.month.mar".to_string(), "Mar".to_string());

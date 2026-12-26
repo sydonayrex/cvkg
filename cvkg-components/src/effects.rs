@@ -61,6 +61,7 @@ impl View for Seiðr {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// LokiGlitch - Digital distortion text effect
 #[derive(Clone)]
 pub struct LokiGlitch {
@@ -129,6 +130,7 @@ impl View for LokiGlitch {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// MidgardLines - Standalone scanline overlay effect
 #[derive(Clone)]
 pub struct MidgardLines {
@@ -308,6 +310,7 @@ impl<V: View> View for NiflheimFrost<V> {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// FutharkFlow - Animated runic power-lines connecting components
 #[derive(Clone)]
 pub struct FutharkFlow {

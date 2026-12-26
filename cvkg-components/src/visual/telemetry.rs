@@ -1,6 +1,7 @@
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// TelemetryView - A real-time performance telemetry display.
 #[derive(Clone)]
 pub struct TelemetryView {

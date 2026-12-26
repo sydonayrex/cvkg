@@ -2,6 +2,7 @@ use crate::RADIUS_SM;
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, Size, SizeProposal, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Hvergelmir - A hexagonal shape primitive (Norse equivalent of Hexagon)
 #[derive(Clone)]
 pub struct Hvergelmir {
@@ -86,6 +87,7 @@ impl cvkg_core::layout::LayoutView for Hvergelmir {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Skjaldborg - A trapezoidal panel (Norse equivalent of Trapezoid / Shield Wall)
 #[derive(Clone)]
 pub struct Skjaldborg {

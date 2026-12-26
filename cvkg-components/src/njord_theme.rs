@@ -24,6 +24,7 @@ pub struct ThemeVariant {
     pub colors: HashMap<String, [f32; 4]>,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Njord Theme Engine for dynamic theming
 pub struct NjordTheme {
     pub tokens: Vec<DesignToken>,

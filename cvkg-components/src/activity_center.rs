@@ -79,6 +79,7 @@ pub struct ActivityItem {
     pub unread: bool,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A vertical list of recent workspace activity items.
 ///
 /// The center owns its items and provides accessors for rendering and tests.

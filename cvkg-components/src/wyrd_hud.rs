@@ -75,6 +75,7 @@ impl HudPalette {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A high-fidelity tactical readout for GPU, agent and session telemetry.
 ///
 /// Bind `run_state` to display a non-color text state cue alongside key/value

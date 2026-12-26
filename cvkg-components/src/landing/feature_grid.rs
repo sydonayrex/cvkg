@@ -28,6 +28,7 @@ impl FeatureItem {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// FeatureGrid for displaying features in a grid layout.
 ///
 /// ## Accessibility

@@ -6,6 +6,7 @@
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// An animated floating text component.
 ///
 /// Renders text that moves upward with a fade-out animation.

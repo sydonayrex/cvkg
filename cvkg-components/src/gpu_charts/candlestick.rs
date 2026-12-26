@@ -14,6 +14,7 @@ pub struct Candle {
     pub close: f32,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Financial Candlestick chart displaying stock/market price trends.
 pub struct CandlestickChart {
     pub(crate) data: Vec<Candle>,

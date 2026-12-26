@@ -70,6 +70,7 @@ pub fn matches_query(rows: &[(String, String)], query: &str) -> Vec<usize> {
         .collect()
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Virtualized, searchable flat JSON inspector.
 #[derive(Debug, Clone)]
 pub struct JsonInspector {

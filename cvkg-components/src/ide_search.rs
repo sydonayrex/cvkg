@@ -120,6 +120,7 @@ fn case_insensitive_span(text: &str, query: &str) -> Option<(usize, usize)> {
     None
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Virtualized workspace search results view.
 ///
 /// `row_height` is the uniform height of match rows; file header rows use

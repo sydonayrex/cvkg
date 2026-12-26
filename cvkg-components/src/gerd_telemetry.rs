@@ -26,6 +26,7 @@ pub struct TelemetrySeries {
     pub color: [f32; 4],
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Gerd Telemetry Dashboard for reactive monitoring
 pub struct GerdTelemetry {
     pub(crate) series: Vec<TelemetrySeries>,

@@ -1,6 +1,7 @@
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A spinning runic activity indicator.
 /// Section 4.5: "Kinetic runic pulses for background processing."
 ///

@@ -46,6 +46,7 @@ pub struct SessionInfo {
     pub ip_address: String,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Tyr Security system for enterprise protection
 pub struct TyrSecurity {
     pub roles: Vec<SecurityRole>,

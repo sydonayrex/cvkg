@@ -3,6 +3,7 @@ use crate::theme;
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
 use cvkg_core::{Never, Rect, Renderer, Size, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 pub struct HeatmapChart {
     pub(crate) grid: Vec<Vec<f32>>,
     pub(crate) min_color: [f32; 4],

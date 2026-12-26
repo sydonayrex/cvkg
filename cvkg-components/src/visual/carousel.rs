@@ -2,6 +2,7 @@ use crate::theme;
 use crate::theme::glassmorphism_enabled;
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// HatiCarousel - A horizontal scrolling carousel component.
 #[doc(alias = "Carousel")]
 pub struct HatiCarousel {

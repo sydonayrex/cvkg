@@ -37,6 +37,7 @@ pub struct ScriptNode {
     pub code: String,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Skadi Visual Scripting System
 pub struct SkadiScripting {
     pub nodes: Vec<ScriptNode>,

@@ -4,6 +4,7 @@ use cvkg_core::{
     layout::{LayoutCache, LayoutView, SizeProposal},
 };
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Bar chart component
 pub struct BarChart {
     pub(crate) data: Vec<(String, f32)>,
@@ -102,6 +103,7 @@ impl LayoutView for BarChart {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Histogram component
 pub struct Histogram {
     pub(crate) data: Vec<f32>,

@@ -13,6 +13,7 @@ pub enum SpinnerVariant {
     Ouroboros,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// HatiSpinner - Animated loading indicator with multiple variants.
 ///
 /// # Examples

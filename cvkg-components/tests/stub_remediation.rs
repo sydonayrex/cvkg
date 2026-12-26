@@ -1307,7 +1307,10 @@ fn wave6_progress_variants_cooldown_and_spinner_motion() {
     let mut r = MockRenderer::new();
     View::render(&spinner, &mut r, Rect::new(0.0, 0.0, 40.0, 40.0));
     assert!(r.handler_count("pointerclick") == 0);
-    assert!(spinner.is_animated_frame(0.0, 1.0));
+    assert_eq!(
+        spinner.is_animated_frame(0.0, 1.0),
+        !cvkg_components::spring_hook::motion_reduced()
+    );
     let png = render_frame(&spinner, 40, 40);
     assert_legible(&png, 40, 3.0);
     save_review_png("wave6_spinner", &png);

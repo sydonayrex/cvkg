@@ -4,6 +4,7 @@
 
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Health bar with gradient fill and optional text display.
 ///
 /// ## Accessibility

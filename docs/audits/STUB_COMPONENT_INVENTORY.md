@@ -1,5 +1,15 @@
 # Stub Component Inventory
 
+> **FINAL STATUS (Task 40, 2026-12-26): COMPLETE.** All 21 unique DELETE components (22 triage rows) were removed in Task 39 (`6d54d89`), and all 99 DEVELOP items from `STUB_TRIAGE.md` were completed in Waves 5–8. The tables below are preserved as the historical point-in-time audit that scoped the work.
+>
+> Final source-grep audit of `/D/rex/projects/cvkg/cvkg-components/src`:
+> - **0** empty `render` stubs (`fn render(...) {}` or bare `return;`)
+> - **0** dead `on_*` callback fields (126 `Option<Arc<dyn Fn...>>` fields checked; every one invoked)
+> - **0** undocumented display-only `View`s (80 pure display-only `View` structs now carry an explicit `/// Display-only [`View`]` doc comment; container/adapter `View`s delegate to child views or `View::body`)
+> - **0** remaining DELETE names in live Rust exports or source (all 13 textual hits are unrelated ARIA roles, `ContentSegment::CodeBlock` enum variants, or prose)
+>
+> Final verification: `cargo test -p cvkg-components --test stub_remediation` (64 passed), `cargo test -p cvkg-components --test ide_docking` (19 passed), `cargo check --workspace --all-targets` (clean), `cargo test --no-fail-fast -p cvkg-core -p cvkg-components -p cvkg-render-software -p cvkg-test` (all passed), `cargo test -p cvkg-components --doc` (45 passed, 8 ignored).
+
 Point-in-time audit of `/D/rex/projects/cvkg/cvkg-components/src` (213 `.rs` files, 356 `impl View` blocks), `/D/rex/projects/cvkg/cvkg-game-hud/src/lib.rs`, and `lib.rs`/`prelude.rs` exports. Only 56 of 213 files register any event handler.
 
 A component is listed as a stub when its `render` is empty or purely decorative, its documented callbacks/fields are never read, or it registers no handler despite an interactive API. `body(self) -> unreachable!()` alone is normal for CVKG primitive views and is not a stub criterion.

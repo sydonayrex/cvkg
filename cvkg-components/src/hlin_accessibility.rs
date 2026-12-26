@@ -27,6 +27,7 @@ pub struct FocusState {
     pub trap_active: bool,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Hlin Accessibility Infrastructure for inclusive design
 ///
 /// Also available as `AccessibilityTree` via `cvkg::prelude::*` or directly via `use HlinAccessibility as AccessibilityTree`.

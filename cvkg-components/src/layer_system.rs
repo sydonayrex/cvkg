@@ -13,6 +13,7 @@ pub struct Layer {
     pub opacity: f32,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Layer system for managing canvas layers
 pub struct LayerSystem {
     pub(crate) layers: Vec<Layer>,

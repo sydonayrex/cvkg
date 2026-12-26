@@ -35,6 +35,7 @@ use cvkg_reflect::{Reflected, TypeMeta};
 
 use crate::theme;
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A runtime inspector panel for a single reflected value.
 pub struct ReflectedInspector {
     /// Panel title shown in the title bar.

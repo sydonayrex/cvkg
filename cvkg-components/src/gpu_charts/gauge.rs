@@ -2,6 +2,7 @@ use crate::theme;
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
 use cvkg_core::{Never, Rect, Renderer, Size, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 pub struct GaugeChart {
     pub(crate) value: f32,
     pub(crate) min: f32,

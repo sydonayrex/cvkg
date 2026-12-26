@@ -2,6 +2,7 @@ use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 use cvkg_vdom::VDom;
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Accessibility Inspector -- live a11y tree viewer.
 ///
 /// Displays the current accessibility tree structure, showing each

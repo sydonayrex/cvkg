@@ -62,6 +62,7 @@ pub struct SessionEntry {
     pub unread: bool,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A vertical list of workspace sessions.
 ///
 /// The list owns its entries and renders each row with a title, status badge,

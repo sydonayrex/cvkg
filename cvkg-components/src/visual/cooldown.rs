@@ -20,6 +20,7 @@ fn widget_hash(id: u64, name: &str) -> u64 {
     h.finish()
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A circular countdown timer overlay.
 ///
 /// Renders a ring that depletes over time, with optional text label.

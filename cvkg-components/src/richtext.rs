@@ -100,6 +100,7 @@ impl RichTextSegment {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A component for displaying mixed content (text, code, images) with alignment,
 /// word wrapping, per-segment styling, and inline images.
 pub struct RichText {

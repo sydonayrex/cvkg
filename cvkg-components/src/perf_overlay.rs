@@ -2,6 +2,7 @@ use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 use std::time::Instant;
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Performance profiling overlay showing real-time frame statistics.
 ///
 /// Displays FPS, frame time (ms), draw call count, and a rolling

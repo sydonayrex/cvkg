@@ -37,6 +37,7 @@ fn lerp_color(a: Color, b: Color, t: f32) -> Color {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Linear gradient that interpolates colors along an angle.
 #[derive(Clone)]
 pub struct LinearGradient {
@@ -167,6 +168,7 @@ impl View for LinearGradient {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Radial gradient that interpolates colors from center outward.
 #[derive(Clone)]
 pub struct RadialGradient {

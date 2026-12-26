@@ -2,6 +2,7 @@ use crate::theme;
 use cvkg_core::{AssetManager, AssetState, Never, Rect, Renderer, View};
 use std::sync::Arc;
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Static image view
 pub struct Image {
     name: String,

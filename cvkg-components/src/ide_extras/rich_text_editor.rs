@@ -118,6 +118,7 @@ fn draw_chunk_and_diagnostics(
     width
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Rich formatted prose with diagnostic squiggle annotations.
 #[derive(Debug, Clone)]
 pub struct RichTextEditor {

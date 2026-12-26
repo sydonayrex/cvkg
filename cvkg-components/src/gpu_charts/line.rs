@@ -4,6 +4,7 @@ use cvkg_core::{
     layout::{LayoutCache, LayoutView, SizeProposal},
 };
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Line chart component
 ///
 /// # Examples
@@ -136,6 +137,7 @@ impl LayoutView for LineChart {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Micro inline line chart.
 pub struct SparkLineChart {
     pub(crate) data: Vec<f32>,

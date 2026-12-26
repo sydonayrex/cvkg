@@ -6,6 +6,7 @@
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A confetti explosion effect component.
 ///
 /// Renders animated colored particles that burst outward from a point.

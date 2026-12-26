@@ -20,6 +20,7 @@ pub enum AssetType {
     Folder,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Asset browser component
 pub struct AssetBrowser {
     pub(crate) items: Vec<AssetItem>,

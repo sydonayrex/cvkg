@@ -2,6 +2,7 @@ use crate::RADIUS_SM;
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// MuninAvatar - A user representation component with status indicators.
 /// Named after the hybrid concept of "form/image" (Eikona).
 #[doc(alias = "Avatar")]
@@ -95,6 +96,7 @@ impl View for MuninAvatar {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// MerkiBadge - A status or count indicator component.
 /// Named after Merki, the Norse word for mark or sign.
 #[derive(Clone)]
@@ -147,6 +149,7 @@ impl View for MerkiBadge {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// UrdrTimeline - A chronological timeline of events (the past).
 /// Named after Urdr, the Norn of the Past.
 #[doc(alias = "Timeline")]
@@ -253,6 +256,7 @@ impl View for UrdrTimeline {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// DraumaSkeleton - A shimmering skeleton loader for async content.
 /// Named after the dreams (Drauma) of content waiting to be born.
 #[derive(Clone)]

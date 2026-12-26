@@ -7,6 +7,7 @@ const RUNES: &[char] = &[
     'ᛗ', 'ᛚ', 'ᛜ', 'ᛞ', 'ᛟ',
 ];
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// RuneScript - A text component that reveals itself with a runic "deciphering" animation.
 /// Formerly ScanningText, renamed for Norse-themed tactical alignment.
 #[derive(Clone)]

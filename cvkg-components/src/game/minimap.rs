@@ -39,6 +39,7 @@ impl MapMarker {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// MiniMap showing player position and points of interest.
 ///
 /// ## Accessibility

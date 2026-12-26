@@ -19,6 +19,7 @@ pub enum ParticipantStatus {
     Offline,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Collaboration engine for real-time multi-user editing
 pub struct CollaborationEngine {
     pub(crate) participants: Vec<Participant>,

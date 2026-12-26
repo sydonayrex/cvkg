@@ -1,6 +1,7 @@
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// MjolnirFrame - A geometric, non-rectangular UI frame with chromatic aberration.
 /// Section 4.5: "Mjolnir's Edge -- Geometric slicing and destructive visual feedback."
 ///

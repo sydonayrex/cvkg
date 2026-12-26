@@ -7,6 +7,7 @@ use crate::theme;
 use crate::{FONT_SM, RADIUS_SM, SPACE_SM, SPACE_XS};
 use cvkg_core::{Never, Rect, Renderer, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Kbd - A component for displaying keyboard shortcut text.
 ///
 /// Renders the key text inside a small styled box with monospace font,

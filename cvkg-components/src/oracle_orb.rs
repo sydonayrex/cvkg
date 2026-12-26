@@ -47,6 +47,7 @@ impl OrbPalette {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// The AI's visual presence: a pulsating runic orb bound to agent run state.
 ///
 /// `activity` (`0.0..=1.0`) controls pulse amplitude and shard orbit speed.

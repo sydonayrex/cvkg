@@ -1,5 +1,7 @@
 # Stub Component Triage — DELETE vs DEVELOP
 
+> **FINAL STATUS (Task 40, 2026-12-26): COMPLETE.** Every **DELETE** item below was removed from source, exports (`lib.rs`/`prelude.rs`), gallery metadata (`COMPONENTS.md`, `docs/naming-map.md`, `generated_docs.rs`, `generated_registry.rs`, `cvkg-cli/manifest.json`), and internal callers in Task 39 (`6d54d89`). `RatatoKey` was retained as DEVELOP (Task 27) per the Wave 9 plan. Every **DEVELOP** item was completed in Waves 5–8 with behavioral and headless visual tests in `cvkg-components/tests/stub_remediation.rs` (64 tests pass). Final source grep found 0 empty `render` stubs, 0 dead `on_*` callbacks, and 0 undocumented display-only `View`s. `STUB_COMPONENT_INVENTORY.md` records the final audit counts and verification matrix.
+>
 > Companion to `docs/audits/STUB_COMPONENT_INVENTORY.md`. Every named item in that inventory is triaged below against actual source in `/D/rex/projects/cvkg`, using CVKG's Norse-name/domain conventions (`docs/naming-map.md`, `cvkg-components/src/prelude.rs`) and the capability gaps in `docs/audits/PRODUCT_GAP_ANALYSIS.md`.
 >
 > **Decision rule:** `DELETE` means a real component already covers the capability well, or the item is literally an empty placeholder / dead experiment with no plausible use. `DEVELOP` means CVKG should actually have this capability — including unwired but substantive implementations, and documented APIs whose interaction is merely unfinished. Unwired ≠ redundant: most of CVKG's IDE/agentic building blocks are implemented and tested but have no app consumer yet.
@@ -205,10 +207,10 @@ Most of these are **not stubs**: they are implemented pure state/data/config typ
 
 ## Summary
 
-| Bucket | Rows | Unique components | Meaning |
+| Bucket | Rows | Unique components | Final status |
 |---|---|---|---|
-| **DELETE** | **22** | **21** (`Sonner` and `Sonner*` are one family) | Redundant / superseded by an existing better component, or a literal placeholder / dead experiment |
-| **DEVELOP** | **106** | **99** (7 Tier 4 rows are cross-references to Tier 1/3 items) | Real missing IDE/agentic/UI capability, or a substantive implementation whose interaction/adoption is unfinished |
+| **DELETE** | **22** | **21** (`Sonner` and `Sonner*` are one family) | **REMOVED** in Task 39 (`6d54d89`); `RatatoKey` excluded (moved to DEVELOP in Task 27) |
+| **DEVELOP** | **106** | **99** (7 Tier 4 rows are cross-references to Tier 1/3 items) | **COMPLETED** in Waves 5–8; verified by `stub_remediation` (64 tests) and final source audit |
 
 **DELETE list:** `HuginContextMenu`, `HiminnModal`, game-HUD `Minimap`, `Sonner`/`Sonner*`, `DataTable`, `ButtonGroup`, `WorkspaceTabs`, M3 `DateRangePicker`, M3 `Codeblock`, `ToolInvocationInspector`, `AIWorkflowBuilder`, `GeriPrompt`, `HuginGhost`, `HuginChat`, `HatiStream`, `FenrirCode`, `MuninPill`, `RatatoChip`, `ValkyrieToolbar` (incl. `ToolbarSearchField`/`ToolbarSegmented`), `ValkyrieAnalytics`, duplicate `StatusBar` in `visual/progress.rs`.
 

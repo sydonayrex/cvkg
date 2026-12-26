@@ -205,6 +205,7 @@ fn draw_cell(text: &str, rect: Rect, size: f32, color: [f32; 4], renderer: &mut 
     renderer.draw_text_raw(&display, rect.x, rect.y, size, color);
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Renders workspace diagnostics with severity glyph + color and file location.
 #[derive(Debug, Clone, Default)]
 pub struct ProblemsPanel {
@@ -295,6 +296,7 @@ impl View for ProblemsPanel {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Renders the paused debug call stack, innermost frame first.
 #[derive(Debug, Clone, Default)]
 pub struct CallStackPanel {
@@ -374,6 +376,7 @@ impl View for CallStackPanel {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Renders `(name, value)` variable pairs in a two-column layout.
 #[derive(Debug, Clone, Default)]
 pub struct VariablesPanel {
@@ -435,6 +438,7 @@ impl View for VariablesPanel {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Renders debug console output lines with prompt highlighting.
 #[derive(Debug, Clone, Default)]
 pub struct DebugConsole {

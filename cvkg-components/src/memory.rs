@@ -1,6 +1,7 @@
 use crate::theme;
 use cvkg_core::{AppState, Never, Rect, Renderer, State, View};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// MemoryView provides a tactical interface for inspecting an agent's AppState.
 ///
 /// Section 2.3: "Prompt Integration... Only inject summaries/references."

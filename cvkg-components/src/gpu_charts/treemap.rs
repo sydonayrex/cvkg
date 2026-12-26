@@ -15,6 +15,7 @@ pub struct TreemapNode {
     pub color: Option<[f32; 4]>,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Treemap chart — hierarchical data visualization using nested rectangles.
 pub struct TreemapChart {
     pub(crate) nodes: Vec<TreemapNode>,

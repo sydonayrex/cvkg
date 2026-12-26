@@ -28,6 +28,7 @@ pub struct SessionRestore {
     pub restore_time: f64,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Idunn Persistence for workspace state management
 pub struct IdunnPersistence {
     pub snapshots: Vec<WorkspaceSnapshot>,

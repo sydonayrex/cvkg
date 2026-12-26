@@ -8,6 +8,7 @@ use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 use std::sync::{Arc, Mutex};
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A streaming text view that displays incrementally arriving tokens.
 ///
 /// # Design decision: Why Arc<Mutex<String>> and not a reactive signal?

@@ -7,6 +7,7 @@ use std::time::Duration;
 /// Also available as `Decoder` via `cvkg::prelude::*` or directly via `use RunestoneDecoder as Decoder`.
 pub use RunestoneDecoder as Decoder;
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 #[doc(alias = "Decoder")]
 pub struct RunestoneDecoder {
     pub text: String,

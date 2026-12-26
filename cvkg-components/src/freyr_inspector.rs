@@ -26,6 +26,7 @@ pub struct Property {
     pub description: String,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Freyr Inspector for property editing
 pub struct FreyrInspector {
     pub properties: Vec<Property>,

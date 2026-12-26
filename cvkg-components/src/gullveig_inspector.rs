@@ -17,6 +17,7 @@ pub struct ComponentAttr {
     pub editable: bool,
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// Gullveig Inspector for deep component analysis
 pub struct GullveigInspector {
     pub(crate) component_name: String,

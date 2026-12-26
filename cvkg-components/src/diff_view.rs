@@ -8,6 +8,7 @@ use cvkg_core::{Never, Rect, Renderer, Size, SizeProposal, View};
 use crate::diff::{DiffDocument, DiffLine, DiffLineKind, FileStatus};
 use crate::theme;
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A design-system component that renders a unified diff document.
 ///
 /// The view is intentionally simple: files and hunks are laid out vertically

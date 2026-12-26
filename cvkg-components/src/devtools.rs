@@ -3,6 +3,7 @@ use cvkg_core::{Never, Rect, Renderer, View};
 use cvkg_vdom::VDom;
 // No imports needed from crate for now
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A HUD-style inspector for the Virtual DOM.
 pub struct VdomInspector {
     vdom: std::sync::Arc<VDom>,
@@ -94,6 +95,7 @@ impl VdomInspector {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A HUD-style overlay for performance telemetry.
 pub struct TelemetryOverlay;
 
@@ -232,6 +234,7 @@ impl View for TelemetryOverlay {
     }
 }
 
+/// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
 /// A visual overlay showing layout constraints and boundaries.
 pub struct ConstraintOverlay {
     /// Whether to show the overlay
