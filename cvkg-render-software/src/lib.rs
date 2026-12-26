@@ -19,11 +19,17 @@
 //!
 //! - No glass refraction/software ray-tracing (degrades to solid tint)
 //! - No SVG path rendering
-//! - No texture sampling
-//! - No 3D (all 3D methods are no-ops)
+//! - No texture sampling (named PBR maps use deterministic analytic fallbacks)
+//! - 3D mesh PBR rasterization (Cook-Torrance GGX, Z-buffer, ACES tone mapping)
 //! - No MSAA (uses 4x supersampling for rounded shapes/ellipses)
 
-use cvkg_core::{DirtyRegionManager, ElapsedTime, Material3D, Mesh, Rect, Renderer, Transform3D};
+mod pbr3d;
+
+use cvkg_core::{
+    Camera3D, DirtyRegionManager, ElapsedTime, Material3D, Mesh, Rect, Renderer, Transform3D,
+};
+use glam::{Mat4, Vec3};
+use pbr3d::{PbrSurface, ScreenVertex, edge, shade_fragment, to_screen};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
@@ -54,7 +60,7 @@ pub struct Framebuffer {
     width: u32,
     height: u32,
     pixels: Vec<u32>, // RGBA8 packed (R in lowest byte on little-endian)
-    depth: Vec<f32>,  // depth buffer (unused by 2D API, reserved for 3D)
+    depth: Vec<f32>,  // per-frame Z-buffer (NDC depth, smaller = closer)
     /// Active clip rectangle in framebuffer pixels (x0, y0, x1, y1 exclusive).
     clip: Option<(u32, u32, u32, u32)>,
 }
@@ -68,7 +74,7 @@ impl Framebuffer {
             width,
             height,
             pixels: vec![0; size],
-            depth: vec![0.0; size],
+            depth: vec![f32::INFINITY; size],
             clip: None,
         }
     }
@@ -103,16 +109,30 @@ impl Framebuffer {
         &mut self.pixels
     }
 
-    /// Clears the framebuffer to transparent black.
+    /// Clears the framebuffer to transparent black and resets the Z-buffer.
     pub fn clear(&mut self) {
         self.pixels.fill(0);
-        self.depth.fill(0.0);
+        self.depth.fill(f32::INFINITY);
     }
 
-    /// Clears the framebuffer to a solid color.
+    /// Clears the framebuffer to a solid color and resets the Z-buffer.
     pub fn clear_color(&mut self, color: [f32; 4]) {
         let packed = pack_rgba(color);
         self.pixels.fill(packed);
+        self.depth.fill(f32::INFINITY);
+    }
+
+    /// Resets the Z-buffer for a new frame without touching color pixels.
+    pub(crate) fn clear_depth(&mut self) {
+        self.depth.fill(f32::INFINITY);
+    }
+
+    /// Returns the Z-buffer depth at `(x, y)` (used by headless tests).
+    pub fn depth_at(&self, x: u32, y: u32) -> Option<f32> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        Some(self.depth[(y * self.width + x) as usize])
     }
 
     /// Blends a single pixel using Porter-Duff "over" compositing.
@@ -232,6 +252,12 @@ pub struct SoftwareRenderer {
     /// Screen-space regions touched since the last `clear()`; coalesces overlaps
     /// so hosts can repaint only changed areas without unbounded region lists.
     dirty_regions: DirtyRegionManager,
+    /// Active 3D camera for mesh projection. Defaults to a studio three-quarter view.
+    camera_3d: Camera3D,
+    /// Composed 3D model transform stack (`push_transform_3d` / `pop_transform_3d`).
+    transform_stack_3d: Vec<Mat4>,
+    /// Global opacity multiplier stack (`push_opacity` / `pop_opacity`).
+    opacity_stack: Vec<f32>,
 }
 
 fn convert_usvg_path(
@@ -360,9 +386,15 @@ fn render_usvg_node(node: &usvg::Node, fit: usvg::Transform, pixmap: &mut tiny_s
 }
 
 impl SoftwareRenderer {
+    fn init_common(width: u32, height: u32) -> (TimeStamp, Camera3D) {
+        let now = now();
+        let aspect = width as f32 / height.max(1) as f32;
+        (now, pbr3d::default_camera(aspect))
+    }
+
     /// Creates a software renderer with the given framebuffer dimensions.
     pub fn new(width: u32, height: u32) -> Self {
-        let now = now();
+        let (now, camera_3d) = Self::init_common(width, height);
         Self {
             fb: Framebuffer::new(width, height),
             start_time: now,
@@ -373,12 +405,15 @@ impl SoftwareRenderer {
             clip_stack: Vec::new(),
             transform_stack: Vec::new(),
             dirty_regions: DirtyRegionManager::new(),
+            camera_3d,
+            transform_stack_3d: Vec::new(),
+            opacity_stack: Vec::new(),
         }
     }
 
     /// Creates a software renderer with a solid background color.
     pub fn with_color(width: u32, height: u32, color: [f32; 4]) -> Self {
-        let now = now();
+        let (now, camera_3d) = Self::init_common(width, height);
         Self {
             fb: Framebuffer::with_color(width, height, color),
             start_time: now,
@@ -389,7 +424,28 @@ impl SoftwareRenderer {
             clip_stack: Vec::new(),
             transform_stack: Vec::new(),
             dirty_regions: DirtyRegionManager::new(),
+            camera_3d,
+            transform_stack_3d: Vec::new(),
+            opacity_stack: Vec::new(),
         }
+    }
+
+    /// Clears both color and Z-buffer for a new frame.
+    pub fn clear(&mut self) {
+        self.fb.clear();
+        self.last_frame = now();
+    }
+
+    /// Clears color to `color` and resets the Z-buffer for a new frame.
+    pub fn clear_color(&mut self, color: [f32; 4]) {
+        self.fb.clear_color(color);
+        self.last_frame = now();
+    }
+
+    /// Resets only the Z-buffer (e.g. when starting a fresh 3D pass over a
+    /// preserved 2D backdrop).
+    pub fn clear_depth(&mut self) {
+        self.fb.clear_depth();
     }
 
     /// Returns the coalesced screen-space regions modified by draw calls and
@@ -532,6 +588,218 @@ impl SoftwareRenderer {
             }
         }
     }
+
+    /// Rasterize a 3D mesh with full PBR shading and per-frame Z-buffer.
+    fn rasterize_mesh(&mut self, mesh: &Mesh, material: &Material3D, model: Mat4) {
+        if mesh.vertices.is_empty() || mesh.indices.len() < 3 {
+            return;
+        }
+        let view_proj = self.camera_3d.projection_matrix() * self.camera_3d.view_matrix();
+        let Some(verts) = pbr3d::prepare_vertices(mesh, model, view_proj, material) else {
+            return;
+        };
+        let surface = PbrSurface::from_material(material);
+        let view_pos = self.camera_3d.position;
+        let width = self.fb.width();
+        let height = self.fb.height();
+
+        // Determine outward winding from signed volume so closed meshes can be
+        // backface-culled regardless of whether the source used CCW or CW winding.
+        // Open surfaces (volume ~ 0) are shaded two-sided instead.
+        let winding = mesh_signed_winding(mesh);
+
+        let mut min_x = f32::MAX;
+        let mut min_y = f32::MAX;
+        let mut max_x = f32::MIN;
+        let mut max_y = f32::MIN;
+        let mut touched = false;
+
+        for chunk in mesh.indices.as_chunks::<3>().0 {
+            let (i0, i1, i2) = (chunk[0] as usize, chunk[1] as usize, chunk[2] as usize);
+            if i0 >= verts.len() || i1 >= verts.len() || i2 >= verts.len() {
+                continue;
+            }
+            let tri = [verts[i0].clone(), verts[i1].clone(), verts[i2].clone()];
+
+            // Backface cull using the geometric face normal, oriented by the
+            // mesh's dominant winding. Zero-volume meshes are not culled.
+            if let Some(sign) = winding {
+                let p0 = tri[0].world_pos;
+                let face_n = (tri[1].world_pos - p0).cross(tri[2].world_pos - p0);
+                let centroid = (p0 + tri[1].world_pos + tri[2].world_pos) / 3.0;
+                let to_eye = view_pos - centroid;
+                if face_n.dot(to_eye) * sign < 0.0 {
+                    continue;
+                }
+            }
+
+            for clipped in pbr3d::clip_near(&tri) {
+                let Some(s0) = to_screen(&clipped.v[0], width, height) else {
+                    continue;
+                };
+                let Some(s1) = to_screen(&clipped.v[1], width, height) else {
+                    continue;
+                };
+                let Some(s2) = to_screen(&clipped.v[2], width, height) else {
+                    continue;
+                };
+                let area = edge(s0.x, s0.y, s1.x, s1.y, s2.x, s2.y);
+                if !area.is_finite() || area.abs() < 1e-5 {
+                    continue;
+                }
+                min_x = min_x.min(s0.x.min(s1.x).min(s2.x));
+                min_y = min_y.min(s0.y.min(s1.y).min(s2.y));
+                max_x = max_x.max(s0.x.max(s1.x).max(s2.x));
+                max_y = max_y.max(s0.y.max(s1.y).max(s2.y));
+                touched = true;
+
+                self.rasterize_triangle(&clipped.v, [s0, s1, s2], area, view_pos, &surface);
+            }
+        }
+
+        if touched && min_x.is_finite() && max_x.is_finite() {
+            self.mark_dirty(Rect::new(
+                min_x.max(0.0),
+                min_y.max(0.0),
+                (max_x - min_x).max(0.0),
+                (max_y - min_y).max(0.0),
+            ));
+        }
+    }
+
+    /// Rasterize one clipped triangle with perspective-correct barycentric
+    /// interpolation of depth, world position, normal, tangent, and UV.
+    fn rasterize_triangle(
+        &mut self,
+        verts: &[pbr3d::Vertex3D; 3],
+        screen: [ScreenVertex; 3],
+        area: f32,
+        view_pos: Vec3,
+        surface: &PbrSurface,
+    ) {
+        let width = self.fb.width();
+        let height = self.fb.height();
+        let clip_x0 = self.fb.clip.map(|c| c.0).unwrap_or(0);
+        let clip_y0 = self.fb.clip.map(|c| c.1).unwrap_or(0);
+        let clip_x1 = self.fb.clip.map(|c| c.2).unwrap_or(width);
+        let clip_y1 = self.fb.clip.map(|c| c.3).unwrap_or(height);
+
+        let bb_x0 = screen[0]
+            .x
+            .min(screen[1].x)
+            .min(screen[2].x)
+            .max(clip_x0 as f32)
+            .floor()
+            .max(0.0) as u32;
+        let bb_y0 = screen[0]
+            .y
+            .min(screen[1].y)
+            .min(screen[2].y)
+            .max(clip_y0 as f32)
+            .floor()
+            .max(0.0) as u32;
+        let bb_x1 = screen[0]
+            .x
+            .max(screen[1].x)
+            .max(screen[2].x)
+            .min(clip_x1 as f32)
+            .min(width as f32)
+            .ceil()
+            .max(0.0) as u32;
+        let bb_y1 = screen[0]
+            .y
+            .max(screen[1].y)
+            .max(screen[2].y)
+            .min(clip_y1 as f32)
+            .min(height as f32)
+            .ceil()
+            .max(0.0) as u32;
+
+        if bb_x0 >= bb_x1 || bb_y0 >= bb_y1 {
+            return;
+        }
+        let inv_area = 1.0 / area;
+        let [s0, s1, s2] = screen;
+        let iw = [s0.inv_w, s1.inv_w, s2.inv_w];
+
+        for py in bb_y0..bb_y1 {
+            let cy = py as f32 + 0.5;
+            for px in bb_x0..bb_x1 {
+                let cx = px as f32 + 0.5;
+                let w0 = edge(s1.x, s1.y, s2.x, s2.y, cx, cy) * inv_area;
+                let w1 = edge(s2.x, s2.y, s0.x, s0.y, cx, cy) * inv_area;
+                let w2 = 1.0 - w0 - w1;
+                if w0 < -1e-5 || w1 < -1e-5 || w2 < -1e-5 {
+                    continue;
+                }
+                let b0 = w0 * iw[0];
+                let b1 = w1 * iw[1];
+                let b2 = w2 * iw[2];
+                let sum = b0 + b1 + b2;
+                if !sum.is_finite() || sum <= 1e-12 {
+                    continue;
+                }
+                let z = (b0 * s0.z + b1 * s1.z + b2 * s2.z) / sum;
+                if !z.is_finite() || z < -1.0 || z > 1.0 {
+                    continue;
+                }
+                let idx = (py * width + px) as usize;
+                if z >= self.fb.depth[idx] {
+                    continue;
+                }
+
+                let world_pos =
+                    (verts[0].world_pos * b0 + verts[1].world_pos * b1 + verts[2].world_pos * b2)
+                        / sum;
+                let normal = (verts[0].world_normal * b0
+                    + verts[1].world_normal * b1
+                    + verts[2].world_normal * b2)
+                    / sum;
+                let tangent =
+                    (verts[0].tangent * b0 + verts[1].tangent * b1 + verts[2].tangent * b2) / sum;
+                let uv = (verts[0].uv * b0 + verts[1].uv * b1 + verts[2].uv * b2) / sum;
+
+                let mut rgba = shade_fragment(world_pos, normal, tangent, uv, view_pos, surface);
+                // Respect global opacity stack, if any, in addition to material opacity.
+                if let Some(&global) = self.opacity_stack.last() {
+                    rgba[3] *= global.clamp(0.0, 1.0);
+                }
+                if rgba[3] <= 0.0 {
+                    continue;
+                }
+                self.fb.blend_pixel(px, py, rgba);
+                if rgba[3] >= 0.999 {
+                    self.fb.depth[idx] = z;
+                }
+            }
+        }
+    }
+}
+
+/// Returns `Some(+1)` for outward CCW winding, `Some(-1)` for outward CW
+/// winding, or `None` for open / degenerate meshes that should not be culled.
+fn mesh_signed_winding(mesh: &Mesh) -> Option<f32> {
+    let mut volume6 = 0.0f32;
+    for chunk in mesh.indices.as_chunks::<3>().0 {
+        let (i0, i1, i2) = (chunk[0] as usize, chunk[1] as usize, chunk[2] as usize);
+        if i0 >= mesh.vertices.len() || i1 >= mesh.vertices.len() || i2 >= mesh.vertices.len() {
+            continue;
+        }
+        let p0 = Vec3::from(mesh.vertices[i0]);
+        let p1 = Vec3::from(mesh.vertices[i1]);
+        let p2 = Vec3::from(mesh.vertices[i2]);
+        volume6 += p0.dot(p1.cross(p2));
+        if !volume6.is_finite() {
+            return None;
+        }
+    }
+    if volume6.abs() < 1e-6 {
+        None
+    } else if volume6 > 0.0 {
+        Some(1.0)
+    } else {
+        Some(-1.0)
+    }
 }
 
 impl ElapsedTime for SoftwareRenderer {
@@ -643,6 +911,15 @@ impl Renderer for SoftwareRenderer {
 
     fn pop_transform(&mut self) {
         self.transform_stack.pop();
+    }
+
+    fn push_opacity(&mut self, opacity: f32) {
+        let parent = self.opacity_stack.last().copied().unwrap_or(1.0);
+        self.opacity_stack.push(parent * opacity.clamp(0.0, 1.0));
+    }
+
+    fn pop_opacity(&mut self) {
+        self.opacity_stack.pop();
     }
 
     fn fill_rect(&mut self, rect: Rect, color: [f32; 4]) {
@@ -1007,9 +1284,8 @@ impl Renderer for SoftwareRenderer {
                 }
             }
 
-            let rasterized = cvkg_runic_text::with_shared_engine(|engine| {
-                engine.rasterize(glyph.cache_key)
-            });
+            let rasterized =
+                cvkg_runic_text::with_shared_engine(|engine| engine.rasterize(glyph.cache_key));
             let Some(image) = rasterized else {
                 continue;
             };
@@ -1146,18 +1422,61 @@ impl Renderer for SoftwareRenderer {
         }
     }
 
-    fn draw_mesh(&mut self, _mesh: &Mesh, _color: [f32; 4], _transform: glam::Mat4) {
-        tracing::warn!(
-            "[SoftwareRenderer] draw_mesh() is not implemented in software. \
-             The mesh will not appear in the output."
-        );
+    fn set_camera_3d(&mut self, camera: &Camera3D) {
+        self.camera_3d = *camera;
     }
 
-    fn draw_mesh_3d(&mut self, _mesh: &Mesh, _material: &Material3D, _transform: &Transform3D) {
-        tracing::warn!(
-            "[SoftwareRenderer] draw_mesh_3d() is not implemented in software. \
-             The 3D mesh will not appear in the output."
-        );
+    fn push_transform_3d(&mut self, transform: &Transform3D) {
+        let parent = self
+            .transform_stack_3d
+            .last()
+            .copied()
+            .unwrap_or(Mat4::IDENTITY);
+        self.transform_stack_3d.push(parent * transform.to_matrix());
+    }
+
+    fn pop_transform_3d(&mut self) {
+        self.transform_stack_3d.pop();
+    }
+
+    fn draw_mesh(&mut self, mesh: &Mesh, color: [f32; 4], transform: glam::Mat4) {
+        let material = Material3D {
+            base_color: color,
+            opacity: color[3],
+            metallic: 0.0,
+            roughness: 0.55,
+            ..Default::default()
+        };
+        self.rasterize_mesh(mesh, &material, transform);
+    }
+
+    fn draw_mesh_3d(&mut self, mesh: &Mesh, material: &Material3D, transform: &Transform3D) {
+        let parent = self
+            .transform_stack_3d
+            .last()
+            .copied()
+            .unwrap_or(Mat4::IDENTITY);
+        self.rasterize_mesh(mesh, material, parent * transform.to_matrix());
+    }
+
+    fn capture_png(&mut self) -> Vec<u8> {
+        let w = self.fb.width();
+        let h = self.fb.height();
+        let mut rgba = Vec::with_capacity((w as usize) * (h as usize) * 4);
+        for &px in self.fb.pixels() {
+            rgba.extend_from_slice(&px.to_le_bytes());
+        }
+        match cvkg_export_raster::encode_png(&cvkg_export_raster::CapturedFrame {
+            width: w,
+            height: h,
+            rgba,
+        }) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                tracing::warn!("[SoftwareRenderer] capture_png failed: {err}");
+                Vec::new()
+            }
+        }
     }
 
     fn fill_glass_rect_with_pressure(
