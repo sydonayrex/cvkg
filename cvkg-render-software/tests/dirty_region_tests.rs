@@ -26,11 +26,13 @@ fn software_renderer_accumulates_dirty_regions() {
     renderer.push_clip_rect(Rect::new(0.0, 0.0, 80.0, 80.0));
     renderer.pop_clip_rect();
     assert!(!renderer.dirty_regions().is_empty());
-    assert!(renderer
-        .dirty_regions()
-        .regions()
-        .iter()
-        .any(|r| r.x <= 10.0 && r.y <= 20.0 && r.width >= 30.0 && r.height >= 40.0));
+    assert!(
+        renderer
+            .dirty_regions()
+            .regions()
+            .iter()
+            .any(|r| r.x <= 10.0 && r.y <= 20.0 && r.width >= 30.0 && r.height >= 40.0)
+    );
 }
 
 /// A view rendering through `SoftwareRenderer` leaves a non-empty dirty region list.
@@ -49,5 +51,8 @@ fn rendered_view_marks_dirty_regions() {
     let mut renderer = SoftwareRenderer::with_color(120, 80, [0.05, 0.07, 0.10, 1.0]);
     BoxView.render(&mut renderer, Rect::new(5.0, 5.0, 50.0, 30.0));
     assert_eq!(renderer.dirty_regions().len(), 1);
-    assert_eq!(renderer.dirty_regions().regions()[0], Rect::new(5.0, 5.0, 50.0, 30.0));
+    assert_eq!(
+        renderer.dirty_regions().regions()[0],
+        Rect::new(5.0, 5.0, 50.0, 30.0)
+    );
 }
