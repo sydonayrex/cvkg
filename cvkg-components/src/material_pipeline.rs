@@ -831,9 +831,11 @@ fn micro_texture_factor(s: &SurfaceSample, spec: &MaterialSpec) -> [f32; 3] {
             [v, v, v]
         }
         MaterialKind::Solid(cvkg_materials::SolidMaterial::StainedGlass) => {
-            let (d, _) = voronoi(s.u * 8.0, s.v * 6.0);
-            let hammered = 0.84 + 0.30 * value_noise(s.u * 38.0, s.v * 30.0);
-            let came = 0.42 + 0.58 * clamp01((d - 0.36) * 6.0);
+            let gx = (s.u * 5.0).fract();
+            let gy = (s.v * 3.0).fract();
+            let edge_dist = gx.min(1.0 - gx).min(gy.min(1.0 - gy));
+            let came = 0.32 + 0.68 * smoothstep(0.012, 0.055, edge_dist);
+            let hammered = 0.90 + 0.18 * value_noise(s.u * 46.0, s.v * 34.0);
             let v = hammered * came;
             [v, v, v]
         }
@@ -1047,8 +1049,9 @@ fn ripple_height(u: f32, v: f32, state: Option<&LiquidRippleState>) -> f32 {
         let fade = (1.0 - t) * r.strength;
         let dist = ((u - r.x) * 1.4).hypot(v - r.y);
         let front = t * 0.45;
-        let wave = ((dist - front) * 42.0).sin() * (-((dist - front).abs() * 14.0)).exp();
-        h += wave * fade * 0.065;
+        // Concentric damped capillary waves with a visible leading crest.
+        let wave = ((dist - front) * 46.0).sin() * (-((dist - front).abs() * 10.0)).exp();
+        h += wave * fade * 0.34;
     }
     h
 }
@@ -1085,29 +1088,31 @@ fn height_field(
 
     match spec.kind {
         MaterialKind::Liquid(L::LiquidGlass) => {
-            h += 0.055 * (u * 9.0 + v * 3.0).sin()
-                + 0.04 * (v * 11.0 - u * 4.0).cos()
+            h += 0.14 * (u * 8.5 + v * 3.0).sin()
+                + 0.10 * (v * 10.5 - u * 4.0).cos()
                 + ripple;
         }
         MaterialKind::Liquid(L::LiquidMetal) => {
-            h += 0.07 * (v * 22.0 + (u * 5.0).sin()).sin()
-                + 0.025 * value_noise(u * 14.0, v * 18.0)
-                + ripple * 1.25;
+            h += 0.16 * (v * 20.0 + (u * 5.0).sin()).sin()
+                + 0.05 * value_noise(u * 14.0, v * 18.0)
+                + ripple * 1.1;
         }
         MaterialKind::Liquid(L::LiquidCeramic) => {
             let shear = spec.shear_thinning.max(0.3);
-            h += 0.09 * shear * (u * 5.5 + (v * 4.0).cos()).sin()
-                + 0.045 * value_noise(u * 8.0, v * 6.0)
-                + ripple * 0.55;
+            // Broad shear-thinning viscous undulation + strong pointer ripples.
+            h += 0.20 * shear * (u * 5.5 + (v * 4.0).cos()).sin()
+                + 0.10 * (v * 7.5 - u * 2.5).cos()
+                + 0.055 * value_noise(u * 8.0, v * 6.0)
+                + ripple * 1.0;
         }
         MaterialKind::Liquid(L::LiquidPorcelain) => {
-            h += 0.045 * (u * 6.0 + v * 2.5).sin()
-                + 0.03 * (v * 8.0 - u * 2.0).cos()
-                + ripple * 0.4;
+            h += 0.13 * (u * 6.0 + v * 2.5).sin()
+                + 0.09 * (v * 8.0 - u * 2.0).cos()
+                + ripple * 0.9;
         }
         MaterialKind::Liquid(L::LiquidResin) => {
-            let swirl = (u * 7.0 + (v * 5.0).sin() * 1.3).sin() * 0.05;
-            h += swirl + 0.04 * value_noise(u * 12.0, v * 10.0) + ripple * 0.8;
+            let swirl = (u * 7.0 + (v * 5.0).sin() * 1.3).sin() * 0.16;
+            h += swirl + 0.08 * value_noise(u * 12.0, v * 10.0) + ripple * 1.05;
         }
         MaterialKind::Solid(S::SolidGlass) => {
             // 1.4 mm hard chamfer plus two internal refracting ridges.
@@ -1125,11 +1130,26 @@ fn height_field(
             h += 0.018 * (u * 8.0 + v * 4.0).sin() * bevel;
         }
         MaterialKind::Solid(S::StainedGlass) => {
-            let (d, id) = voronoi(u * 7.5, v * 5.5);
-            let came = smoothstep(0.0, 0.09, d - 0.32);
-            let hammer = value_noise(u * 34.0, v * 26.0) * 0.06;
-            h = 0.16 * bevel * (0.25 + 0.75 * came) + hammer * came + 0.06 * dome;
-            return (h, depth * (0.4 + 0.6 * came), id, 0.0);
+            // Clean leaded pane lattice (5 x 3) with a crisp 1.4 mm came bevel.
+            let cols = 5.0_f32;
+            let rows = 3.0_f32;
+            let gx = (u * cols).clamp(0.0, cols - 0.0001);
+            let gy = (v * rows).clamp(0.0, rows - 0.0001);
+            let col = gx.floor() as u32;
+            let row = gy.floor() as u32;
+            let fx = gx - col as f32;
+            let fy = gy - row as f32;
+            let edge_dist = fx.min(1.0 - fx).min(fy.min(1.0 - fy));
+            let came = smoothstep(0.012, 0.065, edge_dist);
+            // Fine hammered glass relief only inside the jewel panes.
+            let hammer = (value_noise(u * 46.0, v * 34.0) - 0.5) * 0.055
+                + (value_noise(u * 92.0, v * 68.0) - 0.5) * 0.022;
+            let pane_bulge = (fx * (1.0 - fx) * fy * (1.0 - fy)).sqrt() * 0.14;
+            h = 0.28 * bevel * (0.18 + 0.82 * came)
+                + (pane_bulge + hammer) * came
+                + 0.05 * dome;
+            let id = row * cols as u32 + col;
+            return (h, depth * (0.35 + 0.65 * came), id, 0.0);
         }
         MaterialKind::Solid(S::Leather) => {
             let (d, id) = voronoi(u * 26.0, v * 18.0);
@@ -1378,19 +1398,19 @@ fn draw_detail_pass(
     match spec.kind {
         MaterialKind::Solid(S::StainedGlass) => {
             // Lead came grooves: bevelled dark channels with key-lit ridge edge.
-            let came_dark = crate::theme::with_alpha(bg, 0.82);
+            let came_dark = crate::theme::with_alpha(bg, 0.88);
             let came_hi = detail_color(0.35, 0.30, 1.35, spec, colors, rig, pipeline);
             let cols = if compact { 4 } else { 5 };
             let rows = if compact { 2 } else { 3 };
             for i in 1..cols {
                 let x = clip.x + clip.width * (i as f32 / cols as f32);
-                renderer.draw_line(x, clip.y, x, clip.y + clip.height, came_dark, 3.0);
-                renderer.draw_line(x - 1.4, clip.y, x - 1.4, clip.y + clip.height, came_hi, 0.8);
+                renderer.draw_line(x, clip.y, x, clip.y + clip.height, came_dark, 2.0);
+                renderer.draw_line(x - 1.0, clip.y, x - 1.0, clip.y + clip.height, came_hi, 0.8);
             }
             for j in 1..rows {
                 let y = clip.y + clip.height * (j as f32 / rows as f32);
-                renderer.draw_line(clip.x, y, clip.x + clip.width, y, came_dark, 3.0);
-                renderer.draw_line(clip.x, y - 1.4, clip.x + clip.width, y - 1.4, came_hi, 0.8);
+                renderer.draw_line(clip.x, y, clip.x + clip.width, y, came_dark, 2.0);
+                renderer.draw_line(clip.x, y - 1.0, clip.x + clip.width, y - 1.0, came_hi, 0.8);
             }
         }
         MaterialKind::Solid(S::Leather) => {
@@ -1434,11 +1454,11 @@ fn draw_detail_pass(
                 let cy = clip.y + r.y * clip.height;
                 for ring in 0..2 {
                     let rad = (t * 0.36 + ring as f32 * 0.07 + 0.04) * clip.width.min(clip.height);
-                    let col = detail_color(r.x, r.y, 1.35, spec, colors, rig, pipeline);
-                    let col = crate::theme::with_alpha(col, col[3] * fade * (0.85 - ring as f32 * 0.25));
+                    let col = detail_color(r.x, r.y, 1.65, spec, colors, rig, pipeline);
+                    let col = crate::theme::with_alpha(col, (col[3] * fade * (1.0 - ring as f32 * 0.25)).min(0.72));
                     if rad > 2.0 && col[3] > 0.02 {
                         let rr = Rect::new(cx - rad, cy - rad * 0.78, rad * 2.0, rad * 1.56);
-                        renderer.fill_ellipse(rr, col);
+                        renderer.stroke_ellipse(rr, col, 1.4);
                     }
                 }
         }

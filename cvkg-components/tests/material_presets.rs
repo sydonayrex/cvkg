@@ -784,3 +784,150 @@ fn gpu_graph_composition_tracks_shader_features_per_material() {
     // Caustic liquids compose NeonGlow emissive.
     assert!(has_op(MaterialKind::Liquid(LiquidKind::LiquidResin), |o| matches!(o, MaterialOp::NeonGlow { .. })));
 }
+
+// ── Headless 3D PBR rasterizer bridge ──────────────────────────────────────
+
+/// Build an axis-aligned beveled plate with outward CCW winding and per-face
+/// normals so the 3D PBR rasterizer produces distinct top/bevel/side lighting.
+fn beveled_plate(hx: f32, hz: f32, thickness: f32, bevel: f32) -> cvkg_core::Mesh {
+    use cvkg_core::Mesh;
+    use glam::Vec3;
+
+    let y_bottom = -thickness * 0.5;
+    let y_shoulder = thickness * 0.5 - bevel;
+    let y_top = thickness * 0.5;
+    let ix = hx - bevel;
+    let iz = hz - bevel;
+    let bottom = [
+        [-hx, y_bottom, hz],
+        [hx, y_bottom, hz],
+        [hx, y_bottom, -hz],
+        [-hx, y_bottom, -hz],
+    ];
+    let shoulder = [
+        [-hx, y_shoulder, hz],
+        [hx, y_shoulder, hz],
+        [hx, y_shoulder, -hz],
+        [-hx, y_shoulder, -hz],
+    ];
+    let top = [
+        [-ix, y_top, iz],
+        [ix, y_top, iz],
+        [ix, y_top, -iz],
+        [-ix, y_top, -iz],
+    ];
+    let mut m = Mesh::default();
+    let mut quad = |a: [f32; 3],
+                    b: [f32; 3],
+                    c: [f32; 3],
+                    d: [f32; 3],
+                    n: Vec3| {
+        let base = m.vertices.len() as u32;
+        for p in [a, b, c, d] {
+            m.vertices.push(p);
+            m.normals.push([n.x, n.y, n.z]);
+            m.tangents.push([1.0, 0.0, 0.0, 1.0]);
+        }
+        m.tex_coords
+            .extend_from_slice(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+        m.indices
+            .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    };
+    quad(top[0], top[1], top[2], top[3], Vec3::Y);
+    quad(bottom[3], bottom[2], bottom[1], bottom[0], -Vec3::Y);
+    let bevel_x = Vec3::new(bevel, bevel, 0.0).normalize();
+    let bevel_z = Vec3::new(0.0, bevel, bevel).normalize();
+    let sides = [
+        (Vec3::Z, bevel_z, 0),
+        (Vec3::X, bevel_x, 1),
+        (-Vec3::Z, -bevel_z, 2),
+        (-Vec3::X, -bevel_x, 3),
+    ];
+    for (side_n, bevel_n, i) in sides {
+        let j = (i + 1) % 4;
+        quad(shoulder[i], shoulder[j], top[j], top[i], bevel_n);
+        quad(bottom[i], bottom[j], shoulder[j], shoulder[i], side_n);
+    }
+    m
+}
+
+#[test]
+fn material_spec_renders_on_headless_3d_pbr_rasterizer() {
+    use cvkg_components::material_presets::material_graph::material_3d;
+    use cvkg_core::{Camera3D, Transform3D};
+    use cvkg_render_software::SoftwareRenderer;
+    use glam::{Quat, Vec3};
+
+    let kind = MaterialKind::Solid(SolidKind::MachinedMetal);
+    let preset = MaterialPreset::for_kind(kind);
+    let mat = material_3d(&preset.spec, &preset.palette);
+    assert!(mat.metallic > 0.5, "machined metal must be a conductor");
+    assert!(mat.roughness > 0.0 && mat.roughness < 0.6);
+
+    let width = 420u32;
+    let height = 280u32;
+    let bg = [0.04, 0.05, 0.08, 1.0];
+    let mut renderer = SoftwareRenderer::with_color(width, height, bg);
+    renderer.set_camera_3d(&Camera3D {
+        position: Vec3::new(2.4, 1.9, 3.1),
+        target: Vec3::ZERO,
+        up: Vec3::Y,
+        fov_y: 42.0f32.to_radians(),
+        near: 0.1,
+        far: 100.0,
+        perspective: true,
+        aspect: width as f32 / height as f32,
+    });
+    renderer.draw_mesh_3d(
+        &beveled_plate(1.15, 0.75, 0.34, 0.14),
+        &mat,
+        &Transform3D {
+            position: Vec3::new(0.0, -0.05, 0.0),
+            rotation: Quat::from_rotation_x(0.22) * Quat::from_rotation_y(-0.30),
+            scale: Vec3::ONE,
+        },
+    );
+
+    // Encode the 3D framebuffer via the shared PNG harness path.
+    let pixels: Vec<u8> = renderer
+        .framebuffer()
+        .pixels()
+        .iter()
+        .flat_map(|&p| [p as u8, (p >> 8) as u8, (p >> 16) as u8, (p >> 24) as u8])
+        .collect();
+    let png = cvkg_export_raster::encode_png(&cvkg_export_raster::CapturedFrame {
+        width,
+        height,
+        rgba: pixels.clone(),
+    })
+    .expect("valid 3D frame PNG");
+    ide_visual::save_review_png("material_3d_machined_metal_plate", &png);
+
+    // Assert non-blank, physically lit, and directional shading variation.
+    let bg_u8 = [(bg[0] * 255.0) as u8, (bg[1] * 255.0) as u8, (bg[2] * 255.0) as u8, 255];
+    let mut covered = 0usize;
+    let mut luma_sum = 0f64;
+    let mut luma_min = f32::INFINITY;
+    let mut luma_max = 0f32;
+    for chunk in pixels.as_chunks::<4>().0 {
+        let px = [chunk[0], chunk[1], chunk[2], chunk[3]];
+        if px == bg_u8 {
+            continue;
+        }
+        covered += 1;
+        let luma = (0.2126 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.0722 * px[2] as f32) / 255.0;
+        luma_sum += luma as f64;
+        luma_min = luma_min.min(luma);
+        luma_max = luma_max.max(luma);
+    }
+    let mean_luma = (luma_sum / covered.max(1) as f64) as f32;
+    assert!(covered > 8000, "3D plate must cover substantial area, got {covered}");
+    assert!(mean_luma > 0.15, "3D plate must be visibly lit, got {mean_luma:.3}");
+    assert!(
+        luma_max - luma_min > 0.25,
+        "3D plate must show directional/bevel lighting variation, got {}..{}",
+        luma_min,
+        luma_max
+    );
+    ide_visual::assert_legible(&png, 80, 2.0);
+}

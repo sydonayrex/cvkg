@@ -307,3 +307,42 @@ pub fn physical_params(spec: &MaterialSpec, colors: &SemanticColors) -> GraphPhy
         f0: f0.max(ior_f0 * (1.0 - metallic)),
     }
 }
+
+/// Derive a 3D PBR [`cvkg_core::Material3D`] from the same physical constants
+/// used by the composable GPU graph and the headless fallback projection.
+///
+/// This bridges the material system to `SoftwareRenderer::draw_mesh_3d`'s
+/// Cook-Torrance metallic-roughness rasterizer: base color and emissive come
+/// from the theme-derived albedo, metallic from the conductor family, roughness
+/// from `MaterialSpec`, and opacity from transmission/translucency.
+pub fn material_3d(spec: &MaterialSpec, colors: &SemanticColors) -> cvkg_core::Material3D {
+    let params = physical_params(spec, colors);
+    let albedo = base_albedo(spec, colors);
+    let emissive_scale = if spec.caustics {
+        0.10
+    } else {
+        0.0
+    } + if spec.self_healing { 0.08 } else { 0.0 }
+        + spec.iridescence * 0.06;
+    let accent = [
+        colors.accent.r,
+        colors.accent.g,
+        colors.accent.b,
+    ];
+    cvkg_core::Material3D {
+        base_color: albedo,
+        base_color_texture: None,
+        normal_map_texture: None,
+        metallic_roughness_texture: None,
+        metallic: params.metallic,
+        roughness: params.roughness,
+        emissive: [
+            accent[0] * emissive_scale,
+            accent[1] * emissive_scale,
+            accent[2] * emissive_scale,
+        ],
+        opacity: params.opacity,
+        uv_scale: [1.0, 1.0],
+        uv_offset: [0.0, 0.0],
+    }
+}

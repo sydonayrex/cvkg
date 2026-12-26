@@ -242,6 +242,9 @@ path = "../cvkg-export-raster"
 [dev-dependencies.image]
 version = "0.25"
 
+[dev-dependencies.glam]
+workspace = true
+
 [dev-dependencies.insta]
 version = "1.47.2"
 
