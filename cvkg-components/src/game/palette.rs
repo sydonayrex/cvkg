@@ -31,6 +31,23 @@ impl GameInputMode {
             Self::Gamepad => "B",
         }
     }
+
+    /// Return the hotbar slot glyph for `index` (0-based).
+    ///
+    /// Keyboard/mouse uses digit keys `1`–`9`; gamepad uses face/bumper labels
+    /// so prompts never show keyboard keys on a controller.
+    pub fn slot_glyph(self, index: usize) -> &'static str {
+        match self {
+            Self::KeyboardMouse => ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+                .get(index)
+                .copied()
+                .unwrap_or("0"),
+            Self::Gamepad => ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "D"]
+                .get(index)
+                .copied()
+                .unwrap_or("A"),
+        }
+    }
 }
 
 /// Accessibility mode that pairs color-coded game roles with glyph/pattern cues.

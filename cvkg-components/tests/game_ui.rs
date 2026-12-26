@@ -245,3 +245,232 @@ impl View for MeterScene {
         let _ = rect;
     }
 }
+
+// ── Wave G1.3: Action & Ability Slots ─────────────────────────────────────────
+
+use cvkg_components::game::ability_slots::{
+    AbilitySlot, AbilityState, ChargeCounter, CooldownScrim, Hotbar, SkillCard,
+};
+use cvkg_core::{Event, KeyModifiers};
+use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+
+fn key_down(key: &str) -> Event {
+    Event::KeyDown {
+        key: key.to_string(),
+        modifiers: KeyModifiers::default(),
+    }
+}
+
+fn pointer_click(x: f32, y: f32) -> Event {
+    Event::PointerClick {
+        x,
+        y,
+        button: 0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    }
+}
+
+#[test]
+fn wave_g1_abilities_pointer_key_callbacks_and_input_mode_swap() {
+    let p = meter_palette();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let hits_cb = hits.clone();
+    let slot = AbilitySlot::new(0, "Cleave", "/")
+        .palette(p.clone())
+        .on_activate(move |index| {
+            assert_eq!(index, 0);
+            hits_cb.fetch_add(1, Ordering::SeqCst);
+        });
+    assert_eq!(slot.key_glyph(), "1");
+    assert_eq!(slot.ability_state(), AbilityState::Ready);
+
+    let mut r = MockRenderer::new();
+    slot.render(&mut r, Rect::new(0.0, 0.0, 72.0, 72.0));
+    assert!(r.handler_count("pointerclick") >= 1);
+    assert!(r.handler_count("keydown") >= 1);
+    r.dispatch(key_down("1"));
+    r.dispatch(pointer_click(36.0, 36.0));
+    assert_eq!(hits.load(Ordering::SeqCst), 2, "both key and pointer must activate");
+
+    let gamepad = slot.clone().input_mode(GameInputMode::Gamepad);
+    assert_eq!(gamepad.key_glyph(), "A");
+    let mut r2 = MockRenderer::new();
+    gamepad.render(&mut r2, Rect::new(0.0, 0.0, 72.0, 72.0));
+    r2.assert_text_rendered("A");
+    r2.dispatch(key_down("A"));
+    assert_eq!(hits.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn wave_g1_abilities_states_cooldown_sweep_and_charges() {
+    let p = meter_palette();
+    let cooldown = AbilitySlot::new(1, "Whirlwind", "@")
+        .palette(p.clone())
+        .state(AbilityState::OnCooldown)
+        .cooldown(3.0, 6.0)
+        .radial(true);
+    assert_eq!(cooldown.cooldown_ratio(), 0.5);
+    let mut r = MockRenderer::new();
+    cooldown.render(&mut r, Rect::new(0.0, 0.0, 72.0, 72.0));
+    r.assert_text_rendered("3.0s");
+
+    let channeled = AbilitySlot::new(2, "Focus", "*")
+        .palette(p.clone())
+        .state(AbilityState::Channeled);
+    let insufficient = AbilitySlot::new(3, "Nova", "+")
+        .palette(p.clone())
+        .state(AbilityState::InsufficientResource);
+    let locked = AbilitySlot::new(4, "Ultimate", "#")
+        .palette(p.clone())
+        .state(AbilityState::Locked);
+    let triggered = AbilitySlot::new(5, "Rampage", "!")
+        .palette(p.clone())
+        .state(AbilityState::Triggered);
+    let state_glyphs: std::collections::HashSet<_> = [
+        channeled.state_glyph(),
+        insufficient.state_glyph(),
+        locked.state_glyph(),
+        triggered.state_glyph(),
+        cooldown.state_glyph(),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(state_glyphs.len(), 5, "each state needs a distinct glyph cue");
+
+    let counter = ChargeCounter::new(2, 3).palette(p.clone());
+    assert_eq!(counter.aria_value_now(), 2.0);
+    let mut r2 = MockRenderer::new();
+    counter.render(&mut r2, Rect::new(0.0, 0.0, 90.0, 30.0));
+    r2.assert_text_rendered("2/3");
+
+    let scrim = CooldownScrim::new(4.0, 8.0)
+        .palette(p.clone())
+        .radial(true)
+        .reduce_motion(true);
+    assert_eq!(scrim.ratio(), 0.5);
+    let mut r3 = MockRenderer::new();
+    scrim.render(&mut r3, Rect::new(0.0, 0.0, 72.0, 72.0));
+    r3.assert_text_rendered("4.0s");
+
+    let card = SkillCard::new("Frost Nova", "Chills nearby foes")
+        .palette(p.clone())
+        .cooldown(4.0, 8.0)
+        .charges(1, 2)
+        .state(AbilityState::OnCooldown);
+    let mut r4 = MockRenderer::new();
+    card.render(&mut r4, Rect::new(0.0, 0.0, 220.0, 90.0));
+    r4.assert_text_rendered("Frost Nova");
+    r4.assert_text_rendered("Chills nearby foes");
+    r4.assert_text_rendered("4.0s");
+
+    let hits = Arc::new(AtomicUsize::new(0));
+    let cb = hits.clone();
+    let hotbar = Hotbar::new(vec![
+        AbilitySlot::new(0, "Strike", "/").palette(p.clone()),
+        AbilitySlot::new(1, "Parry", "D").palette(p.clone()),
+    ])
+    .palette(p.clone())
+    .on_activate(move |index| {
+        assert_eq!(index, 1);
+        cb.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r5 = MockRenderer::new();
+    hotbar.render(&mut r5, Rect::new(0.0, 0.0, 200.0, 72.0));
+    r5.dispatch(key_down("2"));
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn wave_g1_abilities_render_legibly() {
+    let p = meter_palette();
+    let scene = AbilityScene(p.clone());
+    let png = render_frame(&scene, 560, 290);
+    save_review_png("game_hotbar", &png);
+    assert_legible(&png, 150, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(16.0, 16.0, 360.0, 80.0),
+        ide_background_rgba(),
+        400,
+    );
+}
+
+/// Display-only [`View`] composing the G1.3 ability widgets for visual review.
+struct AbilityScene(GamePalette);
+
+impl View for AbilityScene {
+    type Body = cvkg_core::Never;
+
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+
+    fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+        let p = &self.0;
+        let slots = vec![
+            AbilitySlot::new(0, "Cleave", "C").palette(p.clone()),
+            AbilitySlot::new(1, "Whirlwind", "W")
+                .palette(p.clone())
+                .state(AbilityState::OnCooldown)
+                .cooldown(3.0, 6.0)
+                .radial(true),
+            AbilitySlot::new(2, "Focus", "F")
+                .palette(p.clone())
+                .state(AbilityState::Channeled),
+            AbilitySlot::new(3, "Nova", "N")
+                .palette(p.clone())
+                .state(AbilityState::InsufficientResource),
+            AbilitySlot::new(4, "Ultimate", "U")
+                .palette(p.clone())
+                .state(AbilityState::Locked)
+                .charges(1, 3),
+        ];
+        Hotbar::new(slots)
+            .palette(p.clone())
+            .reduce_motion(true)
+            .render(renderer, Rect::new(16.0, 16.0, 360.0, 76.0));
+
+        Hotbar::new(vec![
+            AbilitySlot::new(0, "Dash", ">")
+                .palette(p.clone())
+                .input_mode(GameInputMode::Gamepad),
+            AbilitySlot::new(1, "Guard", "D")
+                .palette(p.clone())
+                .input_mode(GameInputMode::Gamepad)
+                .state(AbilityState::Triggered),
+            AbilitySlot::new(2, "Rune", "R")
+                .palette(p.clone())
+                .input_mode(GameInputMode::Gamepad)
+                .charges(2, 3),
+        ])
+        .palette(p.clone())
+        .input_mode(GameInputMode::Gamepad)
+        .reduce_motion(true)
+        .render(renderer, Rect::new(392.0, 16.0, 152.0, 76.0));
+
+        ChargeCounter::new(2, 3)
+            .palette(p.clone())
+            .render(renderer, Rect::new(16.0, 108.0, 120.0, 36.0));
+        CooldownScrim::new(4.0, 8.0)
+            .palette(p.clone())
+            .radial(true)
+            .reduce_motion(true)
+            .render(renderer, Rect::new(148.0, 104.0, 72.0, 72.0));
+        CooldownScrim::new(2.0, 8.0)
+            .palette(p.clone())
+            .radial(false)
+            .reduce_motion(true)
+            .render(renderer, Rect::new(232.0, 104.0, 72.0, 72.0));
+        SkillCard::new("Frost Nova", "Chills nearby foes for 4s")
+            .palette(p.clone())
+            .cooldown(4.0, 8.0)
+            .charges(1, 2)
+            .state(AbilityState::OnCooldown)
+            .render(renderer, Rect::new(320.0, 104.0, 224.0, 80.0));
+        let _ = rect;
+    }
+}
