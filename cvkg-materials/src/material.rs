@@ -1,10 +1,11 @@
 //! Next-gen design materials: physics-based liquids and tactile 3D solids.
 //!
-//! The nine canonical materials are split into two families:
+//! The thirteen canonical materials are split into two families:
 //! - [`LiquidMaterial`]: dynamic viscosity, pointer-reactive wave deformation,
 //!   and volumetric optics (glass, metal, ceramic, porcelain, resin).
 //! - [`SolidMaterial`]: tactile micro-textures and physical depth with **no**
-//!   viscosity or pointer physics (leather, machined metal, clay, prismatic metal).
+//!   viscosity or pointer physics (solid glass, ceramic, porcelain, stained
+//!   glass, leather, machined metal, clay, prismatic metal).
 //!
 //! [`MaterialSpec`] carries both the sheet's exact physical constants and
 //! common tunable color controls (hue offset, brightness, contrast, tint).
@@ -29,13 +30,21 @@ pub enum LiquidMaterial {
 /// Tactile 3D solid materials with micro-textures and physical depth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SolidMaterial {
-    /// 06 — Full-grain saddle leather with stitched seams.
+    /// 06 — Monolithic solid glass with internal refraction and beveled chamfers.
+    SolidGlass,
+    /// 07 — Fired terracotta with force sky texture and low specular.
+    SolidCeramic,
+    /// 08 — Vitreous fired porcelain with translucent glaze and soft surface.
+    SolidPorcelain,
+    /// 09 — Leaded stained glass with jeweled translucency and hammered texture.
+    StainedGlass,
+    /// 10 — Full-grain saddle leather with stitched seams.
     Leather,
-    /// 07 — CNC brushed anodized titanium.
+    /// 11 — CNC brushed anodized titanium.
     MachinedMetal,
-    /// 08 — Matte porous clay stoneware.
+    /// 12 — Matte porous clay stoneware.
     Clay,
-    /// 09 — Dichroic holographic faceted metal.
+    /// 13 — Dichroic holographic faceted metal.
     PrismaticMetal,
 }
 
@@ -143,7 +152,7 @@ impl LiquidRippleState {
     }
 }
 
-/// Full physical and tunable color specification for one of the nine materials.
+/// Full physical and tunable color specification for one of the thirteen materials.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialSpec {
     /// Material family and variant.
@@ -196,6 +205,18 @@ pub struct MaterialSpec {
     pub facet_depth_mm: f32,
     /// Spectral iridescence strength in `[0, 1]` (prismatic metal 1.0).
     pub iridescence: f32,
+    /// Caustic depth as a fraction of `[0, 1]` (solid glass 0.18).
+    pub caustic_depth: f32,
+    /// Matte finish as a fraction of `[0, 1]` (solid ceramic 0.92).
+    pub matte_finish: f32,
+    /// Translucency as a fraction of `[0, 1]` (solid porcelain 0.32).
+    pub translucency: f32,
+    /// Vitreous glaze gloss (solid porcelain 0.42).
+    pub glaze_gloss: f32,
+    /// Lead came bevel width in mm (stained glass 1.4).
+    pub lead_bevel_mm: f32,
+    /// Hammered glass micro-texture enabled (stained glass).
+    pub hammered_texture: bool,
 }
 
 impl MaterialSpec {
@@ -232,6 +253,12 @@ impl MaterialSpec {
             depth_mm: 0.0,
             facet_depth_mm: 0.0,
             iridescence: 0.0,
+            caustic_depth: 0.0,
+            matte_finish: 0.0,
+            translucency: 0.0,
+            glaze_gloss: 0.0,
+            lead_bevel_mm: 0.0,
+            hammered_texture: false,
         };
 
         match kind {
@@ -295,6 +322,54 @@ impl MaterialSpec {
             },
 
             // ── PART II: SOLID MATERIALS ──────────────────────────────────
+            MaterialKind::Solid(SolidMaterial::SolidGlass) => MaterialSpec {
+                base_hue: Some(188.0),
+                brightness: 0.86,
+                contrast: 0.90,
+                refraction: 1.52,
+                caustics: true,
+                caustic_depth: 0.18,
+                chamfer_depth_mm: 1.4,
+                depth_mm: 1.4,
+                specular: 0.92,
+                ..base
+            },
+            MaterialKind::Solid(SolidMaterial::SolidCeramic) => MaterialSpec {
+                base_hue: Some(22.0),
+                brightness: 0.76,
+                contrast: 0.78,
+                roughness: 0.92,
+                matte_finish: 0.92,
+                porosity: 0.55,
+                depth_mm: 1.2,
+                specular: 0.08,
+                ..base
+            },
+            MaterialKind::Solid(SolidMaterial::SolidPorcelain) => MaterialSpec {
+                base_hue: Some(40.0),
+                brightness: 0.95,
+                contrast: 0.80,
+                roughness: 0.22,
+                translucency: 0.32,
+                glaze_gloss: 0.42,
+                sss: 0.32,
+                specular: 0.58,
+                ..base
+            },
+            MaterialKind::Solid(SolidMaterial::StainedGlass) => MaterialSpec {
+                base_hue: None, // Multi-Color
+                brightness: 0.85,
+                contrast: 0.94,
+                refraction: 1.52,
+                caustics: true,
+                caustic_depth: 0.18,
+                translucency: 0.72,
+                lead_bevel_mm: 1.4,
+                depth_mm: 1.4,
+                hammered_texture: true,
+                specular: 0.88,
+                ..base
+            },
             MaterialKind::Solid(SolidMaterial::Leather) => MaterialSpec {
                 base_hue: Some(28.0),
                 brightness: 0.62,
@@ -397,6 +472,25 @@ impl MaterialSpec {
             MaterialKind::Liquid(LiquidMaterial::LiquidResin) => {
                 &["background", "surface", "text", "warning", "primary", "success"]
             }
+            MaterialKind::Solid(SolidMaterial::SolidGlass) => {
+                &["background", "surface", "text", "text_dim", "accent", "success"]
+            }
+            MaterialKind::Solid(SolidMaterial::SolidCeramic) => {
+                &["background", "surface", "text", "warning", "text_dim"]
+            }
+            MaterialKind::Solid(SolidMaterial::SolidPorcelain) => {
+                &["background", "surface", "text", "text_dim", "warning"]
+            }
+            MaterialKind::Solid(SolidMaterial::StainedGlass) => &[
+                "background",
+                "surface",
+                "primary",
+                "secondary",
+                "accent",
+                "success",
+                "warning",
+                "text",
+            ],
             MaterialKind::Solid(SolidMaterial::Leather) => {
                 &["background", "surface", "text", "warning", "text_dim"]
             }
@@ -431,7 +525,11 @@ mod tests {
         LiquidMaterial::LiquidPorcelain,
         LiquidMaterial::LiquidResin,
     ];
-    const SOLIDS: [SolidMaterial; 4] = [
+    const SOLIDS: [SolidMaterial; 8] = [
+        SolidMaterial::SolidGlass,
+        SolidMaterial::SolidCeramic,
+        SolidMaterial::SolidPorcelain,
+        SolidMaterial::StainedGlass,
         SolidMaterial::Leather,
         SolidMaterial::MachinedMetal,
         SolidMaterial::Clay,
@@ -443,6 +541,29 @@ mod tests {
             (actual - expected).abs() < 1e-6,
             "expected {expected}, got {actual}"
         );
+    }
+
+    #[test]
+    fn all_thirteen_variants_exist_and_are_distinct() {
+        let all: Vec<MaterialKind> = LIQUIDS
+            .iter()
+            .copied()
+            .map(MaterialKind::Liquid)
+            .chain(SOLIDS.iter().copied().map(MaterialKind::Solid))
+            .collect();
+        assert_eq!(all.len(), 13);
+        for (i, kind) in all.iter().enumerate() {
+            assert!(
+                !all[..i].contains(kind),
+                "duplicate material variant {kind:?}"
+            );
+            let spec = MaterialSpec::preset(*kind);
+            assert_eq!(spec.kind, *kind);
+            assert_eq!(MaterialSpec::preset(*kind), spec, "preset must be deterministic");
+            assert!(!spec.accent_roles().is_empty());
+        }
+        assert_eq!(LIQUIDS.len(), 5);
+        assert_eq!(SOLIDS.len(), 8);
     }
 
     #[test]
@@ -501,6 +622,53 @@ mod tests {
         approx(s.base_hue.unwrap(), 42.0);
         approx(s.brightness, 0.86);
         approx(s.contrast, 0.85);
+    }
+
+    #[test]
+    fn solid_glass_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Solid(SolidMaterial::SolidGlass));
+        approx(s.refraction, 1.52);
+        approx(s.caustic_depth, 0.18);
+        approx(s.base_hue.unwrap(), 188.0);
+        approx(s.brightness, 0.86);
+        approx(s.contrast, 0.90);
+        assert!(!s.is_liquid());
+        assert!(!s.accent_roles().is_empty());
+    }
+
+    #[test]
+    fn solid_ceramic_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Solid(SolidMaterial::SolidCeramic));
+        approx(s.matte_finish, 0.92);
+        approx(s.base_hue.unwrap(), 22.0);
+        approx(s.brightness, 0.76);
+        approx(s.contrast, 0.78);
+        assert!(!s.is_liquid());
+        assert!(!s.accent_roles().is_empty());
+    }
+
+    #[test]
+    fn solid_porcelain_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Solid(SolidMaterial::SolidPorcelain));
+        approx(s.translucency, 0.32);
+        approx(s.glaze_gloss, 0.42);
+        approx(s.base_hue.unwrap(), 40.0);
+        approx(s.brightness, 0.95);
+        approx(s.contrast, 0.80);
+        assert!(!s.is_liquid());
+        assert!(!s.accent_roles().is_empty());
+    }
+
+    #[test]
+    fn stained_glass_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Solid(SolidMaterial::StainedGlass));
+        approx(s.lead_bevel_mm, 1.4);
+        assert!(s.hammered_texture);
+        assert_eq!(s.base_hue, None); // Multi-Color
+        approx(s.brightness, 0.85);
+        approx(s.contrast, 0.94);
+        assert!(!s.is_liquid());
+        assert!(!s.accent_roles().is_empty());
     }
 
     #[test]
@@ -579,7 +747,7 @@ mod tests {
             .map(MaterialKind::Liquid)
             .chain(SOLIDS.iter().copied().map(MaterialKind::Solid))
             .collect();
-        assert_eq!(all.len(), 9);
+        assert_eq!(all.len(), 13);
         for kind in all {
             let s = MaterialSpec::preset(kind)
                 .with_hue(30.0)
