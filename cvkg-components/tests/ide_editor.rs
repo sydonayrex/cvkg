@@ -353,7 +353,10 @@ fn gutter_pure_geometry_and_matching_brackets() {
         enabled: true,
     };
     assert_eq!(decoration_from_breakpoint(&bp).line, 7);
-    assert_eq!(decoration_from_breakpoint(&bp).kind, DecorationKind::Breakpoint);
+    assert_eq!(
+        decoration_from_breakpoint(&bp).kind,
+        DecorationKind::Breakpoint
+    );
 }
 
 #[test]
@@ -399,6 +402,85 @@ fn gutter_renders_line_numbers_markers_and_active_line() {
         20,
     );
     ide_visual::save_review_png("editor_gutter", &png);
+}
+
+#[test]
+fn highlight_theme_for_test_dark_meets_contrast_for_all_15_roles() {
+    use cvkg_components::highlight::{HighlightRole, HighlightTheme, role_color, role_color_in};
+    let all = [
+        HighlightRole::Normal,
+        HighlightRole::Keyword,
+        HighlightRole::StringLit,
+        HighlightRole::Comment,
+        HighlightRole::Number,
+        HighlightRole::Function,
+        HighlightRole::Type,
+        HighlightRole::Variable,
+        HighlightRole::Operator,
+        HighlightRole::Punctuation,
+        HighlightRole::Attribute,
+        HighlightRole::Macro,
+        HighlightRole::Lifetime,
+        HighlightRole::DiagnosticError,
+        HighlightRole::DiagnosticWarning,
+    ];
+    let theme = HighlightTheme::for_test_dark();
+    let bg = ide_visual::relative_luminance([
+        ide_visual::ide_background_rgba()[0],
+        ide_visual::ide_background_rgba()[1],
+        ide_visual::ide_background_rgba()[2],
+    ]);
+    for role in all {
+        let c = role_color_in(role, &theme);
+        assert_eq!(c[3], 1.0, "role {role:?} must be opaque");
+        let rgb = [
+            (c[0] * 255.0) as u8,
+            (c[1] * 255.0) as u8,
+            (c[2] * 255.0) as u8,
+        ];
+        let ratio = ide_visual::contrast_ratio(ide_visual::relative_luminance(rgb), bg);
+        assert!(ratio >= 3.0, "role {role:?} has contrast {ratio:.2} < 3.0");
+    }
+    assert_eq!(
+        role_color(HighlightRole::Normal),
+        role_color_in(HighlightRole::Normal, &HighlightTheme::default())
+    );
+}
+
+#[test]
+fn highlight_theme_default_follows_light_theme_and_with_role_overrides() {
+    use cvkg_components::highlight::{HighlightRole, HighlightTheme};
+    use cvkg_core::{SemanticColors, clear_current_theme, set_current_theme};
+    let light = SemanticColors::light();
+    set_current_theme(light.clone());
+    let default_theme = HighlightTheme::default();
+    assert_eq!(
+        default_theme.roles[HighlightRole::Normal as usize],
+        [light.text.r, light.text.g, light.text.b, light.text.a]
+    );
+    let overridden = default_theme.with_role(HighlightRole::Keyword, [0.1, 0.2, 0.3, 1.0]);
+    assert_eq!(
+        overridden.roles[HighlightRole::Keyword as usize],
+        [0.1, 0.2, 0.3, 1.0]
+    );
+    assert_ne!(
+        overridden.roles[HighlightRole::Keyword as usize],
+        default_theme.roles[HighlightRole::Keyword as usize]
+    );
+    clear_current_theme();
+}
+
+#[test]
+fn highlight_theme_renders_all_roles_legibly() {
+    use cvkg_components::text_editor::TextEditor;
+    let editor = TextEditor::new(|_| {})
+        .text("pub fn compute(value: Vec<String>) -> usize {\n    let s = \"text\"; // note\n    if value.len() > 0 { return 42; }\n    0\n}\n")
+        .focused(true)
+        .visible_lines(5)
+        .state_id(0xED_0500_0001);
+    let png = ide_visual::render_frame(&editor, 560, 200);
+    ide_visual::assert_legible(&png, 400, 3.0);
+    ide_visual::save_review_png("editor_highlight", &png);
 }
 
 #[test]

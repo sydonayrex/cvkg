@@ -41,6 +41,104 @@ pub enum HighlightRole {
     Comment,
     /// Numeric literals.
     Number,
+    /// Function names / calls.
+    Function,
+    /// Type names.
+    Type,
+    /// Identifiers and variables.
+    Variable,
+    /// Operators.
+    Operator,
+    /// Punctuation and delimiters.
+    Punctuation,
+    /// Attributes and annotations.
+    Attribute,
+    /// Macro invocations.
+    Macro,
+    /// Lifetime parameters.
+    Lifetime,
+    /// Error diagnostic underline / tint.
+    DiagnosticError,
+    /// Warning diagnostic underline / tint.
+    DiagnosticWarning,
+}
+
+/// Themeable palette for all 15 [`HighlightRole`]s.
+///
+/// `roles` is indexed by `role as usize` (declaration order matches the enum).
+/// [`HighlightTheme::default`] derives every role from the current
+/// [`crate::theme`] tokens so light, dark, and custom themes get coherent
+/// highlighting automatically. Use [`Self::with_role`] for per-role overrides.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HighlightTheme {
+    /// Color per role, in [`HighlightRole`] declaration order.
+    pub roles: [[f32; 4]; 15],
+}
+
+impl HighlightTheme {
+    /// Override a single role's color, returning the modified theme.
+    pub fn with_role(mut self, role: HighlightRole, color: [f32; 4]) -> Self {
+        self.roles[role as usize] = color;
+        self
+    }
+
+    /// Fixed opaque dark palette calibrated for `IDE_BACKGROUND = [0.05, 0.07, 0.10, 1.0]`.
+    ///
+    /// Every role meets WCAG contrast >= 3.0 (typically >= 6.0) against that
+    /// background, making headless contrast tests deterministic.
+    pub fn for_test_dark() -> Self {
+        Self {
+            roles: [
+                [0.90, 0.92, 0.96, 1.0], // Normal
+                [0.95, 0.62, 0.28, 1.0], // Keyword
+                [0.62, 0.86, 0.56, 1.0], // StringLit
+                [0.62, 0.68, 0.76, 1.0], // Comment
+                [0.72, 0.78, 1.0, 1.0],  // Number
+                [0.55, 0.85, 1.0, 1.0],  // Function
+                [0.85, 0.70, 1.0, 1.0],  // Type
+                [0.90, 0.92, 0.96, 1.0], // Variable
+                [0.95, 0.75, 0.55, 1.0], // Operator
+                [0.72, 0.76, 0.82, 1.0], // Punctuation
+                [0.95, 0.80, 0.45, 1.0], // Attribute
+                [1.0, 0.60, 0.75, 1.0],  // Macro
+                [0.60, 0.95, 0.80, 1.0], // Lifetime
+                [1.0, 0.42, 0.48, 1.0],  // DiagnosticError
+                [1.0, 0.78, 0.36, 1.0],  // DiagnosticWarning
+            ],
+        }
+    }
+}
+
+impl Default for HighlightTheme {
+    fn default() -> Self {
+        let text = crate::theme::text();
+        let accent = crate::theme::accent();
+        let success = crate::theme::success();
+        let warning = crate::theme::warning();
+        let error = crate::theme::error_color();
+        let info = crate::theme::info();
+        let muted = crate::theme::text_muted();
+        let strong = crate::theme::border_strong();
+        Self {
+            roles: [
+                text,                    // Normal
+                warning,                 // Keyword
+                success,                 // StringLit
+                muted,                   // Comment
+                info,                    // Number
+                accent,                  // Function
+                crate::theme::primary(), // Type
+                text,                    // Variable
+                warning,                 // Operator
+                strong,                  // Punctuation
+                warning,                 // Attribute
+                accent,                  // Macro
+                success,                 // Lifetime
+                error,                   // DiagnosticError
+                warning,                 // DiagnosticWarning
+            ],
+        }
+    }
 }
 
 /// A syntax-highlighting backend.
@@ -75,15 +173,17 @@ impl HighlightProvider for NoopHighlightProvider {
     }
 }
 
-/// Map a role to its theme color (matches the built-in highlighter palette).
+/// Map a role to its color in `theme` (returns `[f32; 4]` RGBA).
+pub fn role_color_in(role: HighlightRole, theme: &HighlightTheme) -> [f32; 4] {
+    theme.roles[role as usize]
+}
+
+/// Map a role to the current theme's color.
+///
+/// Backward-compatible 1-argument signature; reads
+/// [`HighlightTheme::default()`] so existing callers need no changes.
 pub fn role_color(role: HighlightRole) -> [f32; 4] {
-    match role {
-        HighlightRole::Normal => crate::theme::text(),
-        HighlightRole::Keyword => [0.95, 0.62, 0.28, 1.0],
-        HighlightRole::StringLit => [0.62, 0.86, 0.56, 1.0],
-        HighlightRole::Comment => [0.52, 0.58, 0.66, 1.0],
-        HighlightRole::Number => [0.72, 0.78, 1.0, 1.0],
-    }
+    role_color_in(role, &HighlightTheme::default())
 }
 #[cfg(test)]
 mod tests {
@@ -119,6 +219,16 @@ mod tests {
             HighlightRole::StringLit,
             HighlightRole::Comment,
             HighlightRole::Number,
+            HighlightRole::Function,
+            HighlightRole::Type,
+            HighlightRole::Variable,
+            HighlightRole::Operator,
+            HighlightRole::Punctuation,
+            HighlightRole::Attribute,
+            HighlightRole::Macro,
+            HighlightRole::Lifetime,
+            HighlightRole::DiagnosticError,
+            HighlightRole::DiagnosticWarning,
         ] {
             let c = role_color(role);
             assert_eq!(c.len(), 4);

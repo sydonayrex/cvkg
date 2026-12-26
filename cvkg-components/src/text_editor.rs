@@ -342,13 +342,35 @@ fn col_to_x_heuristic(line: &str, col: usize, base: f32) -> f32 {
     x
 }
 
-#[derive(Clone, Copy)]
-enum SynKind {
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SynKind {
     Normal,
     Keyword,
     StringLit,
     Comment,
     Number,
+    Ident,
+    Type,
+    Function,
+    Operator,
+    Punctuation,
+}
+
+/// Map built-in tokenizer kinds to the 15-role public highlight palette.
+pub(crate) fn syn_kind_to_role(kind: SynKind) -> crate::highlight::HighlightRole {
+    use crate::highlight::HighlightRole as R;
+    match kind {
+        SynKind::Normal => R::Variable,
+        SynKind::Ident => R::Variable,
+        SynKind::Keyword => R::Keyword,
+        SynKind::StringLit => R::StringLit,
+        SynKind::Comment => R::Comment,
+        SynKind::Number => R::Number,
+        SynKind::Type => R::Type,
+        SynKind::Function => R::Function,
+        SynKind::Operator => R::Operator,
+        SynKind::Punctuation => R::Punctuation,
+    }
 }
 
 fn syntax_spans(line: &str) -> Vec<(String, SynKind)> {
@@ -424,16 +446,27 @@ fn syntax_spans(line: &str) -> Vec<(String, SynKind)> {
             let tok = &line[i..j];
             let kind = if keywords.contains(&tok) {
                 SynKind::Keyword
+            } else if tok.starts_with(|c: char| c.is_uppercase()) {
+                SynKind::Type
+            } else if line[j..].trim_start().starts_with('(') {
+                SynKind::Function
             } else {
-                SynKind::Normal
+                SynKind::Ident
             };
             push(&mut out, tok, kind);
             i = j;
             continue;
         }
-        // other
+        // operators, punctuation, and anything else
         let j = i + ch.len_utf8();
-        push(&mut out, &line[i..j], SynKind::Normal);
+        let kind = if "+-*/=<>!&|^%~?".contains(ch) {
+            SynKind::Operator
+        } else if "()[]{};,.:'\"".contains(ch) {
+            SynKind::Punctuation
+        } else {
+            SynKind::Normal
+        };
+        push(&mut out, &line[i..j], kind);
         i = j;
     }
     if out.is_empty() {
@@ -443,13 +476,8 @@ fn syntax_spans(line: &str) -> Vec<(String, SynKind)> {
 }
 
 fn syntax_color(kind: SynKind) -> [f32; 4] {
-    match kind {
-        SynKind::Normal => theme::text(),
-        SynKind::Keyword => [0.95, 0.62, 0.28, 1.0],
-        SynKind::StringLit => [0.62, 0.86, 0.56, 1.0],
-        SynKind::Comment => [0.52, 0.58, 0.66, 1.0],
-        SynKind::Number => [0.72, 0.78, 1.0, 1.0],
-    }
+    let palette = crate::highlight::HighlightTheme::default();
+    crate::highlight::role_color_in(syn_kind_to_role(kind), &palette)
 }
 fn x_to_col_heuristic(line: &str, x: f32, base: f32) -> usize {
     let mut acc = 0.0f32;
@@ -511,7 +539,10 @@ impl TextEditor {
     }
 
     /// Attach per-line decorations rendered in the gutter.
-    pub fn decorations(mut self, decorations: Vec<crate::editor::gutter::EditorDecoration>) -> Self {
+    pub fn decorations(
+        mut self,
+        decorations: Vec<crate::editor::gutter::EditorDecoration>,
+    ) -> Self {
         self.decorations = decorations;
         self
     }
@@ -580,7 +611,7 @@ impl TextEditor {
             self.visible_lines as u64,
         ];
         for word in words {
-            hash ^= word as u64;
+            hash ^= word;
             hash = hash.wrapping_mul(0x0000_0100_0000_01b3u64);
         }
         for byte in self.placeholder.bytes() {
@@ -797,13 +828,11 @@ fn line_col_to_pos(text: &str, target_line: usize, target_col: usize) -> usize {
     let line_end = starts.get(line + 1).copied().unwrap_or(text.len());
     let line_str = &text[line_start..line_end];
     let mut byte_off = 0usize;
-    let mut col = 0usize;
-    for (offset, ch) in line_str.char_indices() {
+    for (col, (offset, ch)) in line_str.char_indices().enumerate() {
         if col >= target_col {
             break;
         }
         byte_off = offset + ch.len_utf8();
-        col += 1;
     }
     line_start + byte_off
 }
@@ -1204,7 +1233,9 @@ impl View for TextEditor {
                 Rect {
                     x: gutter_rect.x + gutter_rect.width,
                     y: band.y,
-                    width: (content_rect.x + content_rect.width - gutter_rect.x - gutter_rect.width)
+                    width: (content_rect.x + content_rect.width
+                        - gutter_rect.x
+                        - gutter_rect.width)
                         .max(0.0),
                     height: line_h,
                 },
@@ -1216,9 +1247,16 @@ impl View for TextEditor {
 
         // Indent guides: subtle vertical lines per 4-space level on non-empty lines.
         if self.gutter_config.show_indent_guides {
-            let guide_color = [theme::border_strong()[0], theme::border_strong()[1], theme::border_strong()[2], 0.55];
+            let guide_color = [
+                theme::border_strong()[0],
+                theme::border_strong()[1],
+                theme::border_strong()[2],
+                0.55,
+            ];
             let visible = (content_rect.height / line_h).ceil() as usize;
-            for line_idx in state.scroll_offset as usize..(state.scroll_offset as usize + visible).min(lines.len()) {
+            for line_idx in state.scroll_offset as usize
+                ..(state.scroll_offset as usize + visible).min(lines.len())
+            {
                 let indent = lines[line_idx]
                     .bytes()
                     .take_while(|b| *b == b' ' || *b == b'\t')
@@ -1247,10 +1285,18 @@ impl View for TextEditor {
             let y = content_rect.y + (line - state.scroll_offset as usize) as f32 * line_h;
             let pre: String = lines[line].chars().take(col).collect();
             let x = content_rect.x + renderer.measure_text(&pre, 13.0).0 - state.scroll_x;
-            let w = renderer.measure_text(&lines[line][col..col + 1], 13.0).0.max(6.0);
+            let w = renderer
+                .measure_text(&lines[line][col..col + 1], 13.0)
+                .0
+                .max(6.0);
             let accent = theme::accent();
             renderer.stroke_rect(
-                Rect { x, y: y + 2.0, width: w, height: line_h - 4.0 },
+                Rect {
+                    x,
+                    y: y + 2.0,
+                    width: w,
+                    height: line_h - 4.0,
+                },
                 [accent[0], accent[1], accent[2], 0.85],
                 1.0,
             );
@@ -1461,7 +1507,10 @@ impl View for TextEditor {
                                     xspan,
                                     y + 3.0,
                                     13.0,
-                                    crate::highlight::role_color(role),
+                                    crate::highlight::role_color_in(
+                                        role,
+                                        &crate::highlight::HighlightTheme::default(),
+                                    ),
                                 );
                                 xspan += w;
                                 cursor_byte = e;
@@ -2526,6 +2575,42 @@ impl View for TextEditor {
             cvkg_core::AriaProperties::new(cvkg_core::AriaRole::Textbox, &self.placeholder)
                 .value(self.text.clone()),
         )
+    }
+}
+
+#[cfg(test)]
+mod highlight_mapping_tests {
+    use super::*;
+    use crate::highlight::HighlightRole as R;
+
+    /// Exhaustive contract for the 10 built-in tokenizer kinds.
+    #[test]
+    fn syn_kind_to_role_maps_all_ten_variants() {
+        let cases = [
+            (SynKind::Normal, R::Variable),
+            (SynKind::Ident, R::Variable),
+            (SynKind::Keyword, R::Keyword),
+            (SynKind::StringLit, R::StringLit),
+            (SynKind::Comment, R::Comment),
+            (SynKind::Number, R::Number),
+            (SynKind::Type, R::Type),
+            (SynKind::Function, R::Function),
+            (SynKind::Operator, R::Operator),
+            (SynKind::Punctuation, R::Punctuation),
+        ];
+        for (kind, expected) in cases {
+            assert_eq!(syn_kind_to_role(kind), expected, "kind {kind:?}");
+        }
+    }
+
+    #[test]
+    fn syntax_spans_emits_extended_kinds() {
+        let spans = syntax_spans("pub fn Foo(x: Vec<String>) -> usize { x.len() + 1 } // note");
+        assert!(spans.iter().any(|(_, k)| matches!(k, SynKind::Function)));
+        assert!(spans.iter().any(|(_, k)| matches!(k, SynKind::Type)));
+        assert!(spans.iter().any(|(_, k)| matches!(k, SynKind::Ident)));
+        assert!(spans.iter().any(|(_, k)| matches!(k, SynKind::Operator)));
+        assert!(spans.iter().any(|(_, k)| matches!(k, SynKind::Punctuation)));
     }
 }
 
