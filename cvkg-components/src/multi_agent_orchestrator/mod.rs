@@ -6,13 +6,27 @@ pub use engine::*;
 pub use types::*;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::theme;
 use cvkg_core::{
-    Never, Renderer, Size, View,
+    Event, Never, Renderer, Size, View,
     layout::{LayoutCache, LayoutView, Rect, SizeProposal},
 };
+
+/// Live interaction state for the orchestrator graph canvas.
+///
+/// Stored in `cvkg_core` system state under a hash of `instance_id`, so
+/// `View::render(&self)` handlers can mutate drag/pending-edge state without
+/// interior mutability on the component itself.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OrchestratorInteraction {
+    pub dragging: Option<String>,
+    pub drag_offset: (f32, f32),
+    pub pending_edge: Option<(String, String)>,
+    pub pointer_pos: (f32, f32),
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Orchestrator State
@@ -194,6 +208,53 @@ impl MultiAgentOrchestrator {
         Self::default()
     }
 
+    /// State key for this instance's graph interaction state.
+    fn interaction_key(&self) -> u64 {
+        self.instance_id ^ 0x4F52_4348
+    }
+
+    /// Live orchestrator state from system state (falling back to the initial
+    /// snapshot). Interactive handlers mutate the stored state, so this is the
+    /// accessor for observing node drags, selection, and newly wired edges.
+    pub fn live_state(&self) -> OrchestratorState {
+        cvkg_core::load_system_state()
+            .get_component_state::<OrchestratorState>(self.instance_id ^ 0x4F52_534E)
+            .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+            .unwrap_or_else(|| self.state.clone())
+    }
+
+    /// Current drag and pending-edge interaction state.
+    pub fn interaction(&self) -> OrchestratorInteraction {
+        cvkg_core::load_system_state()
+            .get_component_state::<OrchestratorInteraction>(self.interaction_key())
+            .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+            .unwrap_or_default()
+    }
+
+    /// Screen-space center of a node's output port (matching `visual.rs` geometry).
+    pub fn output_port_screen_pos(&self, node_id: &str, port: &str) -> Option<[f32; 2]> {
+        let node = self.state.nodes.iter().find(|n| n.id == node_id)?;
+        let idx = node.outputs.iter().position(|p| p == port)?;
+        let count = node.outputs.len().max(1) as f32;
+        let spacing = (node.size.1 - 28.0) / (count + 1.0);
+        Some([
+            node.position.0 + self.state.viewport_offset.0 + node.size.0,
+            node.position.1 + self.state.viewport_offset.1 + 28.0 + spacing * (idx as f32 + 1.0),
+        ])
+    }
+
+    /// Screen-space center of a node's input port (matching `visual.rs` geometry).
+    pub fn input_port_screen_pos(&self, node_id: &str, port: &str) -> Option<[f32; 2]> {
+        let node = self.state.nodes.iter().find(|n| n.id == node_id)?;
+        let idx = node.inputs.iter().position(|p| p == port)?;
+        let count = node.inputs.len().max(1) as f32;
+        let spacing = (node.size.1 - 28.0) / (count + 1.0);
+        Some([
+            node.position.0 + self.state.viewport_offset.0,
+            node.position.1 + self.state.viewport_offset.1 + 28.0 + spacing * (idx as f32 + 1.0),
+        ])
+    }
+
     /// Start execution of the workflow.
     pub fn start_execution(&mut self) {
         if self.state.is_executing {
@@ -369,6 +430,20 @@ impl View for MultiAgentOrchestrator {
 
         // ── Render graph canvas ─────────────────────────────────────────
         self.render_graph_canvas(renderer, graph_rect);
+        // Live pending-edge preview reflecting system-state interaction.
+        let interaction = self.interaction();
+        if let Some((ref from_id, _)) = interaction.pending_edge
+            && let Some(origin) = self.output_port_screen_pos(from_id, "out")
+        {
+            renderer.draw_line(
+                origin[0] + rect.x,
+                origin[1] + rect.y,
+                interaction.pointer_pos.0 + rect.x,
+                interaction.pointer_pos.1 + rect.y,
+                theme::accent(),
+                2.0,
+            );
+        }
 
         // ── Render log panel ────────────────────────────────────────────
         if self.state.show_log_panel {
@@ -545,6 +620,172 @@ impl MultiAgentOrchestrator {
                             new_state.show_metrics_panel = !new_state.show_metrics_panel;
                             *guard.write().unwrap_or_else(|e| e.into_inner()) = new_state;
                         }
+                        s
+                    });
+                }
+            }),
+        );
+
+        // ── Graph canvas drag / pending-edge handlers ──────────────────
+        // Ported from NodeGraphEditor: pointerdown starts either a node titlebar
+        // drag or an output-port edge; pointermove tracks drag/pointer position;
+        // pointerup completes the edge on an input port or clears the drag.
+        let nodes = self.state.nodes.clone();
+        let edges = self.state.edges.clone();
+        let initial_state = self.state.clone();
+        let viewport_offset = self.state.viewport_offset;
+        let iid = self.instance_id;
+        let state_key = self.interaction_key();
+        let orchestrator_state_key = iid ^ 0x4F52_534E;
+        let initial_down = initial_state.clone();
+
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |event| {
+                if let Event::PointerDown { x, y, .. } = event {
+                    let lx = x - viewport_offset.0;
+                    let ly = y - viewport_offset.1;
+                    let mut pending: Option<(String, String)> = None;
+                    let mut node_hit: Option<(String, (f32, f32))> = None;
+
+                    // Output ports take priority over node bodies.
+                    for node in &nodes {
+                        for port in &node.outputs {
+                            let count = node.outputs.len().max(1) as f32;
+                            let spacing = (node.size.1 - 28.0) / (count + 1.0);
+                            let idx = node.outputs.iter().position(|p| p == port).unwrap_or(0);
+                            let px = node.position.0 + node.size.0;
+                            let py = node.position.1 + 28.0 + spacing * (idx as f32 + 1.0);
+                            if (lx - px).powi(2) + (ly - py).powi(2) <= 64.0 {
+                                pending = Some((node.id.clone(), port.clone()));
+                                break;
+                            }
+                        }
+                        if pending.is_some() {
+                            break;
+                        }
+                    }
+
+                    if pending.is_none() {
+                        for node in nodes.iter().rev() {
+                            if lx >= node.position.0
+                                && lx <= node.position.0 + node.size.0
+                                && ly >= node.position.1
+                                && ly <= node.position.1 + node.size.1
+                            {
+                                if ly <= node.position.1 + 28.0 {
+                                    node_hit = Some((
+                                        node.id.clone(),
+                                        (lx - node.position.0, ly - node.position.1),
+                                    ));
+                                }
+                                cvkg_core::update_system_state(|s| {
+                                    let mut s = s.clone();
+                                    let mut st = s
+                                        .get_component_state::<OrchestratorState>(orchestrator_state_key)
+                                        .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+                                        .unwrap_or_else(|| initial_down.clone());
+                                    st.selected_node = Some(node.id.clone());
+                                    s.set_component_state(orchestrator_state_key, st);
+                                    s
+                                });
+                                break;
+                            }
+                        }
+                    }
+
+                    cvkg_core::update_system_state(|s| {
+                        let mut s = s.clone();
+                        let mut st = s
+                            .get_component_state::<OrchestratorInteraction>(state_key)
+                            .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+                            .unwrap_or_default();
+                        st.pointer_pos = (lx, ly);
+                        st.pending_edge = pending;
+                        st.dragging = node_hit.as_ref().map(|(id, _)| id.clone());
+                        st.drag_offset = node_hit.map(|(_, off)| off).unwrap_or((0.0, 0.0));
+                        s.set_component_state(state_key, st);
+                        s
+                    });
+                    let _ = &edges;
+                }
+            }),
+        );
+
+        let initial_move = initial_state.clone();
+        renderer.register_handler(
+            "pointermove",
+            Arc::new(move |event| {
+                if let Event::PointerMove { x, y, .. } = event {
+                    let lx = x - viewport_offset.0;
+                    let ly = y - viewport_offset.1;
+                    cvkg_core::update_system_state(|s| {
+                        let mut s = s.clone();
+                        let mut st = s
+                            .get_component_state::<OrchestratorInteraction>(state_key)
+                            .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+                            .unwrap_or_default();
+                        st.pointer_pos = (lx, ly);
+                        if let Some(ref id) = st.dragging {
+                            let mut ostate = s
+                                .get_component_state::<OrchestratorState>(orchestrator_state_key)
+                                .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+                                .unwrap_or_else(|| initial_move.clone());
+                            if let Some(node) = ostate.nodes.iter_mut().find(|n| &n.id == id) {
+                                node.position.0 = lx - st.drag_offset.0;
+                                node.position.1 = ly - st.drag_offset.1;
+                            }
+                            s.set_component_state(orchestrator_state_key, ostate);
+                        }
+                        s.set_component_state(state_key, st);
+                        s
+                    });
+                }
+            }),
+        );
+
+        renderer.register_handler(
+            "pointerup",
+            Arc::new(move |event| {
+                if let Event::PointerUp { x, y, .. } = event {
+                    let lx = x - viewport_offset.0;
+                    let ly = y - viewport_offset.1;
+                    cvkg_core::update_system_state(|s| {
+                        let mut s = s.clone();
+                        let mut st = s
+                            .get_component_state::<OrchestratorInteraction>(state_key)
+                            .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+                            .unwrap_or_default();
+                        st.pointer_pos = (lx, ly);
+                        if let Some((ref from_node, ref from_port)) = st.pending_edge {
+                            let mut ostate = s
+                                .get_component_state::<OrchestratorState>(orchestrator_state_key)
+                                .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+                                .unwrap_or_else(|| initial_state.clone());
+                            for node in &ostate.nodes {
+                                for port in &node.inputs {
+                                    let count = node.inputs.len().max(1) as f32;
+                                    let spacing = (node.size.1 - 28.0) / (count + 1.0);
+                                    let idx = node.inputs.iter().position(|p| p == port).unwrap_or(0);
+                                    let px = node.position.0;
+                                    let py = node.position.1 + 28.0 + spacing * (idx as f32 + 1.0);
+                                    if (lx - px).powi(2) + (ly - py).powi(2) <= 64.0 {
+                                        let edge_id = format!("edge_{}_{}_{}_{}", from_node, from_port, node.id, port);
+                                        if !ostate.edges.iter().any(|e| e.id == edge_id) {
+                                            ostate.edges.push(OrchestratorEdge::new(
+                                                edge_id, from_node, from_port, &node.id, port,
+                                            ));
+                                        }
+                                        break;
+                                    }
+                                }
+                            }
+                            s.set_component_state(orchestrator_state_key, ostate);
+                        }
+                        st.pending_edge = None;
+                        st.dragging = None;
+                        st.drag_offset = (0.0, 0.0);
+                        s.set_component_state(state_key, st);
                         s
                     });
                 }

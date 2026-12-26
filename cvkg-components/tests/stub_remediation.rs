@@ -1872,3 +1872,189 @@ fn wave7_consent_gate_and_data_trail_provenance_ui() {
     assert_legible(&png, 100, 3.0);
     save_review_png("wave7_data_trail", &png);
 }
+
+// ── Task 36: Force-directed memory graphs, orchestrator drag, timeline ───────
+
+#[test]
+fn wave7_memory_graph_viewer_force_layout_pan_zoom_and_inspects() {
+    use cvkg_components::ai_workflow_builder::{MemoryGraphViewer, NodeType};
+
+    let picked = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let p = picked.clone();
+    let viewer = MemoryGraphViewer::new()
+        .state_id(0x3601)
+        .node("a", "Alpha", 0.5, NodeType::Concept)
+        .node("b", "Beta", 0.8, NodeType::Entity)
+        .node("c", "Gamma", 0.3, NodeType::Context)
+        .edge("a", "b", 0.9)
+        .edge("b", "c", 0.4)
+        .on_select(move |id| p.lock().unwrap().push(id));
+    let rect = Rect::new(0.0, 0.0, 480.0, 300.0);
+    let positions = viewer.node_screen_positions(rect);
+    assert_eq!(positions.len(), 3);
+    // Force layout must separate nodes vertically/horizontally, not a single row.
+    let ys: Vec<f32> = positions.iter().map(|(_, pos, _)| pos[1]).collect();
+    let y_span = ys.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+    assert!(y_span.1 - y_span.0 > 20.0);
+
+    let mut r = MockRenderer::new();
+    View::render(&viewer, &mut r, rect);
+    r.assert_text_rendered("Alpha");
+    let (_, center, radius) = &positions[0];
+    r.dispatch(pointer_down(center[0] - radius + 2.0, center[1]));
+    assert_eq!(*picked.lock().unwrap(), vec!["a".to_string()]);
+    assert_eq!(viewer.selected_node().as_deref(), Some("a"));
+
+    r.dispatch(pointer_down(20.0, 250.0));
+    r.dispatch(pointer_move(60.0, 270.0));
+    r.dispatch(pointer_up(60.0, 270.0));
+    assert!(viewer.viewport().pan.0 > 0.0);
+    let before_zoom = viewer.viewport().zoom;
+    r.dispatch(Event::PointerWheel { x: 200.0, y: 150.0, delta_x: 0.0, delta_y: -1.0, pointer_precision: 1.0 });
+    assert!(viewer.viewport().zoom > before_zoom);
+
+    let png = render_frame(&viewer, 480, 300);
+    assert_legible(&png, 200, 3.0);
+    save_review_png("wave7_memory_graph_viewer", &png);
+}
+
+#[test]
+fn wave7_mimirs_well_and_semantic_explorer_force_layout_and_inspect() {
+    use cvkg_components::semantic_memory_explorer::SemanticMemoryExplorer;
+    use cvkg_components::visual::well::MimirsWell;
+
+    let well_picks = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let wp = well_picks.clone();
+    let well = MimirsWell::new()
+        .state_id(0x3602)
+        .node("n1", "Root", 0.1, 0.2, 0.6)
+        .node("n2", "Leaf", 0.8, 0.7, 0.4)
+        .edge("n1", "n2", 0.7)
+        .on_select(move |id| wp.lock().unwrap().push(id));
+    let rect = Rect::new(0.0, 0.0, 400.0, 260.0);
+    let positions = well.node_screen_positions(rect);
+    assert_eq!(positions.len(), 2);
+    assert!(positions[0].1[0] != positions[1].1[0] || positions[0].1[1] != positions[1].1[1]);
+    let mut r = MockRenderer::new();
+    View::render(&well, &mut r, rect);
+    r.assert_text_rendered("Root");
+    r.dispatch(pointer_down(positions[0].1[0], positions[0].1[1]));
+    assert_eq!(*well_picks.lock().unwrap(), vec!["n1".to_string()]);
+    assert_eq!(well.selected_node().as_deref(), Some("n1"));
+    r.dispatch(Event::PointerWheel { x: 200.0, y: 120.0, delta_x: 0.0, delta_y: -1.0, pointer_precision: 1.0 });
+    assert!(well.viewport().zoom > 1.0);
+
+    let explorer_picks = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let ep = explorer_picks.clone();
+    let explorer = SemanticMemoryExplorer::new()
+        .state_id(0x3603)
+        .cluster("c1", "Rust", 0.7)
+        .cluster("c2", "Graphs", 0.5)
+        .cluster("c3", "IDE", 0.4)
+        .connect("c1", "c2")
+        .connect("c2", "c3")
+        .on_select(move |id| ep.lock().unwrap().push(id));
+    let rect = Rect::new(0.0, 0.0, 420.0, 300.0);
+    let cpositions = explorer.cluster_screen_positions(rect);
+    assert_eq!(cpositions.len(), 3);
+    let mut r = MockRenderer::new();
+    View::render(&explorer, &mut r, rect);
+    r.assert_text_rendered("Rust");
+    r.dispatch(pointer_down(cpositions[1].1[0], cpositions[1].1[1]));
+    assert_eq!(*explorer_picks.lock().unwrap(), vec!["c2".to_string()]);
+    r.dispatch(pointer_down(20.0, 260.0));
+    r.dispatch(pointer_move(70.0, 240.0));
+    r.dispatch(pointer_up(70.0, 240.0));
+    assert!(explorer.viewport().pan.0 > 0.0);
+
+    let png = render_frame(&well, 400, 260);
+    assert_legible(&png, 150, 3.0);
+    save_review_png("wave7_mimirs_well", &png);
+    let png = render_frame(&explorer, 420, 300);
+    assert_legible(&png, 150, 3.0);
+    save_review_png("wave7_semantic_memory_explorer", &png);
+}
+
+#[test]
+fn wave7_orchestrator_drags_nodes_and_creates_pending_edges() {
+    use cvkg_components::multi_agent_orchestrator::MultiAgentOrchestrator;
+
+    let orch = MultiAgentOrchestrator::new();
+    let rect = Rect::new(0.0, 0.0, 900.0, 500.0);
+    let mut r = MockRenderer::new();
+    View::render(&orch, &mut r, rect);
+    assert!(r.handler_count("pointerdown") >= 1);
+    assert!(r.handler_count("pointerdown:runstop") >= 1);
+    assert!(r.handler_count("pointermove") >= 1);
+    assert!(r.handler_count("pointerup") >= 1);
+
+    let trigger = orch.state.nodes.iter().find(|n| n.id == "trigger").unwrap();
+    let start = (trigger.position.0 + trigger.size.0 / 2.0, trigger.position.1 + 10.0);
+    let before_edges = orch.state.edges.len();
+    r.dispatch(pointer_down(start.0, start.1));
+    r.dispatch(pointer_move(start.0 + 40.0, start.1 + 20.0));
+    assert!(orch.interaction().dragging.is_some());
+    r.dispatch(pointer_up(start.0 + 40.0, start.1 + 20.0));
+    assert!(orch.interaction().dragging.is_none());
+
+    // Start a pending edge from an output port and finish on an input port.
+    let out = orch.output_port_screen_pos("trigger", "out").unwrap();
+    let target = orch.input_port_screen_pos("output_1", "in").unwrap();
+    r.dispatch(pointer_down(out[0], out[1]));
+    assert!(orch.interaction().pending_edge.is_some());
+    r.dispatch(pointer_move((out[0] + target[0]) / 2.0, (out[1] + target[1]) / 2.0));
+    assert!(orch.interaction().pointer_pos.0 > out[0]);
+    r.dispatch(pointer_up(target[0], target[1]));
+    assert!(orch.interaction().pending_edge.is_none());
+    assert!(orch.live_state().edges.len() > before_edges);
+
+    let png = render_frame(&orch, 900, 500);
+    assert_legible(&png, 200, 3.0);
+    save_review_png("wave7_orchestrator_drag_edge", &png);
+}
+
+#[test]
+fn wave7_gantt_and_scheduler_adopt_timeline_and_calendar_events() {
+    use cvkg_components::scheduler::{Gantt, Scheduler};
+
+    let task_picks = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let tp = task_picks.clone();
+    let gantt = Gantt::new()
+        .total_days(14.0)
+        .task("Research", 1.0, 4.0, 0.5)
+        .task("Implement", 6.0, 5.0, 0.2)
+        .on_select(move |name| tp.lock().unwrap().push(name));
+    let rect = Rect::new(0.0, 0.0, 560.0, 160.0);
+    let tasks = gantt.task_rects(rect);
+    assert_eq!(tasks.len(), 2);
+    let mut r = MockRenderer::new();
+    View::render(&gantt, &mut r, rect);
+    r.assert_text_rendered("Research");
+    r.dispatch(pointer_click(tasks[1].1.x + 10.0, tasks[1].1.y + 8.0));
+    assert_eq!(*task_picks.lock().unwrap(), vec!["Implement".to_string()]);
+    assert_eq!(gantt.selected_task().as_deref(), Some("Implement"));
+
+    let event_picks = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let ep = event_picks.clone();
+    let scheduler = Scheduler::new()
+        .day_bounds(8.0, 18.0)
+        .event("Standup", 9.0, 1.0)
+        .event("Review", 13.0, 2.0)
+        .on_select(move |title| ep.lock().unwrap().push(title));
+    let rect = Rect::new(0.0, 0.0, 560.0, 180.0);
+    let events = scheduler.event_rects(rect);
+    assert_eq!(events.len(), 2);
+    let mut r = MockRenderer::new();
+    View::render(&scheduler, &mut r, rect);
+    r.assert_text_rendered("Review");
+    r.dispatch(pointer_click(events[0].1.x + 6.0, events[0].1.y + 8.0));
+    assert_eq!(*event_picks.lock().unwrap(), vec!["Standup".to_string()]);
+    assert_eq!(scheduler.selected_event().as_deref(), Some("Standup"));
+
+    let png = render_frame(&gantt, 560, 160);
+    assert_legible(&png, 150, 3.0);
+    save_review_png("wave7_gantt_timeline", &png);
+    let png = render_frame(&scheduler, 560, 180);
+    assert_legible(&png, 150, 3.0);
+    save_review_png("wave7_scheduler_calendar", &png);
+}

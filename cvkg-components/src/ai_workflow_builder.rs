@@ -16,7 +16,7 @@ use cvkg_core::{
     Never, Rect, Renderer, Size, View,
     layout::{LayoutCache, LayoutView, SizeProposal},
 };
-use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -647,10 +647,191 @@ impl LayoutView for PromptChainVisualizer {
     }
 }
 
+/// Pan/zoom viewport shared by the three force-directed memory graph viewers.
+///
+/// `zoom` is clamped to `[0.4, 3.0]` and `pan` is a screen-space translation in
+/// logical pixels. Screen coordinates map to graph coordinates by subtracting
+/// `pan` and dividing by `zoom`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GraphViewport {
+    pub pan: (f32, f32),
+    pub zoom: f32,
+}
+
+impl Default for GraphViewport {
+    fn default() -> Self {
+        Self { pan: (0.0, 0.0), zoom: 1.0 }
+    }
+}
+
+impl GraphViewport {
+    /// Clamp zoom to a legible range.
+    pub fn set_zoom(&mut self, zoom: f32) {
+        self.zoom = zoom.clamp(0.4, 3.0);
+    }
+
+    /// Convert a screen point (relative to the graph area origin) to graph space.
+    pub fn screen_to_graph(&self, x: f32, y: f32) -> (f32, f32) {
+        ((x - self.pan.0) / self.zoom, (y - self.pan.1) / self.zoom)
+    }
+
+    /// Convert a graph point to screen space (relative to the graph area origin).
+    pub fn graph_to_screen(&self, x: f32, y: f32) -> (f32, f32) {
+        (x * self.zoom + self.pan.0, y * self.zoom + self.pan.1)
+    }
+
+    /// Zoom about a focal point in screen space so the point stays anchored.
+    pub fn zoom_at(&mut self, factor: f32, focal_x: f32, focal_y: f32) {
+        let (gx, gy) = self.screen_to_graph(focal_x, focal_y);
+        self.set_zoom(self.zoom * factor);
+        self.pan.0 = focal_x - gx * self.zoom;
+        self.pan.1 = focal_y - gy * self.zoom;
+    }
+}
+
+/// Deterministic force-directed layout for memory/knowledge graphs.
+///
+/// Nodes start on an evenly spaced ring (or at their normalized seed positions
+/// when provided), then relax under pairwise repulsion, edge attraction
+/// weighted by `strength`, and weak center gravity. No randomness is used so
+/// headless renders and interaction hit-tests are reproducible.
+pub fn force_direct_layout(
+    ids: &[String],
+    edges: &[(String, String, f32)],
+    width: f32,
+    height: f32,
+    seeds: Option<&[(f32, f32)]>,
+) -> HashMap<String, (f32, f32)> {
+    let n = ids.len();
+    if n == 0 {
+        return HashMap::new();
+    }
+    let pad = 44.0;
+    let w = (width - pad * 2.0).max(80.0);
+    let h = (height - pad * 2.0).max(80.0);
+    let cx = pad + w / 2.0;
+    let cy = pad + h / 2.0;
+    let mut pos: Vec<(f32, f32)> = (0..n)
+        .map(|i| {
+            if let Some(s) = seeds.and_then(|s| s.get(i)) {
+                (pad + s.0.clamp(0.0, 1.0) * w, pad + s.1.clamp(0.0, 1.0) * h)
+            } else {
+                let angle = (i as f32 / n as f32) * std::f32::consts::TAU;
+                (
+                    cx + (w * 0.28) * angle.cos(),
+                    cy + (h * 0.28) * angle.sin(),
+                )
+            }
+        })
+        .collect();
+
+    let iterations = 60u32;
+    let repulsion = 3200.0;
+    let spring_k = 0.03;
+    let gravity = 0.015;
+    for _ in 0..iterations {
+        let mut vel = vec![(0.0f32, 0.0f32); n];
+        for i in 0..n {
+            // Center gravity keeps disconnected components visible.
+            vel[i].0 += (cx - pos[i].0) * gravity;
+            vel[i].1 += (cy - pos[i].1) * gravity;
+            for j in (i + 1)..n {
+                let dx = pos[i].0 - pos[j].0;
+                let dy = pos[i].1 - pos[j].1;
+                let d2 = (dx * dx + dy * dy).max(64.0);
+                let d = d2.sqrt();
+                let f = repulsion / d2;
+                let fx = (dx / d) * f;
+                let fy = (dy / d) * f;
+                vel[i].0 += fx;
+                vel[i].1 += fy;
+                vel[j].0 -= fx;
+                vel[j].1 -= fy;
+            }
+        }
+        for (from, to, strength) in edges {
+            if let (Some(i), Some(j)) = (
+                ids.iter().position(|id| id == from),
+                ids.iter().position(|id| id == to),
+            ) && i != j
+            {
+                let dx = pos[j].0 - pos[i].0;
+                let dy = pos[j].1 - pos[i].1;
+                let d = (dx * dx + dy * dy).sqrt().max(1.0);
+                let f = (d - 90.0) * spring_k * strength.clamp(0.05, 2.0);
+                let fx = (dx / d) * f;
+                let fy = (dy / d) * f;
+                vel[i].0 += fx;
+                vel[i].1 += fy;
+                vel[j].0 -= fx;
+                vel[j].1 -= fy;
+            }
+        }
+        for (i, v) in vel.iter_mut().enumerate() {
+            pos[i].0 = (pos[i].0 + v.0.clamp(-16.0, 16.0)).clamp(pad, pad + w);
+            pos[i].1 = (pos[i].1 + v.1.clamp(-16.0, 16.0)).clamp(pad, pad + h);
+        }
+    }
+    ids.iter().cloned().zip(pos).collect()
+}
+
+/// Shared interaction state for force-directed graph viewers.
+#[derive(Debug, Clone, Default)]
+pub struct GraphInteraction {
+    pub viewport: GraphViewport,
+    pub selected: Option<String>,
+    pub dragging_node: Option<String>,
+    pub panning: bool,
+    pub last_pointer: (f32, f32),
+    /// Manual graph-space positions set by node dragging.
+    pub overrides: HashMap<String, (f32, f32)>,
+}
+
+fn apply_overrides(
+    mut layout: HashMap<String, (f32, f32)>,
+    overrides: &HashMap<String, (f32, f32)>,
+) -> HashMap<String, (f32, f32)> {
+    for (id, pos) in overrides {
+        if layout.contains_key(id) {
+            layout.insert(id.clone(), *pos);
+        }
+    }
+    layout
+}
+
+fn load_graph_interaction(state_id: u64) -> GraphInteraction {
+    let key = role_state_id(state_id, "graph_interaction");
+    cvkg_core::load_system_state()
+        .get_component_state::<GraphInteraction>(key)
+        .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+        .unwrap_or_default()
+}
+
+fn update_graph_interaction(state_id: u64, f: impl FnOnce(&mut GraphInteraction)) {
+    let key = role_state_id(state_id, "graph_interaction");
+    cvkg_core::update_system_state(|s| {
+        let mut s = s.clone();
+        let mut state = s
+            .get_component_state::<GraphInteraction>(key)
+            .and_then(|g| g.read().ok().map(|v| (*v).clone()))
+            .unwrap_or_default();
+        f(&mut state);
+        s.set_component_state(key, state);
+        s
+    });
+}
+
 /// Memory graph viewer for visualizing memory relationships.
+///
+/// Uses [`force_direct_layout`] with pan, zoom, node dragging, and an
+/// inspection footer showing the selected node's id, label, weight, and type.
 pub struct MemoryGraphViewer {
     pub nodes: Vec<MemoryNode>,
     pub edges: Vec<MemoryEdge>,
+    /// Stable instance key for pan/zoom/selection state.
+    pub state_id: u64,
+    /// Invoked with the node id when a node is clicked.
+    pub on_select: Option<Arc<dyn Fn(String) + Send + Sync>>,
 }
 
 /// Memory node in the graph
@@ -669,11 +850,34 @@ pub struct MemoryEdge {
 }
 
 /// Type of memory node
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeType {
     Concept,
     Entity,
     Relation,
     Context,
+}
+
+impl NodeType {
+    /// Textual node-type cue for the inspector footer.
+    pub fn label(&self) -> &'static str {
+        match self {
+            NodeType::Concept => "concept",
+            NodeType::Entity => "entity",
+            NodeType::Relation => "relation",
+            NodeType::Context => "context",
+        }
+    }
+
+    /// Themed fill color for the node glyph.
+    pub fn color(&self) -> [f32; 4] {
+        match self {
+            NodeType::Concept => theme::node_concept(),
+            NodeType::Entity => theme::node_entity(),
+            NodeType::Relation => theme::node_relation(),
+            NodeType::Context => theme::node_context(),
+        }
+    }
 }
 
 impl Default for MemoryGraphViewer {
@@ -687,6 +891,8 @@ impl MemoryGraphViewer {
         Self {
             nodes: Vec::new(),
             edges: Vec::new(),
+            state_id: 0x4D45_0000,
+            on_select: None,
         }
     }
 
@@ -708,6 +914,53 @@ impl MemoryGraphViewer {
         });
         self
     }
+
+    /// Set the explicit state key.
+    pub fn state_id(mut self, id: u64) -> Self {
+        self.state_id = id;
+        self
+    }
+
+    /// Register a node-selection callback.
+    pub fn on_select<F: Fn(String) + Send + Sync + 'static>(mut self, f: F) -> Self {
+        self.on_select = Some(Arc::new(f));
+        self
+    }
+
+    /// Current pan/zoom viewport.
+    pub fn viewport(&self) -> GraphViewport {
+        load_graph_interaction(self.state_id).viewport
+    }
+
+    /// Currently inspected node id.
+    pub fn selected_node(&self) -> Option<String> {
+        load_graph_interaction(self.state_id).selected
+    }
+
+    /// Screen-space `(id, [center_x, center_y], radius)` for every node.
+    pub fn node_screen_positions(&self, rect: Rect) -> Vec<(String, [f32; 2], f32)> {
+        let interaction = load_graph_interaction(self.state_id);
+        let vp = interaction.viewport;
+        let ids = self.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>();
+        let edge_tuples = self
+            .edges
+            .iter()
+            .map(|e| (e.from.clone(), e.to.clone(), e.strength))
+            .collect::<Vec<_>>();
+        let graph = apply_overrides(
+            force_direct_layout(&ids, &edge_tuples, rect.width, rect.height - 40.0, None),
+            &interaction.overrides,
+        );
+        self.nodes
+            .iter()
+            .filter_map(|n| {
+                let (gx, gy) = graph.get(&n.id)?;
+                let (sx, sy) = vp.graph_to_screen(*gx, *gy);
+                let radius = (15.0 + n.weight * 10.0) * vp.zoom;
+                Some((n.id.clone(), [rect.x + sx, rect.y + sy], radius))
+            })
+            .collect()
+    }
 }
 
 impl View for MemoryGraphViewer {
@@ -717,49 +970,164 @@ impl View for MemoryGraphViewer {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        // Draw edges
+        let interaction = load_graph_interaction(self.state_id);
+        let vp = interaction.viewport;
+        let graph_rect = Rect::new(rect.x, rect.y, rect.width, (rect.height - 40.0).max(40.0));
+        let ids = self.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>();
+        let edge_tuples = self
+            .edges
+            .iter()
+            .map(|e| (e.from.clone(), e.to.clone(), e.strength))
+            .collect::<Vec<_>>();
+        let layout = apply_overrides(
+            force_direct_layout(&ids, &edge_tuples, graph_rect.width, graph_rect.height, None),
+            &interaction.overrides,
+        );
+
+        renderer.fill_rect(rect, theme::surface());
+        renderer.stroke_rect(rect, theme::border(), 1.0);
+
         for edge in &self.edges {
-            if let (Some(from_idx), Some(to_idx)) = (
-                self.nodes.iter().position(|n| n.id == edge.from),
-                self.nodes.iter().position(|n| n.id == edge.to),
-            ) {
-                let x1 = rect.x + 50.0 + from_idx as f32 * 60.0;
-                let y1 = rect.y + rect.height / 2.0;
-                let x2 = rect.x + 50.0 + to_idx as f32 * 60.0;
-                let y2 = y1;
-                renderer.draw_line(x1, y1, x2, y2, theme::border(), 1.5);
+            if let (Some(a), Some(b)) = (layout.get(&edge.from), layout.get(&edge.to)) {
+                let (x1, y1) = vp.graph_to_screen(a.0, a.1);
+                let (x2, y2) = vp.graph_to_screen(b.0, b.1);
+                renderer.draw_line(
+                    graph_rect.x + x1,
+                    graph_rect.y + y1,
+                    graph_rect.x + x2,
+                    graph_rect.y + y2,
+                    theme::with_alpha(theme::text_dim(), edge.strength.clamp(0.45, 1.0)),
+                    2.0,
+                );
             }
         }
 
-        // Draw nodes
-        for (i, node) in self.nodes.iter().enumerate() {
-            let cx = rect.x + 50.0 + i as f32 * 60.0;
-            let cy = rect.y + rect.height / 2.0;
-            let radius = 15.0 + node.weight * 10.0;
-
-            let color = match node.node_type {
-                NodeType::Concept => theme::node_concept(),
-                NodeType::Entity => theme::node_entity(),
-                NodeType::Relation => theme::node_relation(),
-                NodeType::Context => theme::node_context(),
-            };
-
-            let node_rect = Rect {
-                x: cx - radius,
-                y: cy - radius,
-                width: radius * 2.0,
-                height: radius * 2.0,
-            };
-            renderer.fill_ellipse(node_rect, color);
-            renderer.stroke_ellipse(node_rect, theme::border_strong(), 2.0);
+        for node in &self.nodes {
+            let Some((gx, gy)) = layout.get(&node.id) else { continue };
+            let (sx, sy) = vp.graph_to_screen(*gx, *gy);
+            let cx = graph_rect.x + sx;
+            let cy = graph_rect.y + sy;
+            let radius = (15.0 + node.weight * 10.0) * vp.zoom;
+            let is_selected = interaction.selected.as_deref() == Some(&node.id);
+            let node_rect = Rect::new(cx - radius, cy - radius, radius * 2.0, radius * 2.0);
+            renderer.fill_ellipse(node_rect, node.node_type.color());
+            renderer.stroke_ellipse(
+                node_rect,
+                if is_selected { theme::accent() } else { theme::border_strong() },
+                if is_selected { 3.0 } else { 2.0 },
+            );
             renderer.draw_text_raw(
                 &node.label,
-                cx - 20.0,
-                cy + radius + 4.0,
+                cx - (node.label.len() as f32 * 3.0),
+                cy + radius + 3.0,
                 10.0,
                 theme::text(),
             );
         }
+
+        // Inspector footer: explicit text, never color-only.
+        let footer = Rect::new(rect.x, rect.y + rect.height - 36.0, rect.width, 36.0);
+        renderer.fill_rect(footer, theme::surface_elevated());
+        let detail = interaction
+            .selected
+            .as_ref()
+            .and_then(|id| self.nodes.iter().find(|n| &n.id == id))
+            .map(|n| format!("{} [{}] w={:.2} zoom={:.2}", n.label, n.node_type.label(), n.weight, vp.zoom))
+            .unwrap_or_else(|| format!("Select a node | zoom {:.2}", vp.zoom));
+        renderer.draw_text_raw(&detail, footer.x + 10.0, footer.y + 10.0, 11.0, theme::text());
+
+        let sid = self.state_id;
+        let nodes = self.nodes.iter().map(|n| (n.id.clone(), n.label.clone(), 15.0 + n.weight * 10.0)).collect::<Vec<_>>();
+        let edges_v = edge_tuples.clone();
+        let on_select = self.on_select.clone();
+        let ox = graph_rect.x;
+        let oy = graph_rect.y;
+        let ow = graph_rect.width;
+        let oh = graph_rect.height;
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |ev| {
+                if let cvkg_core::Event::PointerDown { x, y, .. } = ev {
+                    let lx = x - ox;
+                    let ly = y - oy;
+                    let ids = nodes.iter().map(|(id, _, _)| id.clone()).collect::<Vec<_>>();
+                    let layout = apply_overrides(
+                        force_direct_layout(&ids, &edges_v, ow, oh, None),
+                        &load_graph_interaction(sid).overrides,
+                    );
+                    let mut hit = None;
+                    for (id, _, radius) in nodes.iter().rev() {
+                        let Some((gx, gy)) = layout.get(id) else { continue };
+                        let (sx, sy) = vp.graph_to_screen(*gx, *gy);
+                        let r = radius * vp.zoom + 4.0;
+                        if (lx - sx).powi(2) + (ly - sy).powi(2) <= r * r {
+                            hit = Some(id.clone());
+                            break;
+                        }
+                    }
+                    update_graph_interaction(sid, |st| {
+                        st.last_pointer = (lx, ly);
+                        if let Some(id) = hit {
+                            st.selected = Some(id.clone());
+                            st.dragging_node = Some(id.clone());
+                            st.panning = false;
+                            if let Some(cb) = &on_select {
+                                cb(id);
+                            }
+                        } else {
+                            st.panning = true;
+                        }
+                    });
+                }
+            }),
+        );
+        renderer.register_handler(
+            "pointermove",
+            Arc::new(move |ev| {
+                if let cvkg_core::Event::PointerMove { x, y, .. } = ev {
+                    let lx = x - ox;
+                    let ly = y - oy;
+                    let st = load_graph_interaction(sid);
+                    if st.panning {
+                        update_graph_interaction(sid, |s| {
+                            s.viewport.pan.0 += lx - s.last_pointer.0;
+                            s.viewport.pan.1 += ly - s.last_pointer.1;
+                            s.last_pointer = (lx, ly);
+                        });
+                    } else if let Some(id) = st.dragging_node {
+                        let (gx, gy) = st.viewport.screen_to_graph(lx, ly);
+                        update_graph_interaction(sid, |s| {
+                            s.overrides.insert(id, (gx, gy));
+                            s.last_pointer = (lx, ly);
+                        });
+                    } else {
+                        update_graph_interaction(sid, |s| {
+                            s.last_pointer = (lx, ly);
+                        });
+                    }
+                }
+            }),
+        );
+        renderer.register_handler(
+            "pointerup",
+            Arc::new(move |_| {
+                update_graph_interaction(sid, |s| {
+                    s.panning = false;
+                    s.dragging_node = None;
+                });
+            }),
+        );
+        renderer.register_handler(
+            "pointerwheel",
+            Arc::new(move |ev| {
+                if let cvkg_core::Event::PointerWheel { x, y, delta_y, .. } = ev {
+                    let factor = if delta_y < 0.0 { 1.1 } else { 1.0 / 1.1 };
+                    update_graph_interaction(sid, |s| {
+                        s.viewport.zoom_at(factor, x - ox, y - oy);
+                    });
+                }
+            }),
+        );
     }
 }
 
