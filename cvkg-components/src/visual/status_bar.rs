@@ -1,11 +1,17 @@
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{Event, Never, Rect, Renderer, View};
+use std::sync::Arc;
 
 /// A horizontal status bar for system indicators.
+///
+/// Each segment renders `label: value` with a color accent bar along the
+/// bottom edge; width adapts to the text so long values never overlap.
 #[derive(Clone)]
 pub struct StatusBar {
     pub segments: Vec<StatusSegment>,
     pub height: f32,
+    /// Callback fired with the segment index when clicked.
+    pub on_segment_click: Option<Arc<dyn Fn(usize) + Send + Sync>>,
 }
 
 #[derive(Clone)]
@@ -20,6 +26,7 @@ impl StatusBar {
         Self {
             segments: Vec::new(),
             height: 24.0,
+            on_segment_click: None,
         }
     }
 
@@ -30,6 +37,42 @@ impl StatusBar {
             color,
         });
         self
+    }
+
+    /// Sets the height of the status bar in logical pixels.
+    pub fn bar_height(mut self, height: f32) -> Self {
+        self.height = height.max(16.0);
+        self
+    }
+
+    /// Sets the callback fired when a segment is clicked.
+    pub fn on_segment_click(mut self, cb: impl Fn(usize) + Send + Sync + 'static) -> Self {
+        self.on_segment_click = Some(Arc::new(cb));
+        self
+    }
+
+    /// Computes per-segment widths from measured label/value text, falling
+    /// back to equal widths when text measurement is unavailable.
+    fn segment_widths(&self, renderer: &mut dyn Renderer, total_width: f32) -> Vec<f32> {
+        if self.segments.is_empty() {
+            return Vec::new();
+        }
+        let font = 11.0;
+        let desired: Vec<f32> = self
+            .segments
+            .iter()
+            .map(|seg| {
+                let text = format!("{}: {:.1}", seg.label, seg.value);
+                renderer.measure_text(&text, font).0 + 20.0
+            })
+            .collect();
+        let sum: f32 = desired.iter().sum();
+        if sum <= total_width {
+            desired
+        } else {
+            let scale = total_width / sum;
+            desired.iter().map(|w| w * scale).collect()
+        }
     }
 }
 
@@ -47,24 +90,60 @@ impl View for StatusBar {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        renderer.fill_rect(rect, theme::surface());
-        let seg_width = rect.width / self.segments.len().max(1) as f32;
+        let bar_rect = Rect {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: self.height,
+        };
+        renderer.push_vnode(bar_rect, "StatusBar");
+        renderer.register_a11y("status", "Status bar");
+        renderer.fill_rect(bar_rect, theme::surface());
+        renderer.stroke_rect(bar_rect, theme::border(), 1.0);
+
+        let widths = self.segment_widths(renderer, rect.width);
+        let mut x = rect.x;
+        let font = 11.0;
         for (i, seg) in self.segments.iter().enumerate() {
+            let w = widths.get(i).copied().unwrap_or(0.0);
             let seg_rect = Rect {
-                x: rect.x + i as f32 * seg_width,
+                x,
                 y: rect.y,
-                width: seg_width,
-                height: rect.height,
+                width: w,
+                height: self.height,
             };
-            renderer.fill_rect(seg_rect, seg.color);
-            let (tw, th) = renderer.measure_text(&seg.label, 10.0);
+            renderer.fill_rect(
+                Rect { x, y: rect.y + self.height - 4.0, width: w, height: 4.0 },
+                seg.color,
+            );
+            let text = format!("{}: {:.1}", seg.label, seg.value);
+            let (_, th) = renderer.measure_text(&text, font);
             renderer.draw_text_raw(
-                &seg.label,
-                seg_rect.x + (seg_width - tw) / 2.0,
-                seg_rect.y + (rect.height - th) / 2.0,
-                10.0,
+                &text,
+                x + 10.0,
+                rect.y + (self.height - th) * 0.5,
+                font,
                 theme::text(),
             );
+            if let Some(cb) = &self.on_segment_click {
+                let cb = cb.clone();
+                renderer.register_handler(
+                    "pointerclick",
+                    Arc::new(move |event: Event| {
+                        if let Event::PointerClick { x: px, y: py, .. } = event {
+                            if px >= seg_rect.x
+                                && px <= seg_rect.x + seg_rect.width
+                                && py >= seg_rect.y
+                                && py <= seg_rect.y + seg_rect.height
+                            {
+                                (cb)(i);
+                            }
+                        }
+                    }),
+                );
+            }
+            x += w;
         }
+        renderer.pop_vnode();
     }
 }

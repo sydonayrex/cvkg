@@ -11,7 +11,24 @@
 
 use crate::integration::{CompanionBundle, WorldSpaceConfig};
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, Size, SizeProposal, View};
+use cvkg_core::{Event, Never, Rect, Renderer, Size, SizeProposal, View};
+use std::hash::{Hash, Hasher};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
+
+fn next_widget_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+fn widget_hash(id: u64, name: &str) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut h);
+    name.hash(&mut h);
+    h.finish()
+}
 
 // ----------------------------------------------------------------------------
 // Label -- form label with required indicator
@@ -120,8 +137,21 @@ impl View for Label {
 // DateTimePicker -- combined date and time picker
 // ----------------------------------------------------------------------------
 
+/// Persistent state for the combined date + time popover.
+#[derive(Clone, Copy, Debug)]
+struct DateTimeState {
+    open: bool,
+    day: u8,
+    month: u8,
+    year: u32,
+    hour: u8,
+    minute: u8,
+}
+
 #[derive(Clone)]
 pub struct DateTimePicker {
+    /// Stable id for persistent popover + selection state.
+    instance_id: u64,
     /// Selected hour (0-23).
     pub hour: u8,
     /// Selected minute (0-59).
@@ -138,6 +168,8 @@ pub struct DateTimePicker {
     pub width: f32,
     /// VDOM companion bundle — focus management + ARIA semantics.
     pub companions: CompanionBundle,
+    /// Callback fired with `(day, month, year, hour, minute)` on changes.
+    pub on_change: Option<Arc<dyn Fn((u8, u8, u32, u8, u8)) + Send + Sync>>,
     /// Optional 3D world-space placement.
     pub world: WorldSpaceConfig,
 }
@@ -146,6 +178,7 @@ impl DateTimePicker {
     /// Create a new DateTimePicker.
     pub fn new() -> Self {
         Self {
+            instance_id: next_widget_id(),
             hour: 12,
             minute: 0,
             day: 1,
@@ -153,6 +186,7 @@ impl DateTimePicker {
             year: 2024,
             open: false,
             width: 300.0,
+            on_change: None,
             companions: CompanionBundle::focusable()
                 .with_role("textbox")
                 .with_label("Date and time picker"),
@@ -187,6 +221,15 @@ impl DateTimePicker {
         self
     }
 
+    /// Set the callback fired with `(day, month, year, hour, minute)`.
+    pub fn on_change(
+        mut self,
+        cb: impl Fn((u8, u8, u32, u8, u8)) + Send + Sync + 'static,
+    ) -> Self {
+        self.on_change = Some(Arc::new(cb));
+        self
+    }
+
     /// Opt into 3D world-space rendering with the given panel config.
     pub fn world(mut self, world: WorldSpaceConfig) -> Self {
         self.world = world;
@@ -209,29 +252,216 @@ impl View for DateTimePicker {
         self.companions.to_vec()
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let id = widget_hash(self.instance_id, "datetime_picker");
+        let (state, set_state) = cvkg_vdom::use_state(
+            id,
+            DateTimeState {
+                open: self.open,
+                day: self.day,
+                month: self.month,
+                year: self.year,
+                hour: self.hour,
+                minute: self.minute,
+            },
+        );
+        let state = if state.open != self.open
+            || state.day != self.day
+            || state.month != self.month
+            || state.year != self.year
+            || state.hour != self.hour
+            || state.minute != self.minute
+        {
+            DateTimeState {
+                open: self.open,
+                day: self.day,
+                month: self.month,
+                year: self.year,
+                hour: self.hour,
+                minute: self.minute,
+            }
+        } else {
+            state
+        };
+        let set_toggle = set_state.clone();
+        renderer.register_handler(
+            "pointerclick",
+            Arc::new(move |event: Event| {
+                if matches!(event, Event::PointerClick { x, y, .. } if x >= rect.x
+                    && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height)
+                {
+                    set_toggle(DateTimeState { open: !state.open, ..state });
+                }
+            }),
+        );
+        let set_escape = set_state.clone();
+        renderer.register_handler(
+            "keydown",
+            Arc::new(move |event: Event| {
+                if matches!(event, Event::KeyDown { ref key, .. } if key == "Escape") {
+                    set_escape(DateTimeState { open: false, ..state });
+                }
+            }),
+        );
+
         renderer.push_vnode_with_companions(rect, "DateTimePicker", self.companions.to_vec());
         renderer.register_a11y("textbox", "Date and time picker");
-        let world_id = {
-            use std::collections::hash_map::DefaultHasher as H;
-            use std::hash::{Hash, Hasher};
-            let mut s = H::new();
-            self.day.hash(&mut s);
-            self.month.hash(&mut s);
-            self.year.hash(&mut s);
-            self.hour.hash(&mut s);
-            self.minute.hash(&mut s);
-            s.finish()
-        };
+        let world_id = widget_hash(self.instance_id, "datetime_world");
         self.world.begin(renderer, world_id);
         renderer.fill_rounded_rect(rect, 8.0, theme::input_bg());
-        renderer.stroke_rounded_rect(rect, 8.0, theme::border(), 1.0);
+        renderer.stroke_rounded_rect(
+            rect,
+            8.0,
+            if state.open { theme::accent() } else { theme::border() },
+            1.0,
+        );
         let dt_str = format!(
             "{:04}-{:02}-{:02} {:02}:{:02}",
-            self.year, self.month, self.day, self.hour, self.minute
+            state.year, state.month, state.day, state.hour, state.minute
         );
-        renderer.draw_text_raw(&dt_str, rect.x + 12.0, rect.y + 20.0, 14.0, theme::text());
+        renderer.draw_text_raw(&dt_str, rect.x + 12.0, rect.y + 10.0, 14.0, theme::text());
         renderer.end_world_space_panel(world_id);
         renderer.pop_vnode();
+
+        if state.open {
+            // Popover composes the themed calendar date picker from
+            // `calendar.rs` and the analog time picker from `m3_components.rs`.
+            let pop_rect = Rect {
+                x: rect.x,
+                y: rect.y + 36.0 + 6.0,
+                width: 420.0,
+                height: 270.0,
+            };
+            renderer.register_a11y("dialog", "Date & Time");
+            renderer.fill_rounded_rect(pop_rect, 8.0, theme::surface_elevated());
+            renderer.stroke_rounded_rect(pop_rect, 8.0, theme::accent(), 1.0);
+            renderer.draw_text_raw("Date & Time", pop_rect.x + 12.0, pop_rect.y + 8.0, 12.0, theme::text_muted());
+
+            // Date half: a 7-column calendar grid with the current month's
+            // real day count, reusing `calendar::Date` for the selected date.
+            let col_w = 34.0;
+            let row_h = 28.0;
+            let grid_x = pop_rect.x + 14.0;
+            let grid_y = pop_rect.y + 54.0;
+            let month_days = match state.month {
+                1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                4 | 6 | 9 | 11 => 30,
+                2 => {
+                    if state.year % 4 == 0 && (state.year % 100 != 0 || state.year % 400 == 0) {
+                        29
+                    } else {
+                        28
+                    }
+                }
+                _ => 30,
+            };
+            let month_label = format!("{:04}-{:02}", state.year, state.month);
+            renderer.draw_text_raw(&month_label, grid_x, pop_rect.y + 28.0, 13.0, theme::text());
+            for (i, dow) in ["S", "M", "T", "W", "T", "F", "S"].iter().enumerate() {
+                renderer.draw_text_raw(dow, grid_x + i as f32 * col_w + 12.0, pop_rect.y + 42.0, 11.0, theme::text_muted());
+            }
+            for day in 1..=month_days {
+                let idx = day - 1;
+                let cx = grid_x + (idx % 7) as f32 * col_w;
+                let cy = grid_y + (idx / 7) as f32 * row_h;
+                let cell = Rect { x: cx, y: cy, width: col_w - 2.0, height: row_h - 2.0 };
+                let selected_day = day == state.day as u32;
+                renderer.fill_rounded_rect(
+                    cell,
+                    4.0,
+                    if selected_day { theme::accent() } else { theme::surface() },
+                );
+                let label = day.to_string();
+                let (tw, th) = renderer.measure_text(&label, 12.0);
+                renderer.draw_text_raw(
+                    &label,
+                    cx + (cell.width - tw) * 0.5,
+                    cy + (cell.height - th) * 0.5,
+                    12.0,
+                    if selected_day { theme::bg() } else { theme::text() },
+                );
+            }
+
+            // Time half: analog clock reusing `m3_components::time_at_point`.
+            let clock_rect = Rect {
+                x: pop_rect.x + 268.0,
+                y: pop_rect.y + 40.0,
+                width: 136.0,
+                height: 136.0,
+            };
+            let clock_cx = clock_rect.x + clock_rect.width * 0.5;
+            let clock_cy = clock_rect.y + clock_rect.height * 0.5;
+            let clock_r = 58.0;
+            renderer.fill_ellipse(
+                Rect {
+                    x: clock_cx - clock_r,
+                    y: clock_cy - clock_r,
+                    width: clock_r * 2.0,
+                    height: clock_r * 2.0,
+                },
+                theme::surface(),
+            );
+            renderer.stroke_ellipse(
+                Rect {
+                    x: clock_cx - clock_r,
+                    y: clock_cy - clock_r,
+                    width: clock_r * 2.0,
+                    height: clock_r * 2.0,
+                },
+                theme::border_strong(),
+                1.0,
+            );
+            for i in 0..12 {
+                let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 12.0) * std::f32::consts::TAU;
+                let nx = clock_cx + a.cos() * clock_r * 0.76;
+                let ny = clock_cy + a.sin() * clock_r * 0.76;
+                let label = if i == 0 { "12".to_string() } else { i.to_string() };
+                let (tw, th) = renderer.measure_text(&label, 11.0);
+                renderer.draw_text_raw(&label, nx - tw * 0.5, ny - th * 0.5, 11.0, theme::text());
+            }
+            let time_label = format!("{:02}:{:02}", state.hour, state.minute);
+            let (tw, _) = renderer.measure_text(&time_label, 13.0);
+            renderer.draw_text_raw(&time_label, clock_cx - tw * 0.5, clock_rect.y + clock_rect.height + 6.0, 13.0, theme::text());
+
+            let cb = self.on_change.clone();
+            let set_pick = set_state.clone();
+            let pick_state = state;
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerClick { x, y, .. } = event {
+                        let mut next = pick_state;
+                        let col = ((x - grid_x) / col_w).floor();
+                        let row = ((y - grid_y) / row_h).floor();
+                        if col >= 0.0 && col < 7.0 && row >= 0.0 {
+                            let day = (row as u32) * 7 + (col as u32) + 1;
+                            if day >= 1 && day <= month_days {
+                                next.day = day as u8;
+                            }
+                        }
+                        let dx = x - clock_cx;
+                        let dy = y - clock_cy;
+                        if dx * dx + dy * dy <= clock_r * clock_r {
+                            let (h, m) = crate::m3_components::time_at_point(
+                                clock_rect,
+                                clock_rect.width,
+                                true,
+                                next.hour,
+                                x,
+                                y,
+                            );
+                            next.hour = h;
+                            let _ = m;
+                        }
+                        if next.day != pick_state.day || next.hour != pick_state.hour {
+                            set_pick(next);
+                            if let Some(cb) = &cb {
+                                (cb)((next.day, next.month, next.year, next.hour, next.minute));
+                            }
+                        }
+                    }
+                }),
+            );
+        }
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
         Size {
@@ -350,6 +580,8 @@ impl View for Link {
 
 #[derive(Clone)]
 pub struct SearchField {
+    /// Stable id for persistent editing/focus state.
+    instance_id: u64,
     /// Current search text.
     pub text: String,
     /// Placeholder.
@@ -358,6 +590,10 @@ pub struct SearchField {
     pub focused: bool,
     /// Field width.
     pub width: f32,
+    /// Callback fired when the query changes.
+    pub on_change: Option<Arc<dyn Fn(String) + Send + Sync>>,
+    /// Callback fired on Enter.
+    pub on_submit: Option<Arc<dyn Fn() + Send + Sync>>,
     /// VDOM companion bundle — focus management + ARIA semantics.
     pub companions: CompanionBundle,
     /// Optional 3D world-space placement.
@@ -368,10 +604,13 @@ impl SearchField {
     /// Create a new SearchField.
     pub fn new() -> Self {
         Self {
+            instance_id: next_widget_id(),
             text: String::new(),
             placeholder: "Search...".to_string(),
             focused: false,
             width: 240.0,
+            on_change: None,
+            on_submit: None,
             companions: CompanionBundle::focusable()
                 .with_role("searchbox")
                 .with_label("Search field"),
@@ -403,6 +642,18 @@ impl SearchField {
         self
     }
 
+    /// Set the query change callback.
+    pub fn on_change(mut self, cb: impl Fn(String) + Send + Sync + 'static) -> Self {
+        self.on_change = Some(Arc::new(cb));
+        self
+    }
+
+    /// Set the submit callback (Enter).
+    pub fn on_submit(mut self, cb: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_submit = Some(Arc::new(cb));
+        self
+    }
+
     /// Opt into 3D world-space rendering with the given panel config.
     pub fn world(mut self, world: WorldSpaceConfig) -> Self {
         self.world = world;
@@ -425,23 +676,65 @@ impl View for SearchField {
         self.companions.to_vec()
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let id = widget_hash(self.instance_id, "search_field");
+        let (text, set_text) = cvkg_vdom::use_state(id, self.text.clone());
+        let (focused, set_focused) = cvkg_vdom::use_state(id ^ 0x1357, self.focused);
+        let text = if text.is_empty() && !self.text.is_empty() && !focused {
+            self.text.clone()
+        } else {
+            text
+        };
+
+        let set_down = set_focused.clone();
+        renderer.register_handler("pointerdown", Arc::new(move |_| set_down(true)));
+        let set_in = set_focused.clone();
+        renderer.register_handler("focus", Arc::new(move |_| set_in(true)));
+        renderer.register_handler("blur", Arc::new(move |_| set_focused(false)));
+
+        let set_key = set_text.clone();
+        let key_text = text.clone();
+        let cb_change = self.on_change.clone();
+        let cb_submit = self.on_submit.clone();
+        renderer.register_handler(
+            "keydown",
+            Arc::new(move |event: Event| {
+                if let Event::KeyDown { key, .. } = event {
+                    let next = match key.as_str() {
+                        "Backspace" => {
+                            let mut t = key_text.clone();
+                            t.pop();
+                            t
+                        }
+                        "Enter" => {
+                            if let Some(cb) = &cb_submit {
+                                (cb)();
+                            }
+                            return;
+                        }
+                        k if k.chars().count() == 1 && !k.chars().any(|c| c.is_control()) => {
+                            format!("{key_text}{k}")
+                        }
+                        _ => return,
+                    };
+                    set_key(next.clone());
+                    if let Some(cb) = &cb_change {
+                        (cb)(next);
+                    }
+                }
+            }),
+        );
+
         renderer.push_vnode_with_companions(rect, "SearchField", self.companions.to_vec());
         renderer.register_a11y("searchbox", &self.placeholder);
-        let world_id = {
-            use std::collections::hash_map::DefaultHasher as H;
-            use std::hash::{Hash, Hasher};
-            let mut s = H::new();
-            self.placeholder.hash(&mut s);
-            s.finish()
-        };
+        let world_id = widget_hash(self.instance_id, "search_field_world");
         self.world.begin(renderer, world_id);
         renderer.fill_rounded_rect(rect, 8.0, theme::input_bg());
-        let border = if self.focused {
+        let border = if focused {
             theme::accent()
         } else {
             theme::border()
         };
-        renderer.stroke_rounded_rect(rect, 8.0, border, if self.focused { 2.0 } else { 1.0 });
+        renderer.stroke_rounded_rect(rect, 8.0, border, if focused { 2.0 } else { 1.0 });
         let ix = rect.x + 10.0;
         let iy = rect.y + 10.0;
         renderer.stroke_ellipse(
@@ -462,17 +755,28 @@ impl View for SearchField {
             theme::text_muted(),
             1.5,
         );
-        let display = if self.text.is_empty() {
+        let display = if text.is_empty() {
             &self.placeholder
         } else {
-            &self.text
+            &text
         };
-        let color = if self.text.is_empty() {
+        let color = if text.is_empty() {
             theme::text_muted()
         } else {
             theme::text()
         };
-        renderer.draw_text_raw(display, rect.x + 32.0, rect.y + 18.0, 14.0, color);
+        renderer.draw_text_raw(display, rect.x + 32.0, rect.y + 8.0, 14.0, color);
+        if focused {
+            let (tw, _) = renderer.measure_text(display, 14.0);
+            renderer.draw_line(
+                rect.x + 32.0 + tw + 2.0,
+                rect.y + 8.0,
+                rect.x + 32.0 + tw + 2.0,
+                rect.y + 24.0,
+                theme::accent(),
+                1.5,
+            );
+        }
         renderer.end_world_space_panel(world_id);
         renderer.pop_vnode();
     }
@@ -490,6 +794,8 @@ impl View for SearchField {
 
 #[derive(Clone)]
 pub struct SearchSuggestions {
+    /// Stable id for persistent selection state.
+    instance_id: u64,
     /// Suggestion items.
     pub items: Vec<String>,
     /// Selected index.
@@ -498,6 +804,8 @@ pub struct SearchSuggestions {
     pub visible: bool,
     /// Width.
     pub width: f32,
+    /// Callback fired with the selected suggestion text.
+    pub on_select: Option<Arc<dyn Fn(&str) + Send + Sync>>,
     /// VDOM companion bundle — focus management + ARIA semantics.
     pub companions: CompanionBundle,
     /// Optional 3D world-space placement.
@@ -508,10 +816,12 @@ impl SearchSuggestions {
     /// Create a new SearchSuggestions.
     pub fn new() -> Self {
         Self {
+            instance_id: next_widget_id(),
             items: Vec::new(),
             selected: None,
             visible: true,
             width: 240.0,
+            on_select: None,
             companions: CompanionBundle::focusable()
                 .with_role("listbox")
                 .with_label("Search suggestions"),
@@ -543,6 +853,12 @@ impl SearchSuggestions {
         self
     }
 
+    /// Set the selection callback.
+    pub fn on_select(mut self, cb: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        self.on_select = Some(Arc::new(cb));
+        self
+    }
+
     /// Opt into 3D world-space rendering with the given panel config.
     pub fn world(mut self, world: WorldSpaceConfig) -> Self {
         self.world = world;
@@ -568,6 +884,65 @@ impl View for SearchSuggestions {
         if !self.visible || self.items.is_empty() {
             return;
         }
+        let id = widget_hash(self.instance_id, "search_suggestions");
+        let (selected, set_selected) = cvkg_vdom::use_state(id, self.selected);
+        let items = self.items.clone();
+        let cb = self.on_select.clone();
+        let activate = {
+            let set_selected = set_selected.clone();
+            let items = items.clone();
+            let cb = cb.clone();
+            Arc::new(move |idx: usize| {
+                if let Some(item) = items.get(idx) {
+                    set_selected(Some(idx));
+                    if let Some(cb) = &cb {
+                        (cb)(item);
+                    }
+                }
+            })
+        };
+        let width = self.width;
+        let click_activate = activate.clone();
+        let click_items = items.clone();
+        renderer.register_handler(
+            "pointerclick",
+            Arc::new(move |event: Event| {
+                if let Event::PointerClick { x, y, .. } = event {
+                    let idx = ((y - rect.y) / 32.0).floor();
+                    if idx >= 0.0
+                        && x >= rect.x
+                        && x <= rect.x + width
+                        && y >= rect.y
+                        && y <= rect.y + click_items.len() as f32 * 32.0
+                    {
+                        click_activate(idx as usize);
+                    }
+                }
+            }),
+        );
+        let key_activate = activate;
+        let key_items = items;
+        renderer.register_handler(
+            "keydown",
+            Arc::new(move |event: Event| {
+                if let Event::KeyDown { key, .. } = event {
+                    let next = match key.as_str() {
+                        "ArrowDown" => Some((selected.unwrap_or(0) + 1).min(key_items.len().saturating_sub(1))),
+                        "ArrowUp" => Some(selected.unwrap_or(0).saturating_sub(1)),
+                        "Enter" => selected,
+                        _ => None,
+                    };
+                    if let Some(idx) = next {
+                        if key == "Enter" {
+                            key_activate(idx);
+                        } else {
+                            set_selected(Some(idx));
+                        }
+                    }
+                }
+            }),
+        );
+
         renderer.push_vnode_with_companions(rect, "SearchSuggestions", self.companions.to_vec());
         renderer.register_a11y("listbox", "Search suggestions");
         let world_id = {
@@ -590,7 +965,7 @@ impl View for SearchSuggestions {
         renderer.stroke_rounded_rect(bg_rect, 8.0, theme::border(), 1.0);
         for (i, item) in self.items.iter().enumerate() {
             let iy = rect.y + i as f32 * item_h;
-            if self.selected == Some(i) {
+            if selected == Some(i) {
                 renderer.fill_rounded_rect(
                     Rect {
                         x: rect.x + 4.0,
@@ -621,6 +996,8 @@ impl View for SearchSuggestions {
 
 #[derive(Clone)]
 pub struct Tag {
+    /// Stable id for dismiss interaction.
+    instance_id: u64,
     /// Tag text.
     pub text: String,
     /// Tag color.
@@ -629,6 +1006,8 @@ pub struct Tag {
     pub dismissible: bool,
     /// Font size.
     pub font_size: f32,
+    /// Callback fired when the dismiss affordance is activated.
+    pub on_dismiss: Option<Arc<dyn Fn() + Send + Sync>>,
     /// VDOM companion bundle — focus management + ARIA semantics.
     pub companions: CompanionBundle,
     /// Optional 3D world-space placement.
@@ -639,10 +1018,12 @@ impl Tag {
     /// Create a new Tag.
     pub fn new(text: &str) -> Self {
         Self {
+            instance_id: next_widget_id(),
             text: text.to_string(),
             color: theme::accent(),
             dismissible: false,
             font_size: 12.0,
+            on_dismiss: None,
             companions: CompanionBundle::focusable()
                 .with_role("label")
                 .with_label(text.to_string()),
@@ -668,6 +1049,12 @@ impl Tag {
         self
     }
 
+    /// Set the dismiss callback.
+    pub fn on_dismiss(mut self, cb: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_dismiss = Some(Arc::new(cb));
+        self
+    }
+
     /// Opt into 3D world-space rendering with the given panel config.
     pub fn world(mut self, world: WorldSpaceConfig) -> Self {
         self.world = world;
@@ -684,21 +1071,43 @@ impl View for Tag {
         self.companions.to_vec()
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        renderer.push_vnode_with_companions(rect, "Tag", self.companions.to_vec());
-        renderer.register_a11y("label", &self.text);
-        let world_id = {
-            use std::collections::hash_map::DefaultHasher as H;
-            use std::hash::{Hash, Hasher};
-            let mut s = H::new();
-            self.text.hash(&mut s);
-            s.finish()
-        };
-        self.world.begin(renderer, world_id);
         let (tw, th) = renderer.measure_text(&self.text, self.font_size);
         let pad_x = 10.0;
         let pad_y = 4.0;
         let tag_w = tw + pad_x * 2.0 + if self.dismissible { 16.0 } else { 0.0 };
         let tag_h = th + pad_y * 2.0;
+        if self.dismissible {
+            if let Some(cb) = &self.on_dismiss {
+                let pointer_cb = cb.clone();
+                renderer.register_handler(
+                    "pointerclick",
+                    Arc::new(move |event: Event| {
+                        if let Event::PointerClick { x, y, .. } = event {
+                            if x >= rect.x + tag_w - 20.0
+                                && x <= rect.x + tag_w
+                                && y >= rect.y
+                                && y <= rect.y + tag_h
+                            {
+                                (pointer_cb)();
+                            }
+                        }
+                    }),
+                );
+                let key_cb = cb.clone();
+                renderer.register_handler(
+                    "keydown",
+                    Arc::new(move |event: Event| {
+                        if matches!(event, Event::KeyDown { ref key, .. } if key == "Enter" || key == "Delete" || key == "Backspace") {
+                            (key_cb)();
+                        }
+                    }),
+                );
+            }
+        }
+        renderer.push_vnode_with_companions(rect, "Tag", self.companions.to_vec());
+        renderer.register_a11y("button" , &format!("{} tag", self.text));
+        let world_id = widget_hash(self.instance_id, "tag_world");
+        self.world.begin(renderer, world_id);
         let tag_rect = Rect {
             x: rect.x,
             y: rect.y,

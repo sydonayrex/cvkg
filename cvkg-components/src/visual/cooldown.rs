@@ -5,6 +5,20 @@
 
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
+use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+fn next_widget_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+fn widget_hash(id: u64, name: &str) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut h);
+    name.hash(&mut h);
+    h.finish()
+}
 
 /// A circular countdown timer overlay.
 ///
@@ -18,6 +32,8 @@ use cvkg_core::{Never, Rect, Renderer, View};
 /// ```
 #[derive(Clone)]
 pub struct CooldownOverlay {
+    /// Stable id for persistent countdown start time.
+    instance_id: u64,
     /// Total duration of the cooldown in seconds.
     pub total: f32,
     /// Remaining time in seconds.
@@ -32,12 +48,15 @@ pub struct CooldownOverlay {
     pub track_color: [f32; 4],
     /// Width of the ring stroke.
     pub stroke_width: f32,
+    /// When true, remaining time is driven by `renderer.elapsed_time()`.
+    pub auto_tick: bool,
 }
 
 impl CooldownOverlay {
     /// Create a new CooldownOverlay with the given total and remaining time.
     pub fn new(total: f32, remaining: f32) -> Self {
         Self {
+            instance_id: next_widget_id(),
             total,
             remaining,
             label: String::new(),
@@ -45,7 +64,19 @@ impl CooldownOverlay {
             ring_color: theme::accent(),
             track_color: theme::surface(),
             stroke_width: 3.0,
+            auto_tick: false,
         }
+    }
+
+    /// Count down automatically using the renderer's elapsed clock.
+    pub fn auto_tick(mut self) -> Self {
+        self.auto_tick = true;
+        self
+    }
+
+    /// Remaining seconds after `elapsed` seconds have passed, clamped to `0..=total`.
+    pub fn remaining_at(&self, elapsed: f32) -> f32 {
+        (self.remaining - elapsed).clamp(0.0, self.total.max(0.0))
     }
 
     /// Set the label text.
@@ -68,12 +99,14 @@ impl CooldownOverlay {
 
     /// Set the track color.
     pub fn track_color(mut self, color: [f32; 4]) -> Self {
-        self.track_color = color
+        self.track_color = color;
+        self
     }
 
     /// Set the stroke width.
     pub fn stroke_width(mut self, width: f32) -> Self {
-        self.stroke_width = width
+        self.stroke_width = width;
+        self
     }
 }
 
@@ -85,12 +118,28 @@ impl View for CooldownOverlay {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let id = widget_hash(self.instance_id, "cooldown_start");
+        let now = renderer.elapsed_time();
+        let (started_at, set_started_at) = cvkg_vdom::use_state(id, None::<f32>);
+        let started_at = if self.auto_tick && started_at.is_none() {
+            set_started_at(Some(now));
+            Some(now)
+        } else {
+            started_at
+        };
+        let elapsed = if self.auto_tick {
+            started_at.map(|t0| now - t0).unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let remaining = self.remaining_at(elapsed);
+
         let cx = rect.x + rect.width / 2.0;
         let cy = rect.y + rect.height / 2.0;
         let outer_r = self.size / 2.0;
         let inner_r = outer_r - self.stroke_width;
         let progress = if self.total > 0.0 {
-            (self.remaining / self.total).clamp(0.0, 1.0)
+            (remaining / self.total).clamp(0.0, 1.0)
         } else {
             0.0
         };
@@ -140,17 +189,20 @@ impl View for CooldownOverlay {
             }
         }
 
-        // Draw label text
-        if !self.label.is_empty() {
-            let text_size = (self.size * 0.3).max(10.0).min(16.0);
-            let (tw, th) = renderer.measure_text(&self.label, text_size);
-            renderer.draw_text_raw(
-                &self.label,
-                cx - tw / 2.0,
-                cy - th / 2.0,
-                text_size,
-                theme::text(),
-            );
-        }
+        // Draw label text (numeric countdown when no explicit label is set).
+        let display = if self.label.is_empty() {
+            format!("{}s", remaining.ceil() as i32)
+        } else {
+            self.label.clone()
+        };
+        let text_size = (self.size * 0.3).max(10.0).min(16.0);
+        let (tw, th) = renderer.measure_text(&display, text_size);
+        renderer.draw_text_raw(
+            &display,
+            cx - tw / 2.0,
+            cy - th / 2.0,
+            text_size,
+            theme::text(),
+        );
     }
 }

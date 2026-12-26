@@ -1,5 +1,6 @@
 use crate::RADIUS_SM;
 use crate::integration::{CompanionBundle, WorldSpaceConfig};
+use crate::spring_hook::motion_reduced;
 use crate::theme;
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
 use cvkg_core::{Never, Rect, Renderer, Size, View};
@@ -107,18 +108,78 @@ impl View for SkollProgress {
 
         self.world.begin(renderer, world_id);
 
-        let bg_rect = rect;
-        renderer.fill_rounded_rect(bg_rect, self.border_radius, self.background);
+        // Animation pulse modulates the active fill gently; reduced motion
+        // snaps to the steady value so motion-sensitive users get no sweep.
+        let animated_value = if self.animated && !motion_reduced() {
+            let pulse = (renderer.elapsed_time() * 3.0).sin() * 0.02;
+            (self.value + pulse).clamp(0.0, 1.0)
+        } else {
+            self.value
+        };
 
-        let fill_width = rect.width * self.value;
-        if fill_width > 0.0 {
-            let fill_rect = Rect {
-                x: rect.x,
-                y: rect.y,
-                width: fill_width,
-                height: rect.height,
-            };
-            renderer.fill_rounded_rect(fill_rect, self.border_radius, self.fill);
+        match self.variant {
+            ProgressVariant::Linear => {
+                renderer.fill_rounded_rect(rect, self.border_radius, self.background);
+                let fill_width = rect.width * animated_value;
+                if fill_width > 0.0 {
+                    renderer.fill_rounded_rect(
+                        Rect { x: rect.x, y: rect.y, width: fill_width, height: rect.height },
+                        self.border_radius,
+                        self.fill,
+                    );
+                }
+                renderer.stroke_rounded_rect(rect, self.border_radius, theme::border(), 1.0);
+            }
+            ProgressVariant::Circular => {
+                let cx = rect.x + rect.width * 0.5;
+                let cy = rect.y + rect.height * 0.5;
+                let r = rect.width.min(rect.height) * 0.5 - 4.0;
+                if r > 0.0 {
+                    let steps = 48u32;
+                    let tau = std::f32::consts::TAU;
+                    for i in 0..steps {
+                        let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / steps as f32) * tau;
+                        let b = -std::f32::consts::FRAC_PI_2 + ((i + 1) as f32 / steps as f32) * tau;
+                        let active = (i as f32 / steps as f32) < animated_value;
+                        renderer.draw_line(
+                            cx + a.cos() * r,
+                            cy + a.sin() * r,
+                            cx + b.cos() * r,
+                            cy + b.sin() * r,
+                            if active { self.fill } else { self.background },
+                            4.0,
+                        );
+                    }
+                    let (tw, th) = renderer.measure_text(&format!("{}%", (self.value * 100.0) as u32), 11.0);
+                    renderer.draw_text_raw(
+                        &format!("{}%", (self.value * 100.0) as u32),
+                        cx - tw * 0.5,
+                        cy - th * 0.5,
+                        11.0,
+                        theme::text(),
+                    );
+                }
+            }
+            ProgressVariant::Segmented => {
+                let count = 10usize;
+                let gap = 4.0;
+                let seg_w = ((rect.width - gap * (count - 1) as f32) / count as f32).max(2.0);
+                for i in 0..count {
+                    let sx = rect.x + i as f32 * (seg_w + gap);
+                    let active = (i as f32 + 0.5) / count as f32 <= animated_value;
+                    renderer.fill_rounded_rect(
+                        Rect { x: sx, y: rect.y, width: seg_w, height: rect.height },
+                        self.border_radius,
+                        if active { self.fill } else { self.background },
+                    );
+                    renderer.stroke_rounded_rect(
+                        Rect { x: sx, y: rect.y, width: seg_w, height: rect.height },
+                        self.border_radius,
+                        theme::border(),
+                        0.5,
+                    );
+                }
+            }
         }
 
         if self.world.is_enabled() {

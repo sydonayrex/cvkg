@@ -1,5 +1,7 @@
+use crate::spring_hook::motion_reduced;
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{Event, Never, Rect, Renderer, View};
+use std::sync::Arc;
 
 /// A single chat message with role, content, timestamp, and optional code blocks.
 #[derive(Clone)]
@@ -62,6 +64,8 @@ pub struct RavenMessenger {
     pub messages: Vec<ChatMessage>,
     pub is_huginn: bool, // Top position flag for backward compat
     pub duration: f32,
+    /// Callback fired with the message index when a message is activated.
+    pub on_message_click: Option<Arc<dyn Fn(usize) + Send + Sync>>,
 }
 
 impl RavenMessenger {
@@ -71,6 +75,7 @@ impl RavenMessenger {
             messages,
             is_huginn: true,
             duration: 3.0,
+            on_message_click: None,
         }
     }
 
@@ -85,6 +90,7 @@ impl RavenMessenger {
             messages: vec![ChatMessage::system(msg)],
             is_huginn: true,
             duration: 3.0,
+            on_message_click: None,
         }
     }
 
@@ -94,7 +100,14 @@ impl RavenMessenger {
             messages: vec![ChatMessage::system(msg)],
             is_huginn: false,
             duration: 3.0,
+            on_message_click: None,
         }
+    }
+
+    /// Set the callback fired when a message bubble is clicked.
+    pub fn on_message_click(mut self, cb: impl Fn(usize) + Send + Sync + 'static) -> Self {
+        self.on_message_click = Some(Arc::new(cb));
+        self
     }
 }
 
@@ -110,8 +123,9 @@ impl View for RavenMessenger {
         }
 
         renderer.push_vnode(rect, "RavenMessenger");
+        renderer.register_a11y("log", "Chat messages");
 
-        let t = renderer.elapsed_time();
+        let t = if motion_reduced() { 0.0 } else { renderer.elapsed_time() };
         let padding = 12.0;
         let msg_spacing = 8.0;
         let header_h = 20.0;
@@ -121,11 +135,12 @@ impl View for RavenMessenger {
 
         let input_area_h: f32 = 40.0;
         let mut current_y = rect.y + padding;
+        let mut hit_rects: Vec<(usize, Rect)> = Vec::new();
 
         // ── Render each message ──
         // Collect non-streaming messages for up-front rendering, then streaming ones at bottom
         let mut rendered_count = 0;
-        for msg in &self.messages {
+        for (msg_idx, msg) in self.messages.iter().enumerate() {
             if msg.content.is_empty() && !msg.is_streaming {
                 continue;
             }
@@ -133,31 +148,13 @@ impl View for RavenMessenger {
             let is_user = msg.role == ChatRole::User;
             let is_system = msg.role == ChatRole::System;
 
-            // Role icon and label
+            // Role icon and label, all sourced from themed tokens.
             let (icon, role_label, bubble_color, text_color, align_right) = if is_user {
-                (
-                    'ᚢ',
-                    "You",
-                    theme::chat_bubble_user(),
-                    [1.0, 1.0, 1.0, 0.95],
-                    true,
-                )
+                ('>', "You", theme::chat_bubble_user(), theme::text(), true)
             } else if is_system {
-                (
-                    'ᛊ',
-                    "System",
-                    [0.1, 0.1, 0.15, 0.7],
-                    [0.7, 0.7, 0.8, 0.9],
-                    false,
-                )
+                ('!', "System", theme::surface_elevated(), theme::text_muted(), false)
             } else {
-                (
-                    'ᚻ',
-                    "Assistant",
-                    [0.05, 0.08, 0.15, 0.85],
-                    [0.9, 0.95, 1.0, 0.95],
-                    false,
-                )
+                ('<', "Assistant", theme::surface(), theme::text(), false)
             };
 
             let max_bubble_w = rect.width * 0.75;
@@ -179,7 +176,7 @@ impl View for RavenMessenger {
                         bubble_x + max_bubble_w - 60.0,
                         current_y,
                         9.0,
-                        [0.4, 0.4, 0.5, 0.7],
+                        theme::text_dim(),
                     );
                 }
                 current_y += header_h;
@@ -208,7 +205,7 @@ impl View for RavenMessenger {
                             renderer.stroke_rounded_rect(
                                 text_rect,
                                 bubble_radius,
-                                [0.0, 1.0, 1.0, pulse],
+                                theme::with_alpha(theme::accent(), pulse),
                                 1.0,
                             );
                         }
@@ -288,11 +285,20 @@ impl View for RavenMessenger {
                         height: 14.0,
                     },
                     2.0,
-                    [0.0, 1.0, 1.0, cursor_alpha],
+                    theme::with_alpha(theme::accent(), cursor_alpha),
                 );
                 seg_y += 20.0;
             }
 
+            hit_rects.push((
+                msg_idx,
+                Rect {
+                    x: bubble_x,
+                    y: current_y,
+                    width: max_bubble_w,
+                    height: (seg_y - current_y).max(header_h),
+                },
+            ));
             current_y = seg_y + msg_spacing;
             rendered_count += 1;
 
@@ -303,6 +309,22 @@ impl View for RavenMessenger {
             let _ = rendered_count;
         }
 
+        if let Some(cb) = &self.on_message_click {
+            let cb = cb.clone();
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerClick { x, y, .. } = event {
+                        for (idx, r) in &hit_rects {
+                            if x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height {
+                                (cb)(*idx);
+                                break;
+                            }
+                        }
+                    }
+                }),
+            );
+        }
         renderer.pop_vnode();
     }
 }

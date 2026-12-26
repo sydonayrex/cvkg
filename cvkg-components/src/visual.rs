@@ -4,6 +4,7 @@
 
 pub mod analytics;
 pub mod carousel;
+pub mod cooldown;
 pub mod decorators;
 pub mod effects;
 pub mod empty_state;

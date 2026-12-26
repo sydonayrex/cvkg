@@ -1,3 +1,4 @@
+use crate::spring_hook::motion_reduced;
 use crate::theme;
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
 use cvkg_core::{Never, Rect, Renderer, Size, View};
@@ -54,6 +55,20 @@ impl HatiSpinner {
         self.color = c;
         self
     }
+
+    /// Sets the animation speed multiplier (0 freezes the spinner).
+    pub fn speed(mut self, s: f32) -> Self {
+        self.speed = s.max(0.0);
+        self
+    }
+
+    /// Returns whether the spinner advances between `t0` and `t1`.
+    ///
+    /// Reduced motion or zero speed suppresses animation and presents a
+    /// static progress frame.
+    pub fn is_animated_frame(&self, t0: f32, t1: f32) -> bool {
+        !motion_reduced() && self.speed > 0.0 && (t1 - t0).abs() > 0.0001
+    }
 }
 
 impl Default for HatiSpinner {
@@ -70,14 +85,16 @@ impl View for HatiSpinner {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.register_a11y("progressbar", "Loading");
         let cx = rect.x + rect.width / 2.0;
         let cy = rect.y + rect.height / 2.0;
         let r = self.size / 2.0;
+        let t = if motion_reduced() { 0.35 } else { renderer.elapsed_time() };
 
         match self.variant {
             SpinnerVariant::Dots => {
                 // Rotate the dot ring using elapsed time so it visibly spins
-                let rotation = renderer.elapsed_time() * self.speed * std::f32::consts::TAU;
+                let rotation = t * self.speed * std::f32::consts::TAU;
                 for i in 0..8 {
                     let base_angle = (i as f32) * std::f32::consts::PI / 4.0;
                     let angle = base_angle + rotation;
@@ -101,7 +118,7 @@ impl View for HatiSpinner {
             }
             SpinnerVariant::Ring => {
                 // Draw a complete background ring (dim) then an animated arc sweep on top
-                let t = renderer.elapsed_time() * self.speed;
+                let t = t * self.speed;
                 let ring_rect = Rect {
                     x: cx - r,
                     y: cy - r,
@@ -134,7 +151,7 @@ impl View for HatiSpinner {
                 }
             }
             SpinnerVariant::Ouroboros => {
-                let t = renderer.elapsed_time() * self.speed;
+                let t = t * self.speed;
                 let loop_duration = 3.0;
                 let loop_time = (t % loop_duration) / loop_duration;
 

@@ -1153,3 +1153,189 @@ fn wave6_date_today_uses_system_clock_and_injectable_override() {
     assert_eq!(today_date(), (4, 7, 2031));
     clear_today_clock();
 }
+
+// ── Task 33: forms, visual indicators, messenger, scribing ───────────────────
+
+#[test]
+fn wave6_datetime_picker_popover_composes_date_and_time() {
+    use cvkg_components::form_controls::DateTimePicker;
+
+    let changes = Arc::new(std::sync::Mutex::new(Vec::<(u8, u8, u32, u8, u8)>::new()));
+    let c = changes.clone();
+    let picker = DateTimePicker::new()
+        .date(15, 6, 2026)
+        .time(9, 30)
+        .on_change(move |dt| c.lock().unwrap().push(dt));
+    let mut r = MockRenderer::new();
+    View::render(&picker, &mut r, Rect::new(0.0, 0.0, 320.0, 44.0));
+    r.assert_text_rendered("2026-06-15 09:30");
+    assert!(r.handler_count("pointerclick") >= 1);
+    r.dispatch(pointer_click(160.0, 22.0));
+    let mut r = MockRenderer::new();
+    let open_picker = picker.clone().open(true);
+    View::render(&open_picker, &mut r, Rect::new(0.0, 0.0, 320.0, 300.0));
+    r.assert_text_rendered("Date & Time");
+    // Field toggle plus combined date-grid / analog-clock selection handler
+    assert!(r.handler_count("pointerclick") >= 2);
+    r.dispatch(pointer_click(354.0, 117.0));
+    assert!(!changes.lock().unwrap().is_empty());
+
+    let png = render_frame(&open_picker, 440, 340);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave6_datetime_picker", &png);
+}
+
+#[test]
+fn wave6_search_field_suggestions_tag_and_input_group() {
+    use cvkg_components::form_controls::{SearchField, SearchSuggestions, Tag};
+    use cvkg_components::input_group::InputGroup;
+
+    let changes = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let submits = Arc::new(AtomicUsize::new(0));
+    let c = changes.clone();
+    let s = submits.clone();
+    let field = SearchField::new()
+        .text("ren")
+        .on_change(move |v| c.lock().unwrap().push(v))
+        .on_submit(move || {
+            s.fetch_add(1, Ordering::SeqCst);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&field, &mut r, Rect::new(0.0, 0.0, 240.0, 32.0));
+    r.dispatch(key_down("e"));
+    assert_eq!(changes.lock().unwrap().last().map(String::as_str), Some("rene"));
+    r.dispatch(key_down("Enter"));
+    assert_eq!(submits.load(Ordering::SeqCst), 1);
+
+    let selected = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sel = selected.clone();
+    let suggestions = SearchSuggestions::new()
+        .suggestion("render.rs")
+        .suggestion("renderer.rs")
+        .on_select(move |text| sel.lock().unwrap().push(text.to_string()));
+    let mut r = MockRenderer::new();
+    View::render(&suggestions, &mut r, Rect::new(0.0, 0.0, 240.0, 64.0));
+    r.dispatch(pointer_click(60.0, 16.0));
+    assert_eq!(*selected.lock().unwrap(), vec!["render.rs".to_string()]);
+    let png = render_frame(&suggestions, 240, 64);
+    assert_legible(&png, 90, 3.0);
+    save_review_png("wave6_search_suggestions", &png);
+
+    let dismissed = Arc::new(AtomicUsize::new(0));
+    let d = dismissed.clone();
+    let tag = Tag::new("rust").dismissible(true).on_dismiss(move || {
+        d.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&tag, &mut r, Rect::new(0.0, 0.0, 90.0, 26.0));
+    r.dispatch(pointer_click(54.0, 13.0));
+    assert_eq!(dismissed.load(Ordering::SeqCst), 1);
+
+    let group_changes = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let gc = group_changes.clone();
+    let group = InputGroup::new("Search...")
+        .leading("$")
+        .trailing("Go")
+        .on_change(move |v| gc.lock().unwrap().push(v));
+    let mut r = MockRenderer::new();
+    View::render(&group, &mut r, Rect::new(0.0, 0.0, 260.0, 36.0));
+    r.dispatch(key_down("a"));
+    assert_eq!(group_changes.lock().unwrap().last().map(String::as_str), Some("a"));
+    let png = render_frame(&group, 260, 36);
+    assert_legible(&png, 90, 3.0);
+    save_review_png("wave6_input_group", &png);
+}
+
+#[test]
+fn wave6_empty_state_and_status_bar_render_and_interact() {
+    use cvkg_components::EmptyState;
+    use cvkg_components::visual::status_bar::StatusBar;
+
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let c = clicks.clone();
+    let empty = EmptyState::new("No results", "Try another query")
+        .action("Clear", move || {
+            c.fetch_add(1, Ordering::SeqCst);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&empty, &mut r, Rect::new(0.0, 0.0, 300.0, 160.0));
+    assert!(r.handler_count("pointerclick") >= 1);
+    r.dispatch(pointer_click(150.0, 120.0));
+    assert_eq!(clicks.load(Ordering::SeqCst), 1);
+    let png = render_frame(&empty, 300, 160);
+    assert_legible(&png, 90, 3.0);
+    save_review_png("wave6_empty_state", &png);
+
+    let bar = StatusBar::new()
+        .bar_height(32.0)
+        .segment("Branch", 0.8, cvkg_components::theme::info())
+        .segment("Errors", 0.0, cvkg_components::theme::error_color());
+    let mut r = MockRenderer::new();
+    View::render(&bar, &mut r, Rect::new(0.0, 0.0, 420.0, 32.0));
+    r.assert_text_rendered("Branch");
+    let png = render_frame(&bar, 420, 32);
+    assert_legible(&png, 120, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(0.0, 28.0, 420.0, 4.0),
+        ide_background_rgba(),
+        100,
+    );
+    save_review_png("wave6_status_bar", &png);
+}
+
+#[test]
+fn wave6_progress_variants_cooldown_and_spinner_motion() {
+    use cvkg_components::visual::cooldown::CooldownOverlay;
+    use cvkg_components::visual::progress::{ProgressVariant, SkollProgress};
+    use cvkg_components::visual::spinner::{HatiSpinner, SpinnerVariant};
+
+    for variant in [ProgressVariant::Linear, ProgressVariant::Circular, ProgressVariant::Segmented] {
+        let progress = SkollProgress::new(0.65).variant(variant).height(24.0);
+        let png = render_frame(&progress, 160, 60);
+        assert_legible(&png, 12, 3.0);
+        save_review_png(&format!("wave6_progress_{:?}", variant), &png);
+    }
+
+    let cooldown = CooldownOverlay::new(5.0, 3.0).label("3s").size(64.0);
+    assert!((cooldown.remaining_at(1.5) - 1.5).abs() < 0.01);
+    let png = render_frame(&cooldown, 80, 80);
+    assert_legible(&png, 80, 3.0);
+    save_review_png("wave6_cooldown", &png);
+
+    let spinner = HatiSpinner::new().variant(SpinnerVariant::Ring).speed(2.0);
+    let mut r = MockRenderer::new();
+    View::render(&spinner, &mut r, Rect::new(0.0, 0.0, 40.0, 40.0));
+    assert!(r.handler_count("pointerclick") == 0);
+    assert!(spinner.is_animated_frame(0.0, 1.0));
+    let png = render_frame(&spinner, 40, 40);
+    assert_legible(&png, 40, 3.0);
+    save_review_png("wave6_spinner", &png);
+}
+
+#[test]
+fn wave6_raven_messenger_and_scribing_note_interact() {
+    use cvkg_components::raven_messenger::{ChatMessage, RavenMessenger};
+    use cvkg_components::scribing_stone::ScribingNote;
+
+    let messenger = RavenMessenger::new(vec![
+        ChatMessage::user("Fix the docking shell").timestamp("10:00"),
+        ChatMessage::assistant("On it").timestamp("10:01"),
+    ]);
+    let mut r = MockRenderer::new();
+    View::render(&messenger, &mut r, Rect::new(0.0, 0.0, 360.0, 180.0));
+    r.assert_text_rendered("Fix the docking shell");
+    let png = render_frame(&messenger, 360, 180);
+    assert_legible(&png, 160, 3.0);
+    save_review_png("wave6_raven_messenger", &png);
+
+    let note = ScribingNote::new();
+    let mut r = MockRenderer::new();
+    View::render(&note, &mut r, Rect::new(0.0, 0.0, 200.0, 120.0));
+    r.dispatch(pointer_down(20.0, 20.0));
+    r.dispatch(pointer_move(60.0, 60.0));
+    assert_eq!(note.strokes.lock().unwrap().len(), 1);
+    assert_eq!(note.strokes.lock().unwrap()[0].len(), 2);
+    assert!(note.on_key_event("Delete", KeyModifiers::default()));
+    assert!(note.strokes.lock().unwrap().is_empty());
+}
