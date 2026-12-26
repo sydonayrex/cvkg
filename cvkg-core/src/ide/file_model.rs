@@ -128,12 +128,20 @@ pub struct WorkspaceModel {
 /// so callers must pass paths in the same form as the tree (relative or
 /// absolute).
 pub fn find_file<'a>(root: &'a WorkspaceFile, path: &Path) -> Option<&'a WorkspaceFile> {
-    if root.path == path {
+    if path_matches(root, path) {
         return Some(root);
     }
     root.children
         .iter()
         .find_map(|child| find_file(child, path))
+}
+
+/// Shared identity predicate for tree lookups.
+///
+/// Keeping path matching in one place ensures `find_file` and
+/// `set_file_status` always agree on what it means for an entry to match `path`.
+fn path_matches(entry: &WorkspaceFile, path: &Path) -> bool {
+    entry.path == path
 }
 
 /// Sorts a slice of workspace entries in display order.
@@ -155,7 +163,7 @@ pub fn sort_files(files: &mut [WorkspaceFile]) {
 /// Returns `true` when the entry was found and updated, `false` when no entry
 /// in the tree has that path.
 pub fn set_file_status(root: &mut WorkspaceFile, path: &Path, status: FileStatus) -> bool {
-    if root.path == path {
+    if path_matches(root, path) {
         root.status = status;
         return true;
     }
@@ -349,7 +357,12 @@ mod tests {
             Path::new("proj/src/missing.rs"),
             FileStatus::Deleted
         ));
-        assert_eq!(find_file(&root, Path::new("proj/src/lib.rs")).unwrap().status, FileStatus::Modified);
+        assert_eq!(
+            find_file(&root, Path::new("proj/src/lib.rs"))
+                .unwrap()
+                .status,
+            FileStatus::Modified
+        );
     }
 
     #[test]
@@ -374,6 +387,9 @@ mod tests {
             }],
         };
         assert_eq!(model.breakpoints.len(), 1);
-        assert_eq!(diagnostics_for(&model.diagnostics, &model.breakpoints[0].path).len(), 2);
+        assert_eq!(
+            diagnostics_for(&model.diagnostics, &model.breakpoints[0].path).len(),
+            2
+        );
     }
 }
