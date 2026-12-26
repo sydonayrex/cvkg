@@ -4,7 +4,7 @@ mod ide_visual;
 use cvkg_components::editor::find_bar::{
     FindBarView, FindMatch, FindQuery, find_matches, render_find_bar, replace_all,
 };
-use cvkg_core::{Rect, View};
+use cvkg_core::Rect;
 
 fn query(pattern: &str) -> FindQuery {
     FindQuery {
@@ -173,4 +173,113 @@ fn render_find_bar_zero_matches_and_active_bounds() {
     };
     let png = ide_visual::render_frame(&view, 420, 44);
     ide_visual::assert_legible(&png, 100, 3.0);
+}
+
+// === Task 9: workspace search results panel ===
+
+use cvkg_components::ide_search::{SearchResultsModel, SearchResultsPanel, group_by_file};
+use cvkg_core::View;
+use cvkg_core::ide::file_model::SearchMatch;
+use cvkg_vdom::VNodeRenderer;
+use std::path::{Path, PathBuf};
+
+fn sample_matches(files: usize, per_file: usize) -> Vec<SearchMatch> {
+    let mut out = Vec::new();
+    for f in 0..files {
+        let path = PathBuf::from(format!("src/module_{f:03}.rs"));
+        for m in 0..per_file {
+            out.push(SearchMatch {
+                path: path.clone(),
+                line: (m + 1) as u32 * 7,
+                column: (m + 1) as u32 * 3,
+                text: format!("    let result_{m} = compute(alpha, beta);"),
+            });
+        }
+    }
+    out
+}
+
+#[test]
+fn group_by_file_preserves_first_seen_and_match_order() {
+    let matches = vec![
+        SearchMatch {
+            path: PathBuf::from("b.rs"),
+            line: 3,
+            column: 1,
+            text: "hit b3".into(),
+        },
+        SearchMatch {
+            path: PathBuf::from("a.rs"),
+            line: 1,
+            column: 2,
+            text: "hit a1".into(),
+        },
+        SearchMatch {
+            path: PathBuf::from("b.rs"),
+            line: 9,
+            column: 4,
+            text: "hit b9".into(),
+        },
+        SearchMatch {
+            path: PathBuf::from("a.rs"),
+            line: 7,
+            column: 1,
+            text: "hit a7".into(),
+        },
+    ];
+    let grouped = group_by_file(&matches);
+    assert_eq!(grouped.len(), 2);
+    assert_eq!(grouped[0].0, Path::new("b.rs"));
+    assert_eq!(
+        grouped[0].1.iter().map(|m| m.line).collect::<Vec<_>>(),
+        vec![3, 9]
+    );
+    assert_eq!(grouped[1].0, Path::new("a.rs"));
+    assert_eq!(
+        grouped[1].1.iter().map(|m| m.line).collect::<Vec<_>>(),
+        vec![1, 7]
+    );
+}
+
+#[test]
+fn search_results_panel_virtualizes_1000_matches() {
+    let matches = sample_matches(100, 10);
+    assert_eq!(matches.len(), 1000);
+    let panel = SearchResultsPanel {
+        model: SearchResultsModel {
+            query: "compute".into(),
+            matches,
+        },
+        row_height: 24.0,
+        selected: 0,
+    };
+    let mut renderer = VNodeRenderer::new();
+    panel.render(&mut renderer, Rect::new(0.0, 0.0, 420.0, 240.0));
+    let vdom = renderer.into_vdom();
+    assert!(
+        vdom.nodes.len() < 100,
+        "expected bounded VDOM nodes for virtualized list, got {}",
+        vdom.nodes.len()
+    );
+}
+
+#[test]
+fn search_results_panel_renders_legibly_with_file_headers_and_line_numbers() {
+    let panel = SearchResultsPanel {
+        model: SearchResultsModel {
+            query: "compute".into(),
+            matches: sample_matches(10, 3),
+        },
+        row_height: 24.0,
+        selected: 2,
+    };
+    let png = ide_visual::render_frame(&panel, 480, 260);
+    ide_visual::assert_legible(&png, 400, 3.0);
+    ide_visual::assert_region_not_background(
+        &png,
+        Rect::new(0.0, 0.0, 480.0, 26.0),
+        ide_visual::ide_background_rgba(),
+        200,
+    );
+    ide_visual::save_review_png("search_results", &png);
 }
