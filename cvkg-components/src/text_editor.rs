@@ -775,6 +775,110 @@ fn line_col_to_pos(text: &str, target_line: usize, target_col: usize) -> usize {
     line_start + byte_off
 }
 
+/// Delimiter pairs used for auto-closing and empty-pair backspace.
+pub const CLOSING_PAIRS: &[(char, char)] =
+    &[('(', ')'), ('[', ']'), ('{', '}'), ('"', '"'), ('\'', '\'')];
+
+/// Compute the new text and caret offset when `Enter` is pressed at `cursor`.
+///
+/// Copies the current line's leading whitespace, then adds one `tab_width`
+/// indent when the trimmed prefix before `cursor` ends with a non-quote opening
+/// delimiter. The caret lands at the start of the newly indented line, before
+/// any suffix that was split off. Pure: no renderer or system-state access.
+pub fn auto_indent_on_enter(text: &str, cursor: usize, tab_width: u32) -> (String, usize) {
+    let cursor = nearest_char_boundary(text, cursor);
+    let line_start = text[..cursor].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let line_end = text[cursor..]
+        .find('\n')
+        .map(|i| cursor + i)
+        .unwrap_or(text.len());
+    let line = &text[line_start..line_end];
+    let indent_len = line
+        .bytes()
+        .take_while(|b| *b == b' ' || *b == b'\t')
+        .count();
+    let indent = &line[..indent_len];
+    let prefix = text[line_start..cursor].trim_end();
+    let extra_indent = prefix.chars().next_back().is_some_and(|c| {
+        CLOSING_PAIRS
+            .iter()
+            .any(|&(open, close)| open == c && open != close)
+    });
+    let mut next = String::with_capacity(text.len() + indent.len() + tab_width as usize + 1);
+    next.push_str(&text[..cursor]);
+    next.push('\n');
+    next.push_str(indent);
+    if extra_indent {
+        for _ in 0..tab_width {
+            next.push(' ');
+        }
+    }
+    let caret = next.len();
+    next.push_str(&text[cursor..line_end]);
+    if line_end < text.len() {
+        next.push_str(&text[line_end..]);
+    }
+    (next, caret)
+}
+
+/// Compute the result of typing `ch` at `cursor`.
+///
+/// Opening delimiters insert a matched pair with the caret between them (quotes
+/// only when the next character is not the same quote); typing a closer that is
+/// already present immediately at `cursor` advances the caret without inserting.
+/// Pure: no renderer or system-state access.
+pub fn auto_close_on_type(text: &str, cursor: usize, ch: char) -> (String, usize) {
+    let cursor = nearest_char_boundary(text, cursor);
+    let next_ch = text[cursor..].chars().next();
+    // Skip over an existing closing delimiter without duplicating it.
+    if CLOSING_PAIRS.iter().any(|&(_, close)| close == ch) && next_ch == Some(ch) {
+        return (text.to_string(), cursor + ch.len_utf8());
+    }
+    let Some(&(open, close)) = CLOSING_PAIRS.iter().find(|&&(open, _)| open == ch) else {
+        return (text.to_string(), cursor);
+    };
+    // For quotes, an immediately following identical quote means the pair is
+    // already present (or was auto-inserted); just step over it.
+    if open == close && next_ch == Some(close) {
+        return (text.to_string(), cursor + ch.len_utf8());
+    }
+    let mut next = String::with_capacity(text.len() + open.len_utf8() + close.len_utf8());
+    next.push_str(&text[..cursor]);
+    next.push(open);
+    next.push(close);
+    next.push_str(&text[cursor..]);
+    (next, cursor + open.len_utf8())
+}
+
+/// Delete an empty delimiter pair surrounding `cursor` on Backspace.
+///
+/// Returns `None` when the characters before and after `cursor` do not form a
+/// pair in [`CLOSING_PAIRS`]. Pure: no renderer or system-state access.
+pub fn backspace_over_empty_pair(text: &str, cursor: usize) -> Option<(String, usize)> {
+    let cursor = nearest_char_boundary(text, cursor);
+    let prev = text[..cursor].chars().next_back()?;
+    let next = text[cursor..].chars().next()?;
+    if !CLOSING_PAIRS
+        .iter()
+        .any(|&(open, close)| open == prev && close == next)
+    {
+        return None;
+    }
+    let mut result = String::with_capacity(text.len() - prev.len_utf8() - next.len_utf8());
+    result.push_str(&text[..cursor - prev.len_utf8()]);
+    result.push_str(&text[cursor + next.len_utf8()..]);
+    Some((result, cursor - prev.len_utf8()))
+}
+
+/// Clamp `pos` to the nearest UTF-8 character boundary at or below it.
+fn nearest_char_boundary(text: &str, pos: usize) -> usize {
+    let mut p = pos.min(text.len());
+    while !text.is_char_boundary(p) {
+        p -= 1;
+    }
+    p
+}
+
 /// Delete the selection or the character before the cursor.
 /// With extra carets (and no selection), deletes before every caret.
 fn delete_backward(
@@ -974,6 +1078,7 @@ impl View for TextEditor {
         renderer.push_vnode(rect, "TextEditor");
 
         let state_id = self.effective_state_id(rect);
+        let tab_width = self.tab_width;
         let mut state = self.read_state(rect);
         state.last_rect = Some(rect);
 
@@ -1642,11 +1747,20 @@ impl View for TextEditor {
                                         && let Ok(guard) = guard.read()
                                     {
                                         let mut st = (*guard).clone();
-                                        delete_backward(
-                                            &mut st,
-                                            &on_change_edit,
-                                            structural_coalesce_key(),
-                                        );
+                                        if st.selection_anchor.is_none()
+                                            && let Some((next_text, caret)) =
+                                                backspace_over_empty_pair(&st.text, st.cursor_pos)
+                                        {
+                                            commit_edit(&mut st, &on_change_edit, next_text, 0);
+                                            st.cursor_pos = caret;
+                                            st.extra_carets.clear();
+                                        } else {
+                                            delete_backward(
+                                                &mut st,
+                                                &on_change_edit,
+                                                structural_coalesce_key(),
+                                            );
+                                        }
                                         ns.set_component_state(state_id, st);
                                     }
                                     ns
@@ -1673,7 +1787,7 @@ impl View for TextEditor {
                                 });
                             }
 
-                            // ── Enter: Insert newline ──
+                            // ── Enter: Insert newline with auto-indent ──
                             "Enter" => {
                                 update_system_state(|s| {
                                     let mut ns = s.clone();
@@ -1682,12 +1796,22 @@ impl View for TextEditor {
                                         && let Ok(guard) = guard.read()
                                     {
                                         let mut st = (*guard).clone();
-                                        insert_at_cursor(
-                                            &mut st,
-                                            &on_change_edit,
-                                            "\n",
-                                            structural_coalesce_key(),
+                                        let (base_text, base_cursor) = match selection_range(&st) {
+                                            Some((a, b)) => {
+                                                (format!("{}{}", &st.text[..a], &st.text[b..]), a)
+                                            }
+                                            None => (st.text.clone(), st.cursor_pos),
+                                        };
+                                        let (next_text, caret) = auto_indent_on_enter(
+                                            &base_text,
+                                            base_cursor,
+                                            tab_width,
                                         );
+                                        commit_edit(&mut st, &on_change_edit, next_text, 0);
+                                        st.cursor_pos = caret;
+                                        st.selection_anchor = None;
+                                        st.extra_carets.clear();
+                                        normalize_carets(&mut st);
                                         ns.set_component_state(state_id, st);
                                     }
                                     ns
@@ -1756,12 +1880,33 @@ impl View for TextEditor {
                                             && let Ok(guard) = guard.read()
                                         {
                                             let mut st = (*guard).clone();
-                                            insert_at_cursor(
-                                                &mut st,
-                                                &on_change_edit,
-                                                &insert_text,
-                                                coalesce_key,
-                                            );
+                                            if coalesce_key == 0
+                                                && st.selection_anchor.is_none()
+                                                && let Some(ch) = insert_text.chars().next()
+                                                && CLOSING_PAIRS
+                                                    .iter()
+                                                    .any(|&(o, c)| o == ch || c == ch)
+                                            {
+                                                let (next_text, caret) =
+                                                    auto_close_on_type(&st.text, st.cursor_pos, ch);
+                                                if next_text != st.text {
+                                                    commit_edit(
+                                                        &mut st,
+                                                        &on_change_edit,
+                                                        next_text,
+                                                        0,
+                                                    );
+                                                }
+                                                st.cursor_pos = caret;
+                                                st.extra_carets.clear();
+                                            } else {
+                                                insert_at_cursor(
+                                                    &mut st,
+                                                    &on_change_edit,
+                                                    &insert_text,
+                                                    coalesce_key,
+                                                );
+                                            }
                                             ns.set_component_state(state_id, st);
                                         }
                                         ns

@@ -2,7 +2,10 @@
 mod ide_visual;
 
 use cvkg_components::command_palette::SPOTLIGHT_OPEN_HASH;
-use cvkg_components::text_editor::{EditorState, TextEditor};
+use cvkg_components::text_editor::{
+    CLOSING_PAIRS, EditorState, TextEditor, auto_close_on_type, auto_indent_on_enter,
+    backspace_over_empty_pair,
+};
 use cvkg_core::testing::MockRenderer;
 use cvkg_core::{Event, KeyModifiers, Rect, View, update_system_state};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -187,6 +190,126 @@ fn utf8_line_col_roundtrip_uses_character_columns() {
     let pos = editor.line_col_to_pos(1, 3);
     assert_eq!(editor.pos_to_line_col(pos), (1, 3));
     assert_eq!(editor.pos_to_line_col(editor.line_col_to_pos(0, 5)), (0, 5));
+}
+
+#[test]
+fn auto_indent_copies_indent_and_adds_indent_after_open_delimiter() {
+    let (text, caret) = auto_indent_on_enter("    fn a() {", 12, 4);
+    assert_eq!(text, "    fn a() {\n        ");
+    assert_eq!(caret, text.len());
+
+    let (text, caret) = auto_indent_on_enter("    let x = 1;", 14, 4);
+    assert_eq!(text, "    let x = 1;\n    ");
+    assert_eq!(caret, text.len());
+
+    let (text, caret) = auto_indent_on_enter("    let x = ;", 11, 4);
+    assert_eq!(text, "    let x =\n     ;");
+    assert_eq!(caret, 16);
+
+    let (text, caret) = auto_indent_on_enter("    if (ok) { }", 13, 4);
+    assert_eq!(text, "    if (ok) {\n         }");
+    assert_eq!(caret, 22);
+}
+
+#[test]
+fn auto_indent_wired_to_enter_in_keydown() {
+    let _guard = STATE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let state_id = 0xED_0300_0400;
+    let seen = Arc::new(Mutex::new(String::new()));
+    let seen_c = seen.clone();
+    let editor = TextEditor::new(move |t| *seen_c.lock().unwrap() = t)
+        .text("    fn a() {")
+        .focused(true)
+        .state_id(state_id);
+    let mut renderer = MockRenderer::new();
+    editor.render(&mut renderer, editor_rect());
+    mutate_editor_state(state_id, |st| st.cursor_pos = 12);
+    renderer.dispatch(Event::KeyDown {
+        key: "Enter".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(*seen.lock().unwrap(), "    fn a() {\n        ");
+    assert_eq!(editor.state_snapshot(editor_rect()).cursor_pos, 21);
+}
+
+#[test]
+fn auto_close_inserts_pairs_and_skips_existing_closers() {
+    assert_eq!(
+        CLOSING_PAIRS,
+        &[('(', ')'), ('[', ']'), ('{', '}'), ('"', '"'), ('\'', '\'')]
+    );
+    let (text, caret) = auto_close_on_type("fn a", 4, '(');
+    assert_eq!(text, "fn a()");
+    assert_eq!(caret, 5);
+
+    let (text, caret) = auto_close_on_type("fn a()", 5, ')');
+    assert_eq!(text, "fn a()");
+    assert_eq!(caret, 6);
+
+    let (text, caret) = auto_close_on_type("let s = \"\"", 8, '"');
+    assert_eq!(text, "let s = \"\"");
+    assert_eq!(caret, 9);
+
+    let (text, caret) = auto_close_on_type("let s = ", 8, '"');
+    assert_eq!(text, "let s = \"\"");
+    assert_eq!(caret, 9);
+}
+
+#[test]
+fn auto_close_wired_to_printable_delimiters_in_keydown() {
+    let _guard = STATE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let state_id = 0xED_0300_0401;
+    let seen = Arc::new(Mutex::new(String::new()));
+    let seen_c = seen.clone();
+    let editor = TextEditor::new(move |t| *seen_c.lock().unwrap() = t)
+        .text("fn a")
+        .focused(true)
+        .state_id(state_id);
+    let mut renderer = MockRenderer::new();
+    editor.render(&mut renderer, editor_rect());
+    mutate_editor_state(state_id, |st| st.cursor_pos = 4);
+    renderer.dispatch(Event::KeyDown {
+        key: "(".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(*seen.lock().unwrap(), "fn a()");
+    assert_eq!(editor.state_snapshot(editor_rect()).cursor_pos, 5);
+    renderer.dispatch(Event::KeyDown {
+        key: ")".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(editor.state_snapshot(editor_rect()).cursor_pos, 6);
+    assert_eq!(*seen.lock().unwrap(), "fn a()");
+}
+
+#[test]
+fn empty_pair_backspace_removes_both_delimiters() {
+    assert_eq!(
+        backspace_over_empty_pair("fn a()", 5),
+        Some(("fn a".to_string(), 4))
+    );
+    assert_eq!(backspace_over_empty_pair("fn a(x)", 5), None);
+}
+
+#[test]
+fn empty_pair_backspace_wired_ahead_of_default_deletion() {
+    let _guard = STATE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let state_id = 0xED_0300_0402;
+    let seen = Arc::new(Mutex::new(String::new()));
+    let seen_c = seen.clone();
+    let editor = TextEditor::new(move |t| *seen_c.lock().unwrap() = t)
+        .text("fn a()")
+        .focused(true)
+        .state_id(state_id);
+    let mut renderer = MockRenderer::new();
+    editor.render(&mut renderer, editor_rect());
+    mutate_editor_state(state_id, |st| st.cursor_pos = 5);
+    renderer.dispatch(Event::KeyDown {
+        key: "Backspace".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(*seen.lock().unwrap(), "fn a");
+    assert_eq!(editor.state_snapshot(editor_rect()).cursor_pos, 4);
 }
 
 #[test]
