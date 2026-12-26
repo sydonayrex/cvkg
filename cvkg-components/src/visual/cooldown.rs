@@ -26,7 +26,7 @@ fn widget_hash(id: u64, name: &str) -> u64 {
 ///
 /// # Examples
 /// ```
-/// use cvkg_components::CooldownOverlay;
+/// use cvkg_components::visual::cooldown::CooldownOverlay;
 /// let cooldown = CooldownOverlay::new(5.0, 3.0)
 ///     .label("Ready in 3s");
 /// ```

@@ -186,3 +186,84 @@ impl FileDropHandler for NoopFileDropHandler {
     /// Ignores `paths`.
     fn handle_drop(&self, _paths: &[PathBuf]) {}
 }
+
+// ── App-layer media backend seam (Wave 8) ────────────────────────────────────
+
+/// Playback state reported by an app-layer [`MediaBackend`].
+///
+/// `position` is normalized to `0.0..=1.0`; `duration` is in seconds and may
+/// be `0.0` when the source duration is unknown.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct MediaTransport {
+    /// Whether the backend is currently advancing playback.
+    pub playing: bool,
+    /// Normalized playback position (`0.0..=1.0`).
+    pub position: f32,
+    /// Total source duration in seconds.
+    pub duration: f32,
+}
+
+/// A geospatial point/feature in WGS84 degrees, ready for GeoJSON binding by
+/// the host application.
+///
+/// CVKG never parses GeoJSON or performs projection math in core; the host
+/// backend supplies normalized-ready `(lon, lat)` pairs and the `Map` view
+/// projects them into its rect.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GeoFeature {
+    /// Stable feature identifier used for selection callbacks.
+    pub id: String,
+    /// Human-readable label drawn beside the marker.
+    pub label: String,
+    /// Longitude in degrees.
+    pub lon: f32,
+    /// Latitude in degrees.
+    pub lat: f32,
+}
+
+/// Narrow app-layer seam for audio/video playback, PCM-derived waveform
+/// extraction, and GeoJSON-ready geospatial feature binding.
+///
+/// Keeping decoding and transport in the host avoids adding `symphonia`,
+/// `rodio`, or GeoJSON parsers to `cvkg-core` / `cvkg-components` while giving
+/// `Audio`, `Video`, and `Map` real, testable data and control surfaces.
+pub trait MediaBackend: Send + Sync {
+    /// Begin or resume playback of `source`.
+    fn play(&self, source: &str);
+    /// Pause the active source.
+    fn pause(&self);
+    /// Seek the active source to normalized `ratio` (clamped to `0.0..=1.0`).
+    fn seek(&self, ratio: f32);
+    /// Current transport state for `source`.
+    fn transport(&self, source: &str) -> MediaTransport;
+    /// Return `buckets` normalized (`0.0..=1.0`) amplitude peaks derived from
+    /// the decoded PCM of `source`.
+    fn waveform(&self, source: &str, buckets: usize) -> Vec<f32>;
+    /// Return geospatial features for `source` (e.g. a GeoJSON `<Point>` layer).
+    fn features(&self, source: &str) -> Vec<GeoFeature>;
+}
+
+/// Detached [`MediaBackend`] with inert transport and empty data.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoopMediaBackend;
+
+impl MediaBackend for NoopMediaBackend {
+    /// Does nothing.
+    fn play(&self, _source: &str) {}
+    /// Does nothing.
+    fn pause(&self) {}
+    /// Does nothing.
+    fn seek(&self, _ratio: f32) {}
+    /// Returns a stopped transport at position zero.
+    fn transport(&self, _source: &str) -> MediaTransport {
+        MediaTransport::default()
+    }
+    /// Returns no waveform peaks.
+    fn waveform(&self, _source: &str, _buckets: usize) -> Vec<f32> {
+        Vec::new()
+    }
+    /// Returns no geospatial features.
+    fn features(&self, _source: &str) -> Vec<GeoFeature> {
+        Vec::new()
+    }
+}

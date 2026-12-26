@@ -2058,3 +2058,169 @@ fn wave7_gantt_and_scheduler_adopt_timeline_and_calendar_events() {
     assert_legible(&png, 150, 3.0);
     save_review_png("wave7_scheduler_calendar", &png);
 }
+
+// ── Wave 8 Task 37: Audio / Video / Map + app-layer MediaBackend seam ────────
+
+#[test]
+fn wave8_audio_playback_and_pcm_waveform_via_media_backend() {
+    use cvkg_components::ide_seams::{MediaBackend, MediaTransport, NoopMediaBackend};
+    use cvkg_components::multimedia::Audio;
+    use std::sync::Mutex;
+
+    struct PcmBackend {
+        state: Mutex<MediaTransport>,
+    }
+    impl MediaBackend for PcmBackend {
+        fn play(&self, _source: &str) {
+            self.state.lock().unwrap().playing = true;
+        }
+        fn pause(&self) {
+            self.state.lock().unwrap().playing = false;
+        }
+        fn seek(&self, ratio: f32) {
+            self.state.lock().unwrap().position = ratio.clamp(0.0, 1.0);
+        }
+        fn transport(&self, _source: &str) -> MediaTransport {
+            self.state.lock().unwrap().clone()
+        }
+        fn waveform(&self, _source: &str, buckets: usize) -> Vec<f32> {
+            // Derived from an interpreter-supplied PCM buffer envelope.
+            let pcm: Vec<f32> = (0..buckets * 8)
+                .map(|i| ((i as f32 * 0.37).sin() * 0.7 + 0.3).abs())
+                .collect();
+            pcm.chunks(8)
+                .map(|chunk| chunk.iter().fold(0.0f32, |a, &b| a.max(b)))
+                .collect()
+        }
+        fn features(&self, _source: &str) -> Vec<cvkg_components::ide_seams::GeoFeature> {
+            Vec::new()
+        }
+    }
+
+    let backend = Arc::new(PcmBackend {
+        state: Mutex::new(MediaTransport {
+            playing: false,
+            position: 0.0,
+            duration: 12.0,
+        }),
+    });
+    let b = backend.clone();
+    let audio = Audio::new()
+        .state_id(0x3701)
+        .source("voice.wav")
+        .backend(backend.clone())
+        .on_transport(move |playing, ratio| {
+            if playing {
+                b.play("voice.wav");
+            } else {
+                b.pause();
+            }
+            b.seek(ratio);
+        });
+
+    let rect = Rect::new(0.0, 0.0, 360.0, 72.0);
+    let mut r = MockRenderer::new();
+    View::render(&audio, &mut r, rect);
+    assert!(r.handler_count("pointerclick") >= 1, "audio needs transport handlers");
+    assert!(audio.waveform_buckets().len() >= 16, "PCM-derived waveform buckets");
+    r.dispatch(pointer_click(22.0, 36.0));
+    assert!(backend.transport("voice.wav").playing, "play/pause toggles backend");
+    let scrub = audio.scrub_rect(rect);
+    r.dispatch(pointer_click(scrub.x + scrub.width * 0.6, scrub.y + 4.0));
+    assert!((backend.transport("voice.wav").position - 0.6).abs() < 0.05);
+
+    let png = render_frame(&audio, 360, 72);
+    assert_legible(&png, 160, 3.0);
+    save_review_png("wave8_audio", &png);
+
+    let noop = NoopMediaBackend;
+    assert!(!noop.transport("x").playing);
+    assert!(noop.waveform("x", 8).is_empty());
+}
+
+#[test]
+fn wave8_video_transport_scrub_and_status() {
+    use cvkg_components::multimedia::Video;
+
+    let toggles = Arc::new(AtomicUsize::new(0));
+    let seeks = Arc::new(std::sync::Mutex::new(Vec::<f32>::new()));
+    let t = toggles.clone();
+    let s = seeks.clone();
+    let video = Video::new()
+        .state_id(0x3702)
+        .title("Demo Feed")
+        .progress(0.25)
+        .on_toggle(move |_playing| {
+            t.fetch_add(1, Ordering::SeqCst);
+        })
+        .on_seek(move |ratio| s.lock().unwrap().push(ratio));
+    let rect = Rect::new(0.0, 0.0, 420.0, 260.0);
+    let mut r = MockRenderer::new();
+    View::render(&video, &mut r, rect);
+    r.assert_text_rendered("Demo Feed");
+    assert!(r.handler_count("pointerclick") >= 1);
+    let play = video.play_button_rect(rect);
+    r.dispatch(pointer_click(play.x + 6.0, play.y + 6.0));
+    assert_eq!(toggles.load(Ordering::SeqCst), 1);
+    let scrub = video.scrub_rect(rect);
+    r.dispatch(pointer_click(scrub.x + scrub.width * 0.75, scrub.y + 6.0));
+    assert!(!seeks.lock().unwrap().is_empty());
+    assert!((*seeks.lock().unwrap().last().unwrap() - 0.75).abs() < 0.05);
+
+    let png = render_frame(&video, 420, 260);
+    assert_legible(&png, 200, 3.0);
+    save_review_png("wave8_video", &png);
+}
+
+#[test]
+fn wave8_map_animated_sonar_and_geojson_feature_binding() {
+    use cvkg_components::ide_seams::{GeoFeature, MediaBackend, NoopMediaBackend};
+    use cvkg_components::multimedia::Map;
+
+    struct GeoBackend;
+    impl MediaBackend for GeoBackend {
+        fn play(&self, _source: &str) {}
+        fn pause(&self) {}
+        fn seek(&self, _ratio: f32) {}
+        fn transport(&self, _source: &str) -> cvkg_components::ide_seams::MediaTransport {
+            cvkg_components::ide_seams::MediaTransport::default()
+        }
+        fn waveform(&self, _source: &str, _buckets: usize) -> Vec<f32> {
+            Vec::new()
+        }
+        fn features(&self, _source: &str) -> Vec<GeoFeature> {
+            vec![
+                GeoFeature { id: "a".into(), label: "Oslo".into(), lon: 10.75, lat: 59.91 },
+                GeoFeature { id: "b".into(), label: "Bergen".into(), lon: 5.32, lat: 60.39 },
+            ]
+        }
+    }
+
+    let picks = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let p = picks.clone();
+    let map = Map::new()
+        .state_id(0x3703)
+        .source("norway.geojson")
+        .backend(Arc::new(GeoBackend))
+        .sweep_angle(0.8)
+        .on_select(move |id| p.lock().unwrap().push(id));
+    let rect = Rect::new(0.0, 0.0, 380.0, 300.0);
+    let positions = map.feature_screen_positions(rect);
+    assert_eq!(positions.len(), 2, "GeoJSON features bound to map");
+    let mut r = MockRenderer::new();
+    View::render(&map, &mut r, rect);
+    r.assert_text_rendered("Oslo");
+    assert!(r.handler_count("pointerclick") >= 1);
+    r.dispatch(pointer_click(positions[0].1[0], positions[0].1[1]));
+    assert_eq!(*picks.lock().unwrap(), vec!["a".to_string()]);
+
+    // Time-driven sonar sweep when no explicit angle is set; reduced motion snaps.
+    let auto = Map::new().state_id(0x3704).source("norway.geojson").backend(Arc::new(NoopMediaBackend));
+    let angle_a = auto.sonar_angle_at(0.0);
+    let angle_b = auto.sonar_angle_at(1.25);
+    assert!(angle_a != angle_b, "sonar sweep advances with time");
+
+    let png = render_frame(&map, 380, 300);
+    assert_legible(&png, 180, 3.0);
+    save_review_png("wave8_map", &png);
+}
