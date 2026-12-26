@@ -700,3 +700,202 @@ impl View for InventoryScene {
         let _ = rect;
     }
 }
+
+// ── Wave G2.2: Navigation & Spatial Cues ─────────────────────────────────────
+
+use cvkg_components::game::spatial::{
+    CompassStrip, MarkerKind, OffscreenIndicator, ReticleHitmarker, SpatialMiniMap, SpatialState,
+    WaypointMarker,
+};
+
+#[test]
+fn wave_g2_spatial_bearings_clamping_and_silhouettes() {
+    let p = meter_palette();
+    let compass = CompassStrip::new(350.0)
+        .palette(p.clone())
+        .target(20.0, "Rune");
+    assert!((compass.target_offset() - 30.0).abs() < 0.001);
+    assert_eq!(CompassStrip::cardinal_label(0.0), "N");
+    assert_eq!(CompassStrip::cardinal_label(90.0), "E");
+    assert_eq!(CompassStrip::cardinal_label(180.0), "S");
+    assert_eq!(CompassStrip::cardinal_label(270.0), "W");
+
+    let mut r = MockRenderer::new();
+    compass.render(&mut r, Rect::new(0.0, 0.0, 360.0, 44.0));
+    r.assert_text_rendered("N");
+    r.assert_text_rendered("Rune");
+
+    let viewport = Rect::new(0.0, 0.0, 800.0, 600.0);
+    let east = OffscreenIndicator::new(0.0).palette(p.clone()).label("Foe");
+    let (ex, ey) = east.edge_position(viewport);
+    assert!((ex - 800.0).abs() < 1.0 && (ey - 300.0).abs() < 1.0);
+    let west = OffscreenIndicator::new(180.0).palette(p.clone());
+    let (wx, wy) = west.edge_position(viewport);
+    assert!((wx - 0.0).abs() < 1.0 && (wy - 300.0).abs() < 1.0);
+    for bearing in [0.0, 37.0, 91.0, 145.0, 210.0, 315.0] {
+        let (x, y) = OffscreenIndicator::new(bearing).edge_position(viewport);
+        assert!((0.0..=800.0).contains(&x) && (0.0..=600.0).contains(&y));
+    }
+
+    assert_eq!(MarkerKind::Friend.silhouette(&p), p.marker_glyph(0));
+    assert_eq!(MarkerKind::Foe.silhouette(&p), p.marker_glyph(1));
+    assert_eq!(MarkerKind::Objective.silhouette(&p), p.marker_glyph(2));
+    let wp = WaypointMarker::new(MarkerKind::Objective, 42.0, 120.0)
+        .palette(p.clone())
+        .label("Shrine");
+    assert_eq!(wp.silhouette(), "diamond");
+    let mut r2 = MockRenderer::new();
+    wp.render(&mut r2, Rect::new(0.0, 0.0, 120.0, 44.0));
+    r2.assert_text_rendered("Shrine");
+    r2.assert_text_rendered("120m");
+    assert!(r2.calls.len() >= 8, "diamond silhouette draws multiple edges");
+}
+
+#[test]
+fn wave_g2_spatial_states_hitmarker_and_minimap() {
+    let p = meter_palette();
+    let states = [
+        SpatialState::Active,
+        SpatialState::Pinged,
+        SpatialState::Zoomed,
+        SpatialState::InCombat,
+        SpatialState::Occluded,
+        SpatialState::Behind,
+    ];
+    let cues: std::collections::HashSet<_> = states.iter().map(|s| s.cue_glyph()).collect();
+    assert_eq!(cues.len(), states.len(), "each spatial state needs a unique glyph");
+
+    let map = SpatialMiniMap::new((0.0, 0.0, 1000.0, 1000.0))
+        .palette(p.clone())
+        .state(SpatialState::InCombat)
+        .player_position(500.0, 500.0)
+        .zoom(2.0)
+        .spatial_marker(MarkerKind::Friend, 300.0, 400.0)
+        .spatial_marker(MarkerKind::Foe, 700.0, 300.0)
+        .spatial_marker(MarkerKind::Objective, 600.0, 700.0);
+    assert_eq!(map.state_cue(), SpatialState::InCombat.cue_glyph());
+    assert_eq!(map.marker_silhouette(0), "circle");
+    assert_eq!(map.marker_silhouette(1), "triangle");
+    assert_eq!(map.marker_silhouette(2), "diamond");
+
+    let mut r = MockRenderer::new();
+    map.render(&mut r, Rect::new(0.0, 0.0, 220.0, 180.0));
+    r.assert_text_rendered("COMBAT");
+    assert!(r.calls.len() >= 20, "map must draw base and marker silhouettes");
+
+    let reticle = ReticleHitmarker::new()
+        .palette(p.clone())
+        .trigger_at(1.0);
+    assert!((reticle.pulse_ratio(1.0) - 1.0).abs() < 0.001);
+    assert!(reticle.pulse_ratio(1.5) < 1.0 && reticle.pulse_ratio(1.5) > 0.0);
+    assert!((reticle.pulse_ratio(2.5)).abs() < 0.001);
+    let snapped = reticle.clone().reduce_motion(true);
+    assert!((snapped.pulse_ratio(1.5) - 1.0).abs() < 0.001);
+    assert!((snapped.pulse_ratio(2.5)).abs() < 0.001);
+
+    let mut r2 = MockRenderer::new();
+    reticle.clone().triggered(true).render(&mut r2, Rect::new(0.0, 0.0, 60.0, 60.0));
+    r2.assert_text_rendered("HIT");
+    let mut r3 = MockRenderer::new();
+    snapped.render(&mut r3, Rect::new(0.0, 0.0, 60.0, 60.0));
+    assert!(
+        !r3.calls.iter().any(|c| matches!(
+            c,
+            cvkg_core::testing::DrawCall::DrawText { text, .. } if text == "HIT"
+        )),
+        "idle reticle must not draw a hit pulse"
+    );
+}
+
+#[test]
+fn wave_g2_spatial_renders_legibly() {
+    let p = meter_palette();
+    let scene = SpatialScene(p.clone());
+    let png = render_frame(&scene, 700, 380);
+    save_review_png("game_spatial", &png);
+    assert_legible(&png, 150, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(12.0, 12.0, 676.0, 56.0),
+        ide_background_rgba(),
+        500,
+    );
+    assert_region_not_background(
+        &png,
+        Rect::new(12.0, 164.0, 240.0, 200.0),
+        ide_background_rgba(),
+        600,
+    );
+    save_review_png("game_spatial", &png);
+}
+
+/// Display-only [`View`] composing the G2.2 spatial widgets for visual review.
+struct SpatialScene(GamePalette);
+
+impl View for SpatialScene {
+    type Body = cvkg_core::Never;
+
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+
+    fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+        let p = &self.0;
+        CompassStrip::new(340.0)
+            .palette(p.clone())
+            .target(25.0, "Shrine")
+            .render(renderer, Rect::new(12.0, 12.0, 676.0, 56.0));
+
+        OffscreenIndicator::new(45.0)
+            .palette(p.clone())
+            .label("Foe")
+            .kind(MarkerKind::Foe)
+            .render(renderer, Rect::new(280.0, 88.0, 100.0, 60.0));
+        OffscreenIndicator::new(300.0)
+            .palette(p.clone())
+            .label("Ally")
+            .kind(MarkerKind::Friend)
+            .render(renderer, Rect::new(400.0, 88.0, 100.0, 60.0));
+
+        WaypointMarker::new(MarkerKind::Friend, 20.0, 45.0)
+            .palette(p.clone())
+            .label("Ally")
+            .state(SpatialState::Active)
+            .render(renderer, Rect::new(520.0, 88.0, 168.0, 60.0));
+        WaypointMarker::new(MarkerKind::Foe, 120.0, 18.0)
+            .palette(p.clone())
+            .label("Foe")
+            .state(SpatialState::Pinged)
+            .render(renderer, Rect::new(520.0, 156.0, 168.0, 60.0));
+        WaypointMarker::new(MarkerKind::Objective, 210.0, 120.0)
+            .palette(p.clone())
+            .label("Shrine")
+            .state(SpatialState::Behind)
+            .render(renderer, Rect::new(520.0, 224.0, 168.0, 60.0));
+
+        ReticleHitmarker::new()
+            .palette(p.clone())
+            .triggered(true)
+            .render(renderer, Rect::new(296.0, 224.0, 88.0, 88.0));
+        ReticleHitmarker::new()
+            .palette(p.clone())
+            .render(renderer, Rect::new(400.0, 224.0, 88.0, 88.0));
+
+        SpatialMiniMap::new((0.0, 0.0, 1000.0, 1000.0))
+            .palette(p.clone())
+            .player_position(500.0, 500.0)
+            .state(SpatialState::InCombat)
+            .zoom(2.0)
+            .spatial_marker(MarkerKind::Friend, 300.0, 400.0)
+            .spatial_marker(MarkerKind::Foe, 700.0, 300.0)
+            .spatial_marker(MarkerKind::Objective, 600.0, 700.0)
+            .render(renderer, Rect::new(12.0, 164.0, 240.0, 200.0));
+        SpatialMiniMap::new((0.0, 0.0, 1000.0, 1000.0))
+            .palette(p.clone())
+            .player_position(500.0, 500.0)
+            .state(SpatialState::Occluded)
+            .spatial_marker(MarkerKind::Objective, 400.0, 650.0)
+            .render(renderer, Rect::new(264.0, 324.0, 208.0, 40.0));
+        let _ = rect;
+    }
+}
