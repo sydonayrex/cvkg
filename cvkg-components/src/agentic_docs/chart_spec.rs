@@ -6,7 +6,7 @@
 //! rationale/encoding swap, anomaly overlays, query provenance, freshness, and
 //! cross-filter selection shared across charts, tables, and narrative prose.
 
-use super::{AgenticPalette, draw_pill, truncate};
+use super::{AgenticPalette, draw_button, draw_pill, truncate};
 use crate::gpu_charts::{BarChart, LineChart, ScatterPlot};
 use crate::theme;
 use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
@@ -60,14 +60,15 @@ pub struct ChartSpec {
     pub loading: bool,
 }
 
-/// Type-erased render choice over the existing `gpu_charts` views.
+/// Type-erased render choice over the existing `gpu_charts` views and the
+/// multi-series overlay renderer.
 ///
-/// `View` requires `Self: Sized`, so a small enum avoids trait-object coercion
-/// while keeping chart rendering delegated to `gpu_charts`.
+/// `View` requires `Self: Sized`, so a small enum avoids trait-object coercion.
 enum ChartRender {
     Bar(BarChart),
     Line(LineChart),
     Scatter(ScatterPlot),
+    Multi(MultiSeriesPlot),
 }
 
 impl View for ChartRender {
@@ -82,12 +83,172 @@ impl View for ChartRender {
             Self::Bar(v) => v.render(renderer, rect),
             Self::Line(v) => v.render(renderer, rect),
             Self::Scatter(v) => v.render(renderer, rect),
+            Self::Multi(v) => v.render(renderer, rect),
+        }
+    }
+}
+
+/// Renders every series of a [`ChartSpec`] with grouped bars, overlaid lines,
+/// or overlaid scatter points plus a labeled legend.
+///
+/// Multi-series specs must never silently drop `series[1..]`; this view keeps
+/// all plotted values visible with palette-derived distinct colors.
+struct MultiSeriesPlot {
+    encoding: ChartEncoding,
+    series: Vec<ChartSeries>,
+    palette: AgenticPalette,
+}
+
+impl MultiSeriesPlot {
+    /// Distinct palette color for a series index.
+    fn color(&self, index: usize) -> [f32; 4] {
+        self.palette.series_color(index)
+    }
+
+    /// Maximum y value across every series, floored at 1.0 to avoid division by zero.
+    fn y_max(&self) -> f32 {
+        self.series
+            .iter()
+            .flat_map(|s| s.y.iter().copied())
+            .fold(0.0_f32, f32::max)
+            .max(1.0)
+    }
+}
+
+impl View for MultiSeriesPlot {
+    type Body = Never;
+
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let p = &self.palette;
+        let legend_h = 20.0;
+        let axis_h = 18.0;
+        let pad_x = 36.0;
+        let plot = Rect::new(
+            rect.x + pad_x,
+            rect.y + legend_h,
+            (rect.width - pad_x - 12.0).max(1.0),
+            (rect.height - legend_h - axis_h).max(1.0),
+        );
+        let base_y = plot.y + plot.height;
+        let y_max = self.y_max();
+        let categories = self
+            .series
+            .iter()
+            .map(|s| s.x.len().max(s.y.len()))
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        let count = self.series.len().max(1);
+
+        // Legend with colored swatches and series names (non-color text cue).
+        let mut lx = rect.x + 8.0;
+        for (i, s) in self.series.iter().enumerate() {
+            let color = self.color(i);
+            let swatch = Rect::new(lx, rect.y + 7.0, 9.0, 9.0);
+            renderer.fill_rect(swatch, color);
+            let name = truncate(&s.name, 14);
+            renderer.draw_text_raw(&name, lx + 12.0, rect.y + 15.0, 10.0, p.text);
+            lx += 12.0 + name.chars().count() as f32 * 6.2 + 14.0;
+            if lx > rect.x + rect.width - 20.0 {
+                break;
+            }
+        }
+        renderer.draw_line(plot.x, base_y, plot.x + plot.width, base_y, p.border, 1.0);
+        renderer.draw_line(plot.x, plot.y, plot.x, base_y, p.border, 1.0);
+        renderer.draw_text_raw(&format!("{y_max:.0}"), rect.x + 6.0, plot.y + 9.0, 9.0, p.text_muted);
+        renderer.draw_text_raw("0", rect.x + 18.0, base_y, 9.0, p.text_muted);
+
+        match self.encoding {
+            ChartEncoding::Bar => {
+                let slot = plot.width / categories as f32;
+                let group = (slot * 0.72).max(2.0);
+                let bar_w = (group / count as f32 - 2.0).max(1.0);
+                for (cat, label) in self
+                    .series
+                    .first()
+                    .map(|s| s.x.as_slice())
+                    .unwrap_or(&[])
+                    .iter()
+                    .enumerate()
+                {
+                    renderer.draw_text_raw(
+                        &truncate(label, 8),
+                        plot.x + cat as f32 * slot + 4.0,
+                        base_y + 13.0,
+                        9.0,
+                        p.text_muted,
+                    );
+                }
+                for (si, series) in self.series.iter().enumerate() {
+                    let color = self.color(si);
+                    for (cat, &value) in series.y.iter().enumerate() {
+                        let h = (value.max(0.0) / y_max) * plot.height;
+                        let bx = plot.x + cat as f32 * slot + (slot - group) * 0.5
+                            + si as f32 * (bar_w + 2.0);
+                        renderer.fill_rect(Rect::new(bx, base_y - h, bar_w, h), color);
+                    }
+                }
+            }
+            ChartEncoding::Line => {
+                for (si, series) in self.series.iter().enumerate() {
+                    let color = self.color(si);
+                    let pts: Vec<(f32, f32)> = series
+                        .y
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &v)| {
+                            let x = plot.x
+                                + (i as f32 / (series.y.len() - 1).max(1) as f32) * plot.width;
+                            let y = base_y - (v.max(0.0) / y_max) * plot.height;
+                            (x, y)
+                        })
+                        .collect();
+                    for pair in pts.windows(2) {
+                        renderer.draw_line(pair[0].0, pair[0].1, pair[1].0, pair[1].1, color, 2.0);
+                    }
+                    for (x, y) in pts {
+                        renderer.fill_rounded_rect(Rect::new(x - 2.0, y - 2.0, 4.0, 4.0), 2.0, color);
+                    }
+                }
+                if let Some(first) = self.series.first() {
+                    for (i, label) in first.x.iter().enumerate() {
+                        if i % (categories / 6).max(1) == 0 {
+                            let x = plot.x
+                                + (i as f32 / (categories - 1).max(1) as f32) * plot.width;
+                            renderer.draw_text_raw(
+                                &truncate(label, 6),
+                                x - 8.0,
+                                base_y + 13.0,
+                                9.0,
+                                p.text_muted,
+                            );
+                        }
+                    }
+                }
+            }
+            ChartEncoding::Scatter => {
+                for (si, series) in self.series.iter().enumerate() {
+                    let color = self.color(si);
+                    for (i, &v) in series.y.iter().enumerate() {
+                        let x = plot.x
+                            + (i as f32 / (series.y.len() - 1).max(1) as f32) * plot.width;
+                        let y = base_y - (v.max(0.0) / y_max) * plot.height;
+                        renderer.fill_rounded_rect(Rect::new(x - 3.0, y - 3.0, 6.0, 6.0), 3.0, color);
+                    }
+                }
+                renderer.draw_text_raw("INDEX", plot.x, base_y + 13.0, 9.0, p.text_muted);
+            }
         }
     }
 }
 
 impl ChartSpec {
-    /// Build a renderer for the spec's first series through existing `gpu_charts` views.
+    /// Build a renderer for every series in the spec through existing `gpu_charts`
+    /// views (single series) or the multi-series overlay plot.
     ///
     /// Contract: returns `None` while `loading` or when no numeric values exist,
     /// so callers never plot an empty or partially loaded query result.
@@ -95,21 +256,19 @@ impl ChartSpec {
         if self.loading {
             return None;
         }
-        let first = self.series.first()?;
-        if first.y.is_empty() {
-            return None;
+        let populated: Vec<&ChartSeries> = self.series.iter().filter(|s| !s.y.is_empty()).collect();
+        let first = *populated.first()?;
+        if populated.len() > 1 {
+            return Some(ChartRender::Multi(MultiSeriesPlot {
+                encoding: self.encoding,
+                series: populated.into_iter().cloned().collect(),
+                palette: palette.clone(),
+            }));
         }
         Some(match self.encoding {
             ChartEncoding::Bar => ChartRender::Bar(
                 BarChart::new()
-                    .bars(
-                        first
-                            .x
-                            .iter()
-                            .cloned()
-                            .zip(first.y.iter().copied())
-                            .collect(),
-                    )
+                    .bars(first.x.iter().cloned().zip(first.y.iter().copied()).collect())
                     .color(palette.accent),
             ),
             ChartEncoding::Line => ChartRender::Line(
@@ -124,9 +283,25 @@ impl ChartSpec {
                     .enumerate()
                     .map(|(i, &v)| (i as f32, v))
                     .collect();
-                ChartRender::Scatter(ScatterPlot::new().points(pts))
+                let mut plot = ScatterPlot::new().points(pts);
+                plot.color = palette.accent;
+                ChartRender::Scatter(plot)
             }
         })
+    }
+
+    /// Bind anomaly callouts to the real plotted x length of this spec.
+    ///
+    /// Callout indices are mapped against the longest series so overlays line
+    /// up with plotted points instead of being inferred from the callouts.
+    pub fn anomaly_layer(&self, callouts: Vec<AnomalyCallout>) -> AnomalyCalloutLayer {
+        let point_count = self
+            .series
+            .iter()
+            .map(|s| s.x.len().max(s.y.len()))
+            .max()
+            .unwrap_or(1);
+        AnomalyCalloutLayer::new(callouts).point_count(point_count)
     }
 }
 
@@ -334,19 +509,11 @@ impl View for RationalePill {
                     break;
                 }
                 let label = format!("SWAP:{}", alt.label().to_uppercase());
-                let btn = draw_pill(renderer, x, y, &label, p.accent, p);
                 let alt = *alt;
                 let cb = cb.clone();
-                renderer.register_handler(
-                    "pointerdown",
-                    Arc::new(move |event: Event| {
-                        if let Event::PointerDown { x: px, y: py, .. } = event
-                            && btn.contains(px, py)
-                        {
-                            cb(alt);
-                        }
-                    }),
-                );
+                let press: Arc<dyn Fn() + Send + Sync> = Arc::new(move || cb(alt));
+                let btn = Rect::new(x, y, 92.0, 20.0);
+                draw_button(renderer, btn, &label, p.accent, p, Some(&press));
                 x += btn.width + 8.0;
             }
         }
@@ -410,7 +577,8 @@ pub struct AnomalyCalloutLayer {
 }
 
 impl AnomalyCalloutLayer {
-    /// Create an overlay layer with an explicit point count.
+    /// Create an overlay layer; prefer [`Self::point_count`] or
+    /// [`crate::agentic_docs::ChartSpec::anomaly_layer`] to bind real data length.
     pub fn new(callouts: Vec<AnomalyCallout>) -> Self {
         let point_count = callouts
             .iter()
@@ -423,6 +591,12 @@ impl AnomalyCalloutLayer {
             point_count,
             palette: AgenticPalette::default(),
         }
+    }
+
+    /// Bind the overlay to the real number of plotted x positions.
+    pub fn point_count(mut self, point_count: usize) -> Self {
+        self.point_count = point_count.max(2);
+        self
     }
 
     /// Override the palette.
@@ -465,17 +639,22 @@ impl View for AnomalyCalloutLayer {
             1.0,
         );
 
-        for callout in &self.callouts {
-            let cx = rect.x + pad + (callout.index as f32 / denom) * chart_w;
+        for (n, callout) in self.callouts.iter().enumerate() {
+            let idx = callout.index.min(self.point_count.saturating_sub(1));
+            let cx = rect.x + pad + (idx as f32 / denom) * chart_w;
             let color = match callout.kind {
                 AnomalyCalloutKind::Outlier => p.error,
                 AnomalyCalloutKind::Inflection => p.warning,
                 AnomalyCalloutKind::ConfidenceBand => p.info,
             };
             if let Some((low, high)) = callout.band {
-                let top = base_y - high.clamp(0.0, 1.0) * chart_h;
-                let bot = base_y - low.clamp(0.0, 1.0) * chart_h;
-                renderer.fill_rect(Rect::new(cx - 8.0, top, 16.0, (bot - top).max(2.0)), theme::with_alpha(color, 0.25));
+                let (lo, hi) = (low.min(high).clamp(0.0, 1.0), low.max(high).clamp(0.0, 1.0));
+                let top = base_y - hi * chart_h;
+                let bot = base_y - lo * chart_h;
+                renderer.fill_rect(
+                    Rect::new(cx - 8.0, top, 16.0, (bot - top).max(2.0)),
+                    theme::with_alpha(color, 0.25),
+                );
                 renderer.draw_line(cx - 8.0, top, cx + 8.0, top, color, 1.0);
             }
             let pin_y = base_y - chart_h * 0.72;
@@ -493,7 +672,9 @@ impl View for AnomalyCalloutLayer {
             let label_x = (cx - caption_w * 0.5)
                 .max(rect.x + 6.0)
                 .min(rect.x + rect.width - caption_w - 6.0);
-            let label_y = rect.y + if callout.index % 2 == 0 { 14.0 } else { 28.0 };
+            // Stagger by callout order (not x index) so adjacent anomalies
+            // never stack their captions on the same line.
+            let label_y = rect.y + 12.0 + (n % 3) as f32 * 14.0;
             renderer.draw_text_raw(&caption, label_x, label_y, 10.0, color);
         }
         renderer.pop_clip_rect();
@@ -514,14 +695,26 @@ pub struct QueryProvenance {
 }
 
 /// Collapsible query provenance drawer with row count and filter predicates.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct QueryProvenanceDrawer {
     /// Query provenance payload.
     pub provenance: QueryProvenance,
     /// Expand the SQL/code view.
     pub expanded: bool,
+    /// Called when the header `[+]`/`[-]` affordance is pressed; host flips `expanded`.
+    pub on_toggle: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Theme-derived palette.
     pub palette: AgenticPalette,
+}
+
+impl std::fmt::Debug for QueryProvenanceDrawer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("QueryProvenanceDrawer")
+            .field("provenance", &self.provenance)
+            .field("expanded", &self.expanded)
+            .field("on_toggle", &self.on_toggle.is_some())
+            .finish()
+    }
 }
 
 impl QueryProvenanceDrawer {
@@ -530,8 +723,15 @@ impl QueryProvenanceDrawer {
         Self {
             provenance,
             expanded,
+            on_toggle: None,
             palette: AgenticPalette::default(),
         }
+    }
+
+    /// Attach a toggle callback to the header `[+]`/`[-]` affordance.
+    pub fn on_toggle(mut self, cb: Arc<dyn Fn() + Send + Sync>) -> Self {
+        self.on_toggle = Some(cb);
+        self
     }
 
     /// Override the palette.
@@ -551,7 +751,8 @@ impl View for QueryProvenanceDrawer {
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
             AriaProperties::new(AriaRole::Region, "Query provenance drawer")
-                .value(format!("{} rows", self.provenance.row_count)),
+                .value(format!("{} rows", self.provenance.row_count))
+                .expanded(self.expanded),
         )
     }
 
@@ -560,12 +761,30 @@ impl View for QueryProvenanceDrawer {
         renderer.push_clip_rect(rect);
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
-        let header = format!(
-            "{} {}",
-            if self.expanded { "[-]" } else { "[+]" },
-            self.provenance.query_id
-        );
+        let header = if self.on_toggle.is_some() {
+            format!(
+                "{} {}",
+                if self.expanded { "[-]" } else { "[+]" },
+                self.provenance.query_id
+            )
+        } else {
+            self.provenance.query_id.clone()
+        };
         renderer.draw_text_raw(&truncate(&header, 36), rect.x + 8.0, rect.y + 16.0, 11.0, p.text);
+        if let Some(cb) = &self.on_toggle {
+            let header_rect = Rect::new(rect.x, rect.y, rect.width, p.row_height);
+            let cb = cb.clone();
+            renderer.register_handler(
+                "pointerdown",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerDown { x, y, .. } = event
+                        && header_rect.contains(x, y)
+                    {
+                        cb();
+                    }
+                }),
+            );
+        }
         let rows = format!("ROWS {:>5}", self.provenance.row_count);
         renderer.draw_text_raw(
             &rows,
@@ -645,9 +864,7 @@ impl SnapshotFreshness {
 pub struct FreshnessBadge {
     /// Snapshot metadata.
     pub freshness: SnapshotFreshness,
-    /// Show the re-run action button (only drawn when a callback is attached).
-    pub show_rerun: bool,
-    /// Called when the re-run trigger is pressed.
+    /// Called when the re-run trigger is pressed; the button renders only when attached.
     pub on_rerun: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Theme-derived palette.
     pub palette: AgenticPalette,
@@ -657,18 +874,16 @@ impl std::fmt::Debug for FreshnessBadge {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FreshnessBadge")
             .field("freshness", &self.freshness)
-            .field("show_rerun", &self.show_rerun)
             .field("on_rerun", &self.on_rerun.is_some())
             .finish()
     }
 }
 
 impl FreshnessBadge {
-    /// Create a freshness badge.
-    pub fn new(freshness: SnapshotFreshness, show_rerun: bool) -> Self {
+    /// Create a freshness badge; attach `on_rerun` to display the action button.
+    pub fn new(freshness: SnapshotFreshness) -> Self {
         Self {
             freshness,
-            show_rerun,
             on_rerun: None,
             palette: AgenticPalette::default(),
         }
@@ -717,7 +932,7 @@ impl View for FreshnessBadge {
             "{} | lag {}s / {}s",
             self.freshness.captured_at, self.freshness.lag_secs, self.freshness.max_lag_secs
         );
-        let btn_w = if self.show_rerun && self.on_rerun.is_some() { 64.0 } else { 0.0 };
+        let btn_w = if self.on_rerun.is_some() { 64.0 } else { 0.0 };
         let meta_max = (((rect.width - 140.0 - btn_w) / 6.0).max(1.0)) as usize;
         renderer.draw_text_raw(
             &truncate(&meta, meta_max),
@@ -726,23 +941,14 @@ impl View for FreshnessBadge {
             10.0,
             p.text,
         );
-        if self.show_rerun
-            && let Some(cb) = &self.on_rerun
-        {
-            let btn = Rect::new(rect.x + rect.width - 72.0, rect.y + 7.0, 64.0, 20.0);
-            renderer.fill_rounded_rect(btn, 4.0, theme::with_alpha(p.accent, 0.18));
-            renderer.stroke_rounded_rect(btn, 4.0, p.border, 1.0);
-            renderer.draw_text_raw("RE-RUN", btn.x + 8.0, btn.y + 14.0, 10.0, p.accent);
-            let cb = cb.clone();
-            renderer.register_handler(
-                "pointerdown",
-                Arc::new(move |event: Event| {
-                    if let Event::PointerDown { x, y, .. } = event
-                        && btn.contains(x, y)
-                    {
-                        cb();
-                    }
-                }),
+        if let Some(cb) = &self.on_rerun {
+            draw_button(
+                renderer,
+                Rect::new(rect.x + rect.width - 72.0, rect.y + 7.0, 64.0, 20.0),
+                "RE-RUN",
+                p.accent,
+                p,
+                Some(cb),
             );
         }
         renderer.pop_clip_rect();
@@ -867,28 +1073,15 @@ impl View for CrossFilterBar {
             }
             let active = self.selection.values.iter().any(|v| v == option);
             let label = format!("{} {}", if active { "[x]" } else { "[ ]" }, truncate(option, 8));
-            let btn = draw_pill(
-                renderer,
-                x,
-                y,
-                &label,
-                if active { p.accent } else { p.text_muted },
-                p,
-            );
-            if let Some(cb) = &self.on_change {
+            let btn_w = (label.chars().count() as f32 * 6.6 + 16.0).max(44.0);
+            let btn = Rect::new(x, y, btn_w, 20.0);
+            let color = if active { p.accent } else { p.text_muted };
+            let press = self.on_change.as_ref().map(|cb| {
                 let next = self.selection.clone().toggle(option.clone());
                 let cb = cb.clone();
-                renderer.register_handler(
-                    "pointerdown",
-                    Arc::new(move |event: Event| {
-                        if let Event::PointerDown { x: px, y: py, .. } = event
-                            && btn.contains(px, py)
-                        {
-                            cb(next.clone());
-                        }
-                    }),
-                );
-            }
+                Arc::new(move || cb(next.clone())) as Arc<dyn Fn() + Send + Sync>
+            });
+            draw_button(renderer, btn, &label, color, p, press.as_ref());
             x += btn.width + 6.0;
         }
         renderer.pop_clip_rect();

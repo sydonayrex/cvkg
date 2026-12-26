@@ -5,7 +5,7 @@
 //! agent-derived values with hoverable citations, and export pre-flight reads
 //! canonical state instead of ad-hoc rendered markup.
 
-use super::{AgenticPalette, draw_pill, truncate};
+use super::{AgenticPalette, draw_button, draw_pill, truncate};
 use crate::theme;
 use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
 use std::sync::Arc;
@@ -173,21 +173,17 @@ impl View for SectionedBriefBlock {
                     ("TIGHTEN", BriefSectionAction::Tighten),
                     ("TONE", BriefSectionAction::Tone("neutral".into())),
                 ] {
-                    let btn = Rect::new(bx, y + 41.0, 62.0, 17.0);
-                    renderer.fill_rounded_rect(btn, 3.0, theme::with_alpha(p.accent, 0.16));
-                    renderer.stroke_rounded_rect(btn, 3.0, p.border, 1.0);
-                    renderer.draw_text_raw(label, btn.x + 5.0, btn.y + 12.0, 9.0, p.accent);
                     let cb = cb.clone();
                     let action = action.clone();
-                    renderer.register_handler(
-                        "pointerdown",
-                        Arc::new(move |event: Event| {
-                            if let Event::PointerDown { x, y: py, .. } = event
-                                && btn.contains(x, py)
-                            {
-                                cb(idx, action.clone());
-                            }
-                        }),
+                    let press: Arc<dyn Fn() + Send + Sync> =
+                        Arc::new(move || cb(idx, action.clone()));
+                    draw_button(
+                        renderer,
+                        Rect::new(bx, y + 41.0, 62.0, 17.0),
+                        label,
+                        p.accent,
+                        p,
+                        Some(&press),
                     );
                     bx += 68.0;
                 }
@@ -222,27 +218,32 @@ pub struct SlideDeckFrameStrip {
     pub selected: usize,
     /// Name of the deck master layout.
     pub master_layout: String,
-    /// Enforce the master aspect ratio on all frames.
-    pub aspect_lock: bool,
+    /// Canonical master width/height ratio every frame is validated against.
+    pub master_aspect_ratio: f32,
     /// Theme-derived palette.
     pub palette: AgenticPalette,
 }
 
 impl SlideDeckFrameStrip {
-    /// Create a frame strip with master-layout metadata.
+    /// Create a frame strip with master-layout metadata and a 16:9 default master ratio.
     pub fn new(
         frames: Vec<SlideFrame>,
         selected: usize,
         master_layout: impl Into<String>,
-        aspect_lock: bool,
     ) -> Self {
         Self {
             frames,
             selected,
             master_layout: master_layout.into(),
-            aspect_lock,
+            master_aspect_ratio: 16.0 / 9.0,
             palette: AgenticPalette::default(),
         }
+    }
+
+    /// Override the canonical master aspect ratio used to validate every frame.
+    pub fn master_aspect_ratio(mut self, ratio: f32) -> Self {
+        self.master_aspect_ratio = ratio;
+        self
     }
 
     /// Override the palette.
@@ -251,9 +252,8 @@ impl SlideDeckFrameStrip {
         self
     }
 
-    /// Indices of frames that violate the aspect lock or overflow the safe area.
+    /// Indices of frames that violate the master aspect ratio or overflow the safe area.
     pub fn warnings(&self) -> Vec<String> {
-        let master = self.frames.first().map(|f| f.aspect_ratio).unwrap_or(16.0 / 9.0);
         self.frames
             .iter()
             .enumerate()
@@ -262,7 +262,7 @@ impl SlideDeckFrameStrip {
                 if f.overflow {
                     notes.push("overflow".to_string());
                 }
-                if self.aspect_lock && (f.aspect_ratio - master).abs() > 0.01 {
+                if (f.aspect_ratio - self.master_aspect_ratio).abs() > 0.01 {
                     notes.push("aspect mismatch".to_string());
                 }
                 if notes.is_empty() {
@@ -296,9 +296,9 @@ impl View for SlideDeckFrameStrip {
         renderer.stroke_rounded_rect(rect, 6.0, p.border, 1.0);
         let master_note = format!("MASTER: {}", truncate(&self.master_layout, 22));
         renderer.draw_text_raw(&master_note, rect.x + 10.0, rect.y + 15.0, 10.0, p.text);
-        let aspect = if self.aspect_lock { "+ LOCKED" } else { "- FREE" };
+        let aspect = format!("MASTER {:.2}", self.master_aspect_ratio);
         renderer.draw_text_raw(
-            aspect,
+            &aspect,
             rect.x + rect.width - aspect.chars().count() as f32 * 6.2 - 10.0,
             rect.y + 15.0,
             10.0,
@@ -443,7 +443,7 @@ impl View for BoundGridFormulaCell {
         renderer.draw_text_raw("VALUE", rect.x + 210.0, rect.y + 15.0, 10.0, p.text_muted);
         renderer.draw_text_raw("SOURCE", rect.x + 292.0, rect.y + 15.0, 10.0, p.text_muted);
 
-        let row_h = 24.0;
+        let row_h = p.row_height;
         for (i, cell) in self.cells.iter().enumerate() {
             let row_y = rect.y + header_h + i as f32 * row_h;
             if row_y + row_h > rect.y + rect.height {
@@ -648,7 +648,7 @@ impl View for TocClaimMap {
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
         renderer.draw_text_raw("OUTLINE -> EVIDENCE", rect.x + 8.0, rect.y + 15.0, 10.0, p.text_muted);
-        let row_h = 24.0;
+        let row_h = p.row_height;
         for (i, node) in self.nodes.iter().enumerate() {
             let y = rect.y + 22.0 + i as f32 * row_h;
             if y + row_h > rect.y + rect.height {
@@ -814,20 +814,13 @@ impl View for RedlineDiffPill {
         let mut bx = rect.x + rect.width - 124.0;
         for (label, cb) in [("ACCEPT", &self.on_accept), ("REJECT", &self.on_reject)] {
             if let Some(cb) = cb {
-                let btn = Rect::new(bx, rect.y + 8.0, 56.0, 20.0);
-                renderer.fill_rounded_rect(btn, 3.0, theme::with_alpha(color, 0.20));
-                renderer.stroke_rounded_rect(btn, 3.0, p.border, 1.0);
-                renderer.draw_text_raw(label, btn.x + 5.0, btn.y + 14.0, 9.0, color);
-                let cb = cb.clone();
-                renderer.register_handler(
-                    "pointerdown",
-                    Arc::new(move |event: Event| {
-                        if let Event::PointerDown { x, y: py, .. } = event
-                            && btn.contains(x, py)
-                        {
-                            cb();
-                        }
-                    }),
+                draw_button(
+                    renderer,
+                    Rect::new(bx, rect.y + 8.0, 56.0, 20.0),
+                    label,
+                    color,
+                    p,
+                    Some(cb),
                 );
                 bx += 60.0;
             }
@@ -886,7 +879,7 @@ impl ExportPreflightIssue {
 }
 
 /// Pre-flight inspector for format targets and rendition issues.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ExportRenditionInspector {
     /// Enabled downloadable format targets.
     pub targets: Vec<ExportFormat>,
@@ -894,8 +887,22 @@ pub struct ExportRenditionInspector {
     pub issues: Vec<ExportPreflightIssue>,
     /// True when the rendition is cleared for export.
     pub ready: bool,
+    /// Called with the chosen format when a target pill is pressed.
+    /// Targets are display-only when no callback is attached.
+    pub on_export: Option<Arc<dyn Fn(ExportFormat) + Send + Sync>>,
     /// Theme-derived palette.
     pub palette: AgenticPalette,
+}
+
+impl std::fmt::Debug for ExportRenditionInspector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExportRenditionInspector")
+            .field("targets", &self.targets)
+            .field("issues", &self.issues)
+            .field("ready", &self.ready)
+            .field("on_export", &self.on_export.is_some())
+            .finish()
+    }
 }
 
 impl ExportRenditionInspector {
@@ -909,14 +916,37 @@ impl ExportRenditionInspector {
             targets,
             issues,
             ready,
+            on_export: None,
             palette: AgenticPalette::default(),
         }
+    }
+
+    /// Attach a download/export callback to the format target pills.
+    pub fn on_export(mut self, cb: Arc<dyn Fn(ExportFormat) + Send + Sync>) -> Self {
+        self.on_export = Some(cb);
+        self
     }
 
     /// Override the palette.
     pub fn palette(mut self, palette: AgenticPalette) -> Self {
         self.palette = palette;
         self
+    }
+
+    /// One canonical status tuple `(label, color, detail)` derived from
+    /// `ready` and `issues` so a blocked rendition never reports zero issues.
+    fn status(&self, p: &AgenticPalette) -> (String, [f32; 4], &'static str) {
+        if !self.ready {
+            ("! BLOCKED".to_string(), p.error, "! EXPORT BLOCKED")
+        } else if self.issues.is_empty() {
+            ("+ READY".to_string(), p.success, "+ NO RENDITION ISSUES")
+        } else {
+            (
+                format!("! {} ISSUES", self.issues.len()),
+                p.warning,
+                "! REVIEW RENDITION ISSUES",
+            )
+        }
     }
 }
 
@@ -930,7 +960,11 @@ impl View for ExportRenditionInspector {
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
             AriaProperties::new(AriaRole::Region, "Export rendition inspector")
-                .value(format!("{} issues, ready {}", self.issues.len(), self.ready)),
+                .value(if self.ready {
+                    format!("{} issues, ready", self.issues.len())
+                } else {
+                    format!("{} issues, blocked", self.issues.len())
+                }),
         )
     }
 
@@ -941,24 +975,36 @@ impl View for ExportRenditionInspector {
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
         renderer.draw_text_raw("PRE-FLIGHT", rect.x + 8.0, rect.y + 15.0, 10.0, p.text_muted);
 
-        let status = if self.ready && self.issues.is_empty() {
-            draw_pill(renderer, rect.x + 100.0, rect.y + 3.0, "+ READY", p.success, p)
-        } else {
-            draw_pill(
-                renderer,
-                rect.x + 100.0,
-                rect.y + 3.0,
-                &format!("! {} ISSUES", self.issues.len()),
-                p.warning,
-                p,
-            )
-        };
+        let (status_label, status_color, detail) = self.status(p);
+        let status = draw_pill(
+            renderer,
+            rect.x + 100.0,
+            rect.y + 3.0,
+            &status_label,
+            status_color,
+            p,
+        );
         let mut x = status.x + status.width + 10.0;
         for target in &self.targets {
             if x + 54.0 > rect.x + rect.width {
                 break;
             }
-            x += draw_pill(renderer, x, rect.y + 3.0, target.extension(), p.info, p).width + 6.0;
+            let pill = draw_pill(renderer, x, rect.y + 3.0, target.extension(), p.info, p);
+            if let Some(cb) = &self.on_export {
+                let cb = cb.clone();
+                let fmt = *target;
+                renderer.register_handler(
+                    "pointerdown",
+                    Arc::new(move |event: Event| {
+                        if let Event::PointerDown { x: px, y: py, .. } = event
+                            && pill.contains(px, py)
+                        {
+                            cb(fmt);
+                        }
+                    }),
+                );
+            }
+            x += pill.width + 6.0;
         }
         renderer.draw_line(rect.x, rect.y + 30.0, rect.x + rect.width, rect.y + 30.0, p.border, 1.0);
         for (i, issue) in self.issues.iter().enumerate() {
@@ -974,8 +1020,8 @@ impl View for ExportRenditionInspector {
                 p.warning,
             );
         }
-        if self.issues.is_empty() {
-            renderer.draw_text_raw("+ NO RENDITION ISSUES", rect.x + 10.0, rect.y + 48.0, 10.0, p.success);
+        if self.issues.is_empty() || !self.ready {
+            renderer.draw_text_raw(detail, rect.x + 10.0, rect.y + 48.0, 10.0, status_color);
         }
         renderer.pop_clip_rect();
     }

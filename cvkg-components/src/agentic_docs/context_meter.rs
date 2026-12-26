@@ -4,7 +4,7 @@
 //! has a label and glyph, the numeric readout uses fixed-width tabular digits,
 //! and an optional tooltip breaks down input, output, and cached tokens.
 
-use super::truncate;
+use super::{AgenticPalette, truncate};
 use crate::agent_run::ContextUsage;
 use crate::theme;
 use cvkg_core::{AriaProperties, AriaRole, Never, Rect, Renderer, View};
@@ -72,16 +72,10 @@ impl ContextMeterState {
 /// Each severity role can be overridden individually with `.with_*` builders.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextMeterPalette {
-    /// Card surface.
-    pub surface: [f32; 4],
+    /// Shared agentic palette supplying surface, text, and border roles.
+    pub base: AgenticPalette,
     /// Empty gauge track.
     pub track: [f32; 4],
-    /// Primary text.
-    pub text: [f32; 4],
-    /// Secondary text and tooltip caption.
-    pub text_muted: [f32; 4],
-    /// Card outline.
-    pub border: [f32; 4],
     /// Tooltip surface.
     pub tooltip_bg: [f32; 4],
     /// Color for [`ContextMeterState::Low`].
@@ -99,11 +93,8 @@ pub struct ContextMeterPalette {
 impl Default for ContextMeterPalette {
     fn default() -> Self {
         Self {
-            surface: theme::surface_elevated(),
+            base: AgenticPalette::default(),
             track: theme::progress_track(),
-            text: theme::text(),
-            text_muted: theme::text_muted(),
-            border: theme::border_strong(),
             tooltip_bg: theme::tooltip_bg(),
             low: theme::success(),
             moderate: theme::info(),
@@ -115,9 +106,15 @@ impl Default for ContextMeterPalette {
 }
 
 impl ContextMeterPalette {
+    /// Replace the shared agentic palette.
+    pub fn with_base(mut self, base: AgenticPalette) -> Self {
+        self.base = base;
+        self
+    }
+
     /// Override the surface color.
     pub fn with_surface(mut self, c: [f32; 4]) -> Self {
-        self.surface = c;
+        self.base = self.base.with_surface(c);
         self
     }
 
@@ -129,19 +126,19 @@ impl ContextMeterPalette {
 
     /// Override the primary text color.
     pub fn with_text(mut self, c: [f32; 4]) -> Self {
-        self.text = c;
+        self.base = self.base.with_text(c);
         self
     }
 
     /// Override the muted text color.
     pub fn with_text_muted(mut self, c: [f32; 4]) -> Self {
-        self.text_muted = c;
+        self.base = self.base.with_text_muted(c);
         self
     }
 
     /// Override the border color.
     pub fn with_border(mut self, c: [f32; 4]) -> Self {
-        self.border = c;
+        self.base = self.base.with_border(c);
         self
     }
 
@@ -184,14 +181,12 @@ impl ContextMeterPalette {
 
 /// Context window gauge [`View`] bound to a [`ContextUsage`] snapshot.
 ///
-/// When `show_tooltip` is true the token breakdown (input / output / cached) is
-/// rendered below the gauge so a full context window explains *why* it is full.
+/// The input/output/cached breakdown is rendered below the gauge whenever there
+/// is vertical room, so a full context window explains *why* it is full.
 #[derive(Clone, Debug)]
 pub struct ContextTokenMeter {
     /// Token accounting snapshot.
     pub usage: ContextUsage,
-    /// Show the input/output/cached breakdown tooltip.
-    pub show_tooltip: bool,
     /// Theme-derived, injectable palette.
     pub palette: ContextMeterPalette,
     /// Optional caption shown beside the percentage.
@@ -199,11 +194,10 @@ pub struct ContextTokenMeter {
 }
 
 impl ContextTokenMeter {
-    /// Create a meter with default themed palette and tooltip enabled.
-    pub fn new(usage: ContextUsage, show_tooltip: bool) -> Self {
+    /// Create a meter with default themed palette.
+    pub fn new(usage: ContextUsage) -> Self {
         Self {
             usage,
-            show_tooltip,
             palette: ContextMeterPalette::default(),
             label: "CONTEXT".into(),
         }
@@ -251,8 +245,8 @@ impl View for ContextTokenMeter {
         let state = self.state();
         let color = state.color(p);
         renderer.push_clip_rect(rect);
-        renderer.fill_rounded_rect(rect, 6.0, p.surface);
-        renderer.stroke_rounded_rect(rect, 6.0, p.border, 1.0);
+        renderer.fill_rounded_rect(rect, 6.0, p.base.surface);
+        renderer.stroke_rounded_rect(rect, 6.0, p.base.border, 1.0);
 
         let line_y = rect.y + 18.0;
         renderer.draw_text_raw(
@@ -260,7 +254,7 @@ impl View for ContextTokenMeter {
             rect.x + 10.0,
             line_y,
             10.0,
-            p.text_muted,
+            p.base.text_muted,
         );
         let status = format!("{} {} {:>3}%", state.glyph(), state.label(), self.usage.percent_used());
         renderer.draw_text_raw(
@@ -286,7 +280,12 @@ impl View for ContextTokenMeter {
         }
 
         let detail_y = bar_y + p.bar_height + 16.0;
-        if self.show_tooltip && detail_y + 4.0 <= rect.y + rect.height {
+        let tt_rect = Rect::new(bar_x, detail_y - 11.0, bar_w, 22.0);
+        // Require the entire tooltip box plus clip margin to fit inside the card;
+        // otherwise skip it rather than drawing a clipped half-tooltip.
+        if tt_rect.y >= rect.y
+            && tt_rect.y + tt_rect.height <= rect.y + rect.height
+        {
             let cached = self
                 .usage
                 .cache_read_tokens
@@ -295,9 +294,15 @@ impl View for ContextTokenMeter {
                 "IN {:>6}  OUT {:>6}  CACHE {:>6}  WIN {:>6}",
                 self.usage.input_tokens, self.usage.output_tokens, cached, self.usage.window_tokens
             );
-            let tt_rect = Rect::new(bar_x, detail_y - 11.0, bar_w, 22.0);
+            let max_chars = (((tt_rect.width - 12.0) / 6.6).max(1.0)) as usize;
             renderer.fill_rounded_rect(tt_rect, 3.0, p.tooltip_bg);
-            renderer.draw_text_raw(&truncate(&tooltip, 74), bar_x + 6.0, detail_y + 3.0, 10.0, p.text);
+            renderer.draw_text_raw(
+                &truncate(&tooltip, max_chars),
+                tt_rect.x + 6.0,
+                detail_y + 3.0,
+                10.0,
+                p.base.text,
+            );
         }
         renderer.pop_clip_rect();
     }

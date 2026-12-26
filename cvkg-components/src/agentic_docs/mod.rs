@@ -19,7 +19,7 @@ pub use chart_spec::{
 pub use context_meter::{ContextMeterPalette, ContextMeterState, ContextTokenMeter};
 pub use glue::{
     AssumptionChipState, AssumptionParameterChip, CheckpointBranchBar, CheckpointState,
-    EvidenceKind, EvidenceLineageDrawer, EvidenceLink, HumanSignoffLockToggle, LockState,
+    EvidenceCounts, EvidenceKind, EvidenceLineageDrawer, EvidenceLink, HumanSignoffLockToggle, LockState,
     PublishSyncActionCard, PublishSyncState, SchemaGuardState, SchemaTypeGuardCard,
 };
 pub use office::{
@@ -156,6 +156,20 @@ impl AgenticPalette {
         self.row_height = h;
         self
     }
+
+    /// Distinct, theme-derived color for a plotted series by zero-based index.
+    ///
+    /// Cycles through the palette's semantic roles so multi-series charts never
+    /// reuse the same color for adjacent series and always honor host overrides.
+    pub fn series_color(&self, index: usize) -> [f32; 4] {
+        match index % 5 {
+            0 => self.accent,
+            1 => self.success,
+            2 => self.info,
+            3 => self.warning,
+            _ => self.error,
+        }
+    }
 }
 
 /// Truncate `text` to `max_chars`, appending `"…"` when clipped.
@@ -185,11 +199,53 @@ pub(crate) fn draw_pill(
     color: [f32; 4],
     palette: &AgenticPalette,
 ) -> cvkg_core::Rect {
-    let w = (label.chars().count() as f32 * 6.4 + 16.0).max(44.0);
+    // Measure when the renderer supports text shaping; fall back to a generous
+    // 10px glyph estimate so labels never spill past the pill border.
+    let measured = renderer.measure_text(label, 10.0).0;
+    let estimated = label.chars().count() as f32 * 6.6;
+    let w = (measured.max(estimated) + 16.0).max(44.0);
     let h = 20.0;
     let rect = cvkg_core::Rect::new(x, y, w, h);
     renderer.fill_rounded_rect(rect, 4.0, theme::with_alpha(color, 0.18));
     renderer.stroke_rounded_rect(rect, 4.0, palette.border, 1.0);
     renderer.draw_text_raw(label, x + 7.0, y + 14.0, 10.0, color);
     rect
+}
+
+/// Draw a themed compact action button and register its pointerdown handler.
+///
+/// Shared across agentic chart, office, and glue views so button geometry,
+/// palette usage, and hit-testing cannot drift between components. When
+/// `on_press` is `None` the button is still drawn as a display-only affordance
+/// but registers no inert handler.
+pub(crate) fn draw_button(
+    renderer: &mut dyn cvkg_core::Renderer,
+    rect: cvkg_core::Rect,
+    label: &str,
+    color: [f32; 4],
+    palette: &AgenticPalette,
+    on_press: Option<&std::sync::Arc<dyn Fn() + Send + Sync>>,
+) {
+    renderer.fill_rounded_rect(rect, 3.0, theme::with_alpha(color, 0.18));
+    renderer.stroke_rounded_rect(rect, 3.0, palette.border, 1.0);
+    renderer.draw_text_raw(
+        label,
+        rect.x + 6.0,
+        rect.y + rect.height * 0.7,
+        9.0,
+        color,
+    );
+    if let Some(cb) = on_press {
+        let cb = cb.clone();
+        renderer.register_handler(
+            "pointerdown",
+            std::sync::Arc::new(move |event: cvkg_core::Event| {
+                if let cvkg_core::Event::PointerDown { x, y, .. } = event
+                    && rect.contains(x, y)
+                {
+                    cb();
+                }
+            }),
+        );
+    }
 }

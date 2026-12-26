@@ -501,19 +501,9 @@ pub use sync_weave::{PeerCursor, SyncEditor, SyncWeave, WeaveOp};
 pub use text_editor::TextEditor;
 
 // ── Wave 10: agentic docs, data-viz, office production & glue surface ──
-pub use agentic_docs::{
-    AnomalyCallout, AnomalyCalloutKind, AnomalyCalloutLayer, ChartEncoding, ChartSeries, ChartSpec,
-    ChartSpecCard, ContextMeterPalette, ContextMeterState, ContextTokenMeter, CrossFilterBar,
-    CrossFilterSelection, DataToChartRationale, FreshnessBadge, FreshnessState, QueryProvenance,
-    QueryProvenanceDrawer, RationalePill, SnapshotFreshness, BrandGuardrailFlag,
-    BrandTokenGuardrailBar, BoundGridFormulaCell, BriefSection, BriefSectionAction,
-    BriefSectionKind, ExportFormat, ExportPreflightIssue, ExportRenditionInspector, FormulaCell,
-    FormulaCellKind, RedlineDiffPill, RedlineKind, SectionedBriefBlock, SlideDeckFrameStrip,
-    SlideFrame, TocClaimMap, TocClaimNode, AssumptionChipState, AssumptionParameterChip,
-    CheckpointBranchBar, CheckpointState, EvidenceKind, EvidenceLineageDrawer, EvidenceLink,
-    HumanSignoffLockToggle, LockState, PublishSyncActionCard, PublishSyncState, SchemaGuardState,
-    SchemaTypeGuardCard,
-};
+// Single canonical export list lives in `agentic_docs/mod.rs`; glob re-export
+// keeps the root surface from drifting when a component is added or renamed.
+pub use agentic_docs::*;
 
 // ── IDE component public surface ──
 pub use docking::{

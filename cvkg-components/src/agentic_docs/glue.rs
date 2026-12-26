@@ -5,7 +5,7 @@
 //! state; query, export, and sync transports remain application-layer seams
 //! behind callbacks.
 
-use super::{AgenticPalette, draw_pill, truncate};
+use super::{AgenticPalette, draw_button, draw_pill, truncate};
 use crate::theme;
 use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
 use std::sync::Arc;
@@ -74,8 +74,28 @@ pub struct EvidenceLink {
     pub kind: EvidenceKind,
 }
 
+/// Named counts of evidence links by verification state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EvidenceCounts {
+    /// Number of verified links.
+    pub verified: usize,
+    /// Number of inferred links.
+    pub inferred: usize,
+    /// Number of stale links.
+    pub stale: usize,
+    /// Number of unlinked links.
+    pub unlinked: usize,
+}
+
+impl EvidenceCounts {
+    /// Total number of counted links.
+    pub fn total(self) -> usize {
+        self.verified + self.inferred + self.stale + self.unlinked
+    }
+}
+
 /// Drawer mapping each chart, KPI, or paragraph to files, queries, and entities.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct EvidenceLineageDrawer {
     /// Ordered evidence links.
     pub links: Vec<EvidenceLink>,
@@ -83,8 +103,21 @@ pub struct EvidenceLineageDrawer {
     pub selected: usize,
     /// Show source/query/entity detail for the selected link.
     pub expanded: bool,
+    /// Called when the header is pressed; host flips `expanded`.
+    pub on_toggle: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Theme-derived palette.
     pub palette: AgenticPalette,
+}
+
+impl std::fmt::Debug for EvidenceLineageDrawer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EvidenceLineageDrawer")
+            .field("links", &self.links)
+            .field("selected", &self.selected)
+            .field("expanded", &self.expanded)
+            .field("on_toggle", &self.on_toggle.is_some())
+            .finish()
+    }
 }
 
 impl EvidenceLineageDrawer {
@@ -94,8 +127,15 @@ impl EvidenceLineageDrawer {
             links,
             selected,
             expanded,
+            on_toggle: None,
             palette: AgenticPalette::default(),
         }
+    }
+
+    /// Attach a header toggle callback for the expanded detail view.
+    pub fn on_toggle(mut self, cb: Arc<dyn Fn() + Send + Sync>) -> Self {
+        self.on_toggle = Some(cb);
+        self
     }
 
     /// Override the palette.
@@ -105,15 +145,15 @@ impl EvidenceLineageDrawer {
     }
 
     /// Count links by verification state for a compact summary.
-    pub fn counts(&self) -> [usize; 4] {
-        let mut counts = [0usize; 4];
+    pub fn counts(&self) -> EvidenceCounts {
+        let mut counts = EvidenceCounts::default();
         for link in &self.links {
-            counts[match link.kind {
-                EvidenceKind::Verified => 0,
-                EvidenceKind::Inferred => 1,
-                EvidenceKind::Stale => 2,
-                EvidenceKind::Unlinked => 3,
-            }] += 1;
+            match link.kind {
+                EvidenceKind::Verified => counts.verified += 1,
+                EvidenceKind::Inferred => counts.inferred += 1,
+                EvidenceKind::Stale => counts.stale += 1,
+                EvidenceKind::Unlinked => counts.unlinked += 1,
+            }
         }
         counts
     }
@@ -127,12 +167,12 @@ impl View for EvidenceLineageDrawer {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        let [v, i, s, u] = self.counts();
+        let c = self.counts();
         Some(
             AriaProperties::new(AriaRole::Region, "Evidence lineage drawer").value(format!(
                 "{} verified, {} inferred, {} stale, {} unlinked",
-                v, i, s, u
-            )),
+                c.verified, c.inferred, c.stale, c.unlinked
+            )).expanded(self.expanded),
         )
     }
 
@@ -141,17 +181,40 @@ impl View for EvidenceLineageDrawer {
         renderer.push_clip_rect(rect);
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
-        let [v, i, s, u] = self.counts();
+        let c = self.counts();
+        // Show the collapsible glyph only when a toggle handler is wired.
+        let prefix = if self.on_toggle.is_some() {
+            if self.expanded { "[-] " } else { "[+] " }
+        } else {
+            ""
+        };
         renderer.draw_text_raw(
-            &format!("EVIDENCE  +{} ~{} !{} ?{}", v, i, s, u),
+            &format!(
+                "{}EVIDENCE  +{} ~{} !{} ?{}",
+                prefix, c.verified, c.inferred, c.stale, c.unlinked
+            ),
             rect.x + 8.0,
             rect.y + 15.0,
             10.0,
             p.text,
         );
         renderer.draw_line(rect.x, rect.y + 22.0, rect.x + rect.width, rect.y + 22.0, p.border, 1.0);
+        if let Some(cb) = &self.on_toggle {
+            let header_rect = Rect::new(rect.x, rect.y, rect.width, 22.0);
+            let cb = cb.clone();
+            renderer.register_handler(
+                "pointerdown",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerDown { x, y, .. } = event
+                        && header_rect.contains(x, y)
+                    {
+                        cb();
+                    }
+                }),
+            );
+        }
 
-        let row_h = 24.0;
+        let row_h = p.row_height;
         let mut y = rect.y + 24.0;
         for (idx, link) in self.links.iter().enumerate() {
             if y + row_h > rect.y + rect.height {
@@ -337,20 +400,13 @@ impl View for AssumptionParameterChip {
             p.text,
         );
         if let Some(cb) = &self.on_edit {
-            let btn = Rect::new(rect.x + rect.width - 56.0, rect.y + 7.0, 48.0, 20.0);
-            renderer.fill_rounded_rect(btn, 3.0, theme::with_alpha(p.accent, 0.18));
-            renderer.stroke_rounded_rect(btn, 3.0, p.border, 1.0);
-            renderer.draw_text_raw("EDIT", btn.x + 8.0, btn.y + 14.0, 10.0, p.accent);
-            let cb = cb.clone();
-            renderer.register_handler(
-                "pointerdown",
-                Arc::new(move |event: Event| {
-                    if let Event::PointerDown { x, y, .. } = event
-                        && btn.contains(x, y)
-                    {
-                        cb();
-                    }
-                }),
+            draw_button(
+                renderer,
+                Rect::new(rect.x + rect.width - 56.0, rect.y + 7.0, 48.0, 20.0),
+                "EDIT",
+                p.accent,
+                p,
+                Some(cb),
             );
         }
         renderer.pop_clip_rect();
@@ -509,38 +565,24 @@ impl View for CheckpointBranchBar {
 
         let mut bx = rect.x + rect.width - reserve - 8.0;
         if let Some(cb) = &self.on_restore {
-            let btn = Rect::new(bx, rect.y + 7.0, 58.0, 20.0);
-            renderer.fill_rounded_rect(btn, 3.0, theme::with_alpha(color, 0.18));
-            renderer.stroke_rounded_rect(btn, 3.0, p.border, 1.0);
-            renderer.draw_text_raw("RESTORE", btn.x + 4.0, btn.y + 14.0, 9.0, color);
-            let cb = cb.clone();
-            renderer.register_handler(
-                "pointerdown",
-                Arc::new(move |event: Event| {
-                    if let Event::PointerDown { x, y, .. } = event
-                        && btn.contains(x, y)
-                    {
-                        cb();
-                    }
-                }),
+            draw_button(
+                renderer,
+                Rect::new(bx, rect.y + 7.0, 58.0, 20.0),
+                "RESTORE",
+                color,
+                p,
+                Some(cb),
             );
             bx += 62.0;
         }
         if let Some(cb) = &self.on_checkpoint {
-            let btn = Rect::new(bx, rect.y + 7.0, 62.0, 20.0);
-            renderer.fill_rounded_rect(btn, 3.0, theme::with_alpha(p.accent, 0.18));
-            renderer.stroke_rounded_rect(btn, 3.0, p.border, 1.0);
-            renderer.draw_text_raw("SAVE", btn.x + 14.0, btn.y + 14.0, 9.0, p.accent);
-            let cb = cb.clone();
-            renderer.register_handler(
-                "pointerdown",
-                Arc::new(move |event: Event| {
-                    if let Event::PointerDown { x, y, .. } = event
-                        && btn.contains(x, y)
-                    {
-                        cb();
-                    }
-                }),
+            draw_button(
+                renderer,
+                Rect::new(bx, rect.y + 7.0, 62.0, 20.0),
+                "SAVE",
+                p.accent,
+                p,
+                Some(cb),
             );
         }
         renderer.pop_clip_rect();
@@ -766,7 +808,8 @@ impl View for HumanSignoffLockToggle {
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
             AriaProperties::new(AriaRole::Switch, "Human signoff lock toggle")
-                .value(format!("{} {}", self.target, self.state.label())),
+                .value(format!("{} {}", self.target, self.state.label()))
+                .checked(matches!(self.state, LockState::Locked)),
         )
     }
 
@@ -791,20 +834,13 @@ impl View for HumanSignoffLockToggle {
             p.text,
         );
         if let Some(cb) = &self.on_toggle {
-            let btn = Rect::new(rect.x + rect.width - 64.0, rect.y + 7.0, 56.0, 20.0);
-            renderer.fill_rounded_rect(btn, 3.0, theme::with_alpha(color, 0.20));
-            renderer.stroke_rounded_rect(btn, 3.0, p.border, 1.0);
-            renderer.draw_text_raw("TOGGLE", btn.x + 6.0, btn.y + 14.0, 9.0, color);
-            let cb = cb.clone();
-            renderer.register_handler(
-                "pointerdown",
-                Arc::new(move |event: Event| {
-                    if let Event::PointerDown { x, y, .. } = event
-                        && btn.contains(x, y)
-                    {
-                        cb();
-                    }
-                }),
+            draw_button(
+                renderer,
+                Rect::new(rect.x + rect.width - 64.0, rect.y + 7.0, 56.0, 20.0),
+                "TOGGLE",
+                color,
+                p,
+                Some(cb),
             );
         }
         renderer.pop_clip_rect();
@@ -958,27 +994,19 @@ impl View for PublishSyncActionCard {
             p.text,
         );
 
+        // Canonical gate transitions: dry-run previews the diff, submitting
+        // requests approval, approval publishes, and synced offers a new dry-run.
         let action = match self.state {
-            PublishSyncState::DryRun => ("DRY-RUN", &self.on_dry_run),
-            PublishSyncState::AwaitingApproval => ("APPROVE", &self.on_approve),
-            PublishSyncState::Synced => ("SUBMIT", &self.on_submit),
+            PublishSyncState::DryRun => (
+                "SUBMIT",
+                self.on_submit.as_ref().or(self.on_dry_run.as_ref()),
+            ),
+            PublishSyncState::AwaitingApproval => ("APPROVE", self.on_approve.as_ref()),
+            PublishSyncState::Synced => ("DRY-RUN", self.on_dry_run.as_ref()),
         };
         let btn = Rect::new(rect.x + rect.width - 76.0, rect.y + 7.0, 68.0, 20.0);
         if let Some(cb) = action.1 {
-            renderer.fill_rounded_rect(btn, 3.0, theme::with_alpha(color, 0.22));
-            renderer.stroke_rounded_rect(btn, 3.0, p.border, 1.0);
-            renderer.draw_text_raw(action.0, btn.x + 6.0, btn.y + 14.0, 9.0, color);
-            let cb = cb.clone();
-            renderer.register_handler(
-                "pointerdown",
-                Arc::new(move |event: Event| {
-                    if let Event::PointerDown { x, y, .. } = event
-                        && btn.contains(x, y)
-                    {
-                        cb();
-                    }
-                }),
-            );
+            draw_button(renderer, btn, action.0, color, p, Some(cb));
         }
 
         renderer.draw_line(rect.x, rect.y + 32.0, rect.x + rect.width, rect.y + 32.0, p.border, 1.0);
