@@ -154,21 +154,16 @@ pub fn draw_squiggle(
 ) {
     let color = color_for(scheme, role);
     let thickness = scheme.squiggle_thickness.max(1.0).min(rect.height.max(1.0));
+    // Use half-thickness margins so a 3px band yields two distinct y levels
+    // (a flat line would appear when `thickness == rect.height / 2`).
+    let y_low = rect.y + (thickness * 0.5).min(rect.height * 0.25);
+    let y_high = rect.y + rect.height - (thickness * 0.5).min(rect.height * 0.25);
     let step = 8.0_f32;
     let mut x = rect.x;
     let mut up = true;
     while x < rect.x + rect.width - 1.0 {
         let next = (x + step).min(rect.x + rect.width);
-        let y1 = if up {
-            rect.y + thickness
-        } else {
-            rect.y + rect.height - thickness
-        };
-        let y2 = if up {
-            rect.y + rect.height - thickness
-        } else {
-            rect.y + thickness
-        };
+        let (y1, y2) = if up { (y_low, y_high) } else { (y_high, y_low) };
         renderer.draw_line(x, y1, next, y2, color, thickness);
         x = next;
         up = !up;

@@ -8,8 +8,10 @@
 //! order (branch headers are skipped by ArrowUp/ArrowDown), and the current
 //! selection persists in CVKG system state.
 
+use crate::ide_extras::interaction::{read_bool, register_focus_gate};
+use crate::ide_project_panel::truncate_text;
 use crate::theme;
-use cvkg_core::virtual_list::compute_virtual_list_window;
+use cvkg_core::virtual_list::compute_virtual_list_window_variable;
 use cvkg_core::{
     AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, is_reduced_motion,
     load_system_state, update_system_state,
@@ -55,6 +57,53 @@ pub fn group_by_branch(entries: &[ThreadEntry]) -> Vec<(Option<String>, Vec<usiz
     groups
 }
 
+/// One flattened row in the thread switcher's variable-height list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThreadRow {
+    /// 24px branch header.
+    Header(String),
+    /// `row_height` entry row referencing an index into `ThreadSwitcher::entries`.
+    Entry(usize),
+}
+
+impl ThreadRow {
+    /// Flatten `groups` into headers and entry rows in display order.
+    pub fn from_groups(groups: &[(Option<String>, Vec<usize>)]) -> Vec<Self> {
+        let mut rows = Vec::new();
+        for (branch, indices) in groups {
+            rows.push(ThreadRow::Header(
+                branch.clone().unwrap_or_else(|| "Ungrouped".into()),
+            ));
+            for &i in indices {
+                rows.push(ThreadRow::Entry(i));
+            }
+        }
+        rows
+    }
+}
+
+/// Cumulative row offsets for [`ThreadRow::from_groups`], with a final sentinel.
+///
+/// `prefix[0] == 0` and `prefix.len() == rows.len() + 1` so callers can pass it
+/// directly to `compute_virtual_list_window_variable` with an absolute `viewport_y`.
+pub fn thread_row_prefix_heights(
+    groups: &[(Option<String>, Vec<usize>)],
+    header_h: f32,
+    row_h: f32,
+) -> Vec<f32> {
+    let rows = ThreadRow::from_groups(groups);
+    let mut prefix = Vec::with_capacity(rows.len() + 1);
+    prefix.push(0.0);
+    for row in rows {
+        let h = match row {
+            ThreadRow::Header(_) => header_h,
+            ThreadRow::Entry(_) => row_h,
+        };
+        prefix.push(prefix.last().copied().unwrap_or(0.0) + h);
+    }
+    prefix
+}
+
 /// Virtualized, keyboard-navigable thread switcher.
 #[derive(Debug, Clone)]
 pub struct ThreadSwitcher {
@@ -67,6 +116,16 @@ pub struct ThreadSwitcher {
 }
 
 impl ThreadSwitcher {
+    /// Focus-gate key scoped to this switcher's entry set and geometry.
+    fn focus_state_key(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        "thread_switcher_focus".hash(&mut hasher);
+        for e in &self.entries {
+            e.id.hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
     /// Stable system-state key derived from all thread ids.
     fn state_key(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
@@ -86,16 +145,6 @@ impl ThreadSwitcher {
             .unwrap_or(self.selected);
         persisted.min(self.entries.len().saturating_sub(1))
     }
-}
-
-/// Truncate `text` to `max_chars` Unicode scalar values, appending `"…"`.
-fn truncate(text: &str, max_chars: usize) -> String {
-    if text.chars().count() <= max_chars {
-        return text.to_string();
-    }
-    let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
-    out.push('…');
-    out
 }
 
 impl View for ThreadSwitcher {
@@ -122,56 +171,39 @@ impl View for ThreadSwitcher {
         let border = theme::border();
 
         // Build the flattened row descriptor list: branch headers + entry rows.
-        enum Row {
-            Header(String),
-            Entry(usize),
-        }
-        let mut rows: Vec<Row> = Vec::new();
-        for (branch, indices) in &groups {
-            rows.push(Row::Header(
-                branch.clone().unwrap_or_else(|| "Ungrouped".into()),
-            ));
-            for &i in indices {
-                rows.push(Row::Entry(i));
-            }
-        }
+        let rows = ThreadRow::from_groups(&groups);
+        let prefix = thread_row_prefix_heights(&groups, header_h, row_h);
 
         renderer.push_clip_rect(rect);
         renderer.set_aria_role("listbox");
-        // Assign exact cumulative positions so branch headers are 24px while
-        // entry rows keep `row_height`; the virtual window bounds iteration.
-        let mut positioned: Vec<(f32, f32, &Row)> = Vec::with_capacity(rows.len());
-        let mut cursor = rect.y;
-        for row in &rows {
-            let h = match row {
-                Row::Header(_) => header_h,
-                Row::Entry(_) => row_h,
-            };
-            positioned.push((cursor, h, row));
-            cursor += h;
-        }
-        let window = compute_virtual_list_window(
-            rows.len(),
-            row_h,
-            0.0,
-            (rect.height + groups.len() as f32 * header_h).max(rect.height),
+        // Variable-height prefix sums with absolute `viewport_y` keep the virtual
+        // window tight even with many 24px group headers mixed into 40px rows.
+        let window = compute_virtual_list_window_variable(
+            &prefix,
+            rect.y,
+            rect.height,
             2,
         );
-        let start = window.first_visible.min(positioned.len());
-        let end = window.last_visible.min(positioned.len());
-        for &(y, h, row) in &positioned[start..end] {
-            if y >= rect.y + rect.height {
+        let start = window.first_visible.min(rows.len());
+        let end = window.last_visible.min(rows.len());
+        for (idx, row) in rows.iter().enumerate().take(end).skip(start) {
+            let y = rect.y + prefix[idx];
+            let h = match row {
+                ThreadRow::Header(_) => header_h,
+                ThreadRow::Entry(_) => row_h,
+            };
+            if y + h > rect.y + rect.height {
                 break;
             }
             match row {
-                Row::Header(label) => {
+                ThreadRow::Header(label) => {
                     renderer.fill_rect(
                         Rect::new(rect.x, y, rect.width, header_h),
                         theme::surface_elevated(),
                     );
                     renderer.draw_text_raw(label, rect.x + 8.0, y + 16.0, 10.0, theme::accent());
                 }
-                Row::Entry(idx) => {
+                ThreadRow::Entry(idx) => {
                     let entry = &self.entries[*idx];
                     let row = Rect::new(rect.x, y, rect.width, h);
                     if *idx == selected || entry.is_active {
@@ -188,7 +220,7 @@ impl View for ThreadSwitcher {
                     let title_color = if entry.is_archived { muted } else { text };
                     let title_max = ((rect.width - 200.0) / 7.0).max(1.0) as usize;
                     renderer.draw_text_raw(
-                        &truncate(&entry.title, title_max),
+                        &truncate_text(&entry.title, title_max),
                         rect.x + 10.0,
                         y + 18.0,
                         12.0,
@@ -231,7 +263,7 @@ impl View for ThreadSwitcher {
                     }
                     if let Some(checkpoint) = &entry.checkpoint {
                         renderer.draw_text_raw(
-                            &format!("#{}", truncate(checkpoint, 6)),
+                            &format!("#{}", truncate_text(checkpoint, 6)),
                             rect.x + 10.0,
                             y + 33.0,
                             9.0,
@@ -240,7 +272,7 @@ impl View for ThreadSwitcher {
                     }
                     if let Some(fork) = &entry.fork_of {
                         renderer.draw_text_raw(
-                            &format!("> from {}", truncate(fork, 10)),
+                            &format!("> from {}", truncate_text(fork, 10)),
                             rect.x + 90.0,
                             y + 33.0,
                             9.0,
@@ -255,11 +287,14 @@ impl View for ThreadSwitcher {
         }
 
         let key = self.state_key();
+        let focus_key = self.focus_state_key();
         let count = self.entries.len();
+        register_focus_gate(renderer, focus_key, rect);
         renderer.register_handler(
             "keydown",
             Arc::new(move |event: Event| {
-                if let Event::KeyDown { key: k, .. } = event
+                if read_bool(focus_key)
+                    && let Event::KeyDown { key: k, .. } = event
                     && (k == "ArrowUp" || k == "ArrowDown")
                     && count > 0
                 {

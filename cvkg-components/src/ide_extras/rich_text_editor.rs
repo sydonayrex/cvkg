@@ -92,6 +92,32 @@ fn draw_span(renderer: &mut dyn Renderer, span: &RichSpan, x: f32, y: f32, font:
     width
 }
 
+/// Draw one wrapped chunk and its diagnostic squiggles, returning chunk width.
+///
+/// `Diagnostic.line` is 1-based while `line` is a 0-based display line, so the
+/// conversion happens here; squiggles occupy a 3px strip below the glyphs and
+/// match the chunk width exactly.
+fn draw_chunk_and_diagnostics(
+    renderer: &mut dyn Renderer,
+    x: f32,
+    y: f32,
+    font: f32,
+    line: usize,
+    piece: &RichSpan,
+    diagnostics: &[Diagnostic],
+    scheme: &LinterColorScheme,
+) -> f32 {
+    let width = draw_span(renderer, piece, x, y, font);
+    for d in diagnostics {
+        if d.line.saturating_sub(1) as usize == line {
+            let role = role_from_severity(d.severity.clone());
+            let squiggle = Rect::new(x, y + font + 1.0, width, 3.0);
+            linter_palette::draw_squiggle(renderer, squiggle, role, scheme);
+        }
+    }
+    width
+}
+
 /// Rich formatted prose with diagnostic squiggle annotations.
 #[derive(Debug, Clone)]
 pub struct RichTextEditor {
@@ -136,6 +162,29 @@ impl View for RichTextEditor {
         for span in &self.spans {
             let mut remaining = span.text.as_str();
             while !remaining.is_empty() {
+                if let Some(pos) = remaining.find('\n') {
+                    if pos > 0 {
+                        let piece = RichSpan {
+                            text: remaining[..pos].to_string(),
+                            kind: span.kind.clone(),
+                        };
+                        draw_chunk_and_diagnostics(
+                            renderer,
+                            x,
+                            y,
+                            font,
+                            line,
+                            &piece,
+                            &self.diagnostics,
+                            &self.scheme,
+                        );
+                    }
+                    x = rect.x + pad_x;
+                    y += line_height;
+                    line += 1;
+                    remaining = &remaining[pos + 1..];
+                    continue;
+                }
                 let fits = (max_x - x) / char_advance(font);
                 let budget = ((fits.floor() as usize).max(1)).min(remaining.chars().count());
                 let (chunk, rest) = remaining.split_at(
@@ -149,15 +198,16 @@ impl View for RichTextEditor {
                     text: chunk.to_string(),
                     kind: span.kind.clone(),
                 };
-                let width = draw_span(renderer, &piece, x, y, font);
-                // Diagnostics on this display line annotate the full line band.
-                for d in &self.diagnostics {
-                    if d.line as usize == line {
-                        let role = role_from_severity(d.severity.clone());
-                        let squiggle = Rect::new(x, y + 4.0, width.max(24.0), 3.0);
-                        linter_palette::draw_squiggle(renderer, squiggle, role, &self.scheme);
-                    }
-                }
+                let width = draw_chunk_and_diagnostics(
+                    renderer,
+                    x,
+                    y,
+                    font,
+                    line,
+                    &piece,
+                    &self.diagnostics,
+                    &self.scheme,
+                );
                 x += width;
                 remaining = rest;
                 if !remaining.is_empty() {

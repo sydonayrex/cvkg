@@ -1,11 +1,14 @@
-//! Collapsible JSON tree inspector with deterministic flattening and match highlighting.
+//! Flat JSON key/value inspector with deterministic flattening and match highlighting.
 //!
-//! [`flatten_json`] produces `(dotted_key_path, rendered_value)` pairs for every
-//! leaf in deterministic order (object keys sorted, array indices ascending).
-//! [`matches_query`] finds rows whose path or value contains a literal
-//! case-insensitive query. Rendering is virtualized via
-//! `compute_virtual_list_window`, so 200+ key payloads stay cheap.
+//! [`flatten_json`] produces `(dotted_key_path, rendered_value)` pairs in
+//! deterministic order (object keys sorted, array indices ascending). Empty
+//! objects and arrays are represented by explicit `"{}"` and `"[]"` rows so
+//! they remain visible. [`matches_query`] finds rows whose path or value
+//! contains a literal case-insensitive query. Rendering is virtualized via
+//! `compute_virtual_list_window`, so 200+ key payloads stay cheap. This is a
+//! flat inspector rather than a collapsible tree.
 
+use crate::ide_project_panel::truncate_text;
 use crate::theme;
 use cvkg_core::virtual_list::compute_virtual_list_window;
 use cvkg_core::{AriaProperties, AriaRole, Never, Rect, Renderer, View};
@@ -23,6 +26,10 @@ pub fn flatten_json(value: &serde_json::Value, prefix: &str) -> Vec<(String, Str
 fn collect(value: &serde_json::Value, prefix: &str, out: &mut Vec<(String, String)>) {
     match value {
         serde_json::Value::Object(map) => {
+            if map.is_empty() {
+                out.push((prefix.to_string(), "{}".into()));
+                return;
+            }
             let mut keys: Vec<&String> = map.keys().collect();
             keys.sort();
             for key in keys {
@@ -35,6 +42,10 @@ fn collect(value: &serde_json::Value, prefix: &str, out: &mut Vec<(String, Strin
             }
         }
         serde_json::Value::Array(items) => {
+            if items.is_empty() {
+                out.push((prefix.to_string(), "[]".into()));
+                return;
+            }
             for (i, item) in items.iter().enumerate() {
                 collect(item, &format!("{prefix}[{i}]"), out);
             }
@@ -59,17 +70,7 @@ pub fn matches_query(rows: &[(String, String)], query: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Truncate `text` to `max_chars` Unicode scalar values, appending `"…"`.
-fn truncate(text: &str, max_chars: usize) -> String {
-    if text.chars().count() <= max_chars {
-        return text.to_string();
-    }
-    let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
-    out.push('…');
-    out
-}
-
-/// Virtualized, searchable JSON tree inspector.
+/// Virtualized, searchable flat JSON inspector.
 #[derive(Debug, Clone)]
 pub struct JsonInspector {
     /// JSON document to inspect.
@@ -88,7 +89,7 @@ impl View for JsonInspector {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        Some(AriaProperties::new(AriaRole::Tree, "JSON inspector"))
+        Some(AriaProperties::new(AriaRole::Table, "JSON inspector"))
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
@@ -147,14 +148,14 @@ impl View for JsonInspector {
             let max_val = ((body.width - key_w - 16.0) / 6.8).max(1.0) as usize;
             let key_color = if is_match { accent } else { text };
             renderer.draw_text_raw(
-                &truncate(path, max_key),
+                &truncate_text(path, max_key),
                 body.x + 8.0,
                 y + 15.0,
                 11.0,
                 key_color,
             );
             renderer.draw_text_raw(
-                &truncate(val, max_val),
+                &truncate_text(val, max_val),
                 body.x + key_w + 8.0,
                 y + 15.0,
                 11.0,

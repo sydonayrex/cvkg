@@ -6,6 +6,7 @@
 //! `on_retry` with the step id; `Blocked` and `Pending` steps expose `Skip`
 //! invoking `on_skip`.
 
+use crate::ide_project_panel::truncate_text;
 use crate::theme;
 use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
 use std::sync::Arc;
@@ -70,32 +71,39 @@ impl TaskStatus {
     }
 }
 
+/// Single table of `(status, canonical_glyph, raster_glyph)` cues.
+///
+/// Keeping both glyph sets in one table prevents the exported `status_glyph`
+/// and the built-in-font `render_glyph` from drifting apart.
+const STATUS_CUES: [(TaskStatus, &str, &str); 6] = [
+    (TaskStatus::Pending, "○", "o"),
+    (TaskStatus::InProgress, "◐", ">"),
+    (TaskStatus::Done, "✓", "+"),
+    (TaskStatus::Blocked, "⊘", "!"),
+    (TaskStatus::Failed, "✗", "x"),
+    (TaskStatus::Skipped, "–", "-"),
+];
+
 /// Rendering-safe non-color glyph for each [`TaskStatus`].
 ///
-/// The exported [`status_glyph`] uses the canonical Unicode checklist symbols;
-/// this helper picks plain-ASCII equivalents that rasterize cleanly with the
-/// built-in runic font while preserving one distinct glyph per status.
-fn render_glyph(status: TaskStatus) -> &'static str {
-    match status {
-        TaskStatus::Pending => "o",
-        TaskStatus::InProgress => ">",
-        TaskStatus::Done => "+",
-        TaskStatus::Blocked => "!",
-        TaskStatus::Failed => "x",
-        TaskStatus::Skipped => "-",
-    }
+/// The exported [`status_glyph`] uses canonical Unicode checklist symbols;
+/// this picks plain-ASCII equivalents that rasterize cleanly with the built-in
+/// runic font, both sourced from [`STATUS_CUES`].
+pub fn render_glyph(status: TaskStatus) -> &'static str {
+    STATUS_CUES
+        .iter()
+        .find(|(s, _, _)| *s == status)
+        .map(|(_, _, g)| *g)
+        .unwrap_or("?")
 }
 
 /// Unique non-color glyph for each [`TaskStatus`].
 pub fn status_glyph(status: TaskStatus) -> &'static str {
-    match status {
-        TaskStatus::Pending => "○",
-        TaskStatus::InProgress => "◐",
-        TaskStatus::Done => "✓",
-        TaskStatus::Blocked => "⊘",
-        TaskStatus::Failed => "✗",
-        TaskStatus::Skipped => "–",
-    }
+    STATUS_CUES
+        .iter()
+        .find(|(s, _, _)| *s == status)
+        .map(|(_, g, _)| *g)
+        .unwrap_or("?")
 }
 
 /// Format elapsed milliseconds with fixed tabular digits.
@@ -105,16 +113,6 @@ fn fmt_elapsed(ms: u64) -> String {
     } else {
         format!("{:>5.1}s", ms as f32 / 1000.0)
     }
-}
-
-/// Truncate `text` to `max_chars` Unicode scalar values, appending `"…"`.
-fn truncate(text: &str, max_chars: usize) -> String {
-    if text.chars().count() <= max_chars {
-        return text.to_string();
-    }
-    let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
-    out.push('…');
-    out
 }
 
 /// Interactive plan / task checklist [`View`].
@@ -218,7 +216,7 @@ impl View for TaskLedger {
             );
             let title_max = ((rect.width - 220.0) / 7.2).max(1.0) as usize;
             renderer.draw_text_raw(
-                &truncate(&step.title, title_max),
+                &truncate_text(&step.title, title_max),
                 rect.x + 96.0,
                 row_y + 18.0,
                 12.0,
@@ -237,23 +235,23 @@ impl View for TaskLedger {
                 TaskStatus::Blocked | TaskStatus::Pending => Some(("Skip", self.on_skip.clone())),
                 _ => None,
             };
-            if let Some((label, callback)) = action {
+            // Only draw an affordance when the host supplied a callback, so a
+            // visible button never pretends to be interactive.
+            if let Some((label, Some(cb))) = action {
                 let btn = Rect::new(rect.x + rect.width - 172.0, row_y + 4.0, 48.0, 18.0);
                 renderer.fill_rect(btn, theme::with_alpha(color, 0.14));
                 renderer.draw_text_raw(label, btn.x + 5.0, btn.y + 13.0, 10.0, color);
-                if let Some(cb) = callback {
-                    let id = step.id.clone();
-                    renderer.register_handler(
-                        "pointerdown",
-                        Arc::new(move |event: Event| {
-                            if let Event::PointerDown { x, y, .. } = event
-                                && btn.contains(x, y)
-                            {
-                                cb(id.clone());
-                            }
-                        }),
-                    );
-                }
+                let id = step.id.clone();
+                renderer.register_handler(
+                    "pointerdown",
+                    Arc::new(move |event: Event| {
+                        if let Event::PointerDown { x, y, .. } = event
+                            && btn.contains(x, y)
+                        {
+                            cb(id.clone());
+                        }
+                    }),
+                );
             }
         }
 
@@ -268,7 +266,7 @@ impl View for TaskLedger {
                 renderer.draw_text_raw("DETAIL", rect.x + 8.0, detail_y + 12.0, 10.0, muted);
                 let max_chars = ((rect.width - 24.0) / 6.8).max(1.0) as usize;
                 renderer.draw_text_raw(
-                    &truncate(detail, max_chars),
+                    &truncate_text(detail, max_chars),
                     rect.x + 8.0,
                     detail_y + 30.0,
                     11.0,

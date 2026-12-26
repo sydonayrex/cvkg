@@ -5,6 +5,8 @@
 //! otherwise), tabular elapsed time, and `Enter`/`Space` keyboard toggling backed
 //! by persistent CVKG system state.
 
+use crate::ide_extras::interaction::{read_bool, register_focus_gate};
+use crate::ide_project_panel::truncate_text;
 use crate::theme;
 use cvkg_core::{
     AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, is_reduced_motion,
@@ -179,10 +181,18 @@ impl View for ReasoningAccordion {
         }
 
         let key = self.state_key();
+        let focus_key = {
+            let mut h = DefaultHasher::new();
+            "reasoning_focus".hash(&mut h);
+            key.hash(&mut h);
+            h.finish()
+        };
+        register_focus_gate(renderer, focus_key, rect);
         renderer.register_handler(
             "keydown",
             Arc::new(move |event: Event| {
-                if let Event::KeyDown { key: k, .. } = event
+                if read_bool(focus_key)
+                    && let Event::KeyDown { key: k, .. } = event
                     && (k == "Enter" || k == " " || k == "Space")
                 {
                     flip_reasoning_state(key);
@@ -212,18 +222,13 @@ impl View for ReasoningAccordion {
                 let detail_x = rect.x + 132.0;
                 if detail_x < rect.x + rect.width - 20.0 {
                     let max_chars = ((rect.x + rect.width - detail_x) / 6.5).max(1.0) as usize;
-                    let detail = if step.detail.chars().count() > max_chars {
-                        let mut s: String = step
-                            .detail
-                            .chars()
-                            .take(max_chars.saturating_sub(1))
-                            .collect();
-                        s.push('…');
-                        s
-                    } else {
-                        step.detail.clone()
-                    };
-                    renderer.draw_text_raw(&detail, detail_x, y + 15.0, 11.0, muted);
+                    renderer.draw_text_raw(
+                        &truncate_text(&step.detail, max_chars),
+                        detail_x,
+                        y + 15.0,
+                        11.0,
+                        muted,
+                    );
                 }
                 y += row_h;
             }

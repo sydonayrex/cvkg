@@ -330,8 +330,8 @@ pub use mjolnir_slider::MjolnirSlider;
 pub use multi_agent_orchestrator::{
     AgentConfig, AgentMessage, ExecutionEngine, ExecutionStep, GraphAction, MessageType,
     MultiAgentOrchestrator, NodeExecutionState, NodeExecutionStatus, NodeMetrics,
-    OrchestratorEdge, OrchestratorLog,
-    OrchestratorNode, OrchestratorNodeType, OrchestratorRun, RecurringRun, RetryConfig,
+    OrchestratorEdge, OrchestratorLog, OrchestratorNode, OrchestratorNodeType, OrchestratorRun,
+    OrchestratorState, RecurringRun, RetryConfig,
     RunStatus, ScheduleConfig, SearchState, SkillDef, SkillRegistry, TokenUsage,
     UndoRedo, ValidationError, ValidationResult, WebhookConfig, WorkflowTemplate,
     validate_workflow, zoom_to_fit,

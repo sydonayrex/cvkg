@@ -159,61 +159,81 @@ impl View for StreamingMessageBubble {
         if self.is_hovered {
             let bar_y = rect.y + rect.height - 26.0;
             renderer.draw_line(rect.x, bar_y, rect.x + rect.width, bar_y, border, 1.0);
-            let buttons = [
-                ("Copy", 8.0, 48.0),
-                ("Retry", 64.0, 56.0),
-                ("Branch", 128.0, 64.0),
-            ];
             let streaming = self.state == BubbleState::Streaming;
+            /// One action bar cell pairing its visual state with its callback.
+            struct BubbleButton {
+                label: &'static str,
+                dx: f32,
+                width: f32,
+                enabled: bool,
+                /// Plain-text copy callback, or `None` for zero-argument actions.
+                on_text: Option<Arc<dyn Fn(String) + Send + Sync>>,
+                /// Zero-argument callback for Retry/Branch.
+                on_click: Option<Arc<dyn Fn() + Send + Sync>>,
+            }
+            let buttons = [
+                BubbleButton {
+                    label: "Copy",
+                    dx: 8.0,
+                    width: 48.0,
+                    enabled: self.actions.on_copy.is_some(),
+                    on_text: self.actions.on_copy.clone(),
+                    on_click: None,
+                },
+                BubbleButton {
+                    label: "Retry",
+                    dx: 64.0,
+                    width: 56.0,
+                    enabled: !streaming && self.actions.on_retry.is_some(),
+                    on_text: None,
+                    on_click: self.actions.on_retry.clone(),
+                },
+                BubbleButton {
+                    label: "Branch",
+                    dx: 128.0,
+                    width: 64.0,
+                    enabled: !streaming && self.actions.on_branch.is_some(),
+                    on_text: None,
+                    on_click: self.actions.on_branch.clone(),
+                },
+            ];
             let plain_text = self.text.clone();
-            let on_copy = self.actions.on_copy.clone();
-            let on_retry = self.actions.on_retry.clone();
-            let on_branch = self.actions.on_branch.clone();
-            for (label, dx, w) in buttons {
-                let b_rect = Rect::new(rect.x + dx, bar_y + 4.0, w, 18.0);
-                let enabled = label != "Retry" && label != "Branch" || !streaming;
+            for button in buttons {
+                let b_rect = Rect::new(rect.x + button.dx, bar_y + 4.0, button.width, 18.0);
                 renderer.fill_rect(b_rect, theme::with_alpha(theme::accent(), 0.10));
                 renderer.draw_text_raw(
-                    label,
+                    button.label,
                     b_rect.x + 5.0,
                     b_rect.y + 13.0,
                     10.0,
-                    if enabled { text } else { muted },
+                    if button.enabled { text } else { muted },
                 );
-                let cb_copy = if label == "Copy" {
-                    on_copy.clone()
-                } else {
-                    None
-                };
-                let cb_retry = if label == "Retry" && enabled {
-                    on_retry.clone()
-                } else {
-                    None
-                };
-                let cb_branch = if label == "Branch" && enabled {
-                    on_branch.clone()
-                } else {
-                    None
-                };
-                let txt = plain_text.clone();
-                renderer.register_handler(
-                    "pointerdown",
-                    Arc::new(move |event: Event| {
-                        if let Event::PointerDown { x, y, .. } = event
-                            && b_rect.contains(x, y)
-                        {
-                            if let Some(cb) = &cb_copy {
-                                cb(txt.clone());
+                // Only enabled buttons with a host callback register a handler,
+                // so visuals and behavior cannot diverge on label strings.
+                if let Some(on_text) = button.enabled.then_some(button.on_text).flatten() {
+                    let txt = plain_text.clone();
+                    renderer.register_handler(
+                        "pointerdown",
+                        Arc::new(move |event: Event| {
+                            if let Event::PointerDown { x, y, .. } = event
+                                && b_rect.contains(x, y)
+                            {
+                                on_text(txt.clone());
                             }
-                            if let Some(cb) = &cb_retry {
-                                cb();
+                        }),
+                    );
+                } else if let Some(on_click) = button.enabled.then_some(button.on_click).flatten() {
+                    renderer.register_handler(
+                        "pointerdown",
+                        Arc::new(move |event: Event| {
+                            if let Event::PointerDown { x, y, .. } = event
+                                && b_rect.contains(x, y)
+                            {
+                                on_click();
                             }
-                            if let Some(cb) = &cb_branch {
-                                cb();
-                            }
-                        }
-                    }),
-                );
+                        }),
+                    );
+                }
             }
         }
         renderer.pop_clip_rect();

@@ -9,12 +9,11 @@
 //! `draw_text_raw` so positioning stays exact under every renderer, including
 //! `SoftwareRenderer` (whose `push_vnode` accumulates translation).
 
+use crate::ide_extras::interaction::{read_bool, register_focus_gate, write_bool};
+use crate::ide_project_panel::truncate_text;
 use crate::popover::{Popover, PopoverPosition};
 use crate::theme;
-use cvkg_core::{
-    AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, load_system_state,
-    update_system_state,
-};
+use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -78,32 +77,44 @@ impl CitationChip {
             .open(self.is_active)
     }
 
-    /// Stable state key derived from the chip label and source so hover/focus
-    /// toggles survive across frames without a per-instance counter.
-    fn state_key(&self) -> u64 {
+    /// Stable state key derived from label, source, and preview so chips with
+    /// different excerpts never share hover/focus/click state.
+    pub fn state_key(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         self.label.hash(&mut hasher);
         self.source.hash(&mut hasher);
+        self.preview.hash(&mut hasher);
         hasher.finish()
     }
 
     /// Read the interactive open state from system component state.
     fn open_state(&self) -> bool {
-        let s = load_system_state();
-        s.get_component_state::<bool>(self.state_key())
-            .and_then(|v| v.read().ok().map(|g| *g))
-            .unwrap_or(false)
+        read_bool(self.state_key())
     }
-}
 
-/// Truncate `text` to `max_chars` Unicode scalar values, appending `"…"`.
-fn truncate(text: &str, max_chars: usize) -> String {
-    if text.chars().count() <= max_chars {
-        return text.to_string();
+    /// Hover state key, distinct from the click-toggled open state.
+    fn hover_state_key(&self) -> u64 {
+        let mut h = DefaultHasher::new();
+        "citation_hover".hash(&mut h);
+        self.state_key().hash(&mut h);
+        h.finish()
     }
-    let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
-    out.push('…');
-    out
+
+    /// Focus state key used by the keyboard gate.
+    fn focus_state_key(&self) -> u64 {
+        let mut h = DefaultHasher::new();
+        "citation_focus".hash(&mut h);
+        self.state_key().hash(&mut h);
+        h.finish()
+    }
+
+    /// True when the preview popover should be visible.
+    ///
+    /// Focus enables the keyboard gate; hover and Enter/Space toggle the
+    /// preview so keyboard activation visibly changes `aria-expanded`.
+    fn is_expanded(&self) -> bool {
+        self.is_active || self.open_state() || read_bool(self.hover_state_key())
+    }
 }
 
 impl View for CitationChip {
@@ -119,10 +130,7 @@ impl View for CitationChip {
         } else {
             format!("{} source {}", self.label, self.source)
         };
-        Some(
-            AriaProperties::new(AriaRole::Button, label)
-                .expanded(self.is_active || self.open_state()),
-        )
+        Some(AriaProperties::new(AriaRole::Button, label).expanded(self.is_expanded()))
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
@@ -138,7 +146,7 @@ impl View for CitationChip {
         } else {
             theme::with_alpha(theme::accent(), 0.10)
         };
-        let border = if self.is_active || self.open_state() {
+        let border = if self.is_expanded() {
             accent
         } else {
             theme::border_strong()
@@ -161,7 +169,7 @@ impl View for CitationChip {
             self.label.as_str()
         };
         renderer.draw_text_raw(prefix, chip_rect.x + 6.0, chip_rect.y + 5.0, 12.0, accent);
-        let source = truncate(&self.source, 26);
+        let source = truncate_text(&self.source, 26);
         renderer.draw_text_raw(
             &source,
             chip_rect.x + 34.0,
@@ -171,29 +179,49 @@ impl View for CitationChip {
         );
 
         let key = self.state_key();
+        let hover_key = self.hover_state_key();
+        let focus_key = self.focus_state_key();
         let tr = chip_rect;
+        register_focus_gate(renderer, focus_key, rect);
+        renderer.register_handler(
+            "pointerenter",
+            Arc::new(move |event: Event| {
+                if matches!(event, Event::PointerEnter) {
+                    write_bool(hover_key, true);
+                }
+            }),
+        );
+        renderer.register_handler(
+            "pointerleave",
+            Arc::new(move |event: Event| {
+                if matches!(event, Event::PointerLeave) {
+                    write_bool(hover_key, false);
+                }
+            }),
+        );
         renderer.register_handler(
             "pointerclick",
             Arc::new(move |event: Event| {
                 if let Event::PointerClick { x, y, .. } = event
                     && tr.contains(x, y)
                 {
-                    let current = {
-                        let s = load_system_state();
-                        s.get_component_state::<bool>(key)
-                            .and_then(|v| v.read().ok().map(|g| *g))
-                            .unwrap_or(false)
-                    };
-                    update_system_state(move |s| {
-                        let mut s = s.clone();
-                        s.set_component_state(key, !current);
-                        s
-                    });
+                    crate::ide_extras::interaction::toggle_bool(key);
+                }
+            }),
+        );
+        renderer.register_handler(
+            "keydown",
+            Arc::new(move |event: Event| {
+                if read_bool(focus_key)
+                    && let Event::KeyDown { key: k, .. } = event
+                    && (k == "Enter" || k == " " || k == "Space")
+                {
+                    crate::ide_extras::interaction::toggle_bool(key);
                 }
             }),
         );
 
-        let show_preview = self.is_active || self.open_state();
+        let show_preview = self.is_expanded();
         if show_preview && rect.height > 32.0 {
             let preview_y = chip_rect.y + chip_rect.height + 8.0;
             let preview_rect = Rect::new(
@@ -214,7 +242,7 @@ impl View for CitationChip {
                 );
                 let max_chars = ((preview_rect.width - 24.0) / 7.2).max(1.0) as usize;
                 renderer.draw_text_raw(
-                    &truncate(&self.source, max_chars),
+                    &truncate_text(&self.source, max_chars),
                     preview_rect.x + 10.0,
                     preview_rect.y + 18.0,
                     12.0,
@@ -222,7 +250,7 @@ impl View for CitationChip {
                 );
                 if let Some(p) = &self.preview {
                     renderer.draw_text_raw(
-                        &truncate(p, max_chars),
+                        &truncate_text(p, max_chars),
                         preview_rect.x + 10.0,
                         preview_rect.y + 38.0,
                         12.0,

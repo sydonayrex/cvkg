@@ -6,8 +6,9 @@ fn root_exports_compile() {
     #[allow(unused_imports)]
     use cvkg_components::{
         ArtifactPane, CitationChip, JsonInspector, LinterColorScheme, LinterPalette, LinterRole,
-        LogEntry, LogLevel, LogViewer, ReasoningAccordion, RichSpan, RichSpanKind, RichTextEditor,
-        SplitButton, StreamingMessageBubble, TaskLedger, TaskStep, ThreadEntry, ThreadSwitcher,
+        LogEntry, LogLevel, LogViewer, OrchestratorState, ReasoningAccordion, RichSpan,
+        RichSpanKind, RichTextEditor, SplitButton, StreamingMessageBubble, TaskLedger, TaskStep,
+        ThreadEntry, ThreadSwitcher,
     };
     let _: Option<LinterColorScheme> = None;
     let _: Option<LinterPalette<'static>> = None;
@@ -28,6 +29,7 @@ fn root_exports_compile() {
     let _: Option<ArtifactPane> = None;
     let _: Option<ThreadSwitcher> = None;
     let _: Option<ThreadEntry> = None;
+    let _: Option<OrchestratorState> = None;
 }
 
 use cvkg_components::ide_extras::artifact_pane::{ARTIFACT_MIN_RATIO, ArtifactPane, ArtifactState};
@@ -263,6 +265,7 @@ fn log_viewer_filters_and_renders_virtualized() {
         query: String::new(),
         tailing: false,
         row_height: 22.0,
+        on_jump_to_latest: None,
     };
     let png = render_frame(&view, 480, 220);
     save_review_png("log_viewer", &png);
@@ -310,7 +313,7 @@ fn rich_text_editor_formats_spans_and_annotations() {
         spans,
         diagnostics: vec![cvkg_core::ide::file_model::Diagnostic {
             path: std::path::PathBuf::from("src/main.rs"),
-            line: 0,
+            line: 1,
             column: 1,
             message: "unused variable".into(),
             severity: cvkg_core::ide::file_model::DiagnosticSeverity::Error,
@@ -348,6 +351,7 @@ fn reasoning_accordion_formats_toggles_and_renders() {
     let mut renderer = cvkg_core::testing::MockRenderer::new();
     view.render(&mut renderer, Rect::new(0.0, 0.0, 420.0, 140.0));
     assert!(renderer.handler_count("keydown") >= 1);
+    renderer.dispatch(cvkg_core::Event::FocusIn);
     assert!(
         renderer.dispatch(cvkg_core::Event::KeyDown {
             key: "Enter".into(),
@@ -610,6 +614,7 @@ fn artifact_pane_keyboard_divider_and_states() {
     };
     let bounds = Rect::new(0.0, 0.0, 480.0, 240.0);
     assert_eq!(pane.effective_split_ratio(bounds), 0.5);
+    renderer.dispatch(cvkg_core::Event::FocusIn);
     renderer.dispatch(left("ArrowLeft"));
     assert!(
         (pane.effective_split_ratio(bounds) - 0.45).abs() < 1e-4,
@@ -768,6 +773,7 @@ fn thread_switcher_groups_selects_and_renders_metadata() {
     let mut renderer = cvkg_core::testing::MockRenderer::new();
     switcher.render(&mut renderer, Rect::new(0.0, 0.0, 480.0, 300.0));
     assert!(renderer.handler_count("keydown") >= 1);
+    renderer.dispatch(cvkg_core::Event::FocusIn);
     let down = cvkg_core::Event::KeyDown {
         key: "ArrowDown".into(),
         modifiers: cvkg_core::KeyModifiers::default(),
@@ -867,4 +873,615 @@ fn split_button_and_json_inspector_behave_and_render() {
     let jpng = render_frame(&inspector, 420, 180);
     save_review_png("json_inspector", &jpng);
     assert_legible(&jpng, 150, 3.0);
+}
+
+// ---------------------------------------------------------------------------
+// Wave 3 reviewer regression suite
+// ---------------------------------------------------------------------------
+
+fn pointer_down(x: f32, y: f32) -> cvkg_core::Event {
+    cvkg_core::Event::PointerDown {
+        x,
+        y,
+        button: 0,
+        proximity_field: 0.0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    }
+}
+
+fn draw_texts(renderer: &cvkg_core::testing::MockRenderer) -> Vec<(String, f32, f32)> {
+    renderer
+        .calls
+        .iter()
+        .filter_map(|c| match c {
+            cvkg_core::testing::DrawCall::DrawText { text, x, y, .. } => {
+                Some((text.clone(), *x, *y))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn wave3_artifact_error_has_no_duplicate_text_and_focus_gates_keydown() {
+    use cvkg_core::{Event, KeyModifiers};
+    let pane = ArtifactPane {
+        title: "error-focus.svg".into(),
+        state: ArtifactState::Error,
+        split_ratio: 0.5,
+        body: None,
+    };
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    pane.render(&mut renderer, Rect::new(0.0, 0.0, 480.0, 240.0));
+    let texts = draw_texts(&renderer);
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|(t, _, _)| t == "Preview unavailable")
+            .count(),
+        1,
+        "error title must be drawn exactly once"
+    );
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|(t, _, _)| t == "The artifact could not be rendered.")
+            .count(),
+        1,
+        "error description must be drawn exactly once"
+    );
+
+    // Global keydown must not fire until the pane receives focus.
+    let bounds = Rect::new(0.0, 0.0, 480.0, 240.0);
+    cvkg_core::update_system_state(|s| {
+        let mut s = s.clone();
+        s.set_component_state(
+            cvkg_components::ide_extras::artifact_pane::split_ratio_state_key("error-focus.svg"),
+            0.5_f32,
+        );
+        s
+    });
+    let mut keys = cvkg_core::testing::MockRenderer::new();
+    pane.render(&mut keys, bounds);
+    keys.dispatch(Event::KeyDown {
+        key: "ArrowLeft".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert!(
+        (pane.effective_split_ratio(bounds) - 0.5).abs() < 1e-4,
+        "unfocused artifact pane must ignore ArrowLeft"
+    );
+    keys.dispatch(Event::FocusIn);
+    keys.dispatch(Event::KeyDown {
+        key: "ArrowLeft".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert!(
+        (pane.effective_split_ratio(bounds) - 0.45).abs() < 1e-4,
+        "focused artifact pane must respond to ArrowLeft"
+    );
+    keys.dispatch(Event::FocusOut);
+
+    // ARIA reflects the effective (persisted) ratio, not the initial field.
+    let props = pane.aria_properties().unwrap();
+    assert_eq!(props.value.as_deref(), Some("45%"));
+}
+
+#[test]
+fn wave3_streaming_bubble_copy_works_while_streaming() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let copies = Arc::new(AtomicUsize::new(0));
+    let captured = Arc::new(std::sync::Mutex::new(String::new()));
+    let c = copies.clone();
+    let cap = captured.clone();
+    let bubble = StreamingMessageBubble {
+        text: "Partial output".into(),
+        role: "assistant".into(),
+        state: BubbleState::Streaming,
+        actions: BubbleActions {
+            on_copy: Some(Arc::new(move |text: String| {
+                *cap.lock().unwrap() = text;
+                c.fetch_add(1, Ordering::SeqCst);
+            })),
+            on_retry: None,
+            on_branch: None,
+        },
+        is_hovered: true,
+    };
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    bubble.render(&mut renderer, Rect::new(0.0, 0.0, 420.0, 120.0));
+    renderer.dispatch(pointer_down(24.0, 108.0));
+    assert_eq!(copies.load(Ordering::SeqCst), 1);
+    assert_eq!(&*captured.lock().unwrap(), "Partial output");
+    // Retry/Branch remain inert while streaming.
+    renderer.dispatch(pointer_down(90.0, 108.0));
+    renderer.dispatch(pointer_down(156.0, 108.0));
+}
+
+#[test]
+fn wave3_thread_switcher_variable_row_virtualization() {
+    use cvkg_components::ide_extras::thread_switcher::{thread_row_prefix_heights, ThreadRow};
+    use cvkg_core::virtual_list::compute_virtual_list_window_variable;
+    let entries: Vec<ThreadEntry> = (0..60)
+        .map(|i| ThreadEntry {
+            id: format!("t{i}"),
+            title: format!("Thread {i}"),
+            branch: Some(format!("branch-{}", i / 15)),
+            fork_of: None,
+            checkpoint: None,
+            is_active: false,
+            is_running_background: false,
+            has_unread: false,
+            is_archived: false,
+        })
+        .collect();
+    let groups = group_by_branch(&entries);
+    assert_eq!(groups.len(), 4);
+    let prefix = thread_row_prefix_heights(&groups, 24.0, 40.0);
+    assert_eq!(prefix.len(), 65); // 60 entries + 4 headers + sentinel
+    assert_eq!(prefix[0], 0.0);
+    assert_eq!(prefix[1], 24.0); // first row is a header
+    assert_eq!(prefix[2], 64.0); // then a 40px entry
+    let rect = Rect::new(0.0, 0.0, 480.0, 160.0);
+    let window = compute_virtual_list_window_variable(&prefix, rect.y, rect.height, 2);
+    assert!(
+        window.last_visible <= 8,
+        "variable-height window must stay tight, got {}",
+        window.last_visible
+    );
+    let rows = ThreadRow::from_groups(&groups);
+    assert_eq!(rows.len(), 64);
+    assert_eq!(rect.y + prefix[0], rect.y);
+    assert_eq!(rect.y + prefix[1], rect.y + 24.0);
+    assert_eq!(rect.y + prefix[2], rect.y + 64.0);
+
+    let switcher = ThreadSwitcher {
+        entries,
+        selected: 0,
+        row_height: 40.0,
+    };
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    switcher.render(&mut renderer, rect);
+    let texts = draw_texts(&renderer);
+    assert!(
+        texts.iter().all(|(_, _, y)| *y <= rect.y + rect.height),
+        "no row text may render past the viewport"
+    );
+    assert!(texts.len() < 30, "virtualization must bound draw calls");
+}
+
+#[test]
+fn wave3_rich_text_diagnostics_use_1_based_lines_and_clean_squiggle_strip() {
+    use cvkg_core::ide::file_model::Diagnostic;
+    let scheme = LinterColorScheme::for_test_dark();
+    let spans = vec![
+        RichSpan {
+            text: "First line content here\n".into(),
+            kind: RichSpanKind::Plain,
+        },
+        RichSpan {
+            text: "Second line".into(),
+            kind: RichSpanKind::Plain,
+        },
+    ];
+    let view = RichTextEditor {
+        spans: spans.clone(),
+        diagnostics: vec![
+            Diagnostic {
+                path: "doc.md".into(),
+                line: 1,
+                column: 1,
+                message: "line one".into(),
+                severity: DiagnosticSeverity::Error,
+            },
+            Diagnostic {
+                path: "doc.md".into(),
+                line: 2,
+                column: 1,
+                message: "line two".into(),
+                severity: DiagnosticSeverity::Warning,
+            },
+        ],
+        scheme: scheme.clone(),
+        is_focused: false,
+    };
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    view.render(&mut renderer, Rect::new(0.0, 0.0, 480.0, 140.0));
+    let squiggles: Vec<(f32, f32, f32, f32)> = renderer
+        .calls
+        .iter()
+        .filter_map(|c| match c {
+            cvkg_core::testing::DrawCall::DrawLine {
+                x1,
+                y1,
+                x2,
+                y2,
+                color,
+                ..
+            } if *color == scheme.error || *color == scheme.warning => {
+                Some((*x1, *y1, *x2, *y2))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(!squiggles.is_empty(), "diagnostics must draw squiggles");
+    let error_ys: Vec<f32> = renderer
+        .calls
+        .iter()
+        .filter_map(|c| match c {
+            cvkg_core::testing::DrawCall::DrawLine { y1, color, .. }
+                if *color == scheme.error =>
+            {
+                Some(*y1)
+            }
+            _ => None,
+        })
+        .collect();
+    let warn_ys: Vec<f32> = renderer
+        .calls
+        .iter()
+        .filter_map(|c| match c {
+            cvkg_core::testing::DrawCall::DrawLine { y1, color, .. }
+                if *color == scheme.warning =>
+            {
+                Some(*y1)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        error_ys.iter().all(|y| (32.0..35.0).contains(y)),
+        "line 1 diagnostic must be below the first line glyphs, got {error_ys:?}"
+    );
+    assert!(
+        warn_ys.iter().all(|y| (54.0..57.0).contains(y)),
+        "line 2 diagnostic must annotate the second display line, got {warn_ys:?}"
+    );
+    // Short chunk must not be smeared to 24px by width.max(24.0).
+    let short = RichTextEditor {
+        spans: vec![RichSpan {
+            text: "a".into(),
+            kind: RichSpanKind::Plain,
+        }],
+        diagnostics: vec![Diagnostic {
+            path: "doc.md".into(),
+            line: 1,
+            column: 1,
+            message: "short".into(),
+            severity: DiagnosticSeverity::Error,
+        }],
+        scheme: scheme.clone(),
+        is_focused: false,
+    };
+    let mut sr = cvkg_core::testing::MockRenderer::new();
+    short.render(&mut sr, Rect::new(0.0, 0.0, 480.0, 140.0));
+    let max_x = sr
+        .calls
+        .iter()
+        .filter_map(|c| match c {
+            cvkg_core::testing::DrawCall::DrawLine { x2, color, .. }
+                if *color == scheme.error =>
+            {
+                Some(*x2)
+            }
+            _ => None,
+        })
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_x < 8.0 + 13.0 * 0.60 + 1.0,
+        "squiggle must match the chunk width, got right edge {max_x}"
+    );
+}
+
+#[test]
+fn wave3_linter_squiggle_zigzags_inside_band() {
+    use cvkg_core::testing::{DrawCall, MockRenderer};
+    let mut renderer = MockRenderer::new();
+    draw_squiggle(
+        &mut renderer,
+        Rect::new(10.0, 20.0, 100.0, 3.0),
+        LinterRole::Error,
+        &LinterColorScheme::for_test_dark(),
+    );
+    let lines: Vec<(f32, f32)> = renderer
+        .calls
+        .iter()
+        .filter_map(|c| match c {
+            DrawCall::DrawLine {
+                y1, y2, x1, x2, ..
+            } => Some((*y1 + *x1, *y2 + *x2)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        lines.iter().any(|(a, b)| (a - b).abs() >= 1.0),
+        "3px squiggle band must zigzag instead of drawing a flat line: {lines:?}"
+    );
+}
+
+#[test]
+fn wave3_split_button_aria_and_state_key() {
+    let make = |second: &str| SplitButton {
+        label: "Wave3Run".into(),
+        actions: vec![
+            (
+                "Wave3Run".into(),
+                Arc::new(|| {}) as Arc<dyn Fn() + Send + Sync>,
+            ),
+            (second.into(), Arc::new(|| {})),
+        ],
+    };
+    let a = make("Run all");
+    let b = make("Debug only");
+    assert!(a.aria_properties().unwrap().expanded != Some(true));
+    assert!(a.toggle_menu());
+    assert_eq!(a.aria_properties().unwrap().expanded, Some(true));
+    assert!(
+        b.aria_properties().unwrap().expanded != Some(true),
+        "state key must include action labels"
+    );
+    // Reuse toggle_menu logic from the chevron handler: second toggle closes.
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    a.render(&mut renderer, Rect::new(0.0, 0.0, 180.0, 110.0));
+    renderer.dispatch(pointer_down(166.0, 18.0));
+    assert!(a.aria_properties().unwrap().expanded != Some(true));
+}
+
+#[test]
+fn wave3_task_ledger_gates_action_buttons_on_callbacks() {
+    let steps = vec![
+        TaskStep {
+            id: "s0".into(),
+            title: "Pending".into(),
+            status: TaskStatus::Pending,
+            elapsed_ms: 0,
+            output: None,
+            error: None,
+        },
+        TaskStep {
+            id: "s1".into(),
+            title: "Failed".into(),
+            status: TaskStatus::Failed,
+            elapsed_ms: 10,
+            output: None,
+            error: Some("boom".into()),
+        },
+    ];
+    let ledger = TaskLedger {
+        steps: steps.clone(),
+        selected: 0,
+        on_retry: None,
+        on_skip: None,
+    };
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    ledger.render(&mut renderer, Rect::new(0.0, 0.0, 420.0, 180.0));
+    let texts = draw_texts(&renderer);
+    assert!(!texts.iter().any(|(t, _, _)| t == "Retry"));
+    assert!(!texts.iter().any(|(t, _, _)| t == "Skip"));
+    assert_eq!(renderer.handler_count("pointerdown"), 0);
+
+    // Canonical and render glyphs share one table: distinct per status.
+    let mut canonical = std::collections::HashSet::new();
+    let mut raster = std::collections::HashSet::new();
+    for status in [
+        TaskStatus::Pending,
+        TaskStatus::InProgress,
+        TaskStatus::Done,
+        TaskStatus::Blocked,
+        TaskStatus::Failed,
+        TaskStatus::Skipped,
+    ] {
+        assert!(canonical.insert(status_glyph(status)));
+        assert!(raster.insert(cvkg_components::ide_extras::task_ledger::render_glyph(status)));
+    }
+}
+
+#[test]
+fn wave3_citation_chip_keyboard_focus_and_preview_state_key() {
+    use cvkg_core::Event;
+    let chip = CitationChip::new("[1]", "docs/a.md").preview("first preview");
+    let other = CitationChip::new("[1]", "docs/a.md").preview("second preview");
+    let key = chip.state_key();
+    let other_key = other.state_key();
+    assert_ne!(key, other_key, "preview must participate in state key");
+
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    chip.render(&mut renderer, Rect::new(0.0, 0.0, 360.0, 120.0));
+    assert!(chip.aria_properties().unwrap().expanded != Some(true));
+    renderer.dispatch(Event::PointerEnter);
+    assert_eq!(
+        chip.aria_properties().unwrap().expanded,
+        Some(true),
+        "hover must reveal the preview"
+    );
+    renderer.dispatch(Event::PointerLeave);
+    assert!(chip.aria_properties().unwrap().expanded != Some(true));
+    renderer.dispatch(Event::FocusIn);
+    assert!(chip.aria_properties().unwrap().expanded != Some(true));
+    renderer.dispatch(Event::KeyDown {
+        key: "Enter".into(),
+        modifiers: cvkg_core::KeyModifiers::default(),
+    });
+    assert_eq!(chip.aria_properties().unwrap().expanded, Some(true));
+    renderer.dispatch(Event::KeyDown {
+        key: " ".into(),
+        modifiers: cvkg_core::KeyModifiers::default(),
+    });
+    assert!(chip.aria_properties().unwrap().expanded != Some(true));
+    renderer.dispatch(Event::FocusOut);
+}
+
+#[test]
+fn wave3_focus_gates_reasoning_and_thread_keydown() {
+    use cvkg_core::{Event, KeyModifiers};
+    let accordion = ReasoningAccordion {
+        summary: "Focus gate trace".into(),
+        steps: vec![],
+        state: ReasoningState::Complete,
+        elapsed_ms: 100,
+        expanded: false,
+    };
+    let mut r = cvkg_core::testing::MockRenderer::new();
+    accordion.render(&mut r, Rect::new(0.0, 0.0, 420.0, 60.0));
+    r.dispatch(Event::KeyDown {
+        key: "Enter".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert!(
+        accordion.aria_properties().unwrap().expanded != Some(true),
+        "unfocused accordion must ignore Enter"
+    );
+    r.dispatch(Event::FocusIn);
+    r.dispatch(Event::KeyDown {
+        key: "Enter".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(accordion.aria_properties().unwrap().expanded, Some(true));
+    r.dispatch(Event::FocusOut);
+
+    let entries: Vec<ThreadEntry> = (0..4)
+        .map(|i| ThreadEntry {
+            id: format!("fg-{i}"),
+            title: format!("Entry {i}"),
+            branch: None,
+            fork_of: None,
+            checkpoint: None,
+            is_active: false,
+            is_running_background: false,
+            has_unread: false,
+            is_archived: false,
+        })
+        .collect();
+    let switcher = ThreadSwitcher {
+        entries,
+        selected: 0,
+        row_height: 40.0,
+    };
+    let mut t = cvkg_core::testing::MockRenderer::new();
+    switcher.render(&mut t, Rect::new(0.0, 0.0, 480.0, 300.0));
+    t.dispatch(Event::KeyDown {
+        key: "ArrowDown".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(switcher.selected_index(), 0, "unfocused switcher ignores keys");
+    t.dispatch(Event::FocusIn);
+    t.dispatch(Event::KeyDown {
+        key: "ArrowDown".into(),
+        modifiers: KeyModifiers::default(),
+    });
+    assert_eq!(switcher.selected_index(), 1);
+    t.dispatch(Event::FocusOut);
+}
+
+#[test]
+fn wave3_log_viewer_tailing_shows_latest_and_pill_callback() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let entries: Vec<LogEntry> = (0..100)
+        .map(|i| LogEntry {
+            level: LogLevel::Info,
+            message: format!("event {i}"),
+            timestamp: None,
+        })
+        .collect();
+    let filters = vec![
+        LogLevel::Trace,
+        LogLevel::Debug,
+        LogLevel::Info,
+        LogLevel::Warn,
+        LogLevel::Error,
+    ];
+    let tailing = LogViewer {
+        entries: entries.clone(),
+        filters: filters.clone(),
+        query: String::new(),
+        tailing: true,
+        row_height: 22.0,
+        on_jump_to_latest: None,
+    };
+    let mut r = cvkg_core::testing::MockRenderer::new();
+    tailing.render(&mut r, Rect::new(0.0, 0.0, 480.0, 220.0));
+    let texts = draw_texts(&r);
+    assert!(
+        texts.iter().any(|(t, _, _)| t == "event 99"),
+        "tailing must show the newest entries"
+    );
+    assert!(
+        !texts.iter().any(|(t, _, _)| t == "event 0"),
+        "tailing must scroll past the oldest entries"
+    );
+
+    let jumps = Arc::new(AtomicUsize::new(0));
+    let j = jumps.clone();
+    let paused = LogViewer {
+        entries,
+        filters,
+        query: String::new(),
+        tailing: false,
+        row_height: 22.0,
+        on_jump_to_latest: Some(Arc::new(move || {
+            j.fetch_add(1, Ordering::SeqCst);
+        })),
+    };
+    let mut p = cvkg_core::testing::MockRenderer::new();
+    paused.render(&mut p, Rect::new(0.0, 0.0, 480.0, 220.0));
+    p.dispatch(cvkg_core::Event::PointerClick {
+        x: 420.0,
+        y: 12.0,
+        button: 0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    });
+    assert_eq!(jumps.load(Ordering::SeqCst), 1);
+
+    // Small row height must clamp baseline inside the row.
+    let compact = LogViewer {
+        row_height: 12.0,
+        ..paused.clone()
+    };
+    let mut c = cvkg_core::testing::MockRenderer::new();
+    compact.render(&mut c, Rect::new(0.0, 0.0, 480.0, 120.0));
+    for (text, _, y) in draw_texts(&c) {
+        if text.starts_with("event ") {
+            let row_idx: f32 = text
+                .trim_start_matches("event ")
+                .parse()
+                .unwrap_or_default();
+            let row_y = 24.0 + row_idx * 12.0;
+            assert!(
+                y <= row_y + 12.0,
+                "text baseline {y} exceeds compact row bottom {}",
+                row_y + 12.0
+            );
+        }
+    }
+}
+
+#[test]
+fn wave3_json_inspector_emits_empty_container_rows() {
+    let value = serde_json::json!({"empty_obj": {}, "empty_arr": [], "n": 1});
+    let rows = flatten_json(&value, "");
+    assert_eq!(
+        rows,
+        vec![
+            ("empty_arr".into(), "[]".into()),
+            ("empty_obj".into(), "{}".into()),
+            ("n".into(), "1".into()),
+        ]
+    );
+    let view = JsonInspector {
+        value,
+        row_height: 22.0,
+        query: String::new(),
+    };
+    assert_eq!(view.aria_properties().unwrap().role, cvkg_core::AriaRole::Table);
+    let png = render_frame(&view, 420, 140);
+    save_review_png("json_inspector_empty", &png);
+    assert_legible(&png, 100, 3.0);
 }

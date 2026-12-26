@@ -4,9 +4,11 @@
 //! themed color so severity is legible without color perception. Only the
 //! visible virtual-list window is drawn, keeping 1000+ entry buffers cheap.
 
+use crate::ide_project_panel::truncate_text;
 use crate::theme;
 use cvkg_core::virtual_list::compute_virtual_list_window;
-use cvkg_core::{AriaProperties, AriaRole, Never, Rect, Renderer, View};
+use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
+use std::sync::Arc;
 
 /// Severity of a log entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -75,18 +77,8 @@ pub fn filter_entries<'a>(
         .collect()
 }
 
-/// Truncate `text` to `max_chars` Unicode scalar values, appending `"…"`.
-fn truncate(text: &str, max_chars: usize) -> String {
-    if text.chars().count() <= max_chars {
-        return text.to_string();
-    }
-    let mut out: String = text.chars().take(max_chars.saturating_sub(1)).collect();
-    out.push('…');
-    out
-}
-
 /// Scrollable, virtualized log viewer with filter bar and jump-to-latest pill.
-#[derive(Debug, Clone)]
+#[derive(Clone, Default)]
 pub struct LogViewer {
     /// Complete log buffer in chronological order.
     pub entries: Vec<LogEntry>,
@@ -98,6 +90,22 @@ pub struct LogViewer {
     pub tailing: bool,
     /// Uniform row height in logical pixels.
     pub row_height: f32,
+    /// Invoked when the "Jump to latest" pill is clicked; when absent, the pill
+    /// is omitted so no inert interactive-looking affordance is shown.
+    pub on_jump_to_latest: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl std::fmt::Debug for LogViewer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LogViewer")
+            .field("entries", &self.entries.len())
+            .field("filters", &self.filters)
+            .field("query", &self.query)
+            .field("tailing", &self.tailing)
+            .field("row_height", &self.row_height)
+            .field("on_jump_to_latest", &self.on_jump_to_latest.is_some())
+            .finish()
+    }
 }
 
 impl View for LogViewer {
@@ -150,15 +158,36 @@ impl View for LogViewer {
             theme::text(),
         );
         if !self.tailing {
-            let pill = Rect::new(rect.x + rect.width - 112.0, rect.y + 3.0, 106.0, 18.0);
-            renderer.fill_rect(pill, theme::with_alpha(theme::accent(), 0.18));
-            renderer.draw_text_raw(
-                "Jump to latest",
-                pill.x + 6.0,
-                pill.y + 13.0,
-                10.0,
-                theme::accent(),
-            );
+            if let Some(cb) = &self.on_jump_to_latest {
+                let pill = Rect::new(rect.x + rect.width - 112.0, rect.y + 3.0, 106.0, 18.0);
+                renderer.fill_rect(pill, theme::with_alpha(theme::accent(), 0.18));
+                renderer.draw_text_raw(
+                    "Jump to latest",
+                    pill.x + 6.0,
+                    pill.y + 13.0,
+                    10.0,
+                    theme::accent(),
+                );
+                let cb = cb.clone();
+                renderer.register_handler(
+                    "pointerclick",
+                    Arc::new(move |event: Event| {
+                        if let Event::PointerClick { x, y, .. } = event
+                            && pill.contains(x, y)
+                        {
+                            cb();
+                        }
+                    }),
+                );
+            } else {
+                renderer.draw_text_raw(
+                    "paused",
+                    rect.x + rect.width - 58.0,
+                    rect.y + 16.0,
+                    10.0,
+                    theme::text_muted(),
+                );
+            }
         }
 
         let visible = filter_entries(&self.entries, &self.filters, &self.query);
@@ -169,11 +198,24 @@ impl View for LogViewer {
             (rect.height - header_h).max(0.0),
         );
         let row_height = self.row_height.max(12.0);
-        let window = compute_virtual_list_window(visible.len(), row_height, 0.0, body.height, 2);
+        // Tailing follows the newest entries instead of always passing scroll 0.
+        let scroll_offset = if self.tailing {
+            (visible.len() as f32 * row_height - body.height).max(0.0)
+        } else {
+            0.0
+        };
+        let window = compute_virtual_list_window(
+            visible.len(),
+            row_height,
+            scroll_offset,
+            body.height,
+            2,
+        );
         let font = 11.0;
+        let baseline_offset = (row_height - 2.0).min(15.0);
         for row in window.first_visible..window.last_visible {
             let entry = visible[row];
-            let y = body.y + row as f32 * row_height;
+            let y = body.y + row as f32 * row_height - scroll_offset;
             renderer.fill_rect(
                 Rect::new(body.x, y + row_height - 1.0, body.width, 1.0),
                 theme::border(),
@@ -181,17 +223,23 @@ impl View for LogViewer {
             renderer.draw_text_raw(
                 entry.level.glyph(),
                 body.x + 8.0,
-                y + 15.0,
+                y + baseline_offset,
                 font,
                 entry.level.color(),
             );
             let ts = entry.timestamp.as_deref().unwrap_or("--:--:--");
-            renderer.draw_text_raw(ts, body.x + 26.0, y + 15.0, font, theme::text_muted());
+            renderer.draw_text_raw(
+                ts,
+                body.x + 26.0,
+                y + baseline_offset,
+                font,
+                theme::text_muted(),
+            );
             let max_chars = ((body.width - 120.0) / 6.6).max(1.0) as usize;
             renderer.draw_text_raw(
-                &truncate(&entry.message, max_chars),
+                &truncate_text(&entry.message, max_chars),
                 body.x + 96.0,
-                y + 15.0,
+                y + baseline_offset,
                 font,
                 theme::text(),
             );

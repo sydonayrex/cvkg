@@ -351,7 +351,8 @@ impl View for DockingWorkspace {
         }
 
         // Floating panels declared through `PanelPosition::Floating` are drawn last
-        // so they sit above docked content, clamped inside the workspace frame.
+        // so they sit above docked content. Persisted drag rects take precedence so
+        // the rendered panel actually follows pointer movement.
         for panel in &self.panels {
             if let PanelPosition::Floating {
                 x,
@@ -360,18 +361,32 @@ impl View for DockingWorkspace {
                 height,
             } = panel.position
             {
-                let w = width.max(0.0).min(rect.width);
-                let h = height.max(0.0).min(rect.height);
-                let floating = Rect::new(
-                    x.clamp(rect.x, rect.x + (rect.width - w).max(0.0)),
-                    y.clamp(rect.y, rect.y + (rect.height - h).max(0.0)),
-                    w,
-                    h,
-                );
+                let declared = Rect::new(x, y, width, height);
+                let floating = state
+                    .floating_rects
+                    .get(&panel.id)
+                    .copied()
+                    .unwrap_or(declared);
+                let floating = clamp_floating_rect(floating, rect);
                 render_floating_panel(renderer, panel, floating, rect, self.workspace_id);
             }
         }
     }
+}
+
+/// Keep a floating panel's rect inside `frame`, clamping size first and then origin.
+///
+/// Shared by `Node::Floating` and `PanelPosition::Floating` so both rendering
+/// paths and the drag handler agree on the exact geometry.
+fn clamp_floating_rect(rect: Rect, frame: Rect) -> Rect {
+    let w = rect.width.max(0.0).min(frame.width);
+    let h = rect.height.max(0.0).min(frame.height);
+    Rect::new(
+        rect.x.clamp(frame.x, frame.x + (frame.width - w).max(0.0)),
+        rect.y.clamp(frame.y, frame.y + (frame.height - h).max(0.0)),
+        w,
+        h,
+    )
 }
 
 /// Draw a floating panel with a 24px titlebar, clipped body, and drag handler.
@@ -433,15 +448,11 @@ fn render_floating_panel(
                 && drag_id == id
                 && let Event::PointerMove { x, y, .. } = event
             {
-                let w = rect.width.min(frame.width);
-                let h = rect.height.min(frame.height);
                 state.floating_rects.insert(
                     drag_id,
-                    Rect::new(
-                        (x - offset[0]).clamp(frame.x, frame.x + (frame.width - w).max(0.0)),
-                        (y - offset[1]).clamp(frame.y, frame.y + (frame.height - h).max(0.0)),
-                        w,
-                        h,
+                    clamp_floating_rect(
+                        Rect::new(x - offset[0], y - offset[1], rect.width, rect.height),
+                        frame,
                     ),
                 );
                 save_dock_state(workspace_id, state);
@@ -476,20 +487,16 @@ impl DockingWorkspace {
                 }
             }
             Node::Floating(f) => {
-                let rect = state
-                    .floating_rects
-                    .get(&f.panel_id)
-                    .copied()
-                    .unwrap_or_else(|| {
-                        let w = f.width.max(0.0).min(bounds.width);
-                        let h = f.height.max(0.0).min(bounds.height);
-                        Rect::new(
-                            f.x.clamp(bounds.x, bounds.x + (bounds.width - w).max(0.0)),
-                            f.y.clamp(bounds.y, bounds.y + (bounds.height - h).max(0.0)),
-                            w,
-                            h,
-                        )
-                    });
+                let rect = clamp_floating_rect(
+                    state
+                        .floating_rects
+                        .get(&f.panel_id)
+                        .copied()
+                        .unwrap_or_else(|| {
+                            Rect::new(f.x, f.y, f.width, f.height)
+                        }),
+                    bounds,
+                );
                 renderer.fill_rect(rect, theme::surface_elevated());
                 renderer.stroke_rect(rect, theme::border_strong(), 1.0);
                 let titlebar = Rect::new(rect.x, rect.y, rect.width, DOCK_TITLEBAR_HEIGHT);

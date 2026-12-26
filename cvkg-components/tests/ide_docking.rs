@@ -807,4 +807,19 @@ fn full_ide_shell_is_interactive_and_not_static() {
         .copied();
     assert_eq!(moved, Some(Rect::new(820.0, 140.0, 260.0, 300.0)));
     renderer.dispatch(pointer_up(860.0, 150.0));
+
+    // Rendered floating panel must actually move with the persisted rect, not
+    // stay at its initial declared coordinates.
+    let moved_png = ide_visual::render_frame(&workspace, 1100, 680);
+    ide_visual::save_review_png("ide_shell_full_moved", &moved_png);
+    let moved_img = image::load_from_memory(&moved_png).unwrap().to_rgba8();
+    let pixel_matches = |x: u32, y: u32| moved_img.get_pixel(x, y).0[..3] == inspector_rgb;
+    assert!(
+        !pixel_matches(810, 155),
+        "old floating inspector region must be cleared after drag"
+    );
+    assert!(
+        pixel_matches(830, 425),
+        "moved floating inspector body must be rasterized at the new y offset"
+    );
 }

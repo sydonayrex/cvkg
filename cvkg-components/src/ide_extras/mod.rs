@@ -3,6 +3,7 @@
 
 pub mod artifact_pane;
 pub mod citation_chip;
+pub(crate) mod interaction;
 pub mod json_inspector;
 pub mod linter_palette;
 pub mod log_viewer;

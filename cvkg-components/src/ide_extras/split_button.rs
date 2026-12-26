@@ -5,11 +5,9 @@
 //! remaining actions. All colors come from [`crate::theme`].
 
 use crate::dropdown_menu::{DropdownItem, DropdownMenu};
+use crate::ide_extras::interaction::read_bool;
 use crate::theme;
-use cvkg_core::{
-    AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, load_system_state,
-    update_system_state,
-};
+use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -36,31 +34,25 @@ impl std::fmt::Debug for SplitButton {
 }
 
 impl SplitButton {
-    /// Stable key for the chevron menu open state.
+    /// Stable key for the chevron menu open state, including all action labels.
     fn state_key(&self) -> u64 {
         let mut h = DefaultHasher::new();
         "split_button".hash(&mut h);
         self.label.hash(&mut h);
-        self.actions.len().hash(&mut h);
+        for (label, _) in &self.actions {
+            label.hash(&mut h);
+        }
         h.finish()
+    }
+
+    /// Read the live chevron menu state.
+    pub fn menu_is_open(&self) -> bool {
+        read_bool(self.state_key())
     }
 
     /// Toggle the chevron menu state, returning the new value.
     pub fn toggle_menu(&self) -> bool {
-        let key = self.state_key();
-        let current = {
-            let s = load_system_state();
-            s.get_component_state::<bool>(key)
-                .and_then(|v| v.read().ok().map(|g| *g))
-                .unwrap_or(false)
-        };
-        let next = !current;
-        update_system_state(move |s| {
-            let mut s = s.clone();
-            s.set_component_state(key, next);
-            s
-        });
-        next
+        crate::ide_extras::interaction::toggle_bool(self.state_key())
     }
 }
 
@@ -72,7 +64,10 @@ impl View for SplitButton {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        Some(AriaProperties::new(AriaRole::Button, self.label.clone()).expanded(false))
+        Some(
+            AriaProperties::new(AriaRole::Button, self.label.clone())
+                .expanded(self.menu_is_open()),
+        )
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
@@ -121,36 +116,20 @@ impl View for SplitButton {
                 }),
             );
         }
-        let key = self.state_key();
         let cr = chevron;
+        let toggle = self.clone();
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event: Event| {
                 if let Event::PointerDown { x, y, .. } = event
                     && cr.contains(x, y)
                 {
-                    let current = {
-                        let s = load_system_state();
-                        s.get_component_state::<bool>(key)
-                            .and_then(|v| v.read().ok().map(|g| *g))
-                            .unwrap_or(false)
-                    };
-                    let next = !current;
-                    update_system_state(move |s| {
-                        let mut s = s.clone();
-                        s.set_component_state(key, next);
-                        s
-                    });
+                    toggle.toggle_menu();
                 }
             }),
         );
 
-        let is_open = {
-            let s = load_system_state();
-            s.get_component_state::<bool>(key)
-                .and_then(|v| v.read().ok().map(|g| *g))
-                .unwrap_or(false)
-        };
+        let is_open = self.menu_is_open();
         if is_open && self.actions.len() > 1 && rect.height > btn.height + 20.0 {
             let items: Vec<DropdownItem> = self.actions[1..]
                 .iter()

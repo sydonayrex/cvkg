@@ -6,6 +6,7 @@
 //! `ArrowLeft`/`ArrowRight` keyboard adjustment (±0.05 clamped to `[0.2, 0.8]`),
 //! and persists the ratio in CVKG system state keyed by the pane title.
 
+use crate::ide_extras::interaction::{read_bool, register_focus_gate, write_bool};
 use crate::skeleton::Skeleton;
 use crate::theme;
 use cvkg_core::{
@@ -91,10 +92,24 @@ pub fn split_ratio_state_key(title: &str) -> u64 {
     hasher.finish()
 }
 
-fn drag_state_key(title: &str) -> u64 {
+fn drag_state_key(title: &str, bounds: Rect) -> u64 {
     let mut hasher = DefaultHasher::new();
     "artifact_drag".hash(&mut hasher);
     title.hash(&mut hasher);
+    bounds.x.to_bits().hash(&mut hasher);
+    bounds.y.to_bits().hash(&mut hasher);
+    bounds.width.to_bits().hash(&mut hasher);
+    bounds.height.to_bits().hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Focus gate key for this pane, scoped to title and geometry.
+fn focus_state_key(title: &str, bounds: Rect) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    "artifact_focus".hash(&mut hasher);
+    title.hash(&mut hasher);
+    bounds.x.to_bits().hash(&mut hasher);
+    bounds.y.to_bits().hash(&mut hasher);
     hasher.finish()
 }
 
@@ -135,11 +150,12 @@ impl View for ArtifactPane {
         if self.state == ArtifactState::Hidden {
             return None;
         }
+        let effective = self.effective_split_ratio(Rect::new(0.0, 0.0, 0.0, 0.0));
         let mut props = AriaProperties::new(
             AriaRole::Separator,
             format!("{} preview splitter", self.title),
         )
-        .value(format!("{}%", (self.split_ratio * 100.0).round()));
+        .value(format!("{}%", (effective * 100.0).round()));
         props.focused = true;
         Some(props)
     }
@@ -267,27 +283,37 @@ impl View for ArtifactPane {
                     (right.width - 16.0).max(40.0),
                     64.0,
                 );
-                // Explicit themed backing + generic copy complements `crate::Alert`
-                // so the error state stays legible on renderers without glass effects.
-                renderer.fill_rect(alert_rect, theme::with_alpha(theme::error_color(), 0.16));
+                // One explicit themed error card owns both lines of copy. Using
+                // an inline card (rather than manual text + `crate::Alert`) avoids
+                // overlapping glyphs and stays visible under SoftwareRenderer,
+                // whose `push_vnode` accumulates translation.
+                renderer.fill_rect(alert_rect, theme::surface_elevated());
+                renderer.stroke_rect(alert_rect, theme::error_color(), 1.0);
+                renderer.fill_rect(
+                    Rect::new(alert_rect.x, alert_rect.y, 4.0, alert_rect.height),
+                    theme::error_color(),
+                );
                 renderer.draw_text_raw(
-                    "Preview unavailable",
+                    "!",
                     alert_rect.x + 10.0,
                     alert_rect.y + 22.0,
                     12.0,
                     theme::error_color(),
                 );
                 renderer.draw_text_raw(
-                    "The artifact could not be rendered.",
-                    alert_rect.x + 10.0,
-                    alert_rect.y + 44.0,
-                    10.0,
+                    "Preview unavailable",
+                    alert_rect.x + 28.0,
+                    alert_rect.y + 22.0,
+                    12.0,
                     text,
                 );
-                let alert =
-                    crate::Alert::new("Preview unavailable", "The artifact could not be rendered.")
-                        .kind(crate::hud::AlertKind::Critical);
-                alert.render(renderer, alert_rect);
+                renderer.draw_text_raw(
+                    "The artifact could not be rendered.",
+                    alert_rect.x + 12.0,
+                    alert_rect.y + 46.0,
+                    10.0,
+                    muted,
+                );
             }
             ArtifactState::Rendered
             | ArtifactState::Editing
@@ -309,15 +335,19 @@ impl View for ArtifactPane {
         }
 
         let title_key = split_ratio_state_key(&self.title);
-        let drag_key = drag_state_key(&self.title);
+        let drag_key = drag_state_key(&self.title, rect);
+        let focus_key = focus_state_key(&self.title, rect);
+        let initial_ratio = ratio;
         let bounds = rect;
+        register_focus_gate(renderer, focus_key, rect);
         renderer.register_handler(
             "keydown",
             Arc::new(move |event: Event| {
-                if let Event::KeyDown { key, .. } = event
+                if read_bool(focus_key)
+                    && let Event::KeyDown { key, .. } = event
                     && (key == "ArrowLeft" || key == "ArrowRight")
                 {
-                    let current = read_f32(title_key).unwrap_or(0.5);
+                    let current = read_f32(title_key).unwrap_or(initial_ratio);
                     let next = clamp_split_ratio(
                         current
                             + if key == "ArrowLeft" {
@@ -336,16 +366,16 @@ impl View for ArtifactPane {
                 if let Event::PointerDown { x, y, .. } = event
                     && divider_rect.contains(x, y)
                 {
-                    write_f32(drag_key, 1.0);
-                    let _ = bounds;
+                    write_bool(drag_key, true);
                 }
             }),
         );
         renderer.register_handler(
             "pointermove",
             Arc::new(move |event: Event| {
-                if let Event::PointerMove { x, .. } = event
-                    && read_f32(drag_key).is_some()
+                if let Event::PointerMove { x, y, .. } = event
+                    && read_bool(drag_key)
+                    && bounds.contains(x, y)
                 {
                     let next = clamp_split_ratio((x - bounds.x) / bounds.width.max(1.0));
                     write_f32(title_key, next);
@@ -355,12 +385,8 @@ impl View for ArtifactPane {
         renderer.register_handler(
             "pointerup",
             Arc::new(move |_event: Event| {
-                if read_f32(drag_key).is_some() {
-                    update_system_state(move |s| {
-                        let mut s = s.clone();
-                        s.component_states.remove(&drag_key);
-                        s
-                    });
+                if read_bool(drag_key) {
+                    write_bool(drag_key, false);
                 }
             }),
         );
