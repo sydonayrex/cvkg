@@ -289,3 +289,7 @@ path = "tests/activity_center.rs"
 [[test]]
 name = "stub_remediation"
 path = "tests/stub_remediation.rs"
+
+[[test]]
+name = "agentic_docs"
+path = "tests/agentic_docs.rs"

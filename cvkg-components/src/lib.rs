@@ -185,6 +185,7 @@ pub enum ButtonSize {
 }
 
 // Re-export submodules
+pub mod agentic_docs;
 pub mod advanced_forms;
 pub mod ai_workflow_builder;
 pub mod bifrost_tabs;
@@ -498,6 +499,14 @@ pub use responsive::{Breakpoint, Responsive};
 pub use streaming::{Auth, ReconnectPolicy, StreamConfig, StreamError, StreamEvent, StreamHandle};
 pub use sync_weave::{PeerCursor, SyncEditor, SyncWeave, WeaveOp};
 pub use text_editor::TextEditor;
+
+// ── Wave 10: agentic docs, data-viz, office production & glue surface ──
+pub use agentic_docs::{
+    AnomalyCallout, AnomalyCalloutKind, AnomalyCalloutLayer, ChartEncoding, ChartSeries, ChartSpec,
+    ChartSpecCard, ContextMeterPalette, ContextMeterState, ContextTokenMeter, CrossFilterBar,
+    CrossFilterSelection, DataToChartRationale, FreshnessBadge, FreshnessState, QueryProvenance,
+    QueryProvenanceDrawer, RationalePill, SnapshotFreshness,
+};
 
 // ── IDE component public surface ──
 pub use docking::{
