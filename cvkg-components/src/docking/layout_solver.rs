@@ -133,11 +133,7 @@ fn solve_node(
             let key = split_key(first, second);
             let lo = min_ratio.clamp(0.0, 0.5);
             let hi = (1.0 - min_ratio).clamp(0.5, 1.0);
-            let effective = ratios
-                .get(&key)
-                .copied()
-                .unwrap_or(*ratio)
-                .clamp(lo, hi);
+            let effective = ratios.get(&key).copied().unwrap_or(*ratio).clamp(lo, hi);
             let (first_bounds, second_bounds) = match axis {
                 Axis::Horizontal => {
                     let avail = (bounds.width - gutter).max(0.0);

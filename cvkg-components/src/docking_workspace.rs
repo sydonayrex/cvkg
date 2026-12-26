@@ -1,9 +1,15 @@
+use crate::docking::controller::{
+    DOCK_GUTTER, DOCK_TAB_HEIGHT, DOCK_TITLEBAR_HEIGHT, DockState, handle_dock_event,
+    load_dock_state, save_dock_state,
+};
+use crate::docking::layout_solver::stable_group_key;
 use crate::theme;
 use cvkg_core::{
-    AnyView, Never, Rect, Renderer, Size, View,
+    AnyView, ErasedView, Event, Never, Rect, Renderer, Size, View,
     docking::{Floating, Layout, Node, Panel as ModelPanel, Split, Tabs},
     layout::{LayoutCache, LayoutView, SizeProposal},
 };
+use std::sync::{Arc, Mutex};
 
 /// A docking workspace with sidebar navigation, split panes, and floating panels.
 pub struct DockingWorkspace {
@@ -11,6 +17,12 @@ pub struct DockingWorkspace {
     pub(crate) header_height: f32,
     pub(crate) panels: Vec<Panel>,
     pub(crate) active_panel: Option<usize>,
+    /// Persisted layout tree rendered by `render` when present.
+    pub layout: Option<Layout>,
+    /// Stable identifier used to load and save interaction state.
+    pub workspace_id: u64,
+    /// Header text shown in the workspace titlebar.
+    pub header_title: String,
 }
 
 pub struct Panel {
@@ -50,6 +62,7 @@ impl DockingWorkspace {
     /// Build a workspace from a persisted layout and a host that owns bodies.
     pub fn from_layout(layout: &Layout, host: &dyn DockingPanelHost) -> Self {
         let mut workspace = Self::new();
+        workspace.layout = Some(layout.clone());
         let mut ids = Vec::new();
         collect_panel_ids(&layout.root, &mut ids);
 
@@ -133,11 +146,26 @@ impl DockingWorkspace {
             header_height: 40.0,
             panels: Vec::new(),
             active_panel: None,
+            layout: None,
+            workspace_id: 0,
+            header_title: "Workspace".into(),
         }
     }
 
     pub fn sidebar_width(mut self, width: f32) -> Self {
         self.sidebar_width = width;
+        self
+    }
+
+    /// Bind this workspace to a persisted interaction state slot.
+    pub fn workspace_id(mut self, id: u64) -> Self {
+        self.workspace_id = id;
+        self
+    }
+
+    /// Override the header title text.
+    pub fn header_title(mut self, title: impl Into<String>) -> Self {
+        self.header_title = title.into();
         self
     }
 
@@ -174,11 +202,11 @@ impl View for DockingWorkspace {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        if self.panels.is_empty() {
+        if self.panels.is_empty() && self.layout.is_none() {
             return;
         }
 
-        // Render header
+        // Render header using the injectable title so host apps can name their workspace.
         let header_rect = Rect {
             x: rect.x,
             y: rect.y,
@@ -188,19 +216,26 @@ impl View for DockingWorkspace {
         renderer.fill_rect(header_rect, theme::surface_elevated());
         renderer.stroke_rect(header_rect, theme::border(), 1.0);
         renderer.draw_text_raw(
-            "Docking Workspace",
+            &self.header_title,
             header_rect.x + 12.0,
             header_rect.y + 14.0,
             16.0,
             theme::text(),
         );
 
+        let bottom_height = self
+            .panels
+            .iter()
+            .find(|p| matches!(p.position, PanelPosition::Bottom))
+            .map(|_| 28.0)
+            .unwrap_or(0.0);
+
         // Render sidebar
         let sidebar_rect = Rect {
             x: rect.x,
             y: rect.y + self.header_height,
             width: self.sidebar_width,
-            height: rect.height - self.header_height,
+            height: (rect.height - self.header_height - bottom_height).max(0.0),
         };
         renderer.fill_rect(sidebar_rect, theme::input_bg());
         renderer.stroke_rect(sidebar_rect, theme::border(), 1.0);
@@ -213,7 +248,7 @@ impl View for DockingWorkspace {
                     .is_some_and(|idx| self.panels.get(idx).is_some_and(|p| p.id == panel.id));
 
                 let text_color = if is_active {
-                    [0.9, 0.95, 1.0, 1.0]
+                    theme::text()
                 } else {
                     theme::text_muted()
                 };
@@ -238,24 +273,288 @@ impl View for DockingWorkspace {
                 current_y += 28.0;
             }
         }
+        if let Some(left_panel) = self
+            .panels
+            .iter()
+            .find(|p| matches!(p.position, PanelPosition::Left))
+        {
+            let body = Rect::new(
+                sidebar_rect.x,
+                current_y + 8.0,
+                sidebar_rect.width,
+                (sidebar_rect.y + sidebar_rect.height - current_y - 8.0).max(0.0),
+            );
+            render_clipped_panel(renderer, left_panel, body);
+        }
 
         // Render center content
         let center_x = rect.x + self.sidebar_width;
         let center_rect = Rect {
             x: center_x,
             y: rect.y + self.header_height,
-            width: rect.width - self.sidebar_width,
-            height: rect.height - self.header_height,
+            width: (rect.width - self.sidebar_width).max(0.0),
+            height: (rect.height - self.header_height - bottom_height).max(0.0),
         };
 
-        if let Some(active_idx) = self.active_panel {
+        let state = load_dock_state(self.workspace_id);
+        if let Some(layout) = &self.layout {
+            self.render_layout(renderer, &layout.root, center_rect, &state);
+            self.register_dock_handlers(renderer, layout, rect, state);
+        } else if let Some(active_idx) = self.active_panel {
             if let Some(panel) = self.panels.get(active_idx) {
                 panel.content.render(renderer, center_rect);
             }
         } else if let Some(panel) = self.panels.first() {
             panel.content.render(renderer, center_rect);
         }
+
+        if bottom_height > 0.0
+            && let Some(panel) = self
+                .panels
+                .iter()
+                .find(|p| matches!(p.position, PanelPosition::Bottom))
+        {
+            let status_rect = Rect {
+                x: rect.x,
+                y: rect.y + rect.height - bottom_height,
+                width: rect.width,
+                height: bottom_height,
+            };
+            renderer.fill_rect(status_rect, theme::surface_elevated());
+            renderer.stroke_rect(status_rect, theme::border(), 1.0);
+            render_clipped_panel(renderer, panel, status_rect);
+        }
     }
+}
+
+impl DockingWorkspace {
+    /// Draw solved split dividers, tab headers, and clipped panel bodies.
+    fn render_layout(
+        &self,
+        renderer: &mut dyn Renderer,
+        node: &Node,
+        bounds: Rect,
+        state: &DockState,
+    ) {
+        match node {
+            Node::Panel(ModelPanel { id }) => {
+                if let Some(panel) = self.panels.iter().find(|p| p.id == *id) {
+                    render_clipped_panel(renderer, panel, bounds);
+                }
+            }
+            Node::Floating(f) => {
+                let rect = state
+                    .floating_rects
+                    .get(&f.panel_id)
+                    .copied()
+                    .unwrap_or_else(|| {
+                        let w = f.width.max(0.0).min(bounds.width);
+                        let h = f.height.max(0.0).min(bounds.height);
+                        Rect::new(
+                            f.x.clamp(bounds.x, bounds.x + (bounds.width - w).max(0.0)),
+                            f.y.clamp(bounds.y, bounds.y + (bounds.height - h).max(0.0)),
+                            w,
+                            h,
+                        )
+                    });
+                renderer.fill_rect(rect, theme::surface_elevated());
+                renderer.stroke_rect(rect, theme::border_strong(), 1.0);
+                let titlebar = Rect::new(rect.x, rect.y, rect.width, DOCK_TITLEBAR_HEIGHT);
+                renderer.fill_rect(titlebar, theme::hover());
+                renderer.draw_text_raw(
+                    &f.panel_id,
+                    titlebar.x + 8.0,
+                    titlebar.y + 6.0,
+                    12.0,
+                    theme::text(),
+                );
+                let body = Rect::new(
+                    rect.x,
+                    rect.y + DOCK_TITLEBAR_HEIGHT,
+                    rect.width,
+                    (rect.height - DOCK_TITLEBAR_HEIGHT).max(0.0),
+                );
+                if let Some(panel) = self.panels.iter().find(|p| p.id == f.panel_id) {
+                    render_clipped_panel(renderer, panel, body);
+                }
+            }
+            Node::Tabs(tabs) => {
+                render_tab_header(renderer, bounds, tabs, state);
+                let key = stable_group_key(&tabs.tabs);
+                let active = state.active_tab_or(&key, tabs.active);
+                if let Some(id) = tabs.tabs.get(active)
+                    && let Some(panel) = self.panels.iter().find(|p| p.id == *id)
+                {
+                    let body = Rect::new(
+                        bounds.x,
+                        bounds.y + DOCK_TAB_HEIGHT,
+                        bounds.width,
+                        (bounds.height - DOCK_TAB_HEIGHT).max(0.0),
+                    );
+                    render_clipped_panel(renderer, panel, body);
+                }
+            }
+            Node::Split(split) => {
+                let key = crate::docking::layout_solver::split_key(&split.first, &split.second);
+                let effective = state
+                    .ratios
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(split.ratio)
+                    .clamp(0.1, 0.9);
+                match split.axis {
+                    cvkg_core::docking::Axis::Horizontal => {
+                        let first_w = (bounds.width - DOCK_GUTTER).max(0.0) * effective;
+                        let first = Rect::new(bounds.x, bounds.y, first_w, bounds.height);
+                        let divider =
+                            Rect::new(bounds.x + first_w, bounds.y, DOCK_GUTTER, bounds.height);
+                        let second = Rect::new(
+                            bounds.x + first_w + DOCK_GUTTER,
+                            bounds.y,
+                            (bounds.width - DOCK_GUTTER - first_w).max(0.0),
+                            bounds.height,
+                        );
+                        self.render_layout(renderer, &split.first, first, state);
+                        renderer.fill_rect(divider, theme::border());
+                        renderer.draw_line(
+                            divider.x + DOCK_GUTTER * 0.5,
+                            divider.y + bounds.height * 0.45,
+                            divider.x + DOCK_GUTTER * 0.5,
+                            divider.y + bounds.height * 0.55,
+                            theme::accent(),
+                            2.0,
+                        );
+                        self.render_layout(renderer, &split.second, second, state);
+                    }
+                    cvkg_core::docking::Axis::Vertical => {
+                        let first_h = (bounds.height - DOCK_GUTTER).max(0.0) * effective;
+                        let first = Rect::new(bounds.x, bounds.y, bounds.width, first_h);
+                        let divider =
+                            Rect::new(bounds.x, bounds.y + first_h, bounds.width, DOCK_GUTTER);
+                        let second = Rect::new(
+                            bounds.x,
+                            bounds.y + first_h + DOCK_GUTTER,
+                            bounds.width,
+                            (bounds.height - DOCK_GUTTER - first_h).max(0.0),
+                        );
+                        self.render_layout(renderer, &split.first, first, state);
+                        renderer.fill_rect(divider, theme::border());
+                        renderer.draw_line(
+                            divider.x + bounds.width * 0.45,
+                            divider.y + DOCK_GUTTER * 0.5,
+                            divider.x + bounds.width * 0.55,
+                            divider.y + DOCK_GUTTER * 0.5,
+                            theme::accent(),
+                            2.0,
+                        );
+                        self.render_layout(renderer, &split.second, second, state);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Register pointer handlers that translate events into persisted dock state.
+    fn register_dock_handlers(
+        &self,
+        renderer: &mut dyn Renderer,
+        layout: &Layout,
+        bounds: Rect,
+        state: DockState,
+    ) {
+        let layout = layout.clone();
+        let workspace_id = self.workspace_id;
+        let shared = Arc::new(Mutex::new(state));
+        for event_name in ["pointerdown", "pointermove", "pointerup"] {
+            let layout = layout.clone();
+            let shared = Arc::clone(&shared);
+            renderer.register_handler(
+                event_name,
+                Arc::new(move |event: Event| {
+                    let mut guard = shared.lock().unwrap_or_else(|e| e.into_inner());
+                    if handle_dock_event(workspace_id, &layout, bounds, &mut guard, &event) {
+                        if matches!(event, Event::PointerUp { .. }) {
+                            save_dock_state(workspace_id, guard.clone());
+                        }
+                    }
+                }),
+            );
+        }
+    }
+}
+
+/// Render a host panel body at `bounds`, clipped to `bounds`.
+///
+/// `AnyView::render` pushes a vnode translation equal to the rect's origin, so
+/// pushing the vnode ourselves and drawing with local coordinates avoids the
+/// double translation that would otherwise shift and clip the body.
+fn render_clipped_panel(renderer: &mut dyn Renderer, panel: &Panel, bounds: Rect) {
+    if bounds.width <= 0.0 || bounds.height <= 0.0 {
+        return;
+    }
+    let local = Rect::new(0.0, 0.0, bounds.width, bounds.height);
+    renderer.push_vnode(bounds, "dock_panel");
+    renderer.push_clip_rect(local);
+    panel.content.render_erased(renderer, local);
+    renderer.pop_clip_rect();
+    renderer.pop_vnode();
+}
+
+/// Draw a 32px tab header matching `WorkspaceTabs`, highlighting the active tab.
+fn render_tab_header(renderer: &mut dyn Renderer, bounds: Rect, tabs: &Tabs, state: &DockState) {
+    if tabs.tabs.is_empty() {
+        return;
+    }
+    let header = Rect::new(bounds.x, bounds.y, bounds.width, DOCK_TAB_HEIGHT);
+    renderer.fill_rect(header, theme::input_bg());
+    let key = stable_group_key(&tabs.tabs);
+    let active = state.active_tab_or(&key, tabs.active);
+    let tab_width = header.width / tabs.tabs.len() as f32;
+    for (i, label) in tabs.tabs.iter().enumerate() {
+        let tab = Rect::new(
+            header.x + i as f32 * tab_width,
+            header.y,
+            tab_width,
+            DOCK_TAB_HEIGHT,
+        );
+        let is_active = i == active;
+        if is_active {
+            renderer.fill_rect(tab, theme::hover());
+            renderer.stroke_rect(tab, theme::accent(), 1.0);
+            renderer.fill_rect(
+                Rect::new(tab.x, tab.y + DOCK_TAB_HEIGHT - 2.0, tab.width, 2.0),
+                theme::accent(),
+            );
+        } else {
+            renderer.draw_line(
+                tab.x + tab.width,
+                tab.y,
+                tab.x + tab.width,
+                tab.y + tab.height,
+                theme::border(),
+                1.0,
+            );
+        }
+        renderer.draw_text_raw(
+            label,
+            tab.x + 8.0,
+            tab.y + 10.0,
+            13.0,
+            if is_active {
+                theme::text()
+            } else {
+                theme::text_muted()
+            },
+        );
+    }
+    renderer.draw_line(
+        header.x,
+        header.y + DOCK_TAB_HEIGHT,
+        header.x + header.width,
+        header.y + DOCK_TAB_HEIGHT,
+        theme::border(),
+        1.0,
+    );
 }
 
 impl LayoutView for DockingWorkspace {

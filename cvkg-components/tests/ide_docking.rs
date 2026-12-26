@@ -3,9 +3,13 @@ mod ide_visual;
 
 use std::collections::HashMap;
 
+use cvkg_components::docking::controller::{
+    DockDrag, DockState, dock_state_hash, handle_dock_event, load_dock_state, save_dock_state,
+};
 use cvkg_components::docking::layout_solver::{solve_layout, split_key, stable_group_key};
-use cvkg_core::Rect;
 use cvkg_core::docking::{Axis, Floating, Layout, Node, Panel, Split, Tabs};
+use cvkg_core::testing::MockRenderer;
+use cvkg_core::{Event, Rect, View};
 
 fn split_h(ratio: f32, first: Node, second: Node) -> Node {
     Node::Split(Split {
@@ -33,7 +37,11 @@ fn horizontal_split_uses_ratio_and_leaves_gutter() {
     assert_eq!(rects[1].rect.width, 197.0);
     assert!((rects[0].rect.width + rects[1].rect.width) - (bounds.width - 6.0) < 0.001);
     assert!(rects[0].rect.x + rects[0].rect.width <= rects[1].rect.x);
-    assert!(rects.iter().all(|d| !d.is_floating && d.tab_group.is_none()));
+    assert!(
+        rects
+            .iter()
+            .all(|d| !d.is_floating && d.tab_group.is_none())
+    );
 }
 
 #[test]
@@ -50,7 +58,11 @@ fn ratio_override_and_clamping() {
 
     ratios.insert(key, 0.99);
     let clamped = solve_layout(&root, Rect::new(0.0, 0.0, 400.0, 200.0), 6.0, 0.1, &ratios);
-    assert!((clamped[0].rect.width - 354.6).abs() < 0.01, "{:?}", clamped[0]);
+    assert!(
+        (clamped[0].rect.width - 354.6).abs() < 0.01,
+        "{:?}",
+        clamped[0]
+    );
 }
 
 #[test]
@@ -121,4 +133,321 @@ fn layout_fixture_parses() {
         root: split_h(0.3, panel("editor"), panel("terminal")),
     };
     assert_eq!(layout.node_count(), 3);
+}
+
+fn pointer_down(x: f32, y: f32) -> Event {
+    Event::PointerDown {
+        x,
+        y,
+        button: 0,
+        proximity_field: 0.0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    }
+}
+
+fn pointer_move(x: f32, y: f32) -> Event {
+    Event::PointerMove {
+        x,
+        y,
+        proximity_field: 0.0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    }
+}
+
+fn pointer_up(x: f32, y: f32) -> Event {
+    Event::PointerUp {
+        x,
+        y,
+        button: 0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    }
+}
+
+#[test]
+fn dock_state_roundtrip_and_hash() {
+    let mut state = DockState::default();
+    state.ratios.insert("editor|terminal".into(), 0.42);
+    state.active_tabs.insert("a|b".into(), 1);
+    state
+        .floating_rects
+        .insert("float".into(), Rect::new(10.0, 20.0, 100.0, 80.0));
+    save_dock_state(7, state);
+    let loaded = load_dock_state(7);
+    assert_eq!(loaded.ratios.get("editor|terminal"), Some(&0.42));
+    assert_eq!(loaded.active_tabs.get("a|b"), Some(&1));
+    assert_eq!(
+        loaded.floating_rects.get("float"),
+        Some(&Rect::new(10.0, 20.0, 100.0, 80.0))
+    );
+    assert_eq!(dock_state_hash(0), 0x1D0C_0000);
+    assert_ne!(dock_state_hash(1), dock_state_hash(2));
+}
+
+#[test]
+fn divider_drag_updates_ratio_and_releases() {
+    let layout = Layout {
+        root: split_h(0.3, panel("editor"), panel("terminal")),
+    };
+    let bounds = Rect::new(0.0, 0.0, 400.0, 200.0);
+    let key = split_key(&panel("editor"), &panel("terminal"));
+    let mut state = DockState::default();
+    // Divider center at x = 0.3 * (400 - 6) + 3 = 121.2
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_down(121.0, 100.0)
+    ));
+    assert!(matches!(state.drag, Some(DockDrag::SplitResize { key: ref k, .. }) if k == &key));
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_move(200.0, 100.0)
+    ));
+    assert!(
+        (state.ratios[&key] - 0.5).abs() < 0.02,
+        "{:?}",
+        state.ratios
+    );
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_up(200.0, 100.0)
+    ));
+    assert!(state.drag.is_none());
+}
+
+#[test]
+fn tab_click_selects_active_tab() {
+    let tabs = Tabs {
+        tabs: vec!["a".into(), "b".into()],
+        active: 0,
+    };
+    let layout = Layout {
+        root: Node::Tabs(tabs),
+    };
+    let bounds = Rect::new(0.0, 0.0, 400.0, 200.0);
+    let mut state = DockState::default();
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_down(300.0, 16.0)
+    ));
+    assert_eq!(state.active_tabs.get("a|b"), Some(&1));
+}
+
+#[test]
+fn floating_titlebar_drag_moves_panel() {
+    let layout = Layout {
+        root: Node::Floating(Floating {
+            panel_id: "float".into(),
+            x: 50.0,
+            y: 50.0,
+            width: 120.0,
+            height: 100.0,
+        }),
+    };
+    let bounds = Rect::new(0.0, 0.0, 400.0, 300.0);
+    let mut state = DockState::default();
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_down(80.0, 60.0)
+    ));
+    assert!(matches!(state.drag, Some(DockDrag::PanelDrag { .. })));
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_move(120.0, 90.0)
+    ));
+    let rect = state.floating_rects["float"];
+    assert!(
+        (rect.x - 90.0).abs() < 0.01 && (rect.y - 80.0).abs() < 0.01,
+        "{rect:?}"
+    );
+    assert!(handle_dock_event(
+        0,
+        &layout,
+        bounds,
+        &mut state,
+        &pointer_up(120.0, 90.0)
+    ));
+    assert!(state.drag.is_none());
+}
+
+#[test]
+fn mock_renderer_registers_dock_handlers() {
+    use cvkg_components::docking_workspace::DockingWorkspace;
+    let layout = Layout {
+        root: split_h(0.5, panel("editor"), panel("terminal")),
+    };
+    let host = EmptyHost;
+    let workspace = DockingWorkspace::from_layout(&layout, &host);
+    let mut renderer = MockRenderer::new();
+    workspace.render(&mut renderer, Rect::new(0.0, 0.0, 600.0, 400.0));
+    assert!(renderer.handler_count("pointerdown") > 0);
+}
+
+struct EmptyHost;
+impl cvkg_components::docking_workspace::DockingPanelHost for EmptyHost {
+    fn panel_body(&self, _id: &str) -> Option<cvkg_core::AnyView> {
+        None
+    }
+}
+
+/// Host supplying distinguishable labeled bodies for dock panel ids.
+struct LabelHost;
+impl cvkg_components::docking_workspace::DockingPanelHost for LabelHost {
+    fn panel_body(&self, id: &str) -> Option<cvkg_core::AnyView> {
+        let color = match id {
+            "editor" => [0.16, 0.22, 0.30, 1.0],
+            "terminal" => [0.12, 0.18, 0.16, 1.0],
+            "files" => [0.20, 0.18, 0.26, 1.0],
+            _ => [0.16, 0.16, 0.20, 1.0],
+        };
+        Some(
+            LabeledBody {
+                id: id.into(),
+                color,
+            }
+            .erase(),
+        )
+    }
+}
+
+#[derive(Clone)]
+struct LabeledBody {
+    id: String,
+    color: [f32; 4],
+}
+impl View for LabeledBody {
+    type Body = cvkg_core::Never;
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+    fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+        renderer.fill_rect(rect, self.color);
+        let text = [0.90, 0.93, 0.98, 1.0];
+        let dim = [0.66, 0.73, 0.82, 1.0];
+        renderer.draw_text_raw(&self.id, rect.x + 12.0, rect.y + 26.0, 14.0, text);
+        let lines = [
+            "use cvkg_core::{Rect, View};",
+            "fn main() -> Result<(), Error> {",
+            "    let layout = solve(&root, bounds);",
+            "    for pane in layout { render(&pane); }",
+            "    Ok(())",
+            "}",
+            "$ cargo test -p cvkg-components",
+            "  finished in 0.32s",
+        ];
+        for (i, line) in lines.iter().enumerate() {
+            if rect.height < 40.0 + i as f32 * 20.0 {
+                break;
+            }
+            renderer.draw_text_raw(
+                line,
+                rect.x + 12.0,
+                rect.y + 52.0 + i as f32 * 20.0,
+                12.0,
+                if i % 2 == 0 { text } else { dim },
+            );
+        }
+    }
+}
+
+#[test]
+fn render_split_layout_and_divider() {
+    use cvkg_components::docking_workspace::DockingWorkspace;
+    let layout = Layout {
+        root: split_h(0.3, panel("editor"), panel("terminal")),
+    };
+    let workspace = DockingWorkspace::from_layout(&layout, &LabelHost);
+    let png = ide_visual::render_frame(&workspace, 800, 400);
+    ide_visual::save_review_png("docking_split", &png);
+    let bg = ide_visual::ide_background_rgba();
+    // After the 40px header and 200px sidebar, the split begins at x = 200, y = 40.
+    // 0.3 * (600 - 6) = 178.2 -> left panel [200, 378.2], divider [378.2, 384.2].
+    ide_visual::assert_region_not_background(&png, Rect::new(210.0, 60.0, 150.0, 300.0), bg, 1000);
+    ide_visual::assert_region_not_background(&png, Rect::new(379.0, 60.0, 4.0, 300.0), bg, 100);
+    ide_visual::assert_region_not_background(&png, Rect::new(400.0, 60.0, 350.0, 300.0), bg, 1000);
+    ide_visual::assert_legible(&png, 200, 3.0);
+}
+
+#[derive(Clone)]
+struct SidebarBody;
+impl View for SidebarBody {
+    type Body = cvkg_core::Never;
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+    fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+        let items = [
+            "  src/",
+            "    main.rs",
+            "    lib.rs",
+            "  Cargo.toml",
+            "  tests/",
+        ];
+        for (i, item) in items.iter().enumerate() {
+            renderer.draw_text_raw(
+                item,
+                rect.x + 10.0,
+                rect.y + 14.0 + i as f32 * 20.0,
+                13.0,
+                [0.82, 0.86, 0.94, 1.0],
+            );
+        }
+    }
+}
+
+#[test]
+fn render_full_ide_shell() {
+    use cvkg_components::docking_workspace::{DockingWorkspace, PanelPosition};
+    let sidebar = SidebarBody;
+    let status = cvkg_components::primitive::Text::new("main.rs    UTF-8    Rust");
+    let layout = Layout {
+        root: Node::Split(Split {
+            axis: Axis::Horizontal,
+            ratio: 0.68,
+            first: Box::new(Node::Tabs(Tabs {
+                tabs: vec!["main.rs".into(), "lib.rs".into(), "Cargo.toml".into()],
+                active: 0,
+            })),
+            second: Box::new(Node::Tabs(Tabs {
+                tabs: vec!["Terminal".into(), "Problems".into()],
+                active: 0,
+            })),
+        }),
+    };
+    let workspace = DockingWorkspace::from_layout(&layout, &LabelHost)
+        .workspace_id(42)
+        .header_title("CVKG IDE")
+        .panel("files", "Explorer", sidebar, PanelPosition::Left)
+        .panel("status", "Status", status, PanelPosition::Bottom);
+    let png = ide_visual::render_frame(&workspace, 1100, 680);
+    ide_visual::save_review_png("docking_shell", &png);
+    ide_visual::assert_legible(&png, 300, 3.0);
 }
