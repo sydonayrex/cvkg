@@ -24,7 +24,157 @@ use cvkg_components::agentic_docs::office::{
     BriefSection, BriefSectionAction, BriefSectionKind,
 };
 use cvkg_components::agent_run::ContextUsage;
-use cvkg_core::Rect;
+use cvkg_core::{Never, Rect, Renderer, View};
+
+#[test]
+fn task44_all_twenty_primary_types_exported_from_root() {
+    #[allow(unused_imports)]
+    use cvkg_components::{
+        AnomalyCalloutLayer, AssumptionParameterChip, BrandTokenGuardrailBar,
+        BoundGridFormulaCell, ChartSpecCard, CheckpointBranchBar, ContextTokenMeter,
+        CrossFilterBar, EvidenceLineageDrawer, ExportRenditionInspector, FreshnessBadge,
+        HumanSignoffLockToggle, PublishSyncActionCard, QueryProvenanceDrawer, RationalePill,
+        RedlineDiffPill, SchemaTypeGuardCard, SectionedBriefBlock, SlideDeckFrameStrip,
+        TocClaimMap,
+    };
+    let _: Option<ContextTokenMeter> = None;
+    let _: Option<ChartSpecCard> = None;
+    let _: Option<RationalePill> = None;
+    let _: Option<AnomalyCalloutLayer> = None;
+    let _: Option<QueryProvenanceDrawer> = None;
+    let _: Option<FreshnessBadge> = None;
+    let _: Option<CrossFilterBar> = None;
+    let _: Option<SectionedBriefBlock> = None;
+    let _: Option<SlideDeckFrameStrip> = None;
+    let _: Option<BoundGridFormulaCell> = None;
+    let _: Option<BrandTokenGuardrailBar> = None;
+    let _: Option<TocClaimMap> = None;
+    let _: Option<RedlineDiffPill> = None;
+    let _: Option<ExportRenditionInspector> = None;
+    let _: Option<EvidenceLineageDrawer> = None;
+    let _: Option<AssumptionParameterChip> = None;
+    let _: Option<CheckpointBranchBar> = None;
+    let _: Option<SchemaTypeGuardCard> = None;
+    let _: Option<HumanSignoffLockToggle> = None;
+    let _: Option<PublishSyncActionCard> = None;
+}
+
+/// Composed agentic brief tying canonical chart spec, brief AST, lineage, and
+/// publish gate together in one headless frame.
+struct ComposedAgenticBrief {
+    chart: ChartSpecCard,
+    brief: SectionedBriefBlock,
+    lineage: EvidenceLineageDrawer,
+    publish: PublishSyncActionCard,
+}
+
+impl View for ComposedAgenticBrief {
+    type Body = Never;
+
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let gap = 8.0;
+        let y0 = rect.y + gap;
+        let chart_h = 190.0;
+        let brief_h = 170.0;
+        let lineage_h = 126.0;
+        let publish_h = 96.0;
+        let inner_w = rect.width - gap * 2.0;
+        self.chart.render(renderer, Rect::new(rect.x + gap, y0, inner_w, chart_h));
+        let y1 = y0 + chart_h + gap;
+        self.brief.render(renderer, Rect::new(rect.x + gap, y1, inner_w, brief_h));
+        let y2 = y1 + brief_h + gap;
+        self.lineage.render(renderer, Rect::new(rect.x + gap, y2, inner_w, lineage_h));
+        let y3 = y2 + lineage_h + gap;
+        self.publish.render(renderer, Rect::new(rect.x + gap, y3, inner_w, publish_h));
+    }
+}
+
+#[test]
+fn task44_composed_agentic_brief_renders_legibly() {
+    let spec = ChartSpec {
+        title: "Revenue by Region (Q4 2026)".into(),
+        query_id: "q_revenue_01".into(),
+        encoding: ChartEncoding::Bar,
+        series: vec![ChartSeries {
+            name: "Revenue".into(),
+            x: vec!["N".into(), "S".into(), "E".into(), "W".into()],
+            y: vec![24.0, 38.0, 31.0, 19.0],
+        }],
+        loading: false,
+    };
+    let chart = ChartSpecCard::new(spec, true);
+    let brief = SectionedBriefBlock::new(vec![
+        BriefSection {
+            kind: BriefSectionKind::ExecutiveSummary,
+            title: "Executive Summary".into(),
+            prose: "Revenue rose 12% while margin held steady.".into(),
+            locked: true,
+        },
+        BriefSection {
+            kind: BriefSectionKind::NextSteps,
+            title: "Next Steps".into(),
+            prose: "Verify EMEA figures before publication.".into(),
+            locked: false,
+        },
+    ])
+    .on_action(Arc::new(|_, _| {}));
+    let lineage = EvidenceLineageDrawer::new(
+        vec![
+            EvidenceLink {
+                target_type: "chart".into(),
+                target_id: "q_revenue_01".into(),
+                source_file: "data/sales_2026q4.csv".into(),
+                query_id: Some("q_revenue_01".into()),
+                ontology_entity: Some("Revenue".into()),
+                kind: EvidenceKind::Verified,
+            },
+            EvidenceLink {
+                target_type: "paragraph".into(),
+                target_id: "brief:summary".into(),
+                source_file: "notes/forecast.md".into(),
+                query_id: None,
+                ontology_entity: None,
+                kind: EvidenceKind::Inferred,
+            },
+        ],
+        0,
+        true,
+    );
+    let publish = PublishSyncActionCard::new(
+        "Shared Brief / Q4",
+        PublishSyncState::AwaitingApproval,
+        vec!["brief.md".into(), "chart.png".into()],
+    )
+    .on_approve(Arc::new(|| {}));
+
+    let composed = ComposedAgenticBrief {
+        chart,
+        brief,
+        lineage,
+        publish,
+    };
+    let png = render_frame(&composed, 640, 660);
+    assert_legible(&png, 350, 3.0);
+    // Every vertical band must contain rendered content, proving no empty section.
+    for (y, h) in [
+        (8.0, 190.0),
+        (206.0, 170.0),
+        (384.0, 126.0),
+        (518.0, 96.0),
+    ] {
+        assert_region_not_background(
+            &png,
+            Rect::new(8.0, y, 624.0, h),
+            ide_background_rgba(),
+            400,
+        );
+    }
+    save_review_png("task44_composed_agentic_brief", &png);
+}
 use ide_visual::{
     assert_legible, assert_region_not_background, ide_background_rgba, render_frame, save_review_png,
 };
