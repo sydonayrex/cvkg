@@ -1,6 +1,7 @@
 #[path = "common/ide_visual.rs"]
 mod ide_visual;
 
+use std::sync::Arc;
 use cvkg_core::ide::file_model::DiagnosticSeverity;
 use cvkg_core::{Rect, View};
 use cvkg_components::ide_extras::citation_chip::CitationChip;
@@ -8,6 +9,9 @@ use cvkg_components::ide_extras::log_viewer::{LogEntry, LogLevel, LogViewer, fil
 use cvkg_components::ide_extras::rich_text_editor::{RichSpan, RichSpanKind, RichTextEditor, spans_to_plain};
 use cvkg_components::ide_extras::reasoning_accordion::{
     ReasoningAccordion, ReasoningState, ReasoningStep, fmt_elapsed, toggle_reasoning,
+};
+use cvkg_components::ide_extras::streaming_bubble::{
+    BubbleActions, BubbleState, StreamingMessageBubble,
 };
 use cvkg_components::ide_extras::linter_palette::{
     LinterColorScheme, LinterPalette, LinterRole, color_for, draw_squiggle, glyph_for,
@@ -250,4 +254,76 @@ fn reasoning_accordion_formats_toggles_and_renders() {
     save_review_png("reasoning_accordion", &png);
     assert_legible(&png, 180, 3.0);
     assert_region_not_background(&png, Rect::new(0.0, 0.0, 420.0, 44.0), ide_background_rgba(), 120);
+}
+
+#[test]
+fn streaming_bubble_actions_and_render() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let copies = Arc::new(AtomicUsize::new(0));
+    let retries = Arc::new(AtomicUsize::new(0));
+    let branches = Arc::new(AtomicUsize::new(0));
+    let captured = Arc::new(std::sync::Mutex::new(String::new()));
+    let c = copies.clone();
+    let cap = captured.clone();
+    let r = retries.clone();
+    let b = branches.clone();
+    let actions = BubbleActions {
+        on_copy: Some(Arc::new(move |text: String| {
+            *cap.lock().unwrap() = text;
+            c.fetch_add(1, Ordering::SeqCst);
+        })),
+        on_retry: Some(Arc::new(move || { r.fetch_add(1, Ordering::SeqCst); })),
+        on_branch: Some(Arc::new(move || { b.fetch_add(1, Ordering::SeqCst); })),
+    };
+    let bubble = StreamingMessageBubble {
+        text: "**Plan** ready".into(),
+        role: "assistant".into(),
+        state: BubbleState::Complete,
+        actions,
+        is_hovered: true,
+    };
+    assert_eq!(bubble.aria_properties().unwrap().live.as_deref(), Some("polite"));
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    bubble.render(&mut renderer, Rect::new(0.0, 0.0, 420.0, 120.0));
+    assert_eq!(renderer.handler_count("pointerdown"), 3);
+    let click = |x: f32, y: f32| cvkg_core::Event::PointerDown {
+        x, y, button: 0, proximity_field: 0.0, tilt: None, azimuth: None,
+        pressure: None, barrel_rotation: None, pointer_precision: 1.0,
+    };
+    renderer.dispatch(click(24.0, 108.0)); // Copy
+    renderer.dispatch(click(90.0, 108.0)); // Retry
+    renderer.dispatch(click(156.0, 108.0)); // Branch
+    assert_eq!(copies.load(Ordering::SeqCst), 1);
+    assert_eq!(&*captured.lock().unwrap(), "**Plan** ready");
+    assert_eq!(retries.load(Ordering::SeqCst), 1);
+    assert_eq!(branches.load(Ordering::SeqCst), 1);
+
+    let streaming = StreamingMessageBubble {
+        text: "Drafting".into(),
+        role: "assistant".into(),
+        state: BubbleState::Streaming,
+        actions: BubbleActions {
+            on_copy: None,
+            on_retry: Some(Arc::new(|| { panic!("retry must be inert while streaming"); })),
+            on_branch: Some(Arc::new(|| { panic!("branch must be inert while streaming"); })),
+        },
+        is_hovered: true,
+    };
+    let mut r2 = cvkg_core::testing::MockRenderer::new();
+    streaming.render(&mut r2, Rect::new(0.0, 0.0, 420.0, 120.0));
+    r2.dispatch(click(90.0, 108.0));
+    r2.dispatch(click(156.0, 108.0));
+
+    struct Pair<'a>(&'a StreamingMessageBubble, &'a StreamingMessageBubble);
+    impl View for Pair<'_> {
+        type Body = cvkg_core::Never;
+        fn body(self) -> Self::Body { unreachable!() }
+        fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+            self.0.render(renderer, Rect::new(rect.x, rect.y, rect.width, 110.0));
+            self.1.render(renderer, Rect::new(rect.x, rect.y + 118.0, rect.width, 110.0));
+        }
+    }
+    let png = render_frame(&Pair(&streaming, &bubble), 420, 236);
+    save_review_png("streaming_bubble", &png);
+    assert_legible(&png, 200, 3.0);
 }
