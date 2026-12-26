@@ -68,7 +68,7 @@ pub fn render_frame(view: &impl View, width: u32, height: u32) -> Vec<u8> {
 }
 
 /// Convert a linear channel value to WCAG 2.1 linearized sRGB luminance component.
-fn linearize(channel: u8) -> f32 {
+pub fn linearize(channel: u8) -> f32 {
     let c = channel as f32 / 255.0;
     if c <= 0.04045 {
         c / 12.92
@@ -78,12 +78,12 @@ fn linearize(channel: u8) -> f32 {
 }
 
 /// WCAG 2.1 relative luminance for an RGB triple.
-fn relative_luminance(rgb: [u8; 3]) -> f32 {
+pub fn relative_luminance(rgb: [u8; 3]) -> f32 {
     0.2126 * linearize(rgb[0]) + 0.7152 * linearize(rgb[1]) + 0.0722 * linearize(rgb[2])
 }
 
 /// WCAG 2.1 contrast ratio between two relative luminances.
-fn contrast_ratio(a: f32, b: f32) -> f32 {
+pub fn contrast_ratio(a: f32, b: f32) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
