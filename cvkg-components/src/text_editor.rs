@@ -8,7 +8,14 @@
 //! Ctrl on Windows/Linux). Clipboard via arboard (cross-platform).
 
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View, load_system_state, update_system_state};
+use cvkg_core::{
+    Never, Rect, Renderer, View, compute_virtual_list_window, load_system_state,
+    update_system_state,
+};
+use cvkg_runic_text::{
+    ShapedText, TextAlign, TextOverflow, TextSpan, TextStyle,
+};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tracing::info;
 
@@ -86,6 +93,10 @@ pub struct EditorState {
     /// Additional carets (byte offsets) for multi-caret editing.
     /// Empty = standard single-caret behavior. Added via Ctrl/Alt+Click.
     extra_carets: Vec<usize>,
+    /// Shaped lines for the visible window plus overscan, keyed by
+    /// `(line_text, font_size_u32, wrap_width_u32)`. Bounded to the virtual
+    /// window so 10k-line documents do not shape every line per frame.
+    shaped_line_cache: HashMap<(String, u32, u32), ShapedText>,
 }
 
 impl Default for EditorState {
@@ -114,6 +125,7 @@ impl Default for EditorState {
             preedit: None,
             line_layouts: Vec::new(),
             extra_carets: Vec::new(),
+            shaped_line_cache: HashMap::new(),
         }
     }
 }
@@ -132,6 +144,11 @@ impl EditorState {
     /// Vertical scroll offset in lines.
     pub fn scroll_offset(&self) -> u32 {
         self.scroll_offset
+    }
+
+    /// Number of shaped lines currently cached for this editor's virtual window.
+    pub fn shaped_line_cache_len(&self) -> usize {
+        self.shaped_line_cache.len()
     }
 
     /// Horizontal scroll offset in pixels.
@@ -491,6 +508,35 @@ fn x_to_col_heuristic(line: &str, x: f32, base: f32) -> usize {
         col = i + 1;
     }
     col
+}
+
+/// Map a pixel x offset within a line to a Unicode scalar column.
+///
+/// Uses cached [`cvkg_runic_text::types::GlyphInstance`] positions when the line
+/// was shaped by the virtual-window cache; falls back to the proportional
+/// heuristic for uncached lines. `ShapedText::hit_test` maps byte indices to
+/// glyphs and is deliberately not used here.
+fn x_to_col_cached(line: &str, x: f32, base: f32, shaped: Option<&ShapedText>) -> usize {
+    let max_col = line.chars().count();
+    let Some(shaped) = shaped else {
+        return x_to_col_heuristic(line, x, base).min(max_col);
+    };
+    if shaped.glyphs.is_empty() {
+        return x_to_col_heuristic(line, x, base).min(max_col);
+    }
+    let mut prev_x = 0.0f32;
+    let mut prev_col = 0usize;
+    for glyph in &shaped.glyphs {
+        let cluster = (glyph.cluster as usize).min(line.len());
+        let col = line[..cluster].chars().count();
+        let mid = prev_x + (glyph.x - prev_x) * 0.5;
+        if x < mid {
+            return prev_col.min(max_col);
+        }
+        prev_x = glyph.x + glyph.advance_width;
+        prev_col = col + 1;
+    }
+    prev_col.min(max_col)
 }
 fn perform_redo(state: &mut EditorState) -> bool {
     if let Some(next) = state.redo_stack.pop() {
@@ -1360,54 +1406,78 @@ impl View for TextEditor {
             .map(|p| p.spans(&state.text))
             .unwrap_or_default();
         hl_spans.sort_by_key(|&(start, _, _)| start);
-        // Persist per-line glyph-run layouts for hit-testing (scoped glyph-run model).
-        let mut line_layouts: Vec<cvkg_core::TextLayout> = Vec::with_capacity(lines.len());
-        for l in &lines {
-            line_layouts.push(renderer.layout_text(l, 13.0));
-        }
-        if state.line_layouts.len() != line_layouts.len()
-            || state.line_layouts.first().map(|x| x.width) != line_layouts.first().map(|x| x.width)
-        {
-            let state_id_m = state_id;
-            let layouts_clone = line_layouts.clone();
-            update_system_state(|s| {
-                let mut ns = s.clone();
-                if let Some(guard) = ns.get_component_state::<EditorState>(state_id_m)
-                    && let Ok(guard) = guard.read()
-                {
-                    let mut st = (*guard).clone();
-                    st.line_layouts = layouts_clone.clone();
-                    ns.set_component_state(state_id_m, st);
+        // Virtualize shaping and layout to the visible window plus 10-line
+        // overscan on each side. IDE-scale documents (10k+ lines) must not
+        // shape or measure every line on every frame.
+        let font_size: u32 = 13;
+        let wrap_width_u32 = content_rect.width.max(1.0) as u32;
+        let virtual_window = compute_virtual_list_window(
+            total_lines,
+            line_h,
+            state.scroll_offset as f32 * line_h,
+            content_rect.height,
+            10,
+        );
+        let cache_start = virtual_window.first_visible;
+        let cache_end = virtual_window.last_visible.min(lines.len());
+        let mut line_layouts: Vec<cvkg_core::TextLayout> = Vec::with_capacity(cache_end - cache_start);
+        let mut allowed_keys: HashSet<(String, u32, u32)> = HashSet::new();
+        let mut max_line_w = 0.0f32;
+        for line_idx in cache_start..cache_end {
+            let line = lines[line_idx];
+            line_layouts.push(renderer.layout_text(line, font_size as f32));
+            max_line_w = max_line_w.max(renderer.measure_text(line, font_size as f32).0);
+            if line.is_empty() {
+                continue;
+            }
+            let key = (line.to_owned(), font_size, wrap_width_u32);
+            allowed_keys.insert(key.clone());
+            if !state.shaped_line_cache.contains_key(&key) {
+                let spans = [TextSpan::new(
+                    line,
+                    TextStyle::new("monospace", font_size as f32),
+                )];
+                if let Some(shaped) = renderer.shape_rich_text(
+                    &spans,
+                    Some(content_rect.width.max(1.0)),
+                    TextAlign::Start,
+                    TextOverflow::Clip,
+                ) {
+                    state.shaped_line_cache.insert(key, shaped);
                 }
-                ns
-            });
+            }
         }
+        state
+            .shaped_line_cache
+            .retain(|key, _| allowed_keys.contains(key));
+
         let sample = renderer
             .measure_text(
                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-                13.0,
+                font_size as f32,
             )
             .0;
         let char_w = (sample / 62.0).max(1.0);
-        if (state.measured_char_w - char_w).abs() > 0.01 {
+        // Persist virtual-window layouts, char width, and shaped-line cache in
+        // one atomic state update so pointer handlers observe the same window.
+        {
             let state_id_m = state_id;
-            let cw = char_w;
+            let layouts_clone = line_layouts.clone();
+            let cache_clone = state.shaped_line_cache.clone();
             update_system_state(|s| {
                 let mut ns = s.clone();
                 if let Some(guard) = ns.get_component_state::<EditorState>(state_id_m)
                     && let Ok(guard) = guard.read()
                 {
                     let mut st = (*guard).clone();
-                    st.measured_char_w = cw;
+                    st.line_layouts = layouts_clone;
+                    st.measured_char_w = char_w;
+                    st.shaped_line_cache = cache_clone;
                     ns.set_component_state(state_id_m, st);
                 }
                 ns
             });
         }
-        let max_line_w = lines
-            .iter()
-            .map(|l| renderer.measure_text(l, 13.0).0)
-            .fold(0.0f32, f32::max);
         let content_w_px = (max_line_w + 16.0).max(content_rect.width);
         let max_scroll_x = (content_w_px - content_rect.width).max(0.0);
 
@@ -2380,8 +2450,18 @@ impl View for TextEditor {
                                 let line_text =
                                     st.text.split('\n').nth(line_idx).unwrap_or("").to_string();
                                 let local_x = (x - content_rect_for_mouse.x + st.scroll_x).max(0.0);
-                                let col = x_to_col_heuristic(&line_text, local_x, char_w)
-                                    .min(line_text.chars().count());
+                                let shaped_key = (
+                                    line_text.clone(),
+                                    13_u32,
+                                    content_rect_for_mouse.width.max(1.0) as u32,
+                                );
+                                let col = x_to_col_cached(
+                                    &line_text,
+                                    local_x,
+                                    char_w,
+                                    st.shaped_line_cache.get(&shaped_key),
+                                )
+                                .min(line_text.chars().count());
                                 let pos = line_col_to_pos(&st.text, line_idx, col);
 
                                 let now = now_ms();
@@ -2535,8 +2615,18 @@ impl View for TextEditor {
                                 let line_text =
                                     st.text.split('\n').nth(line_idx).unwrap_or("").to_string();
                                 let local_x = (x - content_rect_for_mouse.x + st.scroll_x).max(0.0);
-                                let col = x_to_col_heuristic(&line_text, local_x, char_w)
-                                    .min(line_text.chars().count());
+                                let shaped_key = (
+                                    line_text.clone(),
+                                    13_u32,
+                                    content_rect_for_mouse.width.max(1.0) as u32,
+                                );
+                                let col = x_to_col_cached(
+                                    &line_text,
+                                    local_x,
+                                    char_w,
+                                    st.shaped_line_cache.get(&shaped_key),
+                                )
+                                .min(line_text.chars().count());
                                 st.cursor_pos = line_col_to_pos(&st.text, line_idx, col);
 
                                 // Horizontal autoscroll (proportional approx)

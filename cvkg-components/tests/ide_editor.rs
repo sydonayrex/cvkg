@@ -656,3 +656,73 @@ fn renders_legibly_without_spotlight() {
         ide_visual::save_review_png("editor_core", &png);
     });
 }
+
+/// IDE-scale editors must shape only the visible window plus overscan, never
+/// all 10,000 lines on every render.
+#[test]
+fn ten_thousand_line_editor_bounds_shaped_line_cache() {
+    let text: String = (0..10_000)
+        .map(|i| format!("let line_{i} = {i};"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let editor = TextEditor::new(|_| {})
+        .text(text)
+        .focused(false)
+        .visible_lines(10)
+        .state_id(0xED_1300_0001);
+    let png = ide_visual::render_frame(&editor, 480, 220);
+    ide_visual::assert_legible(&png, 400, 3.0);
+    let state = editor.state_snapshot(editor_rect());
+    assert!(
+        state.shaped_line_cache_len() > 0,
+        "expected shaped lines in cache"
+    );
+    assert!(
+        state.shaped_line_cache_len() <= 80,
+        "cache grew to {} lines",
+        state.shaped_line_cache_len()
+    );
+    ide_visual::save_review_png("editor_virtual_top", &png);
+}
+
+/// Mid-scroll rendering must still shape a bounded window and paint legible text.
+#[test]
+fn ten_thousand_line_editor_mid_scroll_renders_legibly() {
+    let text: String = (0..10_000)
+        .map(|i| format!("let line_{i} = {i};"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let editor = TextEditor::new(|_| {})
+        .text(text)
+        .focused(false)
+        .visible_lines(10)
+        .state_id(0xED_1300_0002);
+    let rect = Rect::new(0.0, 0.0, 480.0, 220.0);
+    {
+        let _guard = STATE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // First render initializes EditorState in system state.
+        let _ = ide_visual::render_frame(&editor, 480, 220);
+        mutate_editor_state(editor.effective_state_id(rect), |st| {
+            st.cursor_pos = st
+                .text
+                .lines()
+                .take(5000)
+                .map(|l| l.len() + 1)
+                .sum::<usize>();
+        });
+    }
+    let png = ide_visual::render_frame(&editor, 480, 220);
+    assert!(
+        (4990..=5000).contains(&editor.state_snapshot(rect).scroll_offset()),
+        "expected mid-scroll offset near 5000"
+    );
+    ide_visual::assert_legible(&png, 400, 3.0);
+    let state = editor.state_snapshot(rect);
+    assert!(
+        state.shaped_line_cache_len() <= 80,
+        "cache grew to {} lines",
+        state.shaped_line_cache_len()
+    );
+    ide_visual::save_review_png("editor_virtual_mid", &png);
+}
+

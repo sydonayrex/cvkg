@@ -23,7 +23,7 @@
 //! - No 3D (all 3D methods are no-ops)
 //! - No MSAA (uses 4x supersampling for rounded shapes/ellipses)
 
-use cvkg_core::{ElapsedTime, Material3D, Mesh, Rect, Renderer, Transform3D};
+use cvkg_core::{DirtyRegionManager, ElapsedTime, Material3D, Mesh, Rect, Renderer, Transform3D};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
@@ -229,6 +229,9 @@ pub struct SoftwareRenderer {
     clip_stack: Vec<Rect>,
     /// Active 2D transforms (translation + scale, composed outermost first).
     transform_stack: Vec<Affine2D>,
+    /// Screen-space regions touched since the last `clear()`; coalesces overlaps
+    /// so hosts can repaint only changed areas without unbounded region lists.
+    dirty_regions: DirtyRegionManager,
 }
 
 fn convert_usvg_path(
@@ -369,6 +372,7 @@ impl SoftwareRenderer {
             vnode_stack: Vec::new(),
             clip_stack: Vec::new(),
             transform_stack: Vec::new(),
+            dirty_regions: DirtyRegionManager::new(),
         }
     }
 
@@ -384,6 +388,35 @@ impl SoftwareRenderer {
             vnode_stack: Vec::new(),
             clip_stack: Vec::new(),
             transform_stack: Vec::new(),
+            dirty_regions: DirtyRegionManager::new(),
+        }
+    }
+
+    /// Returns the coalesced screen-space regions modified by draw calls and
+    /// clip pushes since construction or the last `dirty_regions_mut().clear()`.
+    pub fn dirty_regions(&self) -> &DirtyRegionManager {
+        &self.dirty_regions
+    }
+
+    /// Mutable access so hosts can clear dirty regions after presenting a frame.
+    pub fn dirty_regions_mut(&mut self) -> &mut DirtyRegionManager {
+        &mut self.dirty_regions
+    }
+
+    /// Record a screen-space rect as dirty, clamped to the current clip and framebuffer.
+    fn mark_dirty(&mut self, rect: Rect) {
+        let clip = self.current_clip_rect();
+        let x0 = rect.x.max(clip.x).max(0.0);
+        let y0 = rect.y.max(clip.y).max(0.0);
+        let x1 = (rect.x + rect.width)
+            .min(clip.x + clip.width)
+            .min(self.fb.width() as f32);
+        let y1 = (rect.y + rect.height)
+            .min(clip.y + clip.height)
+            .min(self.fb.height() as f32);
+        if x1 > x0 && y1 > y0 {
+            self.dirty_regions
+                .mark_dirty(Rect::new(x0, y0, x1 - x0, y1 - y0));
         }
     }
 
@@ -561,6 +594,9 @@ impl Renderer for SoftwareRenderer {
         };
         self.clip_stack.push(clipped);
         self.apply_fb_clip();
+        if clipped.width > 0.0 && clipped.height > 0.0 {
+            self.dirty_regions.mark_dirty(clipped);
+        }
     }
 
     fn pop_clip_rect(&mut self) {
@@ -611,16 +647,19 @@ impl Renderer for SoftwareRenderer {
 
     fn fill_rect(&mut self, rect: Rect, color: [f32; 4]) {
         let rect = self.offset_rect(rect);
+        self.mark_dirty(rect);
         self.fill_rect_internal(rect, color);
     }
 
     fn fill_rounded_rect(&mut self, rect: Rect, radius: f32, color: [f32; 4]) {
         let rect = self.offset_rect(rect);
+        self.mark_dirty(rect);
         self.fill_rounded_rect_internal(rect, radius, color);
     }
 
     fn fill_ellipse(&mut self, rect: Rect, color: [f32; 4]) {
         let rect = self.offset_rect(rect);
+        self.mark_dirty(rect);
         let cx = rect.x + rect.width * 0.5;
         let cy = rect.y + rect.height * 0.5;
         let rx = rect.width * 0.5;
@@ -657,6 +696,7 @@ impl Renderer for SoftwareRenderer {
 
     fn fill_glass_rect(&mut self, rect: Rect, radius: f32, blur_radius: f32) {
         let rect = self.offset_rect(rect);
+        self.mark_dirty(rect);
         // No GPU blur -- degrade to semi-transparent solid with slight alpha boost
         let alpha = (0.3 + blur_radius * 0.01).min(0.8);
         let tint = [1.0, 1.0, 1.0, alpha];
@@ -671,6 +711,7 @@ impl Renderer for SoftwareRenderer {
         glass_intensity: f32,
     ) {
         let rect = self.offset_rect(rect);
+        self.mark_dirty(rect);
         let alpha = (0.3 + blur_radius * 0.01 * glass_intensity).min(0.8) * glass_intensity;
         let tint = [1.0, 1.0, 1.0, alpha];
         self.fill_rounded_rect_internal(rect, radius, tint);
@@ -678,6 +719,7 @@ impl Renderer for SoftwareRenderer {
 
     fn stroke_rect(&mut self, rect: Rect, color: [f32; 4], stroke_width: f32) {
         let rect = self.offset_rect(rect);
+        self.mark_dirty(rect);
         let sw = stroke_width.max(0.5);
         // Top
         self.fill_rect_internal(
@@ -723,6 +765,7 @@ impl Renderer for SoftwareRenderer {
 
     fn stroke_rounded_rect(&mut self, rect: Rect, radius: f32, color: [f32; 4], stroke_width: f32) {
         let rect = self.offset_rect(rect);
+        self.mark_dirty(rect);
         let r = radius.min(rect.width * 0.5).min(rect.height * 0.5);
         let sw = stroke_width.max(0.5);
         let x0 = rect.x.max(0.0) as u32;
@@ -760,6 +803,7 @@ impl Renderer for SoftwareRenderer {
 
     fn stroke_ellipse(&mut self, rect: Rect, color: [f32; 4], stroke_width: f32) {
         let rect = self.offset_rect(rect);
+        self.mark_dirty(rect);
         let cx = rect.x + rect.width * 0.5;
         let cy = rect.y + rect.height * 0.5;
         let rx = rect.width * 0.5;
@@ -809,6 +853,12 @@ impl Renderer for SoftwareRenderer {
         let (nx1, ny1) = self.transform_point(x1, y1);
         let (nx2, ny2) = self.transform_point(x2, y2);
         let (x1, y1, x2, y2) = (nx1, ny1, nx2, ny2);
+        self.mark_dirty(Rect::new(
+            x1.min(x2) - stroke_width,
+            y1.min(y2) - stroke_width,
+            (x2 - x1).abs() + stroke_width * 2.0,
+            (y2 - y1).abs() + stroke_width * 2.0,
+        ));
         // Simple Bresenham-like line drawing (no AA for speed)
         let dx = (x2 - x1).abs();
         let dy = (y2 - y1).abs();
@@ -856,6 +906,7 @@ impl Renderer for SoftwareRenderer {
         _angle: f32,
     ) {
         let rect = self.offset_rect(rect);
+        self.mark_dirty(rect);
         // NOTE: Angle parameter is currently ignored — gradient is always horizontal.
         // For vertical/diagonal gradients, implement angle rotation here.
         if _angle.abs() > 0.01 {
@@ -929,6 +980,12 @@ impl Renderer for SoftwareRenderer {
         let affine = self.current_affine();
         let (screen_x, screen_y) = self.transform_point(x, y);
         let (x, y) = (screen_x, screen_y);
+        self.mark_dirty(Rect::new(
+            x,
+            y - text.ascent * affine.d,
+            text.width * affine.a,
+            (text.ascent + text.descent).abs() * affine.d,
+        ));
         for glyph in &text.glyphs {
             // The color of the span this glyph's cluster belongs to.
             let byte_index = text
