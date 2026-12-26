@@ -509,7 +509,10 @@ pub use agentic_docs::{
     BrandTokenGuardrailBar, BoundGridFormulaCell, BriefSection, BriefSectionAction,
     BriefSectionKind, ExportFormat, ExportPreflightIssue, ExportRenditionInspector, FormulaCell,
     FormulaCellKind, RedlineDiffPill, RedlineKind, SectionedBriefBlock, SlideDeckFrameStrip,
-    SlideFrame, TocClaimMap, TocClaimNode,
+    SlideFrame, TocClaimMap, TocClaimNode, AssumptionChipState, AssumptionParameterChip,
+    CheckpointBranchBar, CheckpointState, EvidenceKind, EvidenceLineageDrawer, EvidenceLink,
+    HumanSignoffLockToggle, LockState, PublishSyncActionCard, PublishSyncState, SchemaGuardState,
+    SchemaTypeGuardCard,
 };
 
 // ── IDE component public surface ──

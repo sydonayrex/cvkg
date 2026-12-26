@@ -12,6 +12,11 @@ use cvkg_components::agentic_docs::chart_spec::{
 use cvkg_components::agentic_docs::context_meter::{
     ContextMeterPalette, ContextMeterState, ContextTokenMeter,
 };
+use cvkg_components::agentic_docs::glue::{
+    AssumptionChipState, AssumptionParameterChip, CheckpointBranchBar, CheckpointState,
+    EvidenceKind, EvidenceLineageDrawer, EvidenceLink, HumanSignoffLockToggle, LockState,
+    PublishSyncActionCard, PublishSyncState, SchemaGuardState, SchemaTypeGuardCard,
+};
 use cvkg_components::agentic_docs::office::{
     BrandGuardrailFlag, BrandTokenGuardrailBar, BoundGridFormulaCell, ExportFormat,
     ExportPreflightIssue, ExportRenditionInspector, FormulaCell, FormulaCellKind, RedlineDiffPill,
@@ -424,4 +429,137 @@ fn task42_guardrail_toc_redline_export_visual() {
     let png = render_frame(&inspector, 460, 140);
     assert_legible(&png, 120, 3.0);
     save_review_png("task42_export_rendition_inspector", &png);
+}
+
+#[test]
+fn task43_evidence_lineage_and_assumption_chip_visual() {
+    let links = vec![
+        EvidenceLink {
+            target_type: "chart".into(),
+            target_id: "q_revenue_01".into(),
+            source_file: "data/sales_2026q4.csv".into(),
+            query_id: Some("q_revenue_01".into()),
+            ontology_entity: Some("Revenue".into()),
+            kind: EvidenceKind::Verified,
+        },
+        EvidenceLink {
+            target_type: "paragraph".into(),
+            target_id: "brief:summary".into(),
+            source_file: "notes/forecast.md".into(),
+            query_id: None,
+            ontology_entity: None,
+            kind: EvidenceKind::Inferred,
+        },
+        EvidenceLink {
+            target_type: "KPI".into(),
+            target_id: "margin_pct".into(),
+            source_file: "data/legacy.csv".into(),
+            query_id: Some("q_margin_02".into()),
+            ontology_entity: None,
+            kind: EvidenceKind::Stale,
+        },
+        EvidenceLink {
+            target_type: "table".into(),
+            target_id: "region_grid".into(),
+            source_file: String::new(),
+            query_id: None,
+            ontology_entity: None,
+            kind: EvidenceKind::Unlinked,
+        },
+    ];
+    assert_eq!(EvidenceKind::Verified.label(), "verified");
+    assert_eq!(EvidenceKind::Unlinked.glyph(), "?");
+    let drawer = EvidenceLineageDrawer::new(links, 2, true);
+    let png = render_frame(&drawer, 460, 180);
+    assert_legible(&png, 160, 3.0);
+    save_review_png("task43_evidence_lineage_drawer", &png);
+
+    let chip = AssumptionParameterChip::new(
+        "FX rate",
+        "1.08",
+        "1.12",
+        AssumptionChipState::Overridden,
+    );
+    assert_eq!(AssumptionChipState::Conflicting.label(), "conflicting");
+    let png = render_frame(&chip, 420, 56);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("task43_assumption_parameter_chip", &png);
+}
+
+#[test]
+fn task43_checkpoint_schema_lock_publish_visual() {
+    let bar = CheckpointBranchBar::new("v4", "ds-2026q4", CheckpointState::Checkpointed, "before chart swap");
+    assert_eq!(CheckpointState::Diverged.label(), "diverged");
+    let png = render_frame(&bar, 460, 56);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("task43_checkpoint_branch_bar", &png);
+
+    let guard = SchemaTypeGuardCard::new(
+        "margin_pct",
+        "f64",
+        "String",
+        SchemaGuardState::Coerced,
+        "coerced 14 rows",
+    );
+    assert_eq!(SchemaGuardState::Blocked.label(), "blocked");
+    let png = render_frame(&guard, 460, 76);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("task43_schema_type_guard_card", &png);
+
+    let lock = HumanSignoffLockToggle::new("Executive Summary", LockState::Locked);
+    assert_eq!(LockState::NeedsReview.label(), "needs-review");
+    let png = render_frame(&lock, 420, 56);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("task43_human_signoff_lock_toggle", &png);
+
+    let publish = PublishSyncActionCard::new(
+        "Shared Brief / Q4",
+        PublishSyncState::AwaitingApproval,
+        vec!["brief.md".into(), "chart.png".into()],
+    )
+    .on_approve(Arc::new(|| {}));
+    assert_eq!(PublishSyncState::DryRun.label(), "dry-run");
+    let png = render_frame(&publish, 460, 120);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("task43_publish_sync_action_card", &png);
+}
+
+#[test]
+fn task43_glue_callbacks_interact() {
+    use cvkg_core::testing::MockRenderer;
+    use cvkg_core::{Event, View};
+
+    let click = |x: f32, y: f32| Event::PointerDown {
+        x,
+        y,
+        button: 0,
+        proximity_field: 0.0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    };
+
+    let toggles = Arc::new(std::sync::Mutex::new(0usize));
+    let cb_toggles = toggles.clone();
+    let lock = HumanSignoffLockToggle::new("Executive Summary", LockState::Unlocked)
+        .on_toggle(Arc::new(move || *cb_toggles.lock().unwrap() += 1));
+    let mut renderer = MockRenderer::new();
+    lock.render(&mut renderer, Rect::new(0.0, 0.0, 420.0, 56.0));
+    renderer.dispatch(click(365.0, 18.0));
+    assert_eq!(*toggles.lock().unwrap(), 1);
+
+    let approvals = Arc::new(std::sync::Mutex::new(0usize));
+    let cb_approvals = approvals.clone();
+    let publish = PublishSyncActionCard::new(
+        "Shared Brief / Q4",
+        PublishSyncState::AwaitingApproval,
+        vec!["brief.md".into()],
+    )
+    .on_approve(Arc::new(move || *cb_approvals.lock().unwrap() += 1));
+    let mut renderer = MockRenderer::new();
+    publish.render(&mut renderer, Rect::new(0.0, 0.0, 460.0, 120.0));
+    renderer.dispatch(click(390.0, 18.0));
+    assert_eq!(*approvals.lock().unwrap(), 1);
 }

@@ -17,6 +17,11 @@ pub use chart_spec::{
     FreshnessState, QueryProvenance, QueryProvenanceDrawer, RationalePill, SnapshotFreshness,
 };
 pub use context_meter::{ContextMeterPalette, ContextMeterState, ContextTokenMeter};
+pub use glue::{
+    AssumptionChipState, AssumptionParameterChip, CheckpointBranchBar, CheckpointState,
+    EvidenceKind, EvidenceLineageDrawer, EvidenceLink, HumanSignoffLockToggle, LockState,
+    PublishSyncActionCard, PublishSyncState, SchemaGuardState, SchemaTypeGuardCard,
+};
 pub use office::{
     BrandGuardrailBar, BrandGuardrailFlag, BrandTokenGuardrailBar, BoundGridFormulaCell,
     BriefSection, BriefSectionAction, BriefSectionKind, ExportFormat, ExportPreflightIssue,
