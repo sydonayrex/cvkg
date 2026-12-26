@@ -14,6 +14,7 @@ use cvkg_components::ide_extras::streaming_bubble::{
     BubbleActions, BubbleState, StreamingMessageBubble,
 };
 use cvkg_components::ide_extras::task_ledger::{TaskLedger, TaskStatus, TaskStep, status_glyph};
+use cvkg_components::ide_extras::artifact_pane::{ArtifactPane, ArtifactState, ARTIFACT_MIN_RATIO};
 use cvkg_components::ide_extras::linter_palette::{
     LinterColorScheme, LinterPalette, LinterRole, color_for, draw_squiggle, glyph_for,
     render_linter_legend, role_from_severity,
@@ -379,4 +380,83 @@ fn task_ledger_status_glyphs_callbacks_and_render() {
     save_review_png("task_ledger", &png);
     assert_legible(&png, 200, 3.0);
     assert_region_not_background(&png, Rect::new(0.0, 0.0, 420.0, 24.0), ide_background_rgba(), 80);
+}
+
+#[test]
+fn artifact_pane_keyboard_divider_and_states() {
+    use cvkg_core::KeyModifiers;
+    assert_eq!(ARTIFACT_MIN_RATIO, 0.2);
+    #[derive(Clone)]
+    struct PreviewBody;
+    impl View for PreviewBody {
+        type Body = cvkg_core::Never;
+        fn body(self) -> Self::Body { unreachable!() }
+        fn render(&self, renderer: &mut dyn cvkg_core::Renderer, _: Rect) {
+            let c = cvkg_components::theme::text();
+            renderer.draw_text_raw("Preview canvas", 8.0, 22.0, 12.0, c);
+            renderer.draw_text_raw("Rendered artifact body", 8.0, 44.0, 11.0, c);
+            renderer.draw_text_raw("Ready for inspection", 8.0, 66.0, 11.0, c);
+        }
+    }
+    let body = cvkg_core::AnyView::new(PreviewBody);
+    let pane = ArtifactPane {
+        title: "chart.svg".into(),
+        state: ArtifactState::Rendered,
+        split_ratio: 0.5,
+        body: Some(body),
+    };
+    let mut renderer = cvkg_core::testing::MockRenderer::new();
+    pane.render(&mut renderer, Rect::new(0.0, 0.0, 480.0, 240.0));
+    let left = |key: &str| cvkg_core::Event::KeyDown {
+        key: key.into(),
+        modifiers: KeyModifiers::default(),
+    };
+    let bounds = Rect::new(0.0, 0.0, 480.0, 240.0);
+    assert_eq!(pane.effective_split_ratio(bounds), 0.5);
+    renderer.dispatch(left("ArrowLeft"));
+    assert!((pane.effective_split_ratio(bounds) - 0.45).abs() < 1e-4, "ArrowLeft did not adjust ratio");
+    renderer.dispatch(left("ArrowLeft"));
+    assert!((pane.effective_split_ratio(bounds) - 0.40).abs() < 1e-4);
+    for _ in 0..10 {
+        renderer.dispatch(left("ArrowRight"));
+    }
+    assert!((pane.effective_split_ratio(bounds) - 0.8).abs() < 1e-4, "ratio must clamp to 0.8");
+    // Reset persisted state for the remaining visual assertions.
+    cvkg_core::update_system_state(|s| {
+        let mut s = s.clone();
+        s.set_component_state(
+            cvkg_components::ide_extras::artifact_pane::split_ratio_state_key("chart.svg"),
+            0.5_f32,
+        );
+        s
+    });
+    let mut r2 = cvkg_core::testing::MockRenderer::new();
+    pane.render(&mut r2, bounds);
+    assert!(r2.handler_count("keydown") >= 1);
+    assert!(r2.handler_count("pointerdown") >= 1);
+
+    let rendered = render_frame(&pane, 480, 240);
+    save_review_png("artifact_pane", &rendered);
+    assert_legible(&rendered, 180, 3.0);
+    assert_region_not_background(&rendered, Rect::new(0.0, 0.0, 480.0, 28.0), ide_background_rgba(), 100);
+    assert_region_not_background(&rendered, Rect::new(230.0, 30.0, 20.0, 200.0), ide_background_rgba(), 40);
+
+    let loading = ArtifactPane { state: ArtifactState::Loading, ..pane.clone() };
+    let loading_png = render_frame(&loading, 480, 240);
+    save_review_png("artifact_pane_loading", &loading_png);
+    assert_legible(&loading_png, 120, 3.0);
+
+    let error = ArtifactPane { state: ArtifactState::Error, ..pane.clone() };
+    let error_png = render_frame(&error, 480, 240);
+    save_review_png("artifact_pane_error", &error_png);
+    assert_legible(&error_png, 120, 3.0);
+
+    struct Blank;
+    impl View for Blank {
+        type Body = cvkg_core::Never;
+        fn body(self) -> Self::Body { unreachable!() }
+        fn render(&self, _: &mut dyn cvkg_core::Renderer, _: Rect) {}
+    }
+    let hidden = ArtifactPane { state: ArtifactState::Hidden, ..pane.clone() };
+    assert_eq!(render_frame(&hidden, 480, 240), render_frame(&Blank, 480, 240));
 }
