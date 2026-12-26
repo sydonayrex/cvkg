@@ -184,12 +184,10 @@ mod tests {
 
     #[test]
     fn blend_interpolates_radius() {
-        let base = Style::new()
-            .radius(4.0)
-            .transition(StyleTransition {
-                radius: true,
-                ..Default::default()
-            });
+        let base = Style::new().radius(4.0).transition(StyleTransition {
+            radius: true,
+            ..Default::default()
+        });
         let hover = Style::new().radius(12.0);
         assert_eq!(base.blend(&hover, 0.25).radius, Some(6.0));
         assert_eq!(base.blend(&hover, 0.0).radius, Some(4.0));
