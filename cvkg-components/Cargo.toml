@@ -134,6 +134,10 @@ path = "tests/agent_run_state.rs"
 name = "animation_test"
 path = "tests/animation_test.rs"
 
+[[test]]
+name = "ide_visual"
+path = "tests/ide_visual.rs"
+
 [features]
 default = []
 experimental-stubs = []
@@ -181,6 +185,17 @@ version = "0.5.6"
 
 [dev-dependencies.cvkg-vdom]
 version = "0.5.6"
+
+[dev-dependencies.cvkg-render-software]
+version = "0.5.6"
+path = "../cvkg-render-software"
+
+[dev-dependencies.cvkg-export-raster]
+version = "0.5.6"
+path = "../cvkg-export-raster"
+
+[dev-dependencies.image]
+version = "0.25"
 
 [dev-dependencies.insta]
 version = "1.47.2"
