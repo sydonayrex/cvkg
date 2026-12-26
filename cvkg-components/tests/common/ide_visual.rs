@@ -50,14 +50,7 @@ pub fn render_frame(view: &impl View, width: u32, height: u32) -> Vec<u8> {
         .framebuffer()
         .pixels()
         .iter()
-        .flat_map(|&p| {
-            [
-                p as u8,
-                (p >> 8) as u8,
-                (p >> 16) as u8,
-                (p >> 24) as u8,
-            ]
-        })
+        .flat_map(|&p| [p as u8, (p >> 8) as u8, (p >> 16) as u8, (p >> 24) as u8])
         .collect();
     let captured = CapturedFrame {
         width,
