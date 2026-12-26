@@ -1014,3 +1014,142 @@ fn wave6_text_anim_buttons_and_cards_wire_handlers() {
     assert_legible(&png, 100, 3.0);
     save_review_png("wave6_hover_card", &png);
 }
+
+// ── Task 32: FAB, TimePicker, Kanban, LogoCarousel, real local date ──────────
+
+#[test]
+fn wave6_fab_and_extended_fab_wire_click_and_keyboard() {
+    use cvkg_components::m3_components::{ExtendedFAB, FAB};
+
+    let fab_clicks = Arc::new(AtomicUsize::new(0));
+    let fc = fab_clicks.clone();
+    let fab = FAB::new("+").on_click(move || {
+        fc.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&fab, &mut r, Rect::new(0.0, 0.0, 60.0, 60.0));
+    r.dispatch(pointer_click(30.0, 30.0));
+    r.dispatch(key_down("Enter"));
+    assert_eq!(fab_clicks.load(Ordering::SeqCst), 2);
+    let png = render_frame(&fab, 60, 60);
+    assert_legible(&png, 50, 3.0);
+    save_review_png("wave6_fab", &png);
+
+    let ext_clicks = Arc::new(AtomicUsize::new(0));
+    let ec = ext_clicks.clone();
+    let ext = ExtendedFAB::new("+", "New task").on_click(move || {
+        ec.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&ext, &mut r, Rect::new(0.0, 0.0, 180.0, 60.0));
+    r.dispatch(pointer_click(90.0, 30.0));
+    assert_eq!(ext_clicks.load(Ordering::SeqCst), 1);
+    let png = render_frame(&ext, 180, 60);
+    assert_legible(&png, 80, 3.0);
+    save_review_png("wave6_extended_fab", &png);
+}
+
+#[test]
+fn wave6_time_pickers_wire_hour_minute_and_clock_angle() {
+    use cvkg_components::advanced_forms::TimePicker as FormTimePicker;
+    use cvkg_components::m3_components::TimePicker;
+
+    let changes = Arc::new(std::sync::Mutex::new(Vec::<(u8, u8)>::new()));
+    let c = changes.clone();
+    let picker = TimePicker::new(9, 30)
+        .size(200.0)
+        .on_change(move |h, m| c.lock().unwrap().push((h, m)));
+    let mut r = MockRenderer::new();
+    View::render(&picker, &mut r, Rect::new(0.0, 0.0, 220.0, 240.0));
+    // 3 o'clock on the clock face = hour 3 in hour mode
+    r.dispatch(pointer_click(170.0, 100.0));
+    assert_eq!(changes.lock().unwrap().as_slice(), &[(3, 30)]);
+    r.dispatch(key_down("ArrowRight"));
+    assert_eq!(changes.lock().unwrap().len(), 2);
+    let png = render_frame(&picker, 220, 240);
+    assert_legible(&png, 180, 3.0);
+    save_review_png("wave6_time_picker", &png);
+
+    let form_changes = Arc::new(std::sync::Mutex::new(Vec::<Option<(u32, u32)>>::new()));
+    let fc = form_changes.clone();
+    let form = FormTimePicker::new()
+        .on_change(move |t| fc.lock().unwrap().push(t));
+    let mut r = MockRenderer::new();
+    View::render(&form, &mut r, Rect::new(0.0, 0.0, 160.0, 44.0));
+    r.dispatch(pointer_click(80.0, 22.0));
+    assert_eq!(form_changes.lock().unwrap().len(), 1);
+    assert!(form_changes.lock().unwrap()[0].is_some());
+}
+
+#[test]
+fn wave6_kanban_drags_cards_between_columns() {
+    use cvkg_components::m3_components::{Kanban, KanbanCard, KanbanColumn};
+
+    let mut board = Kanban::new()
+        .size(720.0, 400.0)
+        .column_width(220.0)
+        .on_card_move(|card, from, to| {
+            MOVED_CARDS
+                .lock()
+                .unwrap()
+                .push((card.to_string(), from, to));
+        });
+    board.columns = vec![
+        KanbanColumn::new("To Do")
+            .card(KanbanCard::new("Fix editor").description("Caret bug"))
+            .card(KanbanCard::new("Add LSP")),
+        KanbanColumn::new("Done"),
+    ];
+    static MOVED_CARDS: std::sync::Mutex<Vec<(String, usize, usize)>> =
+        std::sync::Mutex::new(Vec::new());
+    MOVED_CARDS.lock().unwrap().clear();
+
+    let mut r = MockRenderer::new();
+    View::render(&board, &mut r, Rect::new(0.0, 0.0, 720.0, 400.0));
+    assert!(r.handler_count("pointerdown") >= 1);
+    // Card 0 in column 0 at (8..212, 48..112), drop onto column 1 center
+    r.dispatch(pointer_down(60.0, 80.0));
+    r.dispatch(pointer_move(320.0, 120.0));
+    r.dispatch(pointer_up(320.0, 120.0));
+    assert_eq!(
+        *MOVED_CARDS.lock().unwrap(),
+        vec![("Fix editor".to_string(), 0, 1)]
+    );
+
+    let png = render_frame(&board, 720, 400);
+    assert_legible(&png, 240, 3.0);
+    save_review_png("wave6_kanban", &png);
+}
+
+#[test]
+fn wave6_logo_carousel_uses_elapsed_time_and_keydown() {
+    use cvkg_components::m3_components::LogoCarousel;
+
+    let carousel = LogoCarousel::new(vec!["Rust".into(), "WGPU".into(), "CVKG".into()]);
+    assert_eq!(carousel.marquee_offset(2.0), (2.0 * 40.0) % (3.0 * 140.0));
+    let mut r = MockRenderer::new();
+    View::render(&carousel, &mut r, Rect::new(0.0, 0.0, 420.0, 60.0));
+    assert!(r.handler_count("pointerenter") >= 1);
+    let png = render_frame(&carousel, 420, 60);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave6_logo_carousel", &png);
+}
+
+#[test]
+fn wave6_date_today_uses_system_clock_and_injectable_override() {
+    use cvkg_components::calendar::{Date, clear_today_clock, set_today_clock};
+    use cvkg_components::datepicker::today_date;
+
+    let _guard = global_state_lock();
+    clear_today_clock();
+    let now = Date::today();
+    assert!(now.year >= 2026, "expected real system date, got {now:?}");
+    assert!((1..=12).contains(&now.month));
+    assert!((1..=31).contains(&now.day));
+    assert_eq!(today_date(), (now.day, now.month, now.year as u32));
+
+    set_today_clock(|| Date { year: 2031, month: 7, day: 4 });
+    assert_eq!(Date::today(), Date { year: 2031, month: 7, day: 4 });
+    assert_eq!(today_date(), (4, 7, 2031));
+    clear_today_clock();
+}

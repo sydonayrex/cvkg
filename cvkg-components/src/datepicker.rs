@@ -93,15 +93,13 @@ fn day_of_week(year: u32, month: u32, day: u32) -> u32 {
     (h + 6) % 7
 }
 
-/// Get today's date as (day, month, year). Uses a simple approximation
-/// based on the system clock via the renderer's elapsed time is not available,
-/// so we use a compile-time fallback. In production this would query the OS.
-/// For now we return a reasonable default (2025-01-01) that the framework
-/// can override via state.
-fn today_date() -> (u32, u32, u32) {
-    // Default to 2025-06-15 as "today" for highlighting purposes.
-    // In a real implementation this would use std::time::SystemTime.
-    (15, 6, 2025)
+/// Get today's local date as `(day, month, year)`.
+///
+/// Delegates to [`crate::calendar::local_today`], which reads the real system
+/// clock and honors [`crate::calendar::set_today_clock`] for deterministic tests.
+pub fn today_date() -> (u32, u32, u32) {
+    let d = crate::calendar::local_today();
+    (d.day, d.month, d.year as u32)
 }
 
 /// A DatePicker component that displays a text field showing the selected date

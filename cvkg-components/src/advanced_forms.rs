@@ -11,6 +11,8 @@ pub use crate::datepicker::DatePicker;
 
 /// Time picker component
 pub struct TimePicker {
+    /// Stable id for persistent editing state.
+    instance_id: u64,
     pub(crate) selected_time: Option<(u32, u32)>, // hour, minute
     pub(crate) on_time_change: Option<Arc<dyn Fn(Option<(u32, u32)>) + Send + Sync>>,
 }
@@ -24,6 +26,7 @@ impl Default for TimePicker {
 impl TimePicker {
     pub fn new() -> Self {
         Self {
+            instance_id: crate::m3_components::next_widget_id(),
             selected_time: None,
             on_time_change: None,
         }
@@ -47,8 +50,83 @@ impl View for TimePicker {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        use std::hash::{Hash, Hasher};
+        let id = {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            self.instance_id.hash(&mut h);
+            "advanced_time_picker".hash(&mut h);
+            h.finish()
+        };
+        let (edit_minutes, set_edit_minutes) = cvkg_vdom::use_state(id, false);
+        let (time, set_time) = cvkg_vdom::use_state(id ^ 0x5A5A, self.selected_time.unwrap_or((9, 0)));
+        let current = self.selected_time.unwrap_or(time);
+
+        renderer.register_a11y("slider", "Time");
+        renderer.set_aria_label(&format!("{:02}:{:02}", current.0, current.1));
+
+        let set_click = set_time.clone();
+        let cb_click = self.on_time_change.clone();
+        renderer.register_handler(
+            "pointerclick",
+            Arc::new(move |event: Event| {
+                if let Event::PointerClick { x, y, .. } = event {
+                    let cx = rect.x + rect.width * 0.5;
+                    let cy = rect.y + rect.height * 0.5;
+                    let mut angle = (y - cy).atan2(x - cx) + std::f32::consts::FRAC_PI_2;
+                    while angle < 0.0 {
+                        angle += std::f32::consts::TAU;
+                    }
+                    let step = ((angle / (std::f32::consts::TAU / 12.0)).round() as u32).rem_euclid(12);
+                    let next = if edit_minutes {
+                        (current.0, step * 5)
+                    } else {
+                        (step * 2, current.1)
+                    };
+                    set_click(next);
+                    if let Some(cb) = &cb_click {
+                        (cb)(Some(next));
+                    }
+                }
+            }),
+        );
+        let set_key = set_time.clone();
+        let cb_key = self.on_time_change.clone();
+        renderer.register_handler(
+            "keydown",
+            Arc::new(move |event: Event| {
+                if let Event::KeyDown { key, .. } = event {
+                    let next = match key.as_str() {
+                        "ArrowRight" | "ArrowUp" if edit_minutes => {
+                            Some((current.0, (current.1 + 1) % 60))
+                        }
+                        "ArrowLeft" | "ArrowDown" if edit_minutes => {
+                            Some((current.0, (current.1 + 59) % 60))
+                        }
+                        "ArrowRight" | "ArrowUp" => Some(((current.0 + 1) % 24, current.1)),
+                        "ArrowLeft" | "ArrowDown" => Some(((current.0 + 23) % 24, current.1)),
+                        "Enter" | "Tab" => {
+                            set_edit_minutes(!edit_minutes);
+                            Some(current)
+                        }
+                        _ => None,
+                    };
+                    if let Some(next) = next {
+                        set_key(next);
+                        if let Some(cb) = &cb_key {
+                            (cb)(Some(next));
+                        }
+                    }
+                }
+            }),
+        );
         let bg = theme::surface_elevated();
         renderer.fill_rounded_rect(rect, 6.0, bg);
+        renderer.stroke_rounded_rect(
+            rect,
+            6.0,
+            if edit_minutes { theme::accent() } else { theme::border() },
+            1.0,
+        );
 
         let text = match self.selected_time {
             Some((h, m)) => format!("{h:02}:{m:02}"),
@@ -64,7 +142,7 @@ impl View for TimePicker {
             theme::text(),
         );
 
-        renderer.draw_text_raw("🕐", rect.x + 8.0, rect.y + 10.0, 14.0, theme::info());
+        renderer.draw_text_raw("clock", rect.x + 8.0, rect.y + 10.0, 11.0, theme::info());
     }
 }
 

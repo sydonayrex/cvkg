@@ -7,6 +7,97 @@ use cvkg_core::{
 };
 use std::sync::Arc;
 
+/// Injectable clock returning the current local calendar date.
+pub type DateClock = Arc<dyn Fn() -> Date + Send + Sync>;
+
+/// System-state slot holding an optional test date clock.
+#[derive(Clone)]
+struct InjectedTodayClock(Option<DateClock>);
+
+const TODAY_CLOCK_STATE_ID: u64 = 0xD47E_0001;
+
+/// Installs a deterministic date clock for tests and headless rendering.
+///
+/// Cleared by [`clear_today_clock`]; until then [`Date::today`] and
+/// [`crate::datepicker::today_date`] both read from this clock.
+pub fn set_today_clock(clock: impl Fn() -> Date + Send + Sync + 'static) {
+    cvkg_core::update_system_state(|s| {
+        let mut next = s.clone();
+        next.set_component_state(TODAY_CLOCK_STATE_ID, InjectedTodayClock(Some(Arc::new(clock))));
+        next
+    });
+}
+
+/// Removes an injected date clock so [`Date::today`] reads the real system clock.
+pub fn clear_today_clock() {
+    cvkg_core::update_system_state(|s| {
+        let mut next = s.clone();
+        next.set_component_state(TODAY_CLOCK_STATE_ID, InjectedTodayClock(None));
+        next
+    });
+}
+
+/// Returns the current local calendar date, honoring an injected test clock.
+///
+/// Without an override, epoch seconds from `SystemTime::now()` are converted to
+/// a proleptic Gregorian date using Howard Hinnant's civil-from-days algorithm,
+/// shifted by the local offset indicated by `TZ` when parseable (UTC otherwise).
+pub fn local_today() -> Date {
+    if let Some(clock) = cvkg_core::load_system_state()
+        .get_component_state::<InjectedTodayClock>(TODAY_CLOCK_STATE_ID)
+    {
+        if let Ok(guard) = clock.read() {
+            if let Some(cb) = &guard.0 {
+                return cb();
+            }
+        }
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    date_from_epoch_secs(secs + local_offset_secs())
+}
+
+/// Returns the local UTC offset in seconds derived from the `TZ` environment
+/// variable, supporting `UTC+HH[:MM]` / `UTC-HH[:MM]` and POSIX `STD[±]H[:M]`.
+fn local_offset_secs() -> i64 {
+    let Ok(tz) = std::env::var("TZ") else { return 0 };
+    let tz = tz.trim();
+    let rest = tz.strip_prefix("UTC").unwrap_or(tz);
+    if let Some(sign) = rest.chars().next().filter(|c| *c == '+' || *c == '-') {
+        let digits: String = rest[1..].chars().take_while(|c| c.is_ascii_digit() || *c == ':').collect();
+        let mut parts = digits.split(':');
+        let hours = parts.next().and_then(|p| p.parse::<i64>().ok()).unwrap_or(0);
+        let minutes = parts.next().and_then(|p| p.parse::<i64>().ok()).unwrap_or(0);
+        let mag = hours * 3600 + minutes * 60;
+        return if sign == '+' { mag } else { -mag };
+    }
+    // POSIX TZ: "EST5EDT" means 5 hours west of UTC.
+    let sign = if rest.contains('+') { -1 } else { 1 };
+    let hours: String = rest.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
+    sign * hours.parse::<i64>().unwrap_or(0) * 3600
+}
+
+/// Converts Unix epoch seconds to a proleptic Gregorian `(year, month, day)`.
+fn date_from_epoch_secs(epoch_secs: i64) -> Date {
+    let days = epoch_secs.div_euclid(86_400);
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    Date {
+        year: (y + if m <= 2 { 1 } else { 0 }) as i32,
+        month: m as u32,
+        day: d as u32,
+    }
+}
+
 /// Basic date structure for calendar components.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Date {
@@ -16,14 +107,9 @@ pub struct Date {
 }
 
 impl Date {
-    /// Returns today's date (mocked for simplicity).
+    /// Returns today's local date (or the injected test clock's date).
     pub fn today() -> Self {
-        // Mocking today's date for simplicity
-        Self {
-            year: 2026,
-            month: 4,
-            day: 30,
-        }
+        local_today()
     }
 
     /// Formats the date as YYYY-MM-DD.
