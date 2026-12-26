@@ -1333,8 +1333,9 @@ pub fn rasterize(
                 view: [0.0, 0.0, 1.0],
             };
             let c = pipeline.evaluate(&sample, rig, spec, colors);
-            // Anti-alias only the outer 1 px of the rounded contour.
-            let cov = clamp01(edge * rect.height);
+            // Coverage-aware edge AA: smooth SDF ramp over ~1.6 px gives
+            // intermediate coverage pixels along diagonal chamfers/corners.
+            let cov = smoothstep(0.0, 1.6 / rect.height.max(1.0), edge);
             let final_c = crate::theme::with_alpha(c, c[3] * cov);
             let x0 = rect.x + col as f32 * tile_w;
             let y0 = rect.y + row as f32 * tile_h;
@@ -1345,9 +1346,48 @@ pub fn rasterize(
         }
     }
 
+    // Graded bevel bands soften diagonal chamfer transitions between the
+    // outer contour and the plateau using progressively lighter halos.
+    let chamfer_edge = clamp01(16.0 / rect.height.max(1.0));
+    let band_color = detail_color(0.18, 0.16, 1.15, spec, colors, rig, pipeline);
+    let inset_px = (radius * 0.55).max(2.0);
+    for (offset, scale) in [(0.0, 0.28), (2.2, 0.20), (4.4, 0.12)] {
+        let r = Rect::new(
+            rect.x + inset_px + offset,
+            rect.y + inset_px + offset,
+            (rect.width - 2.0 * (inset_px + offset)).max(1.0),
+            (rect.height - 2.0 * (inset_px + offset)).max(1.0),
+        );
+        let rad = (radius - inset_px - offset).max(1.0);
+        let col = crate::theme::with_alpha(band_color, band_color[3] * scale * chamfer_edge.max(0.35));
+        renderer.stroke_rounded_rect(r, rad, col, 1.6);
+    }
+
     // Crisp detail pass: physical groove/bevel edges and micro-structure.
     // All colors are evaluated by the pipeline, never hardcoded.
     draw_detail_pass(renderer, rect, spec, colors, rig, pipeline, ripple_state);
+}
+
+/// Coverage approximation for diagonal strokes: a soft, wider lower-alpha
+/// halo under a crisp core stroke produces intermediate coverage pixels
+/// instead of a hard stair-stepped 1px line.
+fn aa_line(
+    renderer: &mut dyn Renderer,
+    x1: f32,
+    y1: f32,
+    x2: f32,
+    y2: f32,
+    color: [f32; 4],
+    core_width: f32,
+    clip: Rect,
+) {
+    let cx1 = x1.clamp(clip.x, clip.x + clip.width);
+    let cy1 = y1.clamp(clip.y, clip.y + clip.height);
+    let cx2 = x2.clamp(clip.x, clip.x + clip.width);
+    let cy2 = y2.clamp(clip.y, clip.y + clip.height);
+    let halo = crate::theme::with_alpha(color, color[3] * 0.32);
+    renderer.draw_line(cx1, cy1, cx2, cy2, halo, core_width + 1.8);
+    renderer.draw_line(cx1, cy1, cx2, cy2, color, core_width);
 }
 
 fn detail_color(
@@ -1387,13 +1427,13 @@ fn draw_detail_pass(
     let compact = rect.height < 90.0;
     let bg = [colors.background.r, colors.background.g, colors.background.b, 1.0];
 
-    // Key-lit upper-left bevel edge and shadowed lower-right edge.
+    // Key-lit upper-left bevel edge and shadowed lower-right edge, AA-layered.
     let hi = detail_color(0.14, 0.10, 1.45, spec, colors, rig, pipeline);
     let lo = crate::theme::with_alpha(bg, 0.52);
-    renderer.draw_line(clip.x + 5.0, clip.y + 1.5, clip.x + clip.width - 6.0, clip.y + 1.5, hi, 1.2);
-    renderer.draw_line(clip.x + 5.0, clip.y + 1.5, clip.x + 1.5, clip.y + clip.height - 6.0, hi, 1.0);
-    renderer.draw_line(clip.x + 6.0, clip.y + clip.height - 1.5, clip.x + clip.width - 6.0, clip.y + clip.height - 1.5, lo, 1.2);
-    renderer.draw_line(clip.x + clip.width - 1.5, clip.y + 6.0, clip.x + clip.width - 1.5, clip.y + clip.height - 6.0, lo, 1.2);
+    aa_line(renderer, clip.x + 5.0, clip.y + 1.5, clip.x + clip.width - 6.0, clip.y + 1.5, hi, 1.1, clip);
+    aa_line(renderer, clip.x + 5.0, clip.y + 1.5, clip.x + 1.5, clip.y + clip.height - 6.0, hi, 0.9, clip);
+    aa_line(renderer, clip.x + 6.0, clip.y + clip.height - 1.5, clip.x + clip.width - 6.0, clip.y + clip.height - 1.5, lo, 1.1, clip);
+    aa_line(renderer, clip.x + clip.width - 1.5, clip.y + 6.0, clip.x + clip.width - 1.5, clip.y + clip.height - 6.0, lo, 1.1, clip);
 
     match spec.kind {
         MaterialKind::Solid(S::StainedGlass) => {
@@ -1404,13 +1444,13 @@ fn draw_detail_pass(
             let rows = if compact { 2 } else { 3 };
             for i in 1..cols {
                 let x = clip.x + clip.width * (i as f32 / cols as f32);
-                renderer.draw_line(x, clip.y, x, clip.y + clip.height, came_dark, 2.0);
-                renderer.draw_line(x - 1.0, clip.y, x - 1.0, clip.y + clip.height, came_hi, 0.8);
+                aa_line(renderer, x, clip.y, x, clip.y + clip.height, came_dark, 1.6, clip);
+                aa_line(renderer, x - 1.0, clip.y, x - 1.0, clip.y + clip.height, came_hi, 0.7, clip);
             }
             for j in 1..rows {
                 let y = clip.y + clip.height * (j as f32 / rows as f32);
-                renderer.draw_line(clip.x, y, clip.x + clip.width, y, came_dark, 2.0);
-                renderer.draw_line(clip.x, y - 1.0, clip.x + clip.width, y - 1.0, came_hi, 0.8);
+                aa_line(renderer, clip.x, y, clip.x + clip.width, y, came_dark, 1.6, clip);
+                aa_line(renderer, clip.x, y - 1.0, clip.x + clip.width, y - 1.0, came_hi, 0.7, clip);
             }
         }
         MaterialKind::Solid(S::Leather) => {
@@ -1421,14 +1461,14 @@ fn draw_detail_pass(
             let step = if compact { 10.0 } else { 14.0 };
             let mut x = r.x;
             while x + 5.0 <= r.x + r.width {
-                renderer.draw_line(x, r.y, x + 5.0, r.y, stitch, 1.2);
-                renderer.draw_line(x, r.y + r.height, x + 5.0, r.y + r.height, stitch, 1.2);
+                aa_line(renderer, x, r.y, x + 5.0, r.y, stitch, 1.0, clip);
+                aa_line(renderer, x, r.y + r.height, x + 5.0, r.y + r.height, stitch, 1.0, clip);
                 x += step;
             }
             let mut y = r.y + step * 0.5;
             while y + 5.0 <= r.y + r.height {
-                renderer.draw_line(r.x, y, r.x, y + 5.0, stitch, 1.2);
-                renderer.draw_line(r.x + r.width, y, r.x + r.width, y + 5.0, stitch, 1.2);
+                aa_line(renderer, r.x, y, r.x, y + 5.0, stitch, 1.0, clip);
+                aa_line(renderer, r.x + r.width, y, r.x + r.width, y + 5.0, stitch, 1.0, clip);
                 y += step;
             }
         }
@@ -1438,7 +1478,7 @@ fn draw_detail_pass(
                 let t = i as f32 / lines as f32;
                 let y = clip.y + clip.height * t;
                 let col = detail_color(0.45, t, if i % 2 == 0 { 1.20 } else { 0.60 }, spec, colors, rig, pipeline);
-                renderer.draw_line(clip.x + 3.0, y, clip.x + clip.width - 3.0, y, col, 0.7);
+                aa_line(renderer, clip.x + 3.0, y, clip.x + clip.width - 3.0, y, col, 0.6, clip);
             }
         }
         _ => {}
@@ -1458,7 +1498,10 @@ fn draw_detail_pass(
                     let col = crate::theme::with_alpha(col, (col[3] * fade * (1.0 - ring as f32 * 0.25)).min(0.72));
                     if rad > 2.0 && col[3] > 0.02 {
                         let rr = Rect::new(cx - rad, cy - rad * 0.78, rad * 2.0, rad * 1.56);
-                        renderer.stroke_ellipse(rr, col, 1.4);
+                        // Soft wide halo under a crisp 1px crest smooths the
+                        // stair-stepping of elliptical arcs.
+                        renderer.stroke_ellipse(rr, crate::theme::with_alpha(col, col[3] * 0.30), 3.0);
+                        renderer.stroke_ellipse(rr, col, 1.0);
                     }
                 }
         }
@@ -1577,7 +1620,7 @@ pub fn draw_material_control(
                 view: [0.0, 0.0, 1.0],
             };
             let c = pipeline.evaluate(&sample, rig, spec, colors);
-            let cov = clamp01(edge * rect.height);
+            let cov = smoothstep(0.0, 1.6 / rect.height.max(1.0), edge);
             renderer.fill_rect(
                 Rect::new(
                     rect.x + col as f32 * tw,
@@ -1596,13 +1639,15 @@ pub fn draw_material_control(
         [colors.background.r, colors.background.g, colors.background.b, 1.0],
         0.55,
     );
-    renderer.draw_line(rect.x + 5.0, rect.y + 1.5, rect.x + rect.width - 5.0, rect.y + 1.5, hi, 1.2);
-    renderer.draw_line(
+    aa_line(renderer, rect.x + 5.0, rect.y + 1.5, rect.x + rect.width - 5.0, rect.y + 1.5, hi, 1.1, rect);
+    aa_line(
+        renderer,
         rect.x + 5.0,
         rect.y + rect.height - 1.5,
         rect.x + rect.width - 5.0,
         rect.y + rect.height - 1.5,
         if curve < 0.0 { hi } else { lo },
-        1.2,
+        1.1,
+        rect,
     );
 }

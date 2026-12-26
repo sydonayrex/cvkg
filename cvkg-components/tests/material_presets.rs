@@ -931,3 +931,65 @@ fn material_spec_renders_on_headless_3d_pbr_rasterizer() {
     );
     ide_visual::assert_legible(&png, 80, 2.0);
 }
+
+#[test]
+fn diagonal_chamfer_shows_intermediate_antialiased_coverage() {
+    use cvkg_components::material_presets::material_pipeline::rasterize;
+    let kind = MaterialKind::Solid(SolidKind::SolidGlass);
+    let preset = MaterialPreset::for_kind(kind);
+    let pipeline = MaterialPipeline::for_kind(kind);
+    let rig = cvkg_components::material_presets::material_pipeline::LightRig::for_palette(&preset.palette);
+    let bg = ide_visual::IDE_BACKGROUND;
+    let width = 220u32;
+    let height = 180u32;
+    let mut renderer = cvkg_render_software::SoftwareRenderer::with_color(width, height, bg);
+    let panel = Rect::new(20.0, 20.0, 180.0, 140.0);
+    rasterize(
+        &mut renderer,
+        panel,
+        &preset.spec,
+        &preset.palette,
+        &rig,
+        &pipeline,
+        None,
+        true,
+    );
+    let pixels: Vec<u8> = renderer
+        .framebuffer()
+        .pixels()
+        .iter()
+        .flat_map(|&p| [p as u8, (p >> 8) as u8, (p >> 16) as u8, (p >> 24) as u8])
+        .collect();
+    let png = cvkg_export_raster::encode_png(&cvkg_export_raster::CapturedFrame {
+        width,
+        height,
+        rgba: pixels.clone(),
+    })
+    .expect("valid chamfer PNG");
+    ide_visual::save_review_png("material_chamfer_aa_probe", &png);
+
+    let luma = |x: u32, y: u32| -> f32 {
+        let i = ((y * width + x) * 4) as usize;
+        ide_visual::relative_luminance([pixels[i], pixels[i + 1], pixels[i + 2]])
+    };
+    let bg_luma = ide_visual::relative_luminance([(bg[0] * 255.0) as u8, (bg[1] * 255.0) as u8, (bg[2] * 255.0) as u8]);
+    let plateau = luma(110, 90);
+
+    // Walk the upper-left diagonal chamfer: from the outside background into
+    // the plateau, at least one pixel must have intermediate coverage luma.
+    let mut intermediate = 0usize;
+    let lo = bg_luma.min(plateau) + 0.008;
+    let hi = bg_luma.max(plateau) - 0.008;
+    for step in 0..24 {
+        let x = 20 + step;
+        let y = 20 + step;
+        let l = luma(x as u32, y as u32);
+        if l > lo && l < hi {
+            intermediate += 1;
+        }
+    }
+    assert!(
+        intermediate >= 2,
+        "diagonal chamfer must have intermediate-luma AA pixels (found {intermediate}, bg={bg_luma:.4}, plateau={plateau:.4})"
+    );
+}
