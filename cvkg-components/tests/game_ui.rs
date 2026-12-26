@@ -1128,3 +1128,220 @@ impl View for PromptScene {
         let _ = rect;
     }
 }
+
+// ── Wave G3.2: Narrative & Comms ─────────────────────────────────────────────
+
+use cvkg_components::game::narrative::{
+    ChoiceList, DialogueBox, QuestObjective, QuestTracker, SubtitleStrip,
+};
+
+#[test]
+fn wave_g3_narrative_dialogue_portrait_and_typewriter() {
+    let p = GamePalette::default();
+    let full = "The rune gate stirs beneath the frost.";
+    let dialogue = DialogueBox::new("Freya", full)
+        .palette(p.clone())
+        .portrait_glyph("F")
+        .portrait_role(0)
+        .visible_chars(11);
+    assert_eq!(dialogue.speaker(), "Freya");
+    assert_eq!(dialogue.text(), full);
+    assert_eq!(dialogue.portrait_initial(), "F");
+    assert_eq!(dialogue.displayed_text(), "The rune ga");
+    assert!(dialogue.is_typing());
+
+    let mut r = MockRenderer::new();
+    dialogue.render(&mut r, Rect::new(0.0, 0.0, 380.0, 120.0));
+    r.assert_text_rendered("Freya");
+    r.assert_text_rendered("The rune ga");
+    r.assert_text_rendered("F");
+    assert!(r.calls.len() >= 12, "dialogue needs portrait, frame and layered bands");
+
+    let done = dialogue.clone().visible_chars(999);
+    assert_eq!(done.displayed_text(), full);
+    assert!(!done.is_typing());
+}
+
+#[test]
+fn wave_g3_narrative_subtitle_size_opacity_and_outline() {
+    let p = GamePalette::default();
+    let sub = SubtitleStrip::new("Follow the northern stars.")
+        .palette(p.clone())
+        .font_size(30.0)
+        .background_opacity(1.5)
+        .outline(true)
+        .speaker("Freya");
+    assert_eq!(sub.effective_font_size(), 24.0, "subtitle size must clamp to 24px");
+    assert!((sub.effective_opacity() - 1.0).abs() < 0.001);
+    assert!(sub.has_outline());
+
+    let quiet = SubtitleStrip::new("Whisper")
+        .palette(p.clone())
+        .font_size(4.0)
+        .background_opacity(-0.2)
+        .outline(false);
+    assert_eq!(quiet.effective_font_size(), 12.0, "subtitle size must clamp to 12px");
+    assert!((quiet.effective_opacity() - 0.0).abs() < 0.001);
+    assert!(!quiet.has_outline());
+
+    let mut r = MockRenderer::new();
+    sub.render(&mut r, Rect::new(0.0, 0.0, 460.0, 84.0));
+    r.assert_text_rendered("Follow the northern stars.");
+    r.assert_text_rendered("Freya");
+    let text_draws = r
+        .calls
+        .iter()
+        .filter(|c| matches!(c, cvkg_core::testing::DrawCall::DrawText { .. }))
+        .count();
+    assert!(
+        text_draws >= 4,
+        "high-contrast outline must draw shadow/outline passes, got {text_draws}"
+    );
+}
+
+#[test]
+fn wave_g3_narrative_choice_list_keyboard_and_callback() {
+    let p = GamePalette::default();
+    let picks = Arc::new(AtomicUsize::new(0));
+    let cb = picks.clone();
+    let choices = ChoiceList::new(vec!["Trust the seer", "Draw the blade", "Flee"])
+        .palette(p.clone())
+        .focus_id(93_911)
+        .selected(0)
+        .on_choose(move |index| {
+            cb.store(index + 1, Ordering::SeqCst);
+        });
+    assert_eq!(choices.len(), 3);
+    assert_eq!(choices.selected_index(), 0);
+    assert_eq!(choices.choice_text(1), "Draw the blade");
+
+    let mut r = MockRenderer::new();
+    choices.render(&mut r, Rect::new(0.0, 0.0, 300.0, 150.0));
+    r.assert_text_rendered("Trust the seer");
+    r.assert_text_rendered("Draw the blade");
+    assert!(r.handler_count("keydown") >= 1);
+    assert!(r.handler_count("pointerclick") >= 1);
+    r.dispatch(key_down("ArrowDown"));
+    r.dispatch(key_down("Enter"));
+    assert_eq!(picks.load(Ordering::SeqCst), 2, "down + enter picks second choice");
+    r.dispatch(pointer_click(120.0, 110.0));
+    assert_eq!(picks.load(Ordering::SeqCst), 3, "pointer picks third choice");
+
+    let gamepad = choices.clone().input_mode(GameInputMode::Gamepad);
+    assert_eq!(gamepad.confirm_glyph(), "A");
+    let mut r2 = MockRenderer::new();
+    gamepad.render(&mut r2, Rect::new(0.0, 0.0, 300.0, 150.0));
+    r2.assert_text_rendered("A");
+}
+
+#[test]
+fn wave_g3_narrative_quest_tracker_progress_and_completion() {
+    let p = GamePalette::default();
+    let obj = QuestObjective::new("Recover rune shards", 2.0, 5.0);
+    assert!((obj.ratio() - 0.4).abs() < 0.001);
+    assert!(!obj.is_complete());
+    let tracker = QuestTracker::new("The Frozen Gate")
+        .palette(p.clone())
+        .objective("Recover rune shards", 2.0, 5.0)
+        .objective("Light the beacon", 1.0, 1.0);
+    assert_eq!(tracker.objective_count(), 2);
+    assert!(!tracker.is_complete());
+    assert!((tracker.overall_ratio() - 0.7).abs() < 0.001);
+
+    let mut r = MockRenderer::new();
+    tracker.render(&mut r, Rect::new(0.0, 0.0, 280.0, 130.0));
+    r.assert_text_rendered("The Frozen Gate");
+    r.assert_text_rendered("Recover rune shards");
+    r.assert_text_rendered("2/5");
+    r.assert_text_rendered("1/1");
+    r.assert_text_rendered("✓");
+
+    let completed = QuestTracker::new("The Frozen Gate")
+        .palette(p.clone())
+        .objective("Recover rune shards", 5.0, 5.0)
+        .objective("Light the beacon", 1.0, 1.0);
+    assert!(completed.is_complete());
+    assert_eq!(completed.completion_cue(), "✓");
+    let mut r2 = MockRenderer::new();
+    completed.render(&mut r2, Rect::new(0.0, 0.0, 280.0, 130.0));
+    r2.assert_text_rendered("COMPLETE");
+}
+
+#[test]
+fn wave_g3_narrative_renders_legibly() {
+    let p = GamePalette::default();
+    let scene = NarrativeScene(p.clone());
+    let png = render_frame(&scene, 740, 430);
+    save_review_png("game_narrative", &png);
+    assert_legible(&png, 150, 3.0);
+    assert_region_not_background(
+        &png,
+        Rect::new(12.0, 12.0, 440.0, 124.0),
+        ide_background_rgba(),
+        800,
+    );
+    assert_region_not_background(
+        &png,
+        Rect::new(12.0, 296.0, 440.0, 120.0),
+        ide_background_rgba(),
+        600,
+    );
+    save_review_png("game_narrative", &png);
+}
+
+/// Display-only [`View`] composing G3.2 narrative widgets for visual review.
+struct NarrativeScene(GamePalette);
+
+impl View for NarrativeScene {
+    type Body = cvkg_core::Never;
+
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
+
+    fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
+        let p = &self.0;
+        DialogueBox::new("Freya", "The rune gate stirs beneath the frost. Light the beacon before the horde arrives.")
+            .palette(p.clone())
+            .portrait_glyph("F")
+            .portrait_role(0)
+            .visible_chars(62)
+            .style(cvkg_components::game::HudVisualStyle::Runic)
+            .render(renderer, Rect::new(12.0, 12.0, 440.0, 124.0));
+
+        SubtitleStrip::new("Follow the northern stars, champion.")
+            .palette(p.clone())
+            .font_size(18.0)
+            .background_opacity(0.78)
+            .outline(true)
+            .speaker("Freya")
+            .render(renderer, Rect::new(12.0, 152.0, 440.0, 60.0));
+
+        SubtitleStrip::new("The gate remembers your name.")
+            .palette(p.clone())
+            .font_size(14.0)
+            .background_opacity(0.35)
+            .outline(true)
+            .render(renderer, Rect::new(12.0, 224.0, 440.0, 56.0));
+
+        ChoiceList::new(vec!["Trust the seer", "Draw the blade", "Flee into the mist"])
+            .palette(p.clone())
+            .focus_id(93_912)
+            .selected(1)
+            .render(renderer, Rect::new(12.0, 296.0, 440.0, 120.0));
+
+        QuestTracker::new("The Frozen Gate")
+            .palette(p.clone())
+            .objective("Recover rune shards", 2.0, 5.0)
+            .objective("Light the beacon", 0.0, 1.0)
+            .objective("Defeat the warden", 0.0, 1.0)
+            .render(renderer, Rect::new(472.0, 12.0, 256.0, 196.0));
+
+        QuestTracker::new("Echoes of Asgard")
+            .palette(p.clone())
+            .objective("Speak with the oracle", 1.0, 1.0)
+            .objective("Claim the relic", 3.0, 3.0)
+            .render(renderer, Rect::new(472.0, 224.0, 256.0, 192.0));
+        let _ = rect;
+    }
+}
