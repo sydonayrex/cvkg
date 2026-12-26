@@ -929,6 +929,37 @@ fn material_spec_renders_on_headless_3d_pbr_rasterizer() {
         luma_min,
         luma_max
     );
+    // MSAA edge assertion: along horizontal scans that cross the plate's
+    // diagonal silhouette, coverage must pass through intermediate-luma
+    // pixels instead of jumping straight from background to full plate.
+    let bg_luma = ide_visual::relative_luminance([
+        (bg[0] * 255.0) as u8,
+        (bg[1] * 255.0) as u8,
+        (bg[2] * 255.0) as u8,
+    ]);
+    let at = |x: u32, y: u32| -> f32 {
+        let i = ((y * width + x) * 4) as usize;
+        ide_visual::relative_luminance([pixels[i], pixels[i + 1], pixels[i + 2]])
+    };
+    let mut aa_edge_pixels = 0usize;
+    for y in [120u32, 140, 160] {
+        let mut prev = bg_luma;
+        for x in 60..220u32 {
+            let l = at(x, y);
+            if l > bg_luma + 0.008 && l < 0.22 {
+                aa_edge_pixels += 1;
+            }
+            assert!(
+                !(prev < bg_luma + 0.008 && l > 0.30),
+                "single-pixel hard edge at ({x}, {y}): {prev:.3} -> {l:.3}"
+            );
+            prev = l;
+        }
+    }
+    assert!(
+        aa_edge_pixels >= 20,
+        "MSAA diagonal silhouette must yield intermediate-luma edge pixels, got {aa_edge_pixels}"
+    );
     ide_visual::assert_legible(&png, 80, 2.0);
 }
 
