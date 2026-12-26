@@ -787,8 +787,13 @@ fn wave_g2_spatial_states_hitmarker_and_minimap() {
         .palette(p.clone())
         .trigger_at(1.0);
     assert!((reticle.pulse_ratio(1.0) - 1.0).abs() < 0.001);
-    assert!(reticle.pulse_ratio(1.5) < 1.0 && reticle.pulse_ratio(1.5) > 0.0);
-    assert!((reticle.pulse_ratio(2.5)).abs() < 0.001);
+    if cvkg_components::spring_hook::motion_reduced() {
+        assert!((reticle.pulse_ratio(1.5) - 1.0).abs() < 0.001);
+        assert!((reticle.pulse_ratio(2.5)).abs() < 0.001);
+    } else {
+        assert!(reticle.pulse_ratio(1.5) < 1.0 && reticle.pulse_ratio(1.5) > 0.0);
+        assert!((reticle.pulse_ratio(2.5)).abs() < 0.001);
+    }
     let snapped = reticle.clone().reduce_motion(true);
     assert!((snapped.pulse_ratio(1.5) - 1.0).abs() < 0.001);
     assert!((snapped.pulse_ratio(2.5)).abs() < 0.001);
