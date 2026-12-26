@@ -75,7 +75,10 @@ pub use crate::{Motion, MotionPreset};
 pub use crate::Skeleton;
 
 // === P5.1 Game UI primitives ===
-pub use crate::{DPadControl, DPadDirection, HealthBar, MapMarker, MiniMap};
+pub use crate::{
+    ColorblindMode, DPadControl, DPadDirection, GameInputMode, GamePalette, HealthBar, MapMarker,
+    MiniMap,
+};
 
 // === P1.2 Integrated form validation ===
 pub use crate::{Form, FormBinder, FormBinding, FormField, ValidationRule};

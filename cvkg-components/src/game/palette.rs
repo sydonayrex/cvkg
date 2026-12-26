@@ -1,0 +1,262 @@
+//! Theme-derived game palette, input-mode glyphs and colorblind-safe cues.
+//!
+//! Every color role is resolved from [`crate::theme`] when a [`GamePalette`] is
+//! constructed, so game HUD components inherit the active theme without
+//! embedding raw RGBA literals. Critical distinctions always carry a
+//! non-color glyph or pattern cue selected by [`ColorblindMode`].
+
+/// Input device whose activation/face-button glyphs are shown in HUD prompts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GameInputMode {
+    /// Keyboard and mouse glyphs (e.g. `E`, `1`–`9`).
+    #[default]
+    KeyboardMouse,
+    /// Controller face-button glyphs (e.g. `A`, `X`, `LB`).
+    Gamepad,
+}
+
+impl GameInputMode {
+    /// Return the primary interact/activate glyph for the active input device.
+    pub fn activate_glyph(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "E",
+            Self::Gamepad => "A",
+        }
+    }
+
+    /// Return the cancel/back glyph for the active input device.
+    pub fn back_glyph(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Esc",
+            Self::Gamepad => "B",
+        }
+    }
+}
+
+/// Accessibility mode that pairs color-coded game roles with glyph/pattern cues.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ColorblindMode {
+    /// Standard palette with full glyph cues.
+    #[default]
+    Default,
+    /// Deuteranopia (green-weak) safe cues.
+    Deuteranopia,
+    /// Protanopia (red-weak) safe cues.
+    Protanopia,
+    /// Tritanopia (blue-weak) safe cues.
+    Tritanopia,
+}
+
+/// Non-color cues attached to critical game roles for a [`ColorblindMode`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CriticalCues {
+    /// Glyph for low-resource / caution state.
+    pub low: &'static str,
+    /// Glyph for critical / lethal state.
+    pub critical: &'static str,
+    /// Pattern cue for the first critical role group.
+    pub pattern_a: &'static str,
+    /// Pattern cue for the second critical role group.
+    pub pattern_b: &'static str,
+    /// Non-color glyph for health.
+    pub health_glyph: &'static str,
+    /// Non-color glyph for shield.
+    pub shield_glyph: &'static str,
+}
+
+impl ColorblindMode {
+    /// Return the glyph/pattern cue set for this mode.
+    ///
+    /// Every mode keeps distinct low vs. critical glyphs and distinct pattern
+    /// cues so no state is encoded by hue alone.
+    pub fn critical_cues(self) -> CriticalCues {
+        match self {
+            Self::Default => CriticalCues {
+                low: "!",
+                critical: "!!",
+                pattern_a: "solid",
+                pattern_b: "striped",
+                health_glyph: "+",
+                shield_glyph: "◆",
+            },
+            Self::Deuteranopia => CriticalCues {
+                low: "!",
+                critical: "!!",
+                pattern_a: "solid",
+                pattern_b: "dotted",
+                health_glyph: "+",
+                shield_glyph: "◆",
+            },
+            Self::Protanopia => CriticalCues {
+                low: "!",
+                critical: "!!",
+                pattern_a: "solid",
+                pattern_b: "hatched",
+                health_glyph: "+",
+                shield_glyph: "◆",
+            },
+            Self::Tritanopia => CriticalCues {
+                low: "!",
+                critical: "!!",
+                pattern_a: "solid",
+                pattern_b: "crosshatch",
+                health_glyph: "+",
+                shield_glyph: "◆",
+            },
+        }
+    }
+}
+
+/// Palette of themed game HUD roles plus input/colorblind preferences.
+#[derive(Debug, Clone)]
+pub struct GamePalette {
+    /// Base HUD surface.
+    pub surface: [f32; 4],
+    /// Raised HUD card surface.
+    pub surface_elevated: [f32; 4],
+    /// Unfilled meter track.
+    pub track: [f32; 4],
+    /// Primary HUD text.
+    pub text: [f32; 4],
+    /// Secondary HUD text.
+    pub text_muted: [f32; 4],
+    /// Strong HUD border.
+    pub border: [f32; 4],
+    /// Health fill role.
+    pub health: [f32; 4],
+    /// Shield fill role.
+    pub shield: [f32; 4],
+    /// Stamina fill role.
+    pub stamina: [f32; 4],
+    /// Mana fill role.
+    pub mana: [f32; 4],
+    /// Experience fill role.
+    pub xp: [f32; 4],
+    /// Danger color role.
+    pub danger: [f32; 4],
+    /// Warning color role.
+    pub warning: [f32; 4],
+    /// Critical color role.
+    pub critical: [f32; 4],
+    /// Six item rarity colors (common → mythic).
+    pub rarity: [[f32; 4]; 6],
+    /// Three team affiliation colors (ally, enemy, self).
+    pub team: [[f32; 4]; 3],
+    /// Three spatial marker colors (friend, foe, objective).
+    pub marker: [[f32; 4]; 3],
+    /// Interactive prompt accent.
+    pub prompt: [f32; 4],
+    /// Focused control ring.
+    pub focus: [f32; 4],
+    /// Active input device glyph set.
+    pub input_mode: GameInputMode,
+    /// Active colorblind cue set.
+    pub colorblind: ColorblindMode,
+}
+
+impl Default for GamePalette {
+    /// Resolve every game role from the active `crate::theme` at construction,
+    /// so game views need no hardcoded RGBA and follow theme switches.
+    fn default() -> Self {
+        use crate::theme;
+        Self {
+            surface: theme::surface(),
+            surface_elevated: theme::surface_elevated(),
+            track: theme::progress_track(),
+            text: theme::text(),
+            text_muted: theme::text_muted(),
+            border: theme::border_strong(),
+            health: theme::success(),
+            shield: theme::info(),
+            stamina: theme::warning(),
+            mana: theme::accent(),
+            xp: theme::viking_gold(),
+            danger: theme::error_color(),
+            warning: theme::warning(),
+            critical: theme::critical_red(),
+            rarity: [
+                theme::text_muted(),
+                theme::success(),
+                theme::info(),
+                theme::accent(),
+                theme::magenta_liquid(),
+                theme::viking_gold(),
+            ],
+            team: [theme::success(), theme::error_color(), theme::viking_gold()],
+            marker: [theme::success(), theme::error_color(), theme::accent()],
+            prompt: theme::accent(),
+            focus: theme::focus_ring(),
+            input_mode: GameInputMode::default(),
+            colorblind: ColorblindMode::default(),
+        }
+    }
+}
+
+impl GamePalette {
+    /// Override the input device glyph set.
+    pub fn with_input_mode(mut self, mode: GameInputMode) -> Self {
+        self.input_mode = mode;
+        self
+    }
+
+    /// Override the colorblind cue set.
+    pub fn with_colorblind(mut self, mode: ColorblindMode) -> Self {
+        self.colorblind = mode;
+        self
+    }
+
+    /// Return the glyph paired with the health role.
+    pub fn health_glyph(&self) -> &'static str {
+        self.colorblind.critical_cues().health_glyph
+    }
+
+    /// Return the glyph paired with the shield role.
+    pub fn shield_glyph(&self) -> &'static str {
+        self.colorblind.critical_cues().shield_glyph
+    }
+
+    /// Return the glyph paired with the stamina role.
+    pub fn stamina_glyph(&self) -> &'static str {
+        "S"
+    }
+
+    /// Return the glyph paired with the mana role.
+    pub fn mana_glyph(&self) -> &'static str {
+        "M"
+    }
+
+    /// Return the glyph paired with the XP role.
+    pub fn xp_glyph(&self) -> &'static str {
+        "XP"
+    }
+
+    /// Return the low-resource warning glyph.
+    pub fn low_glyph(&self) -> &'static str {
+        self.colorblind.critical_cues().low
+    }
+
+    /// Return the critical-resource warning glyph.
+    pub fn critical_glyph(&self) -> &'static str {
+        self.colorblind.critical_cues().critical
+    }
+
+    /// Return the non-color affiliation glyph for `team` index 0..3.
+    pub fn team_glyph(&self, index: usize) -> &'static str {
+        ["A", "E", "@"].get(index).copied().unwrap_or("?")
+    }
+
+    /// Return the marker silhouette name for `marker` index 0..3.
+    pub fn marker_glyph(&self, index: usize) -> &'static str {
+        ["circle", "triangle", "diamond"].get(index).copied().unwrap_or("none")
+    }
+
+    /// Return the number of border dots encoding a rarity tier (0..5).
+    pub fn rarity_dots(&self, tier: usize) -> usize {
+        tier.min(5)
+    }
+}
+
+/// Minimum legible HUD text size for 10-foot readability.
+pub fn hud_text_size() -> f32 {
+    14.0
+}

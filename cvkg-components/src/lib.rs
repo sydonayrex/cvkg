@@ -582,7 +582,10 @@ pub use skeleton::Skeleton;
 
 // ── P5.1 Game UI primitives ──
 pub mod game;
-pub use game::{DPadControl, DPadDirection, HealthBar, MapMarker, MiniMap};
+pub use game::{
+    ColorblindMode, DPadControl, DPadDirection, GameInputMode, GamePalette, HealthBar, MapMarker,
+    MiniMap,
+};
 
 // Internal Never type for primitive views
 #[doc(hidden)]

@@ -291,5 +291,9 @@ name = "stub_remediation"
 path = "tests/stub_remediation.rs"
 
 [[test]]
+name = "game_ui"
+path = "tests/game_ui.rs"
+
+[[test]]
 name = "agentic_docs"
 path = "tests/agentic_docs.rs"
