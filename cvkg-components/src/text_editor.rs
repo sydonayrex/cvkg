@@ -40,9 +40,9 @@ pub struct TextEditor {
 #[derive(Clone, Debug)]
 pub struct EditorState {
     /// Cursor position as byte offset into text.
-    cursor_pos: usize,
+    pub cursor_pos: usize,
     /// Selection anchor (start of selection). None = no selection.
-    selection_anchor: Option<usize>,
+    pub selection_anchor: Option<usize>,
     /// Scroll offset in lines.
     scroll_offset: u32,
     /// Horizontal scroll offset in pixels.
@@ -56,12 +56,14 @@ pub struct EditorState {
     /// Whether the pointer is currently dragging for selection.
     is_dragging: bool,
     /// Current text content (persisted across renders for handler access).
-    text: String,
+    pub text: String,
     /// Undo stack: previous text values before each modification.
     /// Capped at 100 entries to prevent unbounded memory growth.
-    undo_stack: Vec<String>,
+    pub undo_stack: Vec<UndoEntry>,
     /// Redo stack: text values undone, available for redo.
     redo_stack: Vec<String>,
+    /// Rect of the last render, used to resolve state when `state_id == 0`.
+    last_rect: Option<Rect>,
     /// Click streak for double/triple click selection.
     click_streak: u8,
     last_click_ms: u64,
@@ -93,6 +95,7 @@ impl Default for EditorState {
             text: String::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            last_rect: None,
             click_streak: 0,
             last_click_ms: 0,
             last_click_x: 0.0,
@@ -155,6 +158,27 @@ impl EditorState {
 /// Maximum number of undo steps to retain.
 const MAX_UNDO_DEPTH: usize = 100;
 
+/// Window in milliseconds within which consecutive edits with the same
+/// `coalesce_key` merge into a single undo step.
+const UNDO_COALESCE_WINDOW_MS: u64 = 400;
+
+/// A snapshot of text before an edit, tagged with its time and coalescing class.
+#[derive(Debug, Clone)]
+pub struct UndoEntry {
+    /// Text before the edit.
+    pub text: String,
+    /// Wall-clock milliseconds when the entry was created.
+    pub timestamp_ms: u64,
+    /// `0` for printable typing (coalescible); unique for structural edits.
+    pub coalesce_key: u64,
+}
+
+/// Monotonic key generator for edits that must never coalesce with each other.
+fn structural_coalesce_key() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Clamp extra carets to the current text length, sort, and dedup.
 /// Keeps multi-caret state valid after any text mutation.
 fn normalize_carets(state: &mut EditorState) {
@@ -168,19 +192,43 @@ fn normalize_carets(state: &mut EditorState) {
     }
 }
 
-/// Push the current text onto the undo stack and clear the redo stack.
-/// Call this BEFORE applying any text-modifying operation.
-fn push_undo_snapshot(state: &mut EditorState) {
-    state.undo_stack.push(state.text.clone());
-    if state.undo_stack.len() > MAX_UNDO_DEPTH {
-        state.undo_stack.remove(0);
+/// Single text-mutation path for the editor.
+///
+/// Records the pre-edit text as an [`UndoEntry`] (coalescing consecutive
+/// printable edits within [`UNDO_COALESCE_WINDOW_MS`] when `coalesce_key == 0`),
+/// installs `next_text`, and invokes `on_change` exactly once.
+fn commit_edit(
+    state: &mut EditorState,
+    on_change: &Arc<dyn Fn(String) + Send + Sync>,
+    next_text: String,
+    coalesce_key: u64,
+) {
+    if state.text == next_text {
+        return;
+    }
+    let now = now_ms();
+    let coalesce = coalesce_key == 0
+        && state.undo_stack.last().is_some_and(|e| {
+            e.coalesce_key == 0 && now.saturating_sub(e.timestamp_ms) < UNDO_COALESCE_WINDOW_MS
+        });
+    if !coalesce {
+        state.undo_stack.push(UndoEntry {
+            text: state.text.clone(),
+            timestamp_ms: now,
+            coalesce_key,
+        });
+        if state.undo_stack.len() > MAX_UNDO_DEPTH {
+            state.undo_stack.remove(0);
+        }
     }
     state.redo_stack.clear();
+    state.text = next_text;
+    (on_change)(state.text.clone());
 }
 
 /// Undo the last text modification. Returns true if a step was undone.
 fn perform_undo(state: &mut EditorState) -> bool {
-    if let Some(prev) = state.undo_stack.pop() {
+    if let Some(prev) = state.undo_stack.pop().map(|e| e.text) {
         state.redo_stack.push(state.text.clone());
         if state.redo_stack.len() > MAX_UNDO_DEPTH {
             state.redo_stack.remove(0);
@@ -413,7 +461,11 @@ fn x_to_col_heuristic(line: &str, x: f32, base: f32) -> usize {
 }
 fn perform_redo(state: &mut EditorState) -> bool {
     if let Some(next) = state.redo_stack.pop() {
-        state.undo_stack.push(state.text.clone());
+        state.undo_stack.push(UndoEntry {
+            text: state.text.clone(),
+            timestamp_ms: now_ms(),
+            coalesce_key: structural_coalesce_key(),
+        });
         if state.undo_stack.len() > MAX_UNDO_DEPTH {
             state.undo_stack.remove(0);
         }
@@ -453,9 +505,56 @@ impl TextEditor {
         self
     }
 
-    /// Snapshot the current editor state (for tests and introspection).
-    pub fn state_snapshot(&self) -> EditorState {
-        self.read_state()
+    /// Snapshot the editor state stored for `rect` (for tests and introspection).
+    pub fn state_snapshot(&self, rect: Rect) -> EditorState {
+        self.read_state(rect)
+    }
+
+    /// Number of undo entries currently available for the rendered editor.
+    ///
+    /// Resolves the rect-independent state key by matching a stored
+    /// [`EditorState`] whose `last_rect` hashes to this editor's
+    /// [`Self::effective_state_id`]. Returns `0` before the first render.
+    pub fn undo_depth(&self) -> usize {
+        let state = load_system_state();
+        for (&key, value) in &state.component_states {
+            if let Some(lock) = value.downcast_ref::<std::sync::RwLock<EditorState>>()
+                && let Ok(es) = lock.read()
+                && let Some(rect) = es.last_rect
+                && self.effective_state_id(rect) == key
+            {
+                return es.undo_stack.len();
+            }
+        }
+        0
+    }
+
+    /// Resolve the system-state key used for this editor at `rect`.
+    ///
+    /// Explicit `state_id` values are preserved; `0` falls back to a
+    /// deterministic FNV-1a hash of geometry and configuration so editors with
+    /// the default ID still register handlers and persist state.
+    pub fn effective_state_id(&self, rect: Rect) -> u64 {
+        if self.state_id != 0 {
+            return self.state_id;
+        }
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        let words = [
+            rect.x.to_bits() as u64,
+            rect.y.to_bits() as u64,
+            rect.width.to_bits() as u64,
+            rect.height.to_bits() as u64,
+            self.visible_lines as u64,
+        ];
+        for word in words {
+            hash ^= word as u64;
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3u64);
+        }
+        for byte in self.placeholder.bytes() {
+            hash ^= byte as u64;
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3u64);
+        }
+        if hash == 0 { 1 } else { hash }
     }
 
     /// Set placeholder text.
@@ -500,26 +599,21 @@ impl TextEditor {
         self
     }
 
-    /// Get the current cursor position.
-    fn read_state(&self) -> EditorState {
-        if self.state_id == 0 {
-            return EditorState::default();
-        }
+    /// Read the editor state stored for `rect` via [`Self::effective_state_id`].
+    fn read_state(&self, rect: Rect) -> EditorState {
         let state = load_system_state();
         state
-            .get_component_state::<EditorState>(self.state_id)
+            .get_component_state::<EditorState>(self.effective_state_id(rect))
             .and_then(|guard| guard.read().ok().map(|v| v.clone()))
             .unwrap_or_default()
     }
 
-    /// Write editor state to system state.
-    fn write_state(&self, editor_state: EditorState) {
-        if self.state_id == 0 {
-            return;
-        }
+    /// Write editor state for `rect` via [`Self::effective_state_id`].
+    fn write_state(&self, rect: Rect, editor_state: EditorState) {
+        let state_id = self.effective_state_id(rect);
         update_system_state(|s| {
             let mut ns = s.clone();
-            ns.set_component_state(self.state_id, editor_state);
+            ns.set_component_state(state_id, editor_state);
             ns
         });
     }
@@ -529,43 +623,14 @@ impl TextEditor {
         self.text.split('\n').collect()
     }
 
-    /// Get the line number and column for a byte offset.
-    fn pos_to_line_col(&self, byte_pos: usize) -> (usize, usize) {
-        let mut line = 0;
-        let mut col = 0;
-        for (i, c) in self.text.chars().enumerate() {
-            if i >= byte_pos {
-                break;
-            }
-            if c == '\n' {
-                line += 1;
-                col = 0;
-            } else {
-                col += 1;
-            }
-        }
-        (line, col)
+    /// Get `(line, char_column)` for a byte offset into the current text.
+    pub fn pos_to_line_col(&self, byte_pos: usize) -> (usize, usize) {
+        pos_to_line_col(&self.text, byte_pos)
     }
 
-    /// Get the byte offset for a line and column.
-    fn line_col_to_pos(&self, target_line: usize, target_col: usize) -> usize {
-        let mut line = 0;
-        let mut col = 0;
-        for (i, c) in self.text.chars().enumerate() {
-            if line == target_line && col == target_col {
-                return i;
-            }
-            if c == '\n' {
-                if line == target_line {
-                    return i;
-                }
-                line += 1;
-                col = 0;
-            } else {
-                col += 1;
-            }
-        }
-        self.text.len()
+    /// Get the byte offset for a `(line, char_column)` pair in the current text.
+    pub fn line_col_to_pos(&self, target_line: usize, target_col: usize) -> usize {
+        line_col_to_pos(&self.text, target_line, target_col)
     }
 
     /// Insert text at cursor position, replacing selection.
@@ -664,53 +729,65 @@ impl TextEditor {
 
 // ── Free functions for handler closures (cannot capture &self) ──────────────
 
-/// Get the line number and column for a byte offset into text.
-fn pos_to_line_col(text: &str, byte_pos: usize) -> (usize, usize) {
-    let mut line = 0;
-    let mut col = 0;
-    for (i, c) in text.chars().enumerate() {
-        if i >= byte_pos {
-            break;
-        }
-        if c == '\n' {
-            line += 1;
-            col = 0;
-        } else {
-            col += 1;
+/// Byte offsets of the start of each line, including the final sentinel
+/// `text.len()`. Line breaks are `\n`; `\r` remains part of the preceding line.
+fn line_starts(text: &str) -> Vec<usize> {
+    let mut starts = Vec::new();
+    starts.push(0);
+    for (i, b) in text.bytes().enumerate() {
+        if b == b'\n' {
+            starts.push(i + 1);
         }
     }
+    starts
+}
+
+/// Get `(line, char_column)` for a byte offset into `text`, using a binary
+/// search over line starts and counting Unicode scalar values (not bytes).
+fn pos_to_line_col(text: &str, byte_pos: usize) -> (usize, usize) {
+    let starts = line_starts(text);
+    let pos = byte_pos.min(text.len());
+    let line = starts.partition_point(|&s| s <= pos).saturating_sub(1);
+    let line_start = starts[line];
+    let col = text[line_start..pos].chars().count();
     (line, col)
 }
 
-/// Get the byte offset for a line and column.
+/// Get the byte offset for a `(line, char_column)` pair.
+///
+/// `line` is clamped to the last line and `char_column` to that line's scalar
+/// count, so callers never produce an interior UTF-8 byte offset.
 fn line_col_to_pos(text: &str, target_line: usize, target_col: usize) -> usize {
-    let mut line = 0;
-    let mut col = 0;
-    for (i, c) in text.chars().enumerate() {
-        if line == target_line && col == target_col {
-            return i;
+    let starts = line_starts(text);
+    let line = target_line.min(starts.len().saturating_sub(1));
+    let line_start = starts[line];
+    let line_end = starts.get(line + 1).copied().unwrap_or(text.len());
+    let line_str = &text[line_start..line_end];
+    let mut byte_off = 0usize;
+    let mut col = 0usize;
+    for (offset, ch) in line_str.char_indices() {
+        if col >= target_col {
+            break;
         }
-        if c == '\n' {
-            if line == target_line {
-                return i;
-            }
-            line += 1;
-            col = 0;
-        } else {
-            col += 1;
-        }
+        byte_off = offset + ch.len_utf8();
+        col += 1;
     }
-    text.len()
+    line_start + byte_off
 }
 
 /// Delete the selection or the character before the cursor.
 /// With extra carets (and no selection), deletes before every caret.
-fn delete_backward(state: &mut EditorState) {
-    push_undo_snapshot(state);
+fn delete_backward(
+    state: &mut EditorState,
+    on_change: &Arc<dyn Fn(String) + Send + Sync>,
+    coalesce_key: u64,
+) {
+    let mut next = state.text.clone();
     if let Some(anchor) = state.selection_anchor {
         let start = state.cursor_pos.min(anchor);
         let end = state.cursor_pos.max(anchor);
-        state.text.replace_range(start..end, "");
+        next.replace_range(start..end, "");
+        commit_edit(state, on_change, next, coalesce_key);
         state.cursor_pos = start;
         state.selection_anchor = None;
         normalize_carets(state);
@@ -730,10 +807,10 @@ fn delete_backward(state: &mut EditorState) {
             }
             // Walk back to a char boundary and remove the char ending there.
             let mut q = actual;
-            while !state.text.is_char_boundary(q) {
+            while !next.is_char_boundary(q) {
                 q -= 1;
             }
-            let ch_len = state.text[..q]
+            let ch_len = next[..q]
                 .chars()
                 .next_back()
                 .map(char::len_utf8)
@@ -741,30 +818,47 @@ fn delete_backward(state: &mut EditorState) {
             if ch_len == 0 {
                 continue;
             }
-            state.text.remove(q - ch_len);
+            next.remove(q - ch_len);
             removed += ch_len;
             new_positions.push(q - ch_len);
             if p == state.cursor_pos {
                 primary_new = q - ch_len;
             }
         }
+        commit_edit(state, on_change, next, coalesce_key);
         state.cursor_pos = primary_new;
         state.extra_carets = new_positions
             .into_iter()
             .filter(|&p| p != primary_new)
             .collect();
     } else if state.cursor_pos > 0 {
-        state.cursor_pos -= 1;
-        state.text.remove(state.cursor_pos);
+        let mut q = state.cursor_pos;
+        while !next.is_char_boundary(q) {
+            q -= 1;
+        }
+        let ch_len = next[..q]
+            .chars()
+            .next_back()
+            .map(char::len_utf8)
+            .unwrap_or(0);
+        if ch_len > 0 {
+            next.remove(q - ch_len);
+            commit_edit(state, on_change, next, coalesce_key);
+            state.cursor_pos = q - ch_len;
+        }
     }
 }
 
 /// Delete the character after the cursor.
 /// With extra carets (and no selection), deletes at every caret.
-fn delete_forward(state: &mut EditorState) {
-    push_undo_snapshot(state);
+fn delete_forward(
+    state: &mut EditorState,
+    on_change: &Arc<dyn Fn(String) + Send + Sync>,
+    coalesce_key: u64,
+) {
+    let mut next = state.text.clone();
     if state.selection_anchor.is_some() {
-        delete_backward(state);
+        delete_backward(state, on_change, coalesce_key);
     } else if !state.extra_carets.is_empty() {
         let mut all: Vec<usize> = Vec::with_capacity(state.extra_carets.len() + 1);
         all.push(state.cursor_pos);
@@ -779,46 +873,53 @@ fn delete_forward(state: &mut EditorState) {
             if p == state.cursor_pos {
                 primary_new = actual;
             }
-            if actual < state.text.len() {
+            if actual < next.len() {
                 let mut q = actual;
-                while !state.text.is_char_boundary(q) {
+                while !next.is_char_boundary(q) {
                     q += 1;
                 }
-                let ch_len = state.text[q..]
-                    .chars()
-                    .next()
-                    .map(char::len_utf8)
-                    .unwrap_or(0);
+                let ch_len = next[q..].chars().next().map(char::len_utf8).unwrap_or(0);
                 if ch_len > 0 {
-                    state.text.remove(q);
+                    next.remove(q);
                     removed += ch_len;
                 }
             }
             new_positions.push(actual);
         }
+        commit_edit(state, on_change, next, coalesce_key);
         state.cursor_pos = primary_new;
         state.extra_carets = new_positions
             .into_iter()
             .filter(|&p| p <= state.text.len())
             .collect();
         normalize_carets(state);
-    } else if state.cursor_pos < state.text.len() {
-        state.text.remove(state.cursor_pos);
+    } else if state.cursor_pos < next.len() {
+        let mut q = state.cursor_pos;
+        while !next.is_char_boundary(q) {
+            q += 1;
+        }
+        next.remove(q);
+        commit_edit(state, on_change, next, coalesce_key);
     }
 }
 
 /// Insert text at cursor position, replacing selection.
 /// With extra carets (and no selection), inserts at every caret.
-fn insert_at_cursor(state: &mut EditorState, insert: &str) {
-    // Don't push if text is unchanged (no-op insert)
+fn insert_at_cursor(
+    state: &mut EditorState,
+    on_change: &Arc<dyn Fn(String) + Send + Sync>,
+    insert: &str,
+    coalesce_key: u64,
+) {
     if insert.is_empty() {
         return;
     }
-    push_undo_snapshot(state);
+    let mut next = state.text.clone();
     if let Some(anchor) = state.selection_anchor {
         let start = state.cursor_pos.min(anchor);
         let end = state.cursor_pos.max(anchor);
-        state.text.replace_range(start..end, insert);
+        next.replace_range(start..end, insert);
+        commit_edit(state, on_change, next, coalesce_key);
         state.cursor_pos = start + insert.len();
         state.selection_anchor = None;
         normalize_carets(state);
@@ -834,20 +935,22 @@ fn insert_at_cursor(state: &mut EditorState, insert: &str) {
         let mut new_positions: Vec<usize> = Vec::with_capacity(all.len());
         for &p in &all {
             let actual = p + shift;
-            state.text.insert_str(actual, insert);
+            next.insert_str(actual, insert);
             shift += insert.len();
             new_positions.push(actual + insert.len());
             if p == state.cursor_pos {
                 primary_new = actual + insert.len();
             }
         }
+        commit_edit(state, on_change, next, coalesce_key);
         state.cursor_pos = primary_new;
         state.extra_carets = new_positions
             .into_iter()
             .filter(|&p| p != primary_new)
             .collect();
     } else {
-        state.text.insert_str(state.cursor_pos, insert);
+        next.insert_str(state.cursor_pos, insert);
+        commit_edit(state, on_change, next, coalesce_key);
         state.cursor_pos += insert.len();
     }
 }
@@ -870,7 +973,9 @@ impl View for TextEditor {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "TextEditor");
 
-        let mut state = self.read_state();
+        let state_id = self.effective_state_id(rect);
+        let mut state = self.read_state(rect);
+        state.last_rect = Some(rect);
 
         // Sync text from struct into state on render (parent is source of truth)
         if state.text.is_empty() && !self.text.is_empty() {
@@ -951,7 +1056,7 @@ impl View for TextEditor {
         if state.line_layouts.len() != line_layouts.len()
             || state.line_layouts.first().map(|x| x.width) != line_layouts.first().map(|x| x.width)
         {
-            let state_id_m = self.state_id;
+            let state_id_m = state_id;
             let layouts_clone = line_layouts.clone();
             update_system_state(|s| {
                 let mut ns = s.clone();
@@ -973,7 +1078,7 @@ impl View for TextEditor {
             .0;
         let char_w = (sample / 62.0).max(1.0);
         if (state.measured_char_w - char_w).abs() > 0.01 {
-            let state_id_m = self.state_id;
+            let state_id_m = state_id;
             let cw = char_w;
             update_system_state(|s| {
                 let mut ns = s.clone();
@@ -1321,10 +1426,10 @@ impl View for TextEditor {
         }
 
         // Register keyboard handler (OS-agnostic: cmd maps to Command on macOS, Ctrl elsewhere)
-        if self.is_focused && self.state_id != 0 {
-            let state_id = self.state_id;
+        if self.is_focused {
             let _text_for_handlers = state.text.clone();
             let on_change = self.on_change.clone();
+            let on_change_edit = on_change.clone();
 
             // ── Keydown handler (arrow keys, backspace, delete, home/end, enter, Cmd+A) ──
             renderer.register_handler(
@@ -1332,7 +1437,7 @@ impl View for TextEditor {
                 Arc::new(move |event| {
                     // Modal focus contract: command palette captures keyboard when open.
                     let spotlight_open = cvkg_core::load_system_state()
-                        .get_component_state::<bool>(0x005E_1EC7_02E4_u64)
+                        .get_component_state::<bool>(crate::command_palette::SPOTLIGHT_OPEN_HASH)
                         .and_then(|v| v.read().ok().map(|g| *g))
                         .unwrap_or(false);
                     if spotlight_open {
@@ -1537,7 +1642,11 @@ impl View for TextEditor {
                                         && let Ok(guard) = guard.read()
                                     {
                                         let mut st = (*guard).clone();
-                                        delete_backward(&mut st);
+                                        delete_backward(
+                                            &mut st,
+                                            &on_change_edit,
+                                            structural_coalesce_key(),
+                                        );
                                         ns.set_component_state(state_id, st);
                                     }
                                     ns
@@ -1553,7 +1662,11 @@ impl View for TextEditor {
                                         && let Ok(guard) = guard.read()
                                     {
                                         let mut st = (*guard).clone();
-                                        delete_forward(&mut st);
+                                        delete_forward(
+                                            &mut st,
+                                            &on_change_edit,
+                                            structural_coalesce_key(),
+                                        );
                                         ns.set_component_state(state_id, st);
                                     }
                                     ns
@@ -1562,7 +1675,6 @@ impl View for TextEditor {
 
                             // ── Enter: Insert newline ──
                             "Enter" => {
-                                let mut changed_text: Option<String> = None;
                                 update_system_state(|s| {
                                     let mut ns = s.clone();
                                     if let Some(guard) =
@@ -1570,21 +1682,20 @@ impl View for TextEditor {
                                         && let Ok(guard) = guard.read()
                                     {
                                         let mut st = (*guard).clone();
-                                        insert_at_cursor(&mut st, "\n");
-                                        changed_text = Some(st.text.clone());
+                                        insert_at_cursor(
+                                            &mut st,
+                                            &on_change_edit,
+                                            "\n",
+                                            structural_coalesce_key(),
+                                        );
                                         ns.set_component_state(state_id, st);
                                     }
                                     ns
                                 });
-                                if let Some(t) = changed_text {
-                                    (on_change)(t);
-                                }
                             }
 
                             // ── Tab: Insert spaces ──
                             "Tab" => {
-                                let tab_text = "    "; // 4 spaces
-                                let mut changed_text: Option<String> = None;
                                 update_system_state(|s| {
                                     let mut ns = s.clone();
                                     if let Some(guard) =
@@ -1592,15 +1703,16 @@ impl View for TextEditor {
                                         && let Ok(guard) = guard.read()
                                     {
                                         let mut st = (*guard).clone();
-                                        insert_at_cursor(&mut st, tab_text);
-                                        changed_text = Some(st.text.clone());
+                                        insert_at_cursor(
+                                            &mut st,
+                                            &on_change_edit,
+                                            "    ",
+                                            structural_coalesce_key(),
+                                        );
                                         ns.set_component_state(state_id, st);
                                     }
                                     ns
                                 });
-                                if let Some(t) = changed_text {
-                                    (on_change)(t);
-                                }
                             }
 
                             // ── Printable text input (layout-aware key/text from native) ──
@@ -1632,6 +1744,11 @@ impl View for TextEditor {
                                     None
                                 };
                                 if let Some(insert_text) = insert_text {
+                                    let coalesce_key = if insert_text.chars().count() == 1 {
+                                        0
+                                    } else {
+                                        structural_coalesce_key()
+                                    };
                                     update_system_state(|s| {
                                         let mut ns = s.clone();
                                         if let Some(guard) =
@@ -1639,7 +1756,12 @@ impl View for TextEditor {
                                             && let Ok(guard) = guard.read()
                                         {
                                             let mut st = (*guard).clone();
-                                            insert_at_cursor(&mut st, &insert_text);
+                                            insert_at_cursor(
+                                                &mut st,
+                                                &on_change_edit,
+                                                &insert_text,
+                                                coalesce_key,
+                                            );
                                             ns.set_component_state(state_id, st);
                                         }
                                         ns
@@ -1681,6 +1803,7 @@ impl View for TextEditor {
             );
 
             // ── Cut handler (Cmd+X dispatched as Event::Cut by native renderer) ──
+            let on_change_cut = self.on_change.clone();
             renderer.register_handler(
                 "cut",
                 Arc::new(move |_event| {
@@ -1691,21 +1814,23 @@ impl View for TextEditor {
                         {
                             let mut st = (*guard).clone();
                             if let Some((start, end)) = selection_range(&st) {
-                                let selected = &st.text[start..end];
+                                let selected = st.text[start..end].to_string();
                                 if !selected.is_empty() {
                                     // Copy to clipboard
                                     #[cfg(not(target_arch = "wasm32"))]
                                     if let Ok(mut clipboard) = arboard::Clipboard::new() {
-                                        let _ = clipboard.set_text(selected);
+                                        let _ = clipboard.set_text(&selected);
                                         info!(
                                             "[TextEditor] Cut {} bytes to clipboard",
                                             selected.len()
                                         );
                                     }
-                                    // Delete the selection
-                                    st.text.replace_range(start..end, "");
-                                    st.cursor_pos = start;
-                                    st.selection_anchor = None;
+                                    // Delete the selection through the unified edit path.
+                                    delete_backward(
+                                        &mut st,
+                                        &on_change_cut,
+                                        structural_coalesce_key(),
+                                    );
                                     ns.set_component_state(state_id, st);
                                 }
                             }
@@ -1716,6 +1841,7 @@ impl View for TextEditor {
             );
 
             // ── Paste handler (Cmd+V dispatched as Event::Paste(text) by native renderer) ──
+            let on_change_paste = self.on_change.clone();
             renderer.register_handler(
                 "paste",
                 Arc::new(move |event| {
@@ -1734,7 +1860,12 @@ impl View for TextEditor {
                                 && let Ok(guard) = guard.read()
                             {
                                 let mut st = (*guard).clone();
-                                insert_at_cursor(&mut st, &paste_text);
+                                insert_at_cursor(
+                                    &mut st,
+                                    &on_change_paste,
+                                    &paste_text,
+                                    structural_coalesce_key(),
+                                );
                                 ns.set_component_state(state_id, st);
                             }
                             ns
@@ -1753,7 +1884,6 @@ impl View for TextEditor {
                             return;
                         }
                         let ime_text = text.clone();
-                        let mut changed_text: Option<String> = None;
                         update_system_state(|s| {
                             let mut ns = s.clone();
                             if let Some(guard) = ns.get_component_state::<EditorState>(state_id)
@@ -1761,15 +1891,16 @@ impl View for TextEditor {
                             {
                                 let mut st = (*guard).clone();
                                 st.preedit = None;
-                                insert_at_cursor(&mut st, &ime_text);
-                                changed_text = Some(st.text.clone());
+                                insert_at_cursor(
+                                    &mut st,
+                                    &on_change_ime,
+                                    &ime_text,
+                                    structural_coalesce_key(),
+                                );
                                 ns.set_component_state(state_id, st);
                             }
                             ns
                         });
-                        if let Some(t) = changed_text {
-                            (on_change_ime)(t);
-                        }
                     }
                 }),
             );
@@ -2121,7 +2252,7 @@ impl View for TextEditor {
             );
         }
 
-        self.write_state(state);
+        self.write_state(rect, state);
         renderer.pop_vnode();
     }
     fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
@@ -2135,6 +2266,10 @@ impl View for TextEditor {
 #[cfg(test)]
 mod multi_caret_tests {
     use super::*;
+
+    fn noop_on_change() -> Arc<dyn Fn(String) + Send + Sync> {
+        Arc::new(|_| {})
+    }
 
     fn state_with(text: &str) -> EditorState {
         EditorState {
@@ -2162,7 +2297,7 @@ mod multi_caret_tests {
         let mut st = state_with("ab\ncd");
         st.cursor_pos = 1; // after 'a'
         st.extra_carets = vec![4]; // after 'c'
-        insert_at_cursor(&mut st, "X");
+        insert_at_cursor(&mut st, &noop_on_change(), "X", 1);
         assert_eq!(st.text, "aXb\ncXd");
         assert_eq!(st.cursor_pos, 2);
         assert_eq!(st.extra_carets, vec![6]);
@@ -2173,7 +2308,7 @@ mod multi_caret_tests {
         let mut st = state_with("aaaa");
         st.cursor_pos = 2;
         st.extra_carets = vec![0, 4];
-        insert_at_cursor(&mut st, "-");
+        insert_at_cursor(&mut st, &noop_on_change(), "-", 2);
         assert_eq!(st.text, "-aa-aa-");
         assert_eq!(st.cursor_pos, 4);
         assert_eq!(st.extra_carets, vec![1, 7]);
@@ -2184,7 +2319,7 @@ mod multi_caret_tests {
         let mut st = state_with("ab\ncd");
         st.cursor_pos = 2; // end of line 1
         st.extra_carets = vec![5]; // end of line 2
-        delete_backward(&mut st);
+        delete_backward(&mut st, &noop_on_change(), 3);
         assert_eq!(st.text, "a\nc");
         assert_eq!(st.cursor_pos, 1);
         assert_eq!(st.extra_carets, vec![3]);
@@ -2195,7 +2330,7 @@ mod multi_caret_tests {
         let mut st = state_with("ab\ncd");
         st.cursor_pos = 0;
         st.extra_carets = vec![3];
-        delete_forward(&mut st);
+        delete_forward(&mut st, &noop_on_change(), 4);
         assert_eq!(st.text, "b\nd");
         assert_eq!(st.cursor_pos, 0);
         assert_eq!(st.extra_carets, vec![2]);
@@ -2207,7 +2342,7 @@ mod multi_caret_tests {
         let mut st = state_with("aéb");
         st.cursor_pos = 4; // end
         st.extra_carets = vec![1]; // boundary after 'a'
-        delete_backward(&mut st);
+        delete_backward(&mut st, &noop_on_change(), 3);
         assert_eq!(st.text, "é");
         assert_eq!(st.cursor_pos, 2);
         assert_eq!(st.extra_carets, vec![0]);
@@ -2219,7 +2354,7 @@ mod multi_caret_tests {
         st.selection_anchor = Some(0);
         st.cursor_pos = 5;
         st.extra_carets = vec![3];
-        insert_at_cursor(&mut st, "HI");
+        insert_at_cursor(&mut st, &noop_on_change(), "HI", 5);
         assert_eq!(st.text, "HI world");
         assert_eq!(st.cursor_pos, 2);
         // Caret 3 remains valid in the new text; selection replacement
@@ -2232,7 +2367,7 @@ mod multi_caret_tests {
         let mut st = state_with("ab");
         st.cursor_pos = 1;
         st.extra_carets = vec![2];
-        insert_at_cursor(&mut st, "XY");
+        insert_at_cursor(&mut st, &noop_on_change(), "XY", 6);
         assert!(perform_undo(&mut st));
         assert_eq!(st.text, "ab");
         assert!(st.extra_carets.is_empty());

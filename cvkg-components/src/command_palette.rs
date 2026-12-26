@@ -8,7 +8,11 @@ use cvkg_core::{
 use std::sync::Arc;
 
 // System-state hash keys for the command palette
-const SPOTLIGHT_OPEN_HASH: u64 = 0xD00_0001;
+/// System-state key for the command palette's modal-open flag.
+///
+/// Exported so modal-aware components (such as `TextEditor`) can suppress
+/// keyboard input while the palette owns focus.
+pub const SPOTLIGHT_OPEN_HASH: u64 = 0xD00_0001;
 const SPOTLIGHT_SELECTED_HASH: u64 = 0xD00_0002;
 const SPOTLIGHT_SEARCH_HASH: u64 = 0xD00_0003;
 
