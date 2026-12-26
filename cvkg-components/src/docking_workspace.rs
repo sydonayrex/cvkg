@@ -9,6 +9,7 @@ use cvkg_core::{
     docking::{Floating, Layout, Node, Panel as ModelPanel, Split, Tabs},
     layout::{LayoutCache, LayoutView, SizeProposal},
 };
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// A docking workspace with sidebar navigation, split panes, and floating panels.
@@ -23,6 +24,8 @@ pub struct DockingWorkspace {
     pub workspace_id: u64,
     /// Header text shown in the workspace titlebar.
     pub header_title: String,
+    /// Host-owned sink for OS file-drop events.
+    pub file_drop_handler: Option<Arc<dyn crate::ide_seams::FileDropHandler>>,
 }
 
 pub struct Panel {
@@ -149,7 +152,18 @@ impl DockingWorkspace {
             layout: None,
             workspace_id: 0,
             header_title: "Workspace".into(),
+            file_drop_handler: None,
         }
+    }
+
+    /// Attach the host's file-drop sink so OS drops reach the app layer.
+    ///
+    /// Registered before any early return in `render` so drops work even in an
+    /// empty workspace; each `Event::FileDrop` carries one path and is forwarded
+    /// as a single-element slice without host-side aggregation.
+    pub fn on_file_drop(mut self, handler: Arc<dyn crate::ide_seams::FileDropHandler>) -> Self {
+        self.file_drop_handler = Some(handler);
+        self
     }
 
     pub fn sidebar_width(mut self, width: f32) -> Self {
@@ -202,6 +216,17 @@ impl View for DockingWorkspace {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        if let Some(handler) = &self.file_drop_handler {
+            let handler = handler.clone();
+            renderer.register_handler(
+                "filedrop",
+                Arc::new(move |event: Event| {
+                    if let Event::FileDrop { path, .. } = event {
+                        handler.handle_drop(&[PathBuf::from(path)]);
+                    }
+                }),
+            );
+        }
         if self.panels.is_empty() && self.layout.is_none() {
             return;
         }

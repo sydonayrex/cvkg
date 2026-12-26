@@ -2,6 +2,7 @@
 mod ide_visual;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use cvkg_components::docking::controller::{
     DockDrag, DockState, dock_state_hash, handle_dock_event, load_dock_state, save_dock_state,
@@ -633,4 +634,34 @@ fn render_full_ide_shell() {
     let png = ide_visual::render_frame(&workspace, 1100, 680);
     ide_visual::save_review_png("docking_shell", &png);
     ide_visual::assert_legible(&png, 300, 3.0);
+}
+
+/// Recording handler used to verify `Event::FileDrop` reaches the host seam.
+#[derive(Default)]
+struct RecordingDropHandler {
+    dropped: std::sync::Mutex<Vec<std::path::PathBuf>>,
+}
+
+impl cvkg_components::ide_seams::FileDropHandler for RecordingDropHandler {
+    fn handle_drop(&self, paths: &[std::path::PathBuf]) {
+        self.dropped.lock().unwrap().extend_from_slice(paths);
+    }
+}
+
+#[test]
+fn filedrop_handler_fires_with_zero_panels() {
+    use cvkg_components::docking_workspace::DockingWorkspace;
+    let handler = Arc::new(RecordingDropHandler::default());
+    let workspace = DockingWorkspace::new().on_file_drop(handler.clone());
+    let mut renderer = MockRenderer::new();
+    workspace.render(&mut renderer, Rect::new(0.0, 0.0, 600.0, 400.0));
+    renderer.dispatch(Event::FileDrop {
+        x: 10.0,
+        y: 20.0,
+        path: "/proj/src/main.rs".into(),
+    });
+    assert_eq!(
+        *handler.dropped.lock().unwrap(),
+        vec![std::path::PathBuf::from("/proj/src/main.rs")]
+    );
 }
