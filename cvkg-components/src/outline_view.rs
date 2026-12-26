@@ -75,10 +75,10 @@ impl OutlineNode {
         count
     }
 
-    /// Flatten visible nodes into a list of (depth, node_ref, has_children).
-    fn flatten_visible(&self, depth: usize, result: &mut Vec<(usize, bool, bool)>) {
+    /// Flatten visible nodes into `(depth, has_children, selectable, label)` rows.
+    fn flatten_visible(&self, depth: usize, result: &mut Vec<(usize, bool, bool, String)>) {
         let has_children = !self.children.is_empty();
-        result.push((depth, has_children, self.selectable));
+        result.push((depth, has_children, self.selectable, self.label.clone()));
         if self.expanded {
             for child in &self.children {
                 child.flatten_visible(depth + 1, result);
@@ -143,8 +143,8 @@ impl OutlineView {
         self.roots.iter().map(|r| r.visible_count()).sum()
     }
 
-    /// Flatten all visible nodes.
-    fn flatten(&self) -> Vec<(usize, bool, bool)> {
+    /// Flatten all visible nodes, preserving each node's real display label.
+    fn flatten(&self) -> Vec<(usize, bool, bool, String)> {
         let mut result = Vec::new();
         for root in &self.roots {
             root.flatten_visible(0, &mut result);
@@ -238,7 +238,7 @@ impl View for OutlineView {
         let end_idx = (start_idx + max_visible + 2).min(flat.len());
 
         for (visual_i, i) in (start_idx..end_idx).enumerate() {
-            let (depth, has_children, selectable) = flat[i];
+            let (depth, has_children, selectable, label) = &flat[i];
             let y = content_rect.y + (visual_i as f32 * item_h) - y_offset;
             let is_selected = self.selected_index == Some(i);
 
@@ -261,10 +261,10 @@ impl View for OutlineView {
                 );
             }
 
-            let x = content_rect.x + depth as f32 * 16.0;
+            let x = content_rect.x + (*depth as f32) * 16.0;
 
             // Disclosure triangle
-            if has_children {
+            if *has_children {
                 let tri_size: f32 = 10.0;
                 let tri_x = x + 4.0;
                 let tri_y = y + (item_h - tri_size) / 2.0;
@@ -281,20 +281,14 @@ impl View for OutlineView {
                 );
             }
 
-            // Label
-            let label_x = x + if has_children { 20.0 } else { 4.0 };
-            let label_color = if selectable {
+            // Label stored alongside each flattened row (never a placeholder).
+            let label_x = x + if *has_children { 20.0 } else { 4.0 };
+            let label_color = if *selectable {
                 theme::text()
             } else {
                 theme::text_dim()
             };
-
-            // Get label from the node at this index
-            if i < flat.len() {
-                // We need to get the actual label -- for now use a placeholder
-                // In a real implementation, we'd store labels in the flat list
-                renderer.draw_text_raw(&format!("Item {}", i), label_x, y + 4.0, 12.0, label_color);
-            }
+            renderer.draw_text_raw(label, label_x, y + 4.0, 12.0, label_color);
         }
 
         renderer.pop_clip_rect();

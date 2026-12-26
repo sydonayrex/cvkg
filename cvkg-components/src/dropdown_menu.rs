@@ -1,10 +1,13 @@
+use crate::menu_list::{MenuAction, MenuKey, MenuList, MenuState};
 use crate::theme;
 use crate::{FONT_BASE, RADIUS_MD, RADIUS_SM};
-use cvkg_core::{Event, Never, Rect, Renderer, View};
-use std::sync::Arc;
+use cvkg_core::{Event, KeyModifiers, Never, Rect, Renderer, View};
+use std::sync::{Arc, Mutex};
 
 /// System-state hash key for the dropdown open/close state.
-const DROPDOWN_OPEN_HASH: u64 = 0xD00_0001;
+/// Distinct from `SPOTLIGHT_OPEN_HASH` so dropdown and ⌘K palette never fight
+/// over the same modal flag.
+const DROPDOWN_OPEN_HASH: u64 = 0xD00_0004;
 
 /// An item in a dropdown menu.
 #[derive(Clone)]
@@ -60,6 +63,8 @@ pub struct DropdownMenu<T: View> {
     pub items: Vec<DropdownItem>,
     /// Whether the dropdown is currently open.
     pub is_open: bool,
+    /// Shared keyboard-navigation controller from `menu_list`.
+    menu_state: Option<Arc<Mutex<MenuState>>>,
 }
 
 impl<T: View> DropdownMenu<T> {
@@ -69,6 +74,7 @@ impl<T: View> DropdownMenu<T> {
             trigger,
             items,
             is_open: false,
+            menu_state: None,
         }
     }
 
@@ -76,6 +82,28 @@ impl<T: View> DropdownMenu<T> {
     pub fn is_open(mut self, open: bool) -> Self {
         self.is_open = open;
         self
+    }
+
+    /// Attach a [`MenuState`] keyboard-navigation controller.
+    pub fn menu_state(mut self, state: MenuState) -> Self {
+        self.menu_state = Some(Arc::new(Mutex::new(state)));
+        self
+    }
+
+    /// Build keyboard navigation state from a [`MenuList`] of sections.
+    pub fn menu_list(mut self, list: MenuList) -> Self {
+        self.menu_state = Some(Arc::new(Mutex::new(MenuState::new(list.items()))));
+        self
+    }
+
+    fn menu_key(key: &str) -> Option<MenuKey> {
+        match key {
+            "ArrowUp" | "Up" => Some(MenuKey::Up),
+            "ArrowDown" | "Down" => Some(MenuKey::Down),
+            "Enter" | "Return" => Some(MenuKey::Enter),
+            "Escape" | "Esc" => Some(MenuKey::Escape),
+            _ => None,
+        }
     }
 }
 
@@ -200,8 +228,15 @@ impl<T: View> View for DropdownMenu<T> {
                 .map(|h| h == idx)
                 .unwrap_or(false);
 
-            // Hover background
-            if hovered {
+            let selected = self.menu_state.as_ref().and_then(|s| {
+                s.lock()
+                    .ok()
+                    .and_then(|state| state.selected_index())
+                    .map(|sel| sel == idx)
+            }).unwrap_or(false);
+
+            // Hover / keyboard-selection background
+            if hovered || selected {
                 renderer.fill_rounded_rect(
                     item_rect,
                     RADIUS_SM,
@@ -277,6 +312,58 @@ impl<T: View> View for DropdownMenu<T> {
             current_y += item_height;
         }
 
+        // Keyboard navigation driven by the shared MenuState controller.
+        if let Some(state) = self.menu_state.clone() {
+            let callbacks: Vec<Option<Arc<dyn Fn() + Send + Sync>>> = self
+                .items
+                .iter()
+                .map(|i| {
+                    if i.is_divider {
+                        None
+                    } else {
+                        Some(i.on_click.clone())
+                    }
+                })
+                .collect();
+            renderer.register_handler(
+                "keydown",
+                Arc::new(move |event| {
+                    if let Event::KeyDown { key, .. } = event {
+                        let action = match Self::menu_key(&key) {
+                            Some(mk) => state.lock().ok().and_then(|mut s| s.on_key(mk)),
+                            None => {
+                                if key.chars().count() == 1 {
+                                    if let (Ok(mut s), Some(ch)) = (state.lock(), key.chars().next()) {
+                                        s.typeahead(ch);
+                                    }
+                                }
+                                None
+                            }
+                        };
+                        match action {
+                            Some(MenuAction::Activate(id)) => {
+                                let idx = state
+                                    .lock()
+                                    .ok()
+                                    .and_then(|s| s.items().iter().position(|i| i.id == id));
+                                if let Some(cb) = idx.and_then(|i| callbacks.get(i)).and_then(|c| c.as_ref()) {
+                                    cb();
+                                }
+                            }
+                            Some(MenuAction::Dismiss) => {
+                                cvkg_core::update_system_state(|s| {
+                                    let mut s = s.clone();
+                                    s.set_component_state(DROPDOWN_OPEN_HASH, false);
+                                    s
+                                });
+                            }
+                            None => {}
+                        }
+                    }
+                }),
+            );
+        }
+
         // Click outside closes the dropdown
         let panel = panel_rect;
         let trigger = rect;
@@ -303,7 +390,13 @@ impl<T: View> View for DropdownMenu<T> {
         )
     }
 
-    fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
+    fn on_key_event(&self, key: &str, _modifiers: KeyModifiers) -> bool {
+        if let Some(state) = &self.menu_state
+            && let Some(mk) = Self::menu_key(key)
+            && let Ok(mut s) = state.lock()
+        {
+            return s.on_key(mk).is_some() || self.is_open;
+        }
         match key {
             "Escape" => self.is_open,
             "Enter" | " " => match self.items.iter().find(|item| !item.is_divider) {

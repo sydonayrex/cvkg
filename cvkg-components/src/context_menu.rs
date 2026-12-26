@@ -5,8 +5,9 @@
 
 use crate::theme;
 use crate::{FONT_BASE, FONT_SM, RADIUS_MD, RADIUS_SM, SPACE_SM, SPACE_XS};
-use cvkg_core::{Event, Never, Rect, Renderer, View};
-use std::sync::Arc;
+use crate::menu_list::{MenuAction, MenuKey, MenuList, MenuState};
+use cvkg_core::{Event, KeyModifiers, Never, Rect, Renderer, View};
+use std::sync::{Arc, Mutex};
 
 /// A single item within a context menu.
 ///
@@ -101,6 +102,8 @@ pub struct ContextMenu {
     pos_y: f32,
     /// Whether the menu is currently visible.
     is_open: bool,
+    /// Shared keyboard-navigation controller from `menu_list`.
+    menu_state: Option<Arc<Mutex<MenuState>>>,
 }
 
 impl ContextMenu {
@@ -111,6 +114,47 @@ impl ContextMenu {
             pos_x: 0.0,
             pos_y: 0.0,
             is_open: true,
+            menu_state: None,
+        }
+    }
+
+    /// Attach a [`MenuState`] keyboard-navigation controller.
+    ///
+    /// Menu item ids in `MenuState` match [`ContextMenuItem::label`] (or its
+    /// lowercase id form), so `ArrowUp`/`ArrowDown`, `Enter` and `Escape`
+    /// follow the same tested navigation rules as `MenuList`.
+    pub fn menu_state(mut self, state: MenuState) -> Self {
+        self.menu_state = Some(Arc::new(Mutex::new(state)));
+        self
+    }
+
+    /// Build keyboard navigation state from a [`MenuList`] of sections.
+    pub fn menu_list(mut self, list: MenuList) -> Self {
+        self.menu_state = Some(Arc::new(Mutex::new(MenuState::new(list.items()))));
+        self
+    }
+
+    /// Convert a keyboard key string into a [`MenuKey`].
+    fn menu_key(key: &str) -> Option<MenuKey> {
+        match key {
+            "ArrowUp" | "Up" => Some(MenuKey::Up),
+            "ArrowDown" | "Down" => Some(MenuKey::Down),
+            "Enter" | "Return" => Some(MenuKey::Enter),
+            "Escape" | "Esc" => Some(MenuKey::Escape),
+            _ => None,
+        }
+    }
+
+    /// Invoke the click callback of the item matching the activated id.
+    fn activate_id(&self, id: &str) {
+        if let Some(item) = self.items.iter().find(|item| {
+            !item.disabled
+                && (item.label == id || item.label.to_lowercase() == id)
+                && item.on_click.is_some()
+        }) {
+            if let Some(cb) = &item.on_click {
+                cb();
+            }
         }
     }
 
@@ -192,7 +236,7 @@ impl View for ContextMenu {
 
         // Render each item
         let mut y_offset = SPACE_SM;
-        for item in &self.items {
+        for (y_offset_index, item) in self.items.iter().enumerate() {
             let item_h = Self::item_height(item);
             let item_rect = Rect {
                 x: menu_rect.x + SPACE_XS,
@@ -209,9 +253,20 @@ impl View for ContextMenu {
                 theme::text()
             };
 
-            // Hover highlight background
+            let selected = self.menu_state.as_ref().and_then(|s| {
+                s.lock()
+                    .ok()
+                    .and_then(|state| state.selected_index())
+                    .map(|idx| idx == y_offset_index)
+            }).unwrap_or(false);
+
+            // Hover / keyboard-selection highlight background
             if !item.disabled {
-                renderer.fill_rounded_rect(item_rect, RADIUS_SM, theme::hover());
+                renderer.fill_rounded_rect(
+                    item_rect,
+                    RADIUS_SM,
+                    if selected { theme::list_item_selected() } else { theme::surface_elevated() },
+                );
             }
 
             // Label
@@ -260,6 +315,43 @@ impl View for ContextMenu {
             y_offset += item_h;
         }
 
+        // Keyboard navigation driven by the shared MenuState controller.
+        if let Some(state) = self.menu_state.clone() {
+            let actions: Vec<(String, bool, Option<Arc<dyn Fn() + Send + Sync>>)> = self
+                .items
+                .iter()
+                .map(|i| (i.label.clone(), !i.disabled, i.on_click.clone()))
+                .collect();
+            let menu_label = self.items.iter().map(|i| i.label.to_lowercase()).collect::<Vec<_>>();
+            renderer.register_handler(
+                "keydown",
+                Arc::new(move |event: Event| {
+                    if let Event::KeyDown { key, .. } = event {
+                        let Some(mk) = Self::menu_key(&key) else {
+                            if key.chars().count() == 1 {
+                                if let (Ok(mut s), Some(ch)) = (state.lock(), key.chars().next()) {
+                                    s.typeahead(ch);
+                                }
+                            }
+                            return;
+                        };
+                        let action = state.lock().ok().and_then(|mut s| s.on_key(mk));
+                        match action {
+                            Some(MenuAction::Activate(id)) => {
+                                let idx = menu_label
+                                    .iter()
+                                    .position(|l| l == &id.to_lowercase());
+                                if let Some(cb) = idx.and_then(|i| actions.get(i)).and_then(|(_, _, cb)| cb.as_ref()) {
+                                    cb();
+                                }
+                            }
+                            Some(MenuAction::Dismiss) | None => {}
+                        }
+                    }
+                }),
+            );
+        }
+
         // Click-outside handler to close
         renderer.register_handler(
             "pointerdown",
@@ -281,7 +373,17 @@ impl View for ContextMenu {
         )
     }
 
-    fn on_key_event(&self, key: &str, _modifiers: cvkg_core::KeyModifiers) -> bool {
+    fn on_key_event(&self, key: &str, _modifiers: KeyModifiers) -> bool {
+        if let Some(state) = &self.menu_state
+            && let Some(mk) = Self::menu_key(key)
+            && let Ok(mut s) = state.lock()
+        {
+            if let Some(MenuAction::Activate(id)) = s.on_key(mk) {
+                self.activate_id(&id);
+                return true;
+            }
+            return self.is_open;
+        }
         match key {
             "Escape" => self.is_open,
             "Enter" | " " => {

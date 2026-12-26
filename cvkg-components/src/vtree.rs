@@ -4,7 +4,7 @@
 //! (including expanded subtrees) are rendered. Supports 100,000+ nodes.
 
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{Event, Never, Rect, Renderer, View};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -22,6 +22,7 @@ pub struct VTreeNode {
 /// Unlike a flat list, a tree's visible items depend on which nodes are expanded.
 /// We flatten the visible tree into a list of (node_id, depth, label) triples,
 /// then virtualize that flattened list.
+#[derive(Clone)]
 pub struct VTree {
     pub root: VTreeNode,
     expanded: Arc<Mutex<HashSet<String>>>,
@@ -56,6 +57,18 @@ impl VTree {
             .lock()
             .map(|e| e.contains(node_id))
             .unwrap_or(false)
+    }
+
+    /// Current vertical scroll offset in pixels.
+    pub fn scroll_offset(&self) -> f32 {
+        self.scroll_offset.lock().map(|s| *s).unwrap_or(0.0)
+    }
+
+    /// Set the vertical scroll offset in pixels (clamped to non-negative).
+    pub fn set_scroll_offset(&self, offset: f32) {
+        if let Ok(mut s) = self.scroll_offset.lock() {
+            *s = offset.max(0.0);
+        }
     }
 
     /// Flatten the visible tree into (id, depth, label, has_children) tuples.
@@ -104,28 +117,72 @@ impl View for VTree {
         let end_idx = (start_idx + visible_count).min(nodes.len());
 
         let mut y = rect.y - (scroll % item_h);
+        let mut hit_rects: Vec<(Rect, String, usize)> = Vec::new();
 
+        renderer.fill_rect(rect, theme::surface());
         for i in start_idx..end_idx {
             let (id, depth, label, has_children) = &nodes[i];
             let item_rect = Rect::new(rect.x, y, rect.width, item_h);
             let indent = *depth as f32 * 16.0;
 
+            if i % 2 == 1 {
+                renderer.fill_rect(item_rect, theme::with_alpha(theme::surface_elevated(), 0.35));
+            }
+
             // Expand/collapse indicator
             let indicator = if *has_children {
-                if self.is_expanded(id) { "v " } else { "> " }
+                if self.is_expanded(id) { "▾" } else { "▸" }
             } else {
-                "  "
+                "·"
             };
 
             renderer.draw_text_raw(
-                &format!("{}{}", indicator, label),
+                indicator,
                 item_rect.x + indent + 4.0,
+                item_rect.y + 16.0,
+                12.0,
+                theme::text_muted(),
+            );
+            renderer.draw_text_raw(
+                label,
+                item_rect.x + indent + 24.0,
                 item_rect.y + 16.0,
                 13.0,
                 theme::text(),
             );
 
+            if *has_children {
+                hit_rects.push((item_rect, id.clone(), *depth));
+            }
             y += item_h;
         }
+
+        let tree = self.clone();
+        let bounds = rect;
+        let max_scroll = (nodes.len() as f32 * item_h - rect.height).max(0.0);
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |event| {
+                if let Event::PointerDown { x, y, .. } = event {
+                    for (row, id, _) in &hit_rects {
+                        if row.contains(x, y) && bounds.contains(x, y) {
+                            tree.toggle(id);
+                            break;
+                        }
+                    }
+                }
+            }),
+        );
+        let scroll_state = self.scroll_offset.clone();
+        renderer.register_handler(
+            "pointerwheel",
+            Arc::new(move |event| {
+                if let Event::PointerWheel { delta_y, .. } = event {
+                    if let Ok(mut s) = scroll_state.lock() {
+                        *s = (*s + delta_y).clamp(0.0, max_scroll);
+                    }
+                }
+            }),
+        );
     }
 }

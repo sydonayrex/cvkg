@@ -126,6 +126,56 @@ impl MimirSpotlight {
         self
     }
 
+    /// All registered commands, in declaration order.
+    pub fn all_commands(&self) -> &[PaletteCommand] {
+        &self.all_commands
+    }
+
+    /// Build a ⌘K command palette preloaded with real IDE and agent actions.
+    ///
+    /// `on_action` receives a stable command id whenever a command is
+    /// activated by keyboard or pointer. Command labels carry their shortcut
+    /// hints so the host can bind the same ids to real backend operations.
+    pub fn ide_commands<F>(on_action: F) -> Self
+    where
+        F: Fn(&'static str) + Send + Sync + 'static,
+    {
+        let cb = Arc::new(on_action);
+        let commands: &[(&'static str, &'static str, Option<&'static str>)] = &[
+            ("new-file", "New File", Some("⌘N")),
+            ("open-file", "Open File...", Some("⌘O")),
+            ("save-file", "Save File", Some("⌘S")),
+            ("find-in-files", "Find in Files", Some("⇧⌘F")),
+            ("toggle-terminal", "Toggle Terminal", Some("⌃`")),
+            ("toggle-sidebar", "Toggle Sidebar", Some("⌘B")),
+            ("run-agent", "Run Agent", Some("⌘↵")),
+            ("clear-agent", "Clear Agent Thread", None),
+        ];
+        let mut palette = Self::new();
+        for &(id, label, shortcut) in commands {
+            let cb = cb.clone();
+            palette = palette.command(label, shortcut, move || cb(id));
+        }
+        palette
+    }
+
+    /// Handle a ⌘K / Ctrl+K toggle, returning `true` when it toggled the palette.
+    pub fn handle_shortcut(key: &str, modifiers: cvkg_core::KeyModifiers) -> bool {
+        if key.eq_ignore_ascii_case("k") && (modifiers.meta || modifiers.ctrl) {
+            update_system_state(|s| {
+                let mut s = s.clone();
+                let current: bool = s
+                    .get_component_state::<bool>(SPOTLIGHT_OPEN_HASH)
+                    .and_then(|v| v.read().ok().map(|g| *g))
+                    .unwrap_or(false);
+                s.set_component_state(SPOTLIGHT_OPEN_HASH, !current);
+                s
+            });
+            return true;
+        }
+        false
+    }
+
     /// Returns the filtered commands based on the given search text.
     fn filtered_commands(&self, search_text: &str) -> Vec<&PaletteCommand> {
         if search_text.is_empty() {

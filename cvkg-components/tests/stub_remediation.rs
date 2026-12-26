@@ -24,6 +24,12 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+/// Serializes tests that mutate `cvkg_core` global system-state flags.
+fn global_state_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn pointer_down(x: f32, y: f32) -> Event {
     Event::PointerDown {
         x,
@@ -338,6 +344,7 @@ fn sync_editor_wires_crdt_input_and_remote_ops() {
 
 #[test]
 fn runestone_editor_merges_text_editor_model_with_gutter_and_highlight() {
+    let _guard = global_state_lock();
     use cvkg_components::editor::gutter::GutterConfig;
     use cvkg_components::highlight::{HighlightProvider, HighlightRole};
     use cvkg_components::runestone_editor::{CodeEditor, RunestoneEditor};
@@ -395,4 +402,177 @@ fn runestone_editor_language_provider_and_undo_contract() {
     assert!(spans.iter().any(|s| s.2 == HighlightRole::Keyword));
     assert!(spans.iter().any(|s| s.2 == HighlightRole::Number));
     assert!(spans.iter().any(|s| s.2 == HighlightRole::Function));
+}
+
+// ── Task 29: MenuState/MenuList, ⌘K commands, VTree, OutlineView ────────────
+
+fn key_down(key: &str) -> Event {
+    Event::KeyDown {
+        key: key.into(),
+        modifiers: KeyModifiers::default(),
+    }
+}
+
+#[test]
+fn context_menu_uses_menu_state_for_keyboard_navigation_and_activation() {
+    use cvkg_components::context_menu::{ContextMenu, ContextMenuItem};
+    use cvkg_components::menu_list::{MenuItem, MenuState};
+
+    let first = Arc::new(AtomicUsize::new(0));
+    let second = Arc::new(AtomicUsize::new(0));
+    let f = first.clone();
+    let s = second.clone();
+    let items = vec![
+        ContextMenuItem::new("Copy").shortcut("⌘C").on_click(move || { f.fetch_add(1, Ordering::SeqCst); }),
+        ContextMenuItem::new("Paste").shortcut("⌘V").on_click(move || { s.fetch_add(1, Ordering::SeqCst); }),
+    ];
+    let menu_state = MenuState::new(vec![
+        MenuItem::action("copy", "Copy"),
+        MenuItem::action("paste", "Paste"),
+    ]);
+    let menu = ContextMenu::new(items).menu_state(menu_state);
+    let mut r = MockRenderer::new();
+    View::render(&menu, &mut r, Rect::new(0.0, 0.0, 260.0, 140.0));
+    assert!(r.handler_count("keydown") >= 1, "MenuState must be wired to keydown");
+    r.dispatch(key_down("ArrowDown"));
+    r.dispatch(key_down("Enter"));
+    assert_eq!(first.load(Ordering::SeqCst), 0);
+    assert_eq!(second.load(Ordering::SeqCst), 1);
+
+    let png = render_frame(&menu, 260, 140);
+    assert_legible(&png, 150, 3.0);
+    save_review_png("wave5_context_menu", &png);
+}
+
+#[test]
+fn dropdown_menu_uses_menu_state_for_keyboard_activation() {
+    let _guard = global_state_lock();
+    use cvkg_components::dropdown_menu::{DropdownItem, DropdownMenu};
+    use cvkg_components::menu_list::{MenuItem, MenuState};
+    use cvkg_components::primitive::Text;
+
+    let hit = Arc::new(AtomicUsize::new(0));
+    let h = hit.clone();
+    let items = vec![
+        DropdownItem::new("First", || {}),
+        DropdownItem::new("Second", move || { h.fetch_add(1, Ordering::SeqCst); }),
+    ];
+    let menu_state = MenuState::new(vec![
+        MenuItem::action("first", "First"),
+        MenuItem::action("second", "Second"),
+    ]);
+    let menu = DropdownMenu::new(Text::new("Menu"), items)
+        .is_open(true)
+        .menu_state(menu_state);
+    let mut r = MockRenderer::new();
+    View::render(&menu, &mut r, Rect::new(0.0, 0.0, 240.0, 180.0));
+    assert!(r.handler_count("keydown") >= 1);
+    r.dispatch(key_down("ArrowDown"));
+    r.dispatch(key_down("Enter"));
+    assert_eq!(hit.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn mimir_spotlight_registers_real_ide_and_agent_commands() {
+    let _guard = global_state_lock();
+    use cvkg_components::command_palette::MimirSpotlight;
+    use cvkg_core::{load_system_state, update_system_state};
+
+    let invoked = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let i = invoked.clone();
+    let palette = MimirSpotlight::ide_commands(move |id| i.lock().unwrap().push(id.to_string()))
+        .open();
+    let labels: Vec<String> = palette.all_commands().iter().map(|c| c.label.clone()).collect();
+    assert!(labels.iter().any(|l| l.contains("New File")));
+    assert!(labels.iter().any(|l| l.contains("Save")));
+    assert!(labels.iter().any(|l| l.contains("Find")));
+    assert!(labels.iter().any(|l| l.contains("Agent")));
+    assert!(labels.iter().any(|l| l.contains("Terminal")));
+
+    // Reset spotlight state before rendering to ensure deterministic open state.
+    update_system_state(|s| {
+        let mut s = s.clone();
+        s.set_component_state(cvkg_components::command_palette::SPOTLIGHT_OPEN_HASH, true);
+        s.set_component_state(0xD00_0002u64, 0u64);
+        s.set_component_state(0xD00_0003u64, String::new());
+        s
+    });
+    let mut r = MockRenderer::new();
+    View::render(&palette, &mut r, Rect::new(0.0, 0.0, 640.0, 420.0));
+    assert!(r.handler_count("keydown") >= 1);
+    assert_eq!(load_system_state().get_component_state::<bool>(cvkg_components::command_palette::SPOTLIGHT_OPEN_HASH).and_then(|v| v.read().ok().map(|g| *g)), Some(true));
+
+    let png = render_frame(&palette, 640, 420);
+    assert_legible(&png, 300, 3.0);
+    save_review_png("wave5_mimir_spotlight", &png);
+    r.dispatch(key_down("Enter"));
+    assert!(!invoked.lock().unwrap().is_empty(), "selected IDE command must execute");
+}
+
+#[test]
+fn vtree_handles_pointer_toggle_and_wheel_scroll() {
+    use cvkg_components::vtree::{VTree, VTreeNode};
+
+    let root = VTreeNode {
+        id: "root".into(),
+        label: "src".into(),
+        children: vec![VTreeNode {
+            id: "main".into(),
+            label: "main.rs".into(),
+            children: Vec::new(),
+        }],
+    };
+    let tree = VTree::new(root);
+    let mut r = MockRenderer::new();
+    let bounds = Rect::new(0.0, 0.0, 240.0, 40.0);
+    View::render(&tree, &mut r, bounds);
+    assert!(r.handler_count("pointerdown") >= 1, "VTree needs click toggle");
+    assert!(r.handler_count("pointerwheel") >= 1, "VTree needs scroll handling");
+    assert!(!tree.is_expanded("root"));
+    r.dispatch(pointer_down(20.0, 14.0));
+    assert!(tree.is_expanded("root"));
+    // Re-render after expansion so the wheel handler sees the new content height.
+    let mut r2 = MockRenderer::new();
+    View::render(&tree, &mut r2, bounds);
+    r2.dispatch(Event::PointerWheel {
+        x: 40.0,
+        y: 20.0,
+        delta_x: 0.0,
+        delta_y: 24.0,
+        pointer_precision: 1.0,
+    });
+    assert!(tree.scroll_offset() > 0.0);
+
+    let png = render_frame(&tree, 240, 80);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("wave5_vtree", &png);
+}
+
+#[test]
+fn outline_view_renders_real_node_labels() {
+    use cvkg_components::outline_view::{OutlineNode, OutlineView};
+
+    let roots = vec![
+        OutlineNode::new("src").expanded(true).child(OutlineNode::new("lib.rs")),
+        OutlineNode::new("Cargo.toml"),
+    ];
+    let view = OutlineView::new(roots);
+    let mut r = MockRenderer::new();
+    View::render(&view, &mut r, Rect::new(0.0, 0.0, 240.0, 120.0));
+    r.assert_text_rendered("src");
+    r.assert_text_rendered("lib.rs");
+    r.assert_text_rendered("Cargo.toml");
+    let mut saw_placeholder = false;
+    for call in &r.calls {
+        if let cvkg_core::testing::DrawCall::DrawText { text, .. } = call {
+            if text.starts_with("Item ") {
+                saw_placeholder = true;
+            }
+        }
+    }
+    assert!(!saw_placeholder, "OutlineView must not render placeholder labels");
+
+    let png = render_frame(&view, 240, 120);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave5_outline_view", &png);
 }
