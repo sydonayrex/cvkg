@@ -170,6 +170,10 @@ path = "tests/material_presets.rs"
 name = "theme_presets"
 path = "tests/theme_presets.rs"
 
+[[test]]
+name = "core_control_alignment"
+path = "tests/core_control_alignment.rs"
+
 [features]
 default = []
 experimental-stubs = []
@@ -204,6 +208,9 @@ version = "0.5.6"
 version = "0.5.6"
 
 [dependencies.cvkg-themes]
+version = "0.5.6"
+
+[dependencies.cvkg-render-gpu]
 version = "0.5.6"
 
 [dependencies.cvkg-reflect]
@@ -250,8 +257,6 @@ version = "0.5.6"
 [dev-dependencies.cvkg-macros]
 version = "0.5.6"
 
-[dev-dependencies.cvkg-render-gpu]
-version = "0.5.6"
 
 [dev-dependencies.winit]
 version = "0.30"

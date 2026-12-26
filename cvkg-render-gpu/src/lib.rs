@@ -44,7 +44,10 @@ pub(crate) mod time_util;
 
 // Re-export material types for downstream users
 pub use material::builtins;
-pub use material::{CompiledMaterial, MaterialCompiler, MaterialError, MaterialGraph, MaterialOp};
+pub use material::{
+    BlendMode, CompiledMaterial, MaterialCompiler, MaterialError, MaterialGraph, MaterialOp,
+    MaterialSocket,
+};
 
 pub mod accessibility;
 pub mod ai;

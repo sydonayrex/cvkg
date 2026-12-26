@@ -1,4 +1,6 @@
-//! Headless visual validation for the nine liquids-vs-solids material presets.
+//! Headless visual validation for all fourteen composable shader-pipeline
+//! materials (5 liquids + 9 solids), plus unit tests for the physical lighting
+//! model, stage ordering, custom composition, and reduced-motion behavior.
 //!
 //! Every material is rendered with its hero surface, a mini control strip
 //! (button, slider, toggle) carrying the same material, and pointer-ripple
@@ -7,8 +9,12 @@
 
 use cvkg_components::{
     LiquidKind, MaterialKind, MaterialPreset, MaterialSurface, SolidKind, draw_material_surface,
+    material_presets::material_pipeline::{
+        ALL_STAGES, LightRig, MaterialPipeline, Stage, beer_lambert, f0_from_ior, ggx,
+        kelvin_to_rgb, oren_nayar, sample_at, schlick_fresnel,
+    },
 };
-use cvkg_core::{Color, Rect, Renderer, TextHAlign, TextVAlign, View};
+use cvkg_core::{Color, Rect, Renderer, View};
 use cvkg_materials::{LiquidRippleState, MaterialSpec};
 
 #[path = "common/ide_visual.rs"]
@@ -22,12 +28,16 @@ fn ink(c: Color, a: f32) -> [f32; 4] {
     cvkg_components::theme::with_alpha(rgba(c), a)
 }
 
-const ALL_KINDS: [MaterialKind; 9] = [
+const ALL_KINDS: [MaterialKind; 13] = [
     MaterialKind::Liquid(LiquidKind::LiquidGlass),
     MaterialKind::Liquid(LiquidKind::LiquidMetal),
     MaterialKind::Liquid(LiquidKind::LiquidCeramic),
     MaterialKind::Liquid(LiquidKind::LiquidPorcelain),
     MaterialKind::Liquid(LiquidKind::LiquidResin),
+    MaterialKind::Solid(SolidKind::SolidGlass),
+    MaterialKind::Solid(SolidKind::SolidCeramic),
+    MaterialKind::Solid(SolidKind::SolidPorcelain),
+    MaterialKind::Solid(SolidKind::StainedGlass),
     MaterialKind::Solid(SolidKind::Leather),
     MaterialKind::Solid(SolidKind::MachinedMetal),
     MaterialKind::Solid(SolidKind::Clay),
@@ -48,10 +58,14 @@ impl MaterialLabel for MaterialKind {
             MaterialKind::Liquid(LiquidKind::LiquidCeramic) => "03 | LIQUID CERAMIC",
             MaterialKind::Liquid(LiquidKind::LiquidPorcelain) => "04 | LIQUID PORCELAIN",
             MaterialKind::Liquid(LiquidKind::LiquidResin) => "05 | LIQUID RESIN",
-            MaterialKind::Solid(SolidKind::Leather) => "06 | LEATHER",
-            MaterialKind::Solid(SolidKind::MachinedMetal) => "07 | MACHINED METAL",
-            MaterialKind::Solid(SolidKind::Clay) => "08 | CLAY",
-            MaterialKind::Solid(SolidKind::PrismaticMetal) => "09 | PRISMATIC METAL",
+            MaterialKind::Solid(SolidKind::SolidGlass) => "06 | SOLID GLASS",
+            MaterialKind::Solid(SolidKind::SolidCeramic) => "07 | SOLID CERAMIC",
+            MaterialKind::Solid(SolidKind::SolidPorcelain) => "08 | SOLID PORCELAIN",
+            MaterialKind::Solid(SolidKind::StainedGlass) => "09 | STAINED GLASS",
+            MaterialKind::Solid(SolidKind::Leather) => "10 | LEATHER",
+            MaterialKind::Solid(SolidKind::MachinedMetal) => "11 | MACHINED METAL",
+            MaterialKind::Solid(SolidKind::Clay) => "12 | CLAY",
+            MaterialKind::Solid(SolidKind::PrismaticMetal) => "13 | PRISMATIC METAL",
         }
     }
 
@@ -71,6 +85,18 @@ impl MaterialLabel for MaterialKind {
             }
             MaterialKind::Liquid(LiquidKind::LiquidResin) => {
                 "VISCOSITY: 3100 mPa.s | IOR: 1.49 | HUE: 42 | B: 86% | C: 85%"
+            }
+            MaterialKind::Solid(SolidKind::SolidGlass) => {
+                "IOR: 1.52 | CAUSTIC DEPTH: 18% | CHAMFER: 1.4 mm | HUE: 188 | B: 86%"
+            }
+            MaterialKind::Solid(SolidKind::SolidCeramic) => {
+                "MATTE: 92% | POROSITY: 0.55 | HUE: 22 | B: 76% | C: 78%"
+            }
+            MaterialKind::Solid(SolidKind::SolidPorcelain) => {
+                "TRANSLUCENCY: 32% | GLAZE: 0.42 | HUE: 40 | B: 95% | C: 80%"
+            }
+            MaterialKind::Solid(SolidKind::StainedGlass) => {
+                "IOR: 1.52 | LEAD BEVEL: 1.4 mm | HAMMERED | B: 85% | C: 94%"
             }
             MaterialKind::Solid(SolidKind::Leather) => {
                 "ROUGHNESS: 0.72 | GRAIN: 0.35 mm | STITCH: 1.2 mm | HUE: 28 | B: 62%"
@@ -94,6 +120,10 @@ impl MaterialLabel for MaterialKind {
             MaterialKind::Liquid(LiquidKind::LiquidCeramic) => "material_liquid_ceramic",
             MaterialKind::Liquid(LiquidKind::LiquidPorcelain) => "material_liquid_porcelain",
             MaterialKind::Liquid(LiquidKind::LiquidResin) => "material_liquid_resin",
+            MaterialKind::Solid(SolidKind::SolidGlass) => "material_solid_glass",
+            MaterialKind::Solid(SolidKind::SolidCeramic) => "material_solid_ceramic",
+            MaterialKind::Solid(SolidKind::SolidPorcelain) => "material_solid_porcelain",
+            MaterialKind::Solid(SolidKind::StainedGlass) => "material_stained_glass",
             MaterialKind::Solid(SolidKind::Leather) => "material_leather",
             MaterialKind::Solid(SolidKind::MachinedMetal) => "material_machined_metal",
             MaterialKind::Solid(SolidKind::Clay) => "material_clay",
@@ -115,6 +145,12 @@ impl View for MaterialShowcase {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        use cvkg_components::game::palette::hud_layout::{
+            GAP, HEADER_H, MIN_GLYPH, PAD, baseline, center_x, center_y, right_x,
+        };
+        use cvkg_components::material_presets::material_pipeline::{
+            LightRig, MaterialControlKind, MaterialPipeline, draw_material_control,
+        };
         let p = &self.preset;
         let c = &p.palette;
         let family = if p.spec.is_liquid() {
@@ -123,86 +159,185 @@ impl View for MaterialShowcase {
             "PART II | SOLID"
         };
 
-        renderer.draw_text(
+        // ONE shared header band anchored to PAD + HEADER_H.
+        let header = Rect::new(PAD, PAD, rect.width - 2.0 * PAD, HEADER_H);
+        let title_size = 17.0;
+        let family_size = 11.0;
+        renderer.draw_text_raw(
             p.kind.label(),
-            &Rect::new(20.0, 6.0, 360.0, 26.0),
-            17.0,
+            header.x,
+            baseline(header.y + (HEADER_H - title_size) * 0.5, title_size),
+            title_size,
             ink(c.text, 0.98),
-            TextHAlign::Left,
-            TextVAlign::Middle,
         );
-        renderer.draw_text(
+        let family_x = right_x(renderer, header, family, family_size, PAD);
+        renderer.draw_text_raw(
             family,
-            &Rect::new(380.0, 8.0, 230.0, 22.0),
-            11.0,
+            family_x,
+            baseline(header.y + (HEADER_H - family_size) * 0.5, family_size),
+            family_size,
             ink(c.text_dim, 0.95),
-            TextHAlign::Right,
-            TextVAlign::Middle,
         );
-        renderer.draw_text(
+
+        // Shared content rail: hero and control strip start on the same y.
+        let content_y = PAD + HEADER_H + GAP;
+        let footer_y = rect.height - PAD - MIN_GLYPH;
+        let content_h = footer_y - GAP - content_y;
+        let hero = Rect::new(PAD, content_y, 300.0, content_h);
+        draw_material_surface(renderer, hero, p, self.ripples.as_ref());
+
+        // Footer rail derived from PAD + MIN_GLYPH, never a guessed offset.
+        let footer = Rect::new(PAD, footer_y, rect.width - 2.0 * PAD, MIN_GLYPH);
+        renderer.draw_text_raw(
             p.kind.spec_line(),
-            &Rect::new(20.0, rect.height - 28.0, 600.0, 18.0),
-            10.0,
+            footer.x,
+            baseline(footer.y, MIN_GLYPH),
+            MIN_GLYPH,
             ink(c.text_dim, 0.98),
-            TextHAlign::Left,
-            TextVAlign::Middle,
         );
 
-        // Hero material surface + pointer ripple demo for viscous liquids.
-        draw_material_surface(
+        // Control strip: same material pipeline with inset height-field bevels.
+        // Geometric top of a vertically centered shape of height `h`.
+        let center_top = |container: Rect, h: f32| container.y + (container.height - h) * 0.5;
+        let controls_x = hero.x + hero.width + GAP;
+        let controls_w = rect.width - PAD - controls_x;
+        let ctrl_h = (content_h - 2.0 * GAP) / 3.0;
+        let pipeline = MaterialPipeline::for_kind(p.kind);
+        let rig = LightRig::for_palette(c);
+        let spec = p.spec;
+        let reduced = cvkg_core::is_reduced_motion()
+            || matches!(
+                std::env::var("NO_ANIMATIONS").as_deref(),
+                Ok("1" | "true" | "TRUE" | "True")
+            );
+
+        // ── Button ──────────────────────────────────────────────────────
+        let button = Rect::new(controls_x, content_y, controls_w, ctrl_h);
+        draw_material_control(
             renderer,
-            Rect::new(20.0, 42.0, 300.0, 220.0),
-            p,
+            button,
+            &spec,
+            c,
+            &rig,
+            &pipeline,
+            MaterialControlKind::Button,
             self.ripples.as_ref(),
+            reduced,
+        );
+        let label = "ACTIVATE";
+        let label_size = 13.0;
+        let label_w = renderer.measure_text(label, label_size).0;
+        let backing = Rect::new(
+            center_x(renderer, button, label, label_size) - PAD * 0.6,
+            center_top(button, label_size + PAD * 0.6),
+            label_w + PAD * 1.2,
+            label_size + PAD * 0.6,
+        );
+        // Opaque high-contrast backing centered on the measured text rail.
+        renderer.fill_rounded_rect(
+            backing,
+            backing.height * 0.5,
+            ink(c.background, 0.94),
+        );
+        let label_x = center_x(renderer, backing, label, label_size);
+        renderer.draw_text_raw(
+            label,
+            label_x,
+            center_y(backing, label_size),
+            label_size,
+            ink(c.text, 0.99),
         );
 
-        // Mini control strip (button, slider, toggle) themed with this material.
-        let button = Rect::new(352.0, 42.0, 248.0, 60.0);
-        draw_material_surface(renderer, button, p, None);
-        renderer.draw_text(
-            "ACTIVATE",
-            &Rect::new(button.x + 12.0, button.y, button.width - 24.0, button.height),
-            13.0,
-            ink(c.text, 0.98),
-            TextHAlign::Center,
-            TextVAlign::Middle,
+        // ── Slider ──────────────────────────────────────────────────────
+        let slider = Rect::new(controls_x, button.y + ctrl_h + GAP, controls_w, ctrl_h);
+        draw_material_control(
+            renderer,
+            slider,
+            &spec,
+            c,
+            &rig,
+            &pipeline,
+            MaterialControlKind::Slider,
+            self.ripples.as_ref(),
+            reduced,
         );
-
-        let slider = Rect::new(352.0, 122.0, 248.0, 60.0);
-        draw_material_surface(renderer, slider, p, None);
+        let track_h = MIN_GLYPH * 0.6;
         let track = Rect::new(
-            slider.x + 20.0,
-            slider.y + slider.height * 0.5 - 3.0,
-            slider.width - 40.0,
-            6.0,
+            slider.x + PAD * 2.0,
+            center_top(slider, track_h),
+            slider.width - PAD * 4.0,
+            track_h,
         );
-        renderer.fill_rounded_rect(track, 3.0, ink(c.text_dim, 0.55));
+        let track_y = center_top(slider, track_h);
         renderer.fill_rounded_rect(
-            Rect::new(track.x, track.y, track.width * 0.62, track.height),
-            3.0,
-            ink(c.accent, 0.92),
+            Rect::new(track.x, track_y - track_h * 0.25, track.width, track_h),
+            track_h * 0.5,
+            ink(c.background, 0.82),
         );
-        let thumb = Rect::new(track.x + track.width * 0.62 - 8.0, slider.y + 15.0, 24.0, 30.0);
-        renderer.fill_rounded_rect(thumb, 12.0, ink(c.text, 0.96));
-        renderer.stroke_rounded_rect(thumb, 12.0, ink(c.text_dim, 0.70), 1.4);
+        renderer.fill_rounded_rect(
+            Rect::new(track.x, track_y - track_h * 0.25, track.width * 0.62, track_h),
+            track_h * 0.5,
+            ink(c.accent, 0.94),
+        );
+        let thumb_h = MIN_GLYPH * 2.5;
+        let thumb_x = track.x + track.width * 0.62;
+        let thumb = Rect::new(
+            thumb_x - thumb_h * 0.5,
+            center_top(slider, thumb_h),
+            thumb_h,
+            thumb_h,
+        );
+        renderer.fill_ellipse(thumb, ink(c.text, 0.98));
+        renderer.stroke_ellipse(thumb, ink(c.text_dim, 0.65), 1.2);
 
-        let toggle = Rect::new(352.0, 202.0, 248.0, 60.0);
-        draw_material_surface(renderer, toggle, p, None);
-        let pill = Rect::new(toggle.x + 20.0, toggle.y + 16.0, 76.0, 28.0);
-        renderer.fill_rounded_rect(pill, 14.0, ink(c.accent, 0.95));
-        renderer.stroke_rounded_rect(pill, 14.0, ink(c.text, 0.55), 1.2);
-        renderer.fill_rounded_rect(
-            Rect::new(pill.x + pill.width - 26.0, pill.y + 3.0, 22.0, 22.0),
-            11.0,
-            ink(c.text, 0.98),
+        // ── Toggle ──────────────────────────────────────────────────────
+        let toggle = Rect::new(controls_x, slider.y + ctrl_h + GAP, controls_w, ctrl_h);
+        draw_material_control(
+            renderer,
+            toggle,
+            &spec,
+            c,
+            &rig,
+            &pipeline,
+            MaterialControlKind::Toggle,
+            self.ripples.as_ref(),
+            reduced,
         );
-        renderer.draw_text(
+        let pill_h = MIN_GLYPH * 2.6;
+        let pill_w = MIN_GLYPH * 7.4;
+        let pill = Rect::new(
+            toggle.x + PAD * 2.0,
+            center_top(toggle, pill_h),
+            pill_w,
+            pill_h,
+        );
+        renderer.fill_rounded_rect(pill, pill_h * 0.5, ink(c.background, 0.88));
+        renderer.stroke_rounded_rect(
+            pill,
+            pill_h * 0.5,
+            ink(c.accent, 0.92),
+            1.4,
+        );
+        let knob_h = pill_h - PAD * 0.6;
+        let knob = Rect::new(
+            pill.x + pill.width - knob_h - PAD * 0.3,
+            center_top(pill, knob_h),
+            knob_h,
+            knob_h,
+        );
+        renderer.fill_ellipse(knob, ink(c.text, 0.98));
+        let on_x = center_x(
+            renderer,
+            Rect::new(pill.x, pill.y, pill.width - knob_h - PAD, pill.height),
             "ON",
-            &Rect::new(pill.x + 10.0, pill.y, 34.0, pill.height),
-            11.0,
-            ink(c.text, 0.98),
-            TextHAlign::Center,
-            TextVAlign::Middle,
+            MIN_GLYPH,
+        );
+        renderer.draw_text_raw(
+            "ON",
+            on_x,
+            center_y(pill, MIN_GLYPH),
+            MIN_GLYPH,
+            ink(c.text, 0.99),
         );
     }
 }
@@ -229,6 +364,13 @@ fn render_kind(kind: MaterialKind) -> Vec<u8> {
     };
     let png = ide_visual::render_frame(&view, 620, 280);
     ide_visual::assert_legible(&png, 150, 3.0);
+    // Text on controls must clear 4.5:1 against its own backing, not against
+    // the surrounding bright material surface.
+    let ctrl_h = (214.0 - 2.0 * 6.0) / 3.0;
+    let btn_label = Rect::new(360.0, 40.0 + (ctrl_h - 23.0) * 0.5, 120.0, 23.0);
+    let toggle_label = Rect::new(336.0, 40.0 + 2.0 * (ctrl_h + 6.0), 76.0, ctrl_h);
+    ide_visual::assert_region_contrast(&png, btn_label, 4.5, 0.04);
+    ide_visual::assert_region_contrast(&png, toggle_label, 4.5, 0.04);
     ide_visual::save_review_png(kind.png_name(), &png);
     png
 }
@@ -259,6 +401,26 @@ fn renders_liquid_resin() {
 }
 
 #[test]
+fn renders_solid_glass() {
+    render_kind(MaterialKind::Solid(SolidKind::SolidGlass));
+}
+
+#[test]
+fn renders_solid_ceramic() {
+    render_kind(MaterialKind::Solid(SolidKind::SolidCeramic));
+}
+
+#[test]
+fn renders_solid_porcelain() {
+    render_kind(MaterialKind::Solid(SolidKind::SolidPorcelain));
+}
+
+#[test]
+fn renders_stained_glass() {
+    render_kind(MaterialKind::Solid(SolidKind::StainedGlass));
+}
+
+#[test]
 fn renders_leather() {
     render_kind(MaterialKind::Solid(SolidKind::Leather));
 }
@@ -279,14 +441,15 @@ fn renders_prismatic_metal() {
 }
 
 #[test]
-fn all_nine_surfaces_are_visually_distinct() {
-    let frames: Vec<Vec<u8>> = ALL_KINDS.iter().copied().map(render_kind).collect();
+fn all_thirteen_surfaces_are_visually_distinct() {
+    let unique: Vec<MaterialKind> = ALL_KINDS.to_vec();
+    let frames: Vec<Vec<u8>> = unique.iter().copied().map(render_kind).collect();
     for i in 0..frames.len() {
         for j in (i + 1)..frames.len() {
             assert_ne!(
                 frames[i], frames[j],
                 "materials {:?} and {:?} produced identical PNGs",
-                ALL_KINDS[i], ALL_KINDS[j]
+                unique[i], unique[j]
             );
         }
     }
@@ -378,4 +541,246 @@ fn material_surface_view_renders_liquid_and_solid_with_reduced_motion() {
     assert!(!ripples.is_empty());
     ripples.step(0.016, true);
     assert!(ripples.is_empty());
+}
+
+// ── Pipeline & physical-model unit tests ───────────────────────────────────
+
+fn approx(actual: f32, expected: f32, eps: f32) {
+    assert!(
+        (actual - expected).abs() < eps,
+        "expected {expected} ± {eps}, got {actual}"
+    );
+}
+
+#[test]
+fn pipeline_stage_order_is_canonical_and_starts_with_base_albedo() {
+    assert_eq!(ALL_STAGES.len(), 10);
+    assert_eq!(ALL_STAGES[0], Stage::BaseAlbedo);
+    assert_eq!(ALL_STAGES[9], Stage::Emissive);
+    for kind in ALL_KINDS.iter().copied().take(13) {
+        let stages = MaterialPipeline::for_kind(kind);
+        let s = stages.stages();
+        assert_eq!(s[0], Stage::BaseAlbedo, "{kind:?} must start with albedo");
+        assert!(s.contains(&Stage::Diffuse), "{kind:?} needs diffuse");
+        assert!(s.contains(&Stage::Specular), "{kind:?} needs specular");
+        // Stages follow the canonical partial order.
+        for pair in s.windows(2) {
+            let a = ALL_STAGES.iter().position(|x| *x == pair[0]).unwrap();
+            let b = ALL_STAGES.iter().position(|x| *x == pair[1]).unwrap();
+            assert!(a < b, "{kind:?} stage order violated: {:?} before {:?}", pair[0], pair[1]);
+        }
+    }
+    let stained = MaterialPipeline::for_kind(MaterialKind::Solid(SolidKind::StainedGlass));
+    assert!(stained.stages().contains(&Stage::Absorption));
+    assert!(stained.stages().contains(&Stage::Dispersion));
+    assert!(stained.stages().contains(&Stage::MicroTexture));
+    let clay = MaterialPipeline::for_kind(MaterialKind::Solid(SolidKind::Clay));
+    assert!(!clay.stages().contains(&Stage::FresnelRim));
+    assert!(!clay.stages().contains(&Stage::Dispersion));
+}
+
+#[test]
+fn schlick_fresnel_and_f0_from_ior_match_physical_equations() {
+    // Glass n = 1.52 => F0 = ((0.52)/(2.52))^2
+    let f0 = f0_from_ior(1.52);
+    approx(f0, (0.52_f32 / 2.52_f32).powi(2), 1e-6);
+    // At normal incidence Schlick returns exactly F0; at grazing returns 1.
+    approx(schlick_fresnel(1.0, f0), f0, 1e-6);
+    approx(schlick_fresnel(0.0, f0), 1.0, 1e-6);
+    // At 45 degrees: F0 + (1-F0)*(1-cos45)^5
+    let c = (2.0_f32).sqrt().recip();
+    approx(schlick_fresnel(c, f0), f0 + (1.0 - f0) * (1.0 - c).powi(5), 1e-6);
+    assert!(schlick_fresnel(0.2, f0) > schlick_fresnel(0.8, f0));
+}
+
+#[test]
+fn beer_lambert_ggx_and_oren_nayar_match_reference_values() {
+    let sigma = [0.8, 0.4, 0.2];
+    let trans = beer_lambert(sigma, 2.0);
+    approx(trans[0], (-1.6_f32).exp(), 1e-6);
+    approx(trans[1], (-0.8_f32).exp(), 1e-6);
+    approx(trans[2], (-0.4_f32).exp(), 1e-6);
+    assert!(trans[0] < trans[1] && trans[1] < trans[2]);
+    approx(beer_lambert(sigma, 0.0)[0], 1.0, 1e-6);
+
+    // GGX peaks at N·H = 1 and broadens as roughness increases.
+    let sharp = ggx(1.0, 0.08);
+    let broad = ggx(1.0, 0.6);
+    assert!(sharp > broad && sharp > 1.0);
+    assert!(ggx(0.2, 0.08) < sharp * 0.01);
+
+    // Oren-Nayar reduces to Lambert at roughness 0 and stays bounded.
+    approx(oren_nayar(0.7, 0.8, 0.0), 0.7, 1e-5);
+    let rough = oren_nayar(0.7, 0.8, 0.9);
+    assert!((0.0..=1.0).contains(&rough));
+
+    // Kelvin curve is warm below 6500 K and cool above; D65 is near neutral.
+    let warm = kelvin_to_rgb(3000.0);
+    let cool = kelvin_to_rgb(9000.0);
+    assert!(warm[0] > warm[2]);
+    assert!(cool[2] > cool[0]);
+}
+
+#[test]
+fn custom_stage_composition_changes_output_and_is_reusable() {
+    let kind = MaterialKind::Liquid(LiquidKind::LiquidGlass);
+    let spec = MaterialSpec::preset(kind);
+    let preset = MaterialPreset::for_kind(kind);
+    let rig = LightRig::default();
+    let hero = Rect::new(0.0, 0.0, 300.0, 220.0);
+    let s = sample_at(0.32, 0.28, &spec, hero, None, true);
+
+    let full = MaterialPipeline::for_kind(kind);
+    let diffuse_only = MaterialPipeline::compose(vec![
+        Stage::BaseAlbedo,
+        Stage::HeightField,
+        Stage::Diffuse,
+    ]);
+    let custom = MaterialPipeline::compose(ALL_STAGES.to_vec()).with_stages(vec![
+        Stage::BaseAlbedo,
+        Stage::Diffuse,
+        Stage::Specular,
+        Stage::FresnelRim,
+        Stage::Emissive,
+    ]);
+    assert_eq!(custom.stages().len(), 5);
+    assert_eq!(diffuse_only.stages().len(), 3);
+
+    let a = full.evaluate(&s, &rig, &spec, &preset.palette);
+    let b = diffuse_only.evaluate(&s, &rig, &spec, &preset.palette);
+    let c = custom.evaluate(&s, &rig, &spec, &preset.palette);
+    assert!(a[0..3] != b[0..3], "optics stages must alter radiance");
+    assert!(a[0..3] != c[0..3], "custom composition must produce distinct radiance");
+    assert!(c[0..3] != b[0..3], "custom additive stages must alter radiance");
+
+    // Rendering through a custom pipeline must also change the PNG.
+    struct CustomShowcase {
+        kind: MaterialKind,
+        pipeline: MaterialPipeline,
+    }
+    impl View for CustomShowcase {
+        type Body = Self;
+        fn body(self) -> Self::Body {
+            self
+        }
+        fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+            let p = MaterialPreset::for_kind(self.kind);
+            cvkg_components::material_presets::material_pipeline::rasterize(
+                renderer,
+                rect,
+                &p.spec,
+                &p.palette,
+                &LightRig::default(),
+                &self.pipeline,
+                None,
+                true,
+            );
+        }
+    }
+    let base_png = ide_visual::render_frame(
+        &CustomShowcase {
+            kind,
+            pipeline: diffuse_only,
+        },
+        320,
+        240,
+    );
+    assert_ne!(
+        base_png,
+        ide_visual::render_frame(
+            &MaterialSurface::new(kind).with_state_id(424242),
+            320,
+            240
+        ),
+        "custom stage list must be used by rasterizer, not a dead abstraction"
+    );
+    ide_visual::save_review_png("material_custom_diffuse_only", &base_png);
+}
+
+#[test]
+fn reduced_motion_suppresses_ripple_contribution_in_surface_samples() {
+    let kind = MaterialKind::Liquid(LiquidKind::LiquidGlass);
+    let spec = MaterialSpec::preset(kind);
+    let hero = Rect::new(0.0, 0.0, 300.0, 220.0);
+    let ripples = demo_ripples(kind).unwrap();
+    assert!(!ripples.is_empty());
+    let moving = sample_at(0.44, 0.46, &spec, hero, Some(&ripples), false);
+    let still = sample_at(0.44, 0.46, &spec, hero, Some(&ripples), true);
+    assert_ne!(moving.height, still.height, "ripples must deform height field");
+    assert_eq!(still.ripple, 0.0, "reduced motion must remove ripple displacement");
+    assert_ne!(moving.normal, still.normal, "ripples must perturb surface normal");
+
+    // Exact same output with ripples present vs absent when reduced motion is on.
+    let no_ripples = sample_at(0.44, 0.46, &spec, hero, None, true);
+    assert_eq!(still, no_ripples);
+
+    // Solids never take ripple height even if a state is passed.
+    let solid_spec = MaterialSpec::preset(MaterialKind::Solid(SolidKind::StainedGlass));
+    let solid = sample_at(0.44, 0.46, &solid_spec, hero, Some(&ripples), false);
+    assert_eq!(solid.ripple, 0.0, "solids ignore pointer ripples");
+}
+
+// ── Canonical 3D GPU MaterialGraph compilation ─────────────────────────────
+
+#[test]
+fn all_thirteen_materials_compile_to_valid_wgsl_material_graphs() {
+    use cvkg_components::material_presets::material_graph::physical_params;
+    use cvkg_render_gpu::{MaterialCompiler, MaterialOp};
+
+    let preset = MaterialPreset::for_kind(MaterialKind::Liquid(LiquidKind::LiquidGlass));
+    let colors = &preset.palette;
+
+    for kind in ALL_KINDS {
+        let spec = MaterialSpec::preset(kind);
+        let pipeline = MaterialPipeline::for_kind(kind);
+        let graph = pipeline.graph(&spec, colors);
+        graph.validate().unwrap_or_else(|e| panic!("{kind:?} graph invalid: {e}"));
+
+        let compiled = MaterialCompiler::compile(&graph)
+            .unwrap_or_else(|e| panic!("{kind:?} WGSL compile failed: {e}"));
+        assert_eq!(compiled.fn_name, "material_entry");
+        assert!(
+            compiled.wgsl_fn.contains("fn material_entry(")
+                && compiled.wgsl_fn.contains("return v_"),
+            "{kind:?} emitted no fragment function"
+        );
+        let ops: Vec<&MaterialOp> = graph.nodes.iter().map(|(_, op)| op).collect();
+        assert!(
+            ops.iter().any(|op| matches!(op, MaterialOp::PBRLighting)),
+            "{kind:?} must include unified PBR lighting"
+        );
+        assert!(
+            ops.iter().any(|op| matches!(op, MaterialOp::SDFRoundRect)),
+            "{kind:?} must include SDF chamfer mask"
+        );
+        let params = physical_params(&spec, colors);
+        assert!(params.roughness > 0.0 && params.roughness <= 1.0);
+        assert!(params.f0 >= 0.04 && params.f0 <= 1.0);
+    }
+}
+
+#[test]
+fn gpu_graph_composition_tracks_shader_features_per_material() {
+    use cvkg_render_gpu::MaterialOp;
+
+    let preset = MaterialPreset::for_kind(MaterialKind::Liquid(LiquidKind::LiquidGlass));
+    let colors = &preset.palette;
+    let has_op = |kind: MaterialKind, pred: fn(&MaterialOp) -> bool| {
+        let g = MaterialPipeline::for_kind(kind).graph(&MaterialSpec::preset(kind), colors);
+        g.nodes.iter().any(|(_, op)| pred(op))
+    };
+
+    // Liquids & glass compose GlassBlur transmission.
+    assert!(has_op(MaterialKind::Liquid(LiquidKind::LiquidGlass), |o| matches!(o, MaterialOp::GlassBlur)));
+    assert!(has_op(MaterialKind::Solid(SolidKind::SolidGlass), |o| matches!(o, MaterialOp::GlassBlur)));
+    assert!(has_op(MaterialKind::Solid(SolidKind::StainedGlass), |o| matches!(o, MaterialOp::GlassBlur)));
+    // Matte solids do not.
+    assert!(!has_op(MaterialKind::Solid(SolidKind::Clay), |o| matches!(o, MaterialOp::GlassBlur)));
+
+    // Jeweled and dichroic materials compose spectral dispersion.
+    assert!(has_op(MaterialKind::Solid(SolidKind::StainedGlass), |o| matches!(o, MaterialOp::LinearGradientMulti { .. })));
+    assert!(has_op(MaterialKind::Solid(SolidKind::PrismaticMetal), |o| matches!(o, MaterialOp::LinearGradientMulti { .. })));
+
+    // Caustic liquids compose NeonGlow emissive.
+    assert!(has_op(MaterialKind::Liquid(LiquidKind::LiquidResin), |o| matches!(o, MaterialOp::NeonGlow { .. })));
 }
