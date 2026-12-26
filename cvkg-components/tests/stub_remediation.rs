@@ -767,3 +767,250 @@ fn design_tokens_adopt_patterns_typography_and_alerts() {
     assert_legible(&png, 180, 3.0);
     save_review_png("wave5_design_tokens", &png);
 }
+
+// ── Task 31: interactive widget wiring ───────────────────────────────────────
+
+#[test]
+fn wave6_pagination_wires_page_and_arrow_handlers() {
+    use cvkg_components::interactive::hringrpagination::HringrPagination;
+
+    let selected = Arc::new(std::sync::Mutex::new(0usize));
+    let s = selected.clone();
+    let pager = HringrPagination::new(12, move |page| *s.lock().unwrap() = page).current_page(3);
+    let mut r = MockRenderer::new();
+    View::render(&pager, &mut r, Rect::new(0.0, 0.0, 260.0, 40.0));
+    assert!(r.handler_count("pointerclick") >= 1);
+    // Previous arrow (32px wide) and next arrow (after 5 page buttons)
+    assert_eq!(r.dispatch(pointer_click(16.0, 20.0)), 1);
+    assert_eq!(*selected.lock().unwrap(), 2);
+    let next_x = 36.0 * (pager.page_slots().len() as f32 + 1.0) + 16.0;
+    assert_eq!(r.dispatch(pointer_click(next_x, 20.0)), 1);
+    assert_eq!(*selected.lock().unwrap(), 4);
+
+    let png = render_frame(&pager, 260, 40);
+    assert_legible(&png, 120, 3.0);
+    save_review_png("wave6_pagination", &png);
+}
+
+fn pointer_click(x: f32, y: f32) -> Event {
+    Event::PointerClick {
+        x,
+        y,
+        button: 0,
+        tilt: None,
+        azimuth: None,
+        pressure: None,
+        barrel_rotation: None,
+        pointer_precision: 1.0,
+    }
+}
+
+#[test]
+fn wave6_font_axis_panel_wires_slider_and_colr_toggle() {
+    use cvkg_components::font_axis_panel::FontAxisPanel;
+    use cvkg_runic_text::FontAxisInfo;
+
+    let tag = u32::from_be_bytes(*b"wght");
+    let axes = vec![FontAxisInfo {
+        tag,
+        tag_string: "wght".into(),
+        min: 100.0,
+        max: 900.0,
+        default: 400.0,
+        is_standard: true,
+    }];
+    let axis_changes = Arc::new(std::sync::Mutex::new(Vec::<(u32, f32)>::new()));
+    let colr_changes = Arc::new(std::sync::Mutex::new(Vec::<bool>::new()));
+    let ac = axis_changes.clone();
+    let cc = colr_changes.clone();
+    let panel = FontAxisPanel::new("TestFont", 16.0, axes)
+        .on_axis_change(move |t, v| ac.lock().unwrap().push((t, v)))
+        .on_colr_toggle(move |v| cc.lock().unwrap().push(v));
+    let mut r = MockRenderer::new();
+    View::render(&panel, &mut r, Rect::new(0.0, 0.0, 320.0, 160.0));
+    assert!(r.handler_count("pointerclick") >= 2);
+    r.dispatch(pointer_click(280.0, 118.0));
+    assert_eq!(*colr_changes.lock().unwrap(), vec![true]);
+    r.dispatch(pointer_click(160.0, 70.0));
+    let changes = axis_changes.lock().unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].0, tag);
+    assert!((changes[0].1 - 500.0).abs() < 60.0);
+
+    let png = render_frame(&panel, 320, 160);
+    assert_legible(&png, 150, 3.0);
+    save_review_png("wave6_font_axis_panel", &png);
+}
+
+#[test]
+fn wave6_radial_menu_wires_hit_test_select_and_dismiss() {
+    use cvkg_components::radial_menu::{RadialMenu, RadialMenuItem};
+
+    let selected = Arc::new(std::sync::Mutex::new(Option::<usize>::None));
+    let dismissed = Arc::new(AtomicUsize::new(0));
+    let s = selected.clone();
+    let d = dismissed.clone();
+    let mut menu = RadialMenu::new(vec![
+        RadialMenuItem::new("Cut").with_icon("scissors"),
+        RadialMenuItem::new("Copy").with_icon("copy"),
+        RadialMenuItem::new("Paste").with_icon("clipboard"),
+        RadialMenuItem::new("Delete").with_icon("trash"),
+    ])
+    .at(160.0, 160.0)
+    .with_radius(35.0, 120.0)
+    .on_select(move |i| *s.lock().unwrap() = Some(i))
+    .on_dismiss(move || {
+        d.fetch_add(1, Ordering::SeqCst);
+    });
+    menu.show();
+    let mut r = MockRenderer::new();
+    View::render(&menu, &mut r, Rect::new(0.0, 0.0, 320.0, 320.0));
+    r.assert_text_rendered("scissors");
+    let mid = menu.sector_angles(0);
+    let a = (mid.0 + mid.1) * 0.5;
+    let sx = 160.0 + 70.0 * a.cos();
+    let sy = 160.0 + 70.0 * a.sin();
+    r.dispatch(pointer_move(sx, sy));
+    assert_eq!(r.dispatch(pointer_click(sx, sy)), 1);
+    assert_eq!(*selected.lock().unwrap(), Some(0));
+    assert_eq!(r.dispatch(key_down("Escape")), 1);
+    assert_eq!(dismissed.load(Ordering::SeqCst), 1);
+
+    let png = render_frame(&menu, 320, 320);
+    assert_legible(&png, 200, 3.0);
+    save_review_png("wave6_radial_menu", &png);
+}
+
+#[test]
+fn wave6_dpad_wires_pointer_and_arrow_key_directions() {
+    use cvkg_components::game::dpad::{DPadControl, DPadDirection};
+
+    let dirs = Arc::new(std::sync::Mutex::new(Vec::<DPadDirection>::new()));
+    let d = dirs.clone();
+    let pad = DPadControl::new()
+        .button_size(32.0)
+        .on_direction(move |dir| d.lock().unwrap().push(dir));
+    let mut r = MockRenderer::new();
+    View::render(&pad, &mut r, Rect::new(0.0, 0.0, 160.0, 160.0));
+    r.dispatch(pointer_click(80.0, 48.0));
+    r.dispatch(pointer_click(80.0, 112.0));
+    r.dispatch(pointer_click(48.0, 80.0));
+    r.dispatch(pointer_click(112.0, 80.0));
+    r.dispatch(key_down("ArrowUp"));
+    assert_eq!(
+        *dirs.lock().unwrap(),
+        vec![
+            DPadDirection::Up,
+            DPadDirection::Down,
+            DPadDirection::Left,
+            DPadDirection::Right,
+            DPadDirection::Up,
+        ]
+    );
+
+    let png = render_frame(&pad, 160, 160);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("wave6_dpad", &png);
+}
+
+#[test]
+fn wave6_badge_wires_on_click() {
+    use cvkg_components::primitive::Badge;
+
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let c = clicks.clone();
+    let badge = Badge::new("Active").on_click(move || {
+        c.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&badge, &mut r, Rect::new(0.0, 0.0, 90.0, 24.0));
+    assert!(r.handler_count("pointerclick") >= 1);
+    r.dispatch(pointer_click(45.0, 12.0));
+    assert_eq!(clicks.load(Ordering::SeqCst), 1);
+
+    let png = render_frame(&badge, 90, 24);
+    assert_legible(&png, 60, 3.0);
+    save_review_png("wave6_badge", &png);
+}
+
+#[test]
+fn wave6_text_anim_buttons_and_cards_wire_handlers() {
+    use cvkg_components::text_anim::{
+        ButtonState, CardHoverEffect, DraggableCard, ExpandableCard, RippleButton, ShimmerButton,
+        StatefulButton,
+    };
+
+    let clicks = Arc::new(AtomicUsize::new(0));
+    let c = clicks.clone();
+    let button = ShimmerButton::new("Generate").on_click(move || {
+        c.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&button, &mut r, Rect::new(0.0, 0.0, 160.0, 44.0));
+    assert!(r.handler_count("pointerclick") >= 1);
+    r.dispatch(pointer_click(80.0, 22.0));
+    assert_eq!(clicks.load(Ordering::SeqCst), 1);
+    let png = render_frame(&button, 160, 44);
+    assert_legible(&png, 60, 3.0);
+    save_review_png("wave6_shimmer_button", &png);
+
+    let ripple_clicks = Arc::new(AtomicUsize::new(0));
+    let rc = ripple_clicks.clone();
+    let ripple = RippleButton::new("Run").on_click(move || {
+        rc.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&ripple, &mut r, Rect::new(0.0, 0.0, 160.0, 44.0));
+    r.dispatch(pointer_down(20.0, 10.0));
+    r.dispatch(pointer_click(80.0, 22.0));
+    assert_eq!(ripple_clicks.load(Ordering::SeqCst), 1);
+    let png = render_frame(&ripple, 160, 44);
+    assert_legible(&png, 60, 3.0);
+    save_review_png("wave6_ripple_button", &png);
+
+    let stateful_clicks = Arc::new(AtomicUsize::new(0));
+    let sc = stateful_clicks.clone();
+    let stateful = StatefulButton::new("Save").on_click(move || {
+        sc.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut r = MockRenderer::new();
+    View::render(&stateful, &mut r, Rect::new(0.0, 0.0, 160.0, 44.0));
+    r.dispatch(pointer_click(80.0, 22.0));
+    assert_eq!(stateful_clicks.load(Ordering::SeqCst), 1);
+    let busy = StatefulButton::new("Save").state(ButtonState::Loading);
+    let mut r = MockRenderer::new();
+    View::render(&busy, &mut r, Rect::new(0.0, 0.0, 160.0, 44.0));
+    assert!(r.handler_count("pointerclick") == 0);
+
+    let expand_toggles = Arc::new(AtomicUsize::new(0));
+    let et = expand_toggles.clone();
+    let card = ExpandableCard::new("Details")
+        .summary("Short")
+        .detail("Full text")
+        .on_toggle(move |_| {
+            et.fetch_add(1, Ordering::SeqCst);
+        });
+    let mut r = MockRenderer::new();
+    View::render(&card, &mut r, Rect::new(0.0, 0.0, 300.0, 64.0));
+    r.dispatch(pointer_click(100.0, 30.0));
+    assert_eq!(expand_toggles.load(Ordering::SeqCst), 1);
+
+    let drops = Arc::new(std::sync::Mutex::new(Vec::<[f32; 2]>::new()));
+    let drops_c = drops.clone();
+    let draggable = DraggableCard::new("Task").on_drop(move |x, y| drops_c.lock().unwrap().push([x, y]));
+    let mut r = MockRenderer::new();
+    View::render(&draggable, &mut r, Rect::new(0.0, 0.0, 200.0, 100.0));
+    r.dispatch(pointer_down(30.0, 30.0));
+    r.dispatch(pointer_move(70.0, 60.0));
+    r.dispatch(pointer_up(70.0, 60.0));
+    assert_eq!(drops.lock().unwrap().len(), 1);
+
+    let hover_card = CardHoverEffect::new().label("Hover me").size(220.0, 140.0);
+    let mut r = MockRenderer::new();
+    View::render(&hover_card, &mut r, Rect::new(0.0, 0.0, 240.0, 160.0));
+    assert!(r.handler_count("pointerenter") >= 1);
+    assert!(r.handler_count("pointerleave") >= 1);
+    let png = render_frame(&hover_card, 240, 160);
+    assert_legible(&png, 100, 3.0);
+    save_review_png("wave6_hover_card", &png);
+}

@@ -1,5 +1,6 @@
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{Event, Never, Rect, Renderer, View};
+use std::sync::Arc;
 
 /// Pagination component for navigating between pages.
 /// Also available as `Pagination` via `cvkg::prelude::*` or directly via `use HringrPagination as Pagination`.
@@ -8,26 +9,105 @@ use cvkg_core::{Never, Rect, Renderer, View};
 pub struct HringrPagination {
     pub current_page: usize,
     pub total_pages: usize,
-    pub on_change: std::sync::Arc<dyn Fn(usize) + Send + Sync>,
+    pub on_change: Arc<dyn Fn(usize) + Send + Sync>,
 }
 
 /// Standard English alias for HringrPagination.
 pub use HringrPagination as Pagination;
+
+/// A visible pagination slot: either a concrete page number or an ellipsis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageSlot {
+    /// A selectable page (1-based).
+    Page(usize),
+    /// An ellipsis indicating skipped pages.
+    Ellipsis,
+}
 
 impl HringrPagination {
     /// Creates a new HringrPagination.
     pub fn new(total_pages: usize, on_change: impl Fn(usize) + Send + Sync + 'static) -> Self {
         Self {
             current_page: 1,
-            total_pages,
-            on_change: std::sync::Arc::new(on_change),
+            total_pages: total_pages.max(1),
+            on_change: Arc::new(on_change),
         }
     }
 
-    /// Sets the current page.
+    /// Sets the current page, clamped to `1..=total_pages`.
     pub fn current_page(mut self, page: usize) -> Self {
-        self.current_page = page.clamp(1, self.total_pages);
+        self.current_page = page.clamp(1, self.total_pages.max(1));
         self
+    }
+
+    /// Returns the visible page slots with ellipses for large page counts.
+    ///
+    /// Up to five page numbers fit in the bar; larger ranges always show the
+    /// first and last page, a window around `current_page`, and an ellipsis
+    /// wherever pages are skipped.
+    pub fn page_slots(&self) -> Vec<PageSlot> {
+        const MAX_SLOTS: usize = 5;
+        let total = self.total_pages.max(1);
+        let current = self.current_page.clamp(1, total);
+        if total <= MAX_SLOTS {
+            return (1..=total).map(PageSlot::Page).collect();
+        }
+
+        let mut pages: Vec<usize> = Vec::with_capacity(MAX_SLOTS + 2);
+        pages.push(1);
+        let start = current.saturating_sub(1).max(2);
+        let end = (current + 1).min(total - 1);
+        for p in start..=end {
+            if !pages.contains(&p) {
+                pages.push(p);
+            }
+        }
+        while pages.len() > MAX_SLOTS - 1 {
+            pages.remove(if pages[1] == current { 2 } else { 1 });
+        }
+        pages.push(total);
+        pages.sort_unstable();
+
+        let mut slots = Vec::with_capacity(pages.len() + 2);
+        let mut prev = 0;
+        for page in pages {
+            if prev != 0 && page > prev + 1 {
+                slots.push(PageSlot::Ellipsis);
+            }
+            slots.push(PageSlot::Page(page));
+            prev = page;
+        }
+        slots
+    }
+
+    /// Geometry for each clickable target in `rect`: (page target, bounding rect).
+    fn targets(&self, rect: Rect) -> Vec<(Option<usize>, Rect)> {
+        let btn_w = 32.0;
+        let spacing = 4.0;
+        let mut x = rect.x;
+        let mut out = Vec::new();
+        out.push((
+            Some(self.current_page.saturating_sub(1).max(1)),
+            Rect { x, y: rect.y, width: btn_w, height: rect.height },
+        ));
+        x += btn_w + spacing;
+        for slot in self.page_slots() {
+            match slot {
+                PageSlot::Page(page) => {
+                    out.push((Some(page), Rect { x, y: rect.y, width: btn_w, height: rect.height }));
+                    x += btn_w + spacing;
+                }
+                PageSlot::Ellipsis => {
+                    out.push((None, Rect { x, y: rect.y, width: btn_w, height: rect.height }));
+                    x += btn_w + spacing;
+                }
+            }
+        }
+        out.push((
+            Some((self.current_page + 1).min(self.total_pages.max(1))),
+            Rect { x, y: rect.y, width: btn_w, height: rect.height },
+        ));
+        out
     }
 }
 
@@ -40,72 +120,88 @@ impl View for HringrPagination {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "HringrPagination");
         renderer.register_a11y("navigation", "Pagination");
+        renderer.set_aria_label(&format!(
+            "Pagination, page {} of {}",
+            self.current_page, self.total_pages
+        ));
 
-        let btn_w = 32.0;
-        let spacing = 4.0;
-        let mut current_x = rect.x;
+        let targets = self.targets(rect);
+        let text_color = theme::text();
+        let bg = theme::surface();
+        let selected_bg = theme::with_alpha(theme::accent(), 0.4);
 
-        // 1. Previous Button
-        let prev_rect = Rect {
-            x: current_x,
-            y: rect.y,
-            width: btn_w,
-            height: rect.height,
-        };
-        renderer.fill_rounded_rect(prev_rect, 4.0, theme::surface());
-        renderer.draw_text_raw(
-            "<",
-            prev_rect.x + 10.0,
-            prev_rect.y + 10.0,
-            14.0,
-            theme::text(),
-        );
-        current_x += btn_w + spacing;
-
-        // 2. Page Numbers (Simplified)
-        for i in 1..=self.total_pages.min(5) {
-            let page_rect = Rect {
-                x: current_x,
-                y: rect.y,
-                width: btn_w,
-                height: rect.height,
-            };
-            let is_selected = i == self.current_page;
-            let bg = if is_selected {
-                theme::with_alpha(theme::accent(), 0.4)
+        for (idx, (target, slot_rect)) in targets.iter().enumerate() {
+            let is_prev = idx == 0;
+            let is_next = idx == targets.len() - 1;
+            let is_selected = !is_prev && !is_next && *target == Some(self.current_page);
+            let label = if is_prev {
+                "<".to_string()
+            } else if is_next {
+                ">".to_string()
             } else {
-                theme::surface()
+                match target {
+                    Some(p) => p.to_string(),
+                    None => "...".to_string(),
+                }
             };
 
-            renderer.fill_rounded_rect(page_rect, 4.0, bg);
+            renderer.fill_rounded_rect(*slot_rect, 4.0, if is_selected { selected_bg } else { bg });
             if is_selected {
-                renderer.stroke_rect(page_rect, theme::accent(), 1.0);
+                renderer.stroke_rect(*slot_rect, theme::accent(), 1.0);
+            } else {
+                renderer.stroke_rect(*slot_rect, theme::border(), 1.0);
             }
-
+            let (tw, th) = renderer.measure_text(&label, 13.0);
             renderer.draw_text_raw(
-                &i.to_string(),
-                page_rect.x + 10.0,
-                page_rect.y + 10.0,
+                &label,
+                slot_rect.x + (slot_rect.width - tw) * 0.5,
+                slot_rect.y + (slot_rect.height - th) * 0.5,
                 13.0,
-                [1.0, 1.0, 1.0, 0.9],
+                text_color,
             );
-            current_x += btn_w + spacing;
         }
 
-        // 3. Next Button
-        let next_rect = Rect {
-            x: current_x,
-            y: rect.y,
-            width: btn_w,
-            height: rect.height,
-        };
-        renderer.fill_rounded_rect(next_rect, 4.0, theme::surface());
-        renderer.draw_text_raw(
-            ">",
-            next_rect.x + 10.0,
-            next_rect.y + 10.0,
-            14.0,
-            theme::text(),
+        // Pointer interaction: locate the hit target and emit the clamped page.
+        let on_change = self.on_change.clone();
+        let click_targets = targets.clone();
+        renderer.register_handler(
+            "pointerclick",
+            Arc::new(move |event: Event| {
+                let (x, y) = match event {
+                    Event::PointerClick { x, y, .. } => (x, y),
+                    _ => return,
+                };
+                if let Some((Some(page), _)) = click_targets
+                    .iter()
+                    .find(|(_, r)| x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height)
+                {
+                    (on_change)(*page);
+                }
+            }),
+        );
+
+        // Keyboard navigation: ArrowLeft / ArrowRight / Home / End.
+        let on_change_key = self.on_change.clone();
+        let current = self.current_page;
+        let total = self.total_pages.max(1);
+        renderer.register_handler(
+            "keydown",
+            Arc::new(move |event: Event| {
+                if let Event::KeyDown { key, .. } = event {
+                    let next = match key.as_str() {
+                        "ArrowLeft" => Some(current.saturating_sub(1).max(1)),
+                        "ArrowRight" => Some((current + 1).min(total)),
+                        "Home" => Some(1),
+                        "End" => Some(total),
+                        _ => None,
+                    };
+                    if let Some(page) = next {
+                        if page != current {
+                            (on_change_key)(page);
+                        }
+                    }
+                }
+            }),
         );
 
         renderer.pop_vnode();

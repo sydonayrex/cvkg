@@ -1,5 +1,5 @@
 use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{Event, Never, Rect, Renderer, View};
 use std::sync::Arc;
 
 /// A radial (pie-segment) menu that displays items in a circle around a center point.
@@ -40,6 +40,36 @@ pub struct RadialMenu {
     pub angle_offset: f32,
     /// Scale factor for the menu (useful for expand/collapse animation).
     pub scale: f32,
+}
+
+/// Fills an annular sector using radial strokes.
+///
+/// `SoftwareRenderer` does not implement `fill_polygon`, so drawing a fan of
+/// thin radial lines is the portable way to render a themed wedge across all
+/// renderer backends.
+fn fill_sector(
+    renderer: &mut dyn Renderer,
+    cx: f32,
+    cy: f32,
+    inner_r: f32,
+    outer_r: f32,
+    start: f32,
+    end: f32,
+    color: [f32; 4],
+) {
+    let arc_len = (end - start) * ((inner_r + outer_r) * 0.5);
+    let steps = (arc_len / 3.0).ceil().max(4.0) as usize;
+    for s in 0..=steps {
+        let a = start + (end - start) * (s as f32 / steps as f32);
+        renderer.draw_line(
+            cx + a.cos() * inner_r,
+            cy + a.sin() * inner_r,
+            cx + a.cos() * outer_r,
+            cy + a.sin() * outer_r,
+            color,
+            4.0,
+        );
+    }
 }
 
 /// A single item in a radial menu.
@@ -207,13 +237,52 @@ impl View for RadialMenu {
             return;
         }
 
+        renderer.register_a11y("menu", "Radial menu");
+
+        // Hover tracking, selection and dismissal share polar hit-testing.
+        let hover_menu = self.clone();
+        renderer.register_handler(
+            "pointermove",
+            Arc::new(move |event: Event| {
+                if let Event::PointerMove { x, y, .. } = event {
+                    let _ = hover_menu.hit_test(x, y);
+                }
+            }),
+        );
+
+        if let Some(cb) = &self.on_select {
+            let cb = cb.clone();
+            let menu = self.clone();
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerClick { x, y, .. } = event {
+                        if let Some(idx) = menu.hit_test(x, y) {
+                            if menu.items.get(idx).is_some_and(|item| item.enabled) {
+                                (cb)(idx);
+                            }
+                        }
+                    }
+                }),
+            );
+        }
+
+        if let Some(cb) = &self.on_dismiss {
+            let cb = cb.clone();
+            renderer.register_handler(
+                "keydown",
+                Arc::new(move |event: Event| {
+                    if matches!(event, Event::KeyDown { ref key, .. } if key == "Escape") {
+                        (cb)();
+                    }
+                }),
+            );
+        }
+
         let cx = self.center[0];
         let cy = self.center[1];
         let inner_r = self.inner_radius * self.scale;
         let outer_r = self.outer_radius * self.scale;
-        let n = self.items.len();
-        let sector = std::f32::consts::TAU / n as f32;
-
         // Background circle (dimmed overlay area)
         let bg_rect = Rect {
             x: cx - outer_r,
@@ -221,7 +290,8 @@ impl View for RadialMenu {
             width: outer_r * 2.0,
             height: outer_r * 2.0,
         };
-        renderer.fill_ellipse(bg_rect, theme::with_alpha(theme::surface_elevated(), 0.85));
+        renderer.fill_ellipse(bg_rect, theme::with_alpha(theme::surface(), 0.95));
+        renderer.stroke_ellipse(bg_rect, theme::border_strong(), 1.0);
 
         // Draw each sector
         for (i, item) in self.items.iter().enumerate() {
@@ -229,42 +299,36 @@ impl View for RadialMenu {
             let is_hovered = self.hovered == Some(i);
             let angle_mid = (start_angle + end_angle) * 0.5;
 
-            // Sector background
+            // Sector background uses themed accent tints so slices are legible
+            // against the IDE background in both light and dark themes.
             let sector_color = if is_hovered {
                 if item.enabled {
-                    theme::with_alpha(theme::accent(), 0.6)
+                    theme::with_alpha(theme::accent(), 0.45)
                 } else {
-                    theme::with_alpha(theme::error_color(), 0.4)
+                    theme::with_alpha(theme::error_color(), 0.35)
                 }
+            } else if item.enabled {
+                theme::with_alpha(theme::accent(), 0.18)
             } else {
-                if item.enabled {
-                    theme::with_alpha(theme::surface_elevated(), 0.7)
-                } else {
-                    theme::with_alpha(theme::surface_elevated(), 0.5)
-                }
+                theme::with_alpha(theme::surface_elevated(), 0.75)
             };
 
-            // Draw sector as an arc segment using polygon approximation
-            let steps = 12;
-            let angle_step = sector / steps as f32;
-            let mut vertices: Vec<[f32; 2]> = Vec::with_capacity(steps + 2);
-
-            // Center point
-            vertices.push([cx, cy]);
-
-            // Outer arc
-            for s in 0..=steps {
-                let a = start_angle + angle_step * s as f32;
-                vertices.push([cx + a.cos() * outer_r, cy + a.sin() * outer_r]);
-            }
-
-            renderer.fill_polygon(&vertices, sector_color);
+            fill_sector(
+                renderer,
+                cx,
+                cy,
+                inner_r,
+                outer_r,
+                start_angle,
+                end_angle,
+                sector_color,
+            );
 
             // Sector border
             let border_color = if is_hovered {
-                theme::with_alpha(theme::accent(), 0.9)
+                theme::with_alpha(theme::accent(), 0.95)
             } else {
-                theme::with_alpha(theme::border(), 0.6)
+                theme::with_alpha(theme::accent(), 0.55)
             };
             // Draw radial lines
             let start_outer = [
@@ -312,13 +376,23 @@ impl View for RadialMenu {
                 theme::with_alpha(theme::text_muted(), 0.6)
             };
 
-            // Simple centering: estimate text width
-            let char_w = 7.0;
-            let text_w = item.label.len() as f32 * char_w;
+            // Optional icon glyph above the label, themed and paired with text.
+            if let Some(icon) = &item.icon {
+                let (iw, _) = renderer.measure_text(icon, 11.0);
+                renderer.draw_text_raw(
+                    icon,
+                    label_x - iw * 0.5,
+                    label_y - 18.0,
+                    11.0,
+                    theme::with_alpha(label_color, 0.85),
+                );
+            }
+
+            let (text_w, _) = renderer.measure_text(&item.label, 12.0);
             renderer.draw_text_raw(
                 &item.label,
                 label_x - text_w * 0.5,
-                label_y + 5.0,
+                label_y + 2.0,
                 12.0,
                 label_color,
             );
@@ -333,9 +407,9 @@ impl View for RadialMenu {
         };
         renderer.fill_ellipse(
             center_circle,
-            theme::with_alpha(theme::surface_elevated(), 0.8),
+            theme::with_alpha(theme::surface(), 0.95),
         );
-        renderer.stroke_ellipse(center_circle, theme::with_alpha(theme::border(), 0.5), 1.0);
+        renderer.stroke_ellipse(center_circle, theme::border_strong(), 1.0);
     }
 }
 

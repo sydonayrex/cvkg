@@ -727,6 +727,35 @@ impl View for Badge {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(
+            rect,
+            if self.on_click.is_some() { "BadgeButton" } else { "Badge" },
+        );
+        if self.on_click.is_some() {
+            renderer.register_a11y("button", &self.text);
+            let on_click = self.on_click.clone();
+            renderer.register_handler(
+                "pointerclick",
+                std::sync::Arc::new(move |_| {
+                    if let Some(cb) = &on_click {
+                        cb();
+                    }
+                }),
+            );
+            let on_click_key = self.on_click.clone();
+            renderer.register_handler(
+                "keydown",
+                std::sync::Arc::new(move |event| {
+                    if matches!(event, cvkg_core::Event::KeyDown { ref key, .. } if key == "Enter" || key == " ") {
+                        if let Some(cb) = &on_click_key {
+                            cb();
+                        }
+                    }
+                }),
+            );
+        } else {
+            renderer.register_a11y("text", &self.text);
+        }
         let (bg, text_color) = self.variant.colors();
         let height = self.size.height();
         let radius = height / 2.0;
@@ -782,6 +811,7 @@ impl View for Badge {
                     text_color,
                 );
             }
+            renderer.pop_vnode();
             return;
         }
 
@@ -841,6 +871,7 @@ impl View for Badge {
                 );
             }
         }
+        renderer.pop_vnode();
     }
 
     fn intrinsic_size(&self, renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {

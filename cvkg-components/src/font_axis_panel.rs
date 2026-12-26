@@ -1,6 +1,6 @@
 use crate::theme;
 use crate::{RADIUS_LG, RADIUS_SM};
-use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_core::{Event, Never, Rect, Renderer, View};
 use cvkg_runic_text::{FontAxisInfo, TextStyle, VariableAxis};
 use std::sync::Arc;
 
@@ -151,6 +151,60 @@ impl FontAxisPanel {
     }
 }
 
+/// Layout geometry for one axis slider row.
+struct AxisRowLayout {
+    label: String,
+    track: Rect,
+    min: f32,
+    max: f32,
+    tag: u32,
+}
+
+/// Computes slider and toggle geometry for `rect` so rendering and hit-testing
+/// share one source of truth.
+fn layout_rows(panel: &FontAxisPanel, rect: Rect) -> (Vec<AxisRowLayout>, Rect) {
+    let padding = 12.0;
+    let slider_height = 28.0;
+    let label_height = 18.0;
+    let row_gap = 8.0;
+    let mut y = rect.y + padding + label_height + row_gap + 4.0;
+
+    let mut rows = Vec::with_capacity(panel.axis_values.len());
+    for (info, value) in &panel.axis_values {
+        let label = format!(
+            "{} ({}): {:.0}",
+            info.display_name(),
+            info.tag_string,
+            *value
+        );
+        let track = Rect {
+            x: rect.x + padding,
+            y: y + label_height + 2.0,
+            width: (rect.width - padding * 2.0).max(1.0),
+            height: slider_height,
+        };
+        rows.push(AxisRowLayout {
+            label,
+            track,
+            min: info.min,
+            max: info.max,
+            tag: info.tag,
+        });
+        y += slider_height + label_height + 4.0 + row_gap;
+    }
+
+    y += 4.0;
+    let toggle_row_h = 28.0;
+    let toggle_h = 22.0;
+    let toggle_rect = Rect {
+        x: rect.x + rect.width - padding - 48.0,
+        y: y + (toggle_row_h - toggle_h) * 0.5,
+        width: 44.0,
+        height: toggle_h,
+    };
+    (rows, toggle_rect)
+}
+
 impl View for FontAxisPanel {
     type Body = Never;
     fn body(self) -> Self::Body {
@@ -163,114 +217,124 @@ impl View for FontAxisPanel {
         renderer.stroke_rounded_rect(rect, RADIUS_LG, color_panel_border(), 1.0);
 
         let padding = 12.0;
-        let slider_height = 28.0;
-        let label_height = 18.0;
-        let row_gap = 8.0;
-        let mut y = rect.y + padding;
+        let (rows, toggle_rect) = layout_rows(self, rect);
 
         // Title
         let title = format!("{} — Variable Axes", self.family);
-        renderer.draw_text_raw(&title, rect.x + padding, y + 14.0, 14.0, color_text_title());
-        y += label_height + row_gap + 4.0;
+        renderer.draw_text_raw(
+            &title,
+            rect.x + padding,
+            rect.y + padding + 14.0,
+            14.0,
+            color_text_title(),
+        );
 
         // One slider per axis
-        for (info, value) in &self.axis_values {
-            let row_height = slider_height + label_height + 4.0;
+        for (row, (_, value)) in rows.iter().zip(self.axis_values.iter()) {
+            renderer.draw_text_raw(&row.label, rect.x + padding, row.track.y - 16.0, 12.0, color_text_label());
 
-            // Label: "Weight (wght): 400"
-            let label_text = format!(
-                "{} ({}): {:.0}",
-                info.display_name(),
-                info.tag_string,
-                *value
-            );
-            renderer.draw_text_raw(
-                &label_text,
-                rect.x + padding,
-                y + 14.0,
-                12.0,
-                color_text_label(),
-            );
-
-            // Slider track
-            let track_y = y + label_height + 2.0;
-            let track_rect = Rect {
-                x: rect.x + padding,
-                y: track_y,
-                width: rect.width - padding * 2.0,
-                height: slider_height,
-            };
-            let range = info.max - info.min;
+            let range = row.max - row.min;
             let normalized = if range > 0.0 {
-                (*value - info.min) / range
+                (*value - row.min) / range
             } else {
                 0.5
             };
-            let fill_w = track_rect.width * normalized.clamp(0.0, 1.0);
+            let fill_w = row.track.width * normalized.clamp(0.0, 1.0);
 
-            // Track background
-            renderer.fill_rounded_rect(track_rect, RADIUS_SM, color_slider_bg());
-            renderer.stroke_rounded_rect(track_rect, RADIUS_SM, color_slider_border(), 1.0);
+            renderer.fill_rounded_rect(row.track, RADIUS_SM, color_slider_bg());
+            renderer.stroke_rounded_rect(row.track, RADIUS_SM, color_slider_border(), 1.0);
 
-            // Track fill
             if fill_w > 0.0 {
                 let fill_rect = Rect {
-                    x: track_rect.x,
-                    y: track_rect.y,
+                    x: row.track.x,
+                    y: row.track.y,
                     width: fill_w.max(8.0),
-                    height: track_rect.height,
+                    height: row.track.height,
                 };
                 renderer.fill_rounded_rect(fill_rect, RADIUS_SM, color_slider_fill());
             }
 
-            y += row_height + row_gap;
+            if let Some(cb) = &self.on_axis_change {
+                let cb = cb.clone();
+                let track = row.track;
+                let min = row.min;
+                let max = row.max;
+                let tag = row.tag;
+                renderer.register_handler(
+                    "pointerclick",
+                    Arc::new(move |event: Event| {
+                        if let Event::PointerClick { x, y, .. } = event {
+                            if x >= track.x
+                                && x <= track.x + track.width
+                                && y >= track.y
+                                && y <= track.y + track.height
+                            {
+                                let t = ((x - track.x) / track.width).clamp(0.0, 1.0);
+                                (cb)(tag, min + t * (max - min));
+                            }
+                        }
+                    }),
+                );
+            }
         }
 
         // COLRv1 toggle row
-        y += 4.0;
-        let toggle_row_h = 28.0;
         renderer.draw_text_raw(
             "COLRv1 Color Rendering",
             rect.x + padding,
-            y + 14.0,
+            toggle_rect.y + 14.0,
             12.0,
             color_text_label(),
         );
-
-        // Toggle switch
-        let toggle_x = rect.x + rect.width - padding - 48.0;
-        let toggle_w = 44.0;
-        let toggle_h = 22.0;
-        let toggle_rect = Rect {
-            x: toggle_x,
-            y: y + (toggle_row_h - toggle_h) * 0.5,
-            width: toggle_w,
-            height: toggle_h,
-        };
 
         let toggle_bg = if self.colr_enabled {
             color_toggle_on()
         } else {
             color_toggle_off()
         };
-        renderer.fill_rounded_rect(toggle_rect, toggle_h * 0.5, toggle_bg);
-        renderer.stroke_rounded_rect(toggle_rect, toggle_h * 0.5, color_slider_border(), 1.0);
+        renderer.fill_rounded_rect(toggle_rect, toggle_rect.height * 0.5, toggle_bg);
+        renderer.stroke_rounded_rect(
+            toggle_rect,
+            toggle_rect.height * 0.5,
+            color_slider_border(),
+            1.0,
+        );
 
-        // Toggle knob
-        let knob_r = toggle_h * 0.38;
+        let knob_r = toggle_rect.height * 0.38;
         let knob_x = if self.colr_enabled {
             toggle_rect.x + toggle_rect.width - knob_r * 2.0 - 3.0
         } else {
             toggle_rect.x + 3.0
         };
         let knob_y = toggle_rect.y + toggle_rect.height * 0.5;
-        let knob_rect = Rect {
-            x: knob_x - knob_r,
-            y: knob_y - knob_r,
-            width: knob_r * 2.0,
-            height: knob_r * 2.0,
-        };
-        renderer.fill_ellipse(knob_rect, color_toggle_knob());
+        renderer.fill_ellipse(
+            Rect {
+                x: knob_x - knob_r,
+                y: knob_y - knob_r,
+                width: knob_r * 2.0,
+                height: knob_r * 2.0,
+            },
+            color_toggle_knob(),
+        );
+
+        if let Some(cb) = &self.on_colr_toggle {
+            let cb = cb.clone();
+            let next = !self.colr_enabled;
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerClick { x, y, .. } = event {
+                        if x >= toggle_rect.x
+                            && x <= toggle_rect.x + toggle_rect.width
+                            && y >= toggle_rect.y
+                            && y <= toggle_rect.y + toggle_rect.height
+                        {
+                            (cb)(next);
+                        }
+                    }
+                }),
+            );
+        }
     }
 }
 

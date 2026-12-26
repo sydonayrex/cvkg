@@ -3,9 +3,57 @@
 //! Button components: ShimmerButton, RippleButton, StatefulButton.
 //! All components use the cvkg theme system (theme::* helpers) for full themability.
 
-use crate::RADIUS_XL;
-use crate::theme;
-use cvkg_core::{Never, Rect, Renderer, Size, SizeProposal, View};
+use crate::{RADIUS_XL, spring_hook::motion_reduced, theme};
+use cvkg_core::{Event, Never, Rect, Renderer, Size, SizeProposal, View};
+use std::hash::{Hash, Hasher};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
+
+/// Allocates a stable, process-unique id for stateful animated widgets.
+fn next_widget_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Stable hash for a widget's persistent interaction state.
+fn widget_state_hash(id: u64, label: &str, tag: &str) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut hasher);
+    label.hash(&mut hasher);
+    tag.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Reads the latest persisted widget state so event handlers never act on stale
+/// render-time snapshots.
+fn read_widget_state<T: Clone + Send + Sync + 'static>(id: u64) -> Option<T> {
+    cvkg_core::load_system_state()
+        .get_component_state::<T>(id)
+        .and_then(|arc| arc.read().ok().map(|guard| guard.clone()))
+}
+
+/// Registers Enter/Space activation handlers on a themed button-like widget.
+fn register_button_keyboard(
+    renderer: &mut dyn Renderer,
+    on_click: Option<Arc<dyn Fn() + Send + Sync>>,
+) {
+    let Some(cb) = on_click else { return };
+    let pointer_cb = cb.clone();
+    renderer.register_handler(
+        "pointerclick",
+        Arc::new(move |_| (pointer_cb)()),
+    );
+    renderer.register_handler(
+        "keydown",
+        Arc::new(move |event: Event| {
+            if matches!(event, Event::KeyDown { ref key, .. } if key == "Enter" || key == " ") {
+                (cb)();
+            }
+        }),
+    );
+}
 
 // =============================================================================
 // TEXT ANIMATIONS
@@ -434,11 +482,13 @@ impl View for CardStack {
 
 #[derive(Clone)]
 pub struct CardHoverEffect {
+    /// Stable id for persistent hover state.
+    instance_id: u64,
     /// Card width.
     pub width: f32,
     /// Card height.
     pub height: f32,
-    /// Hover progress 0.0..1.0.
+    /// Hover progress 0.0..1.0 (initial value, updated by pointer handlers).
     pub hover: f32,
     /// Card background color.
     pub bg_color: [f32; 4],
@@ -450,6 +500,7 @@ impl CardHoverEffect {
     /// Create a new CardHoverEffect.
     pub fn new() -> Self {
         Self {
+            instance_id: next_widget_id(),
             width: 220.0,
             height: 140.0,
             hover: 0.0,
@@ -497,27 +548,65 @@ impl View for CardHoverEffect {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "CardHoverEffect");
-        let tilt = self.hover * 8.0;
+        let id = widget_state_hash(self.instance_id, &self.label, "card_hover");
+        let (mut hover, set_hover) = cvkg_vdom::use_state(id, self.hover.clamp(0.0, 1.0));
+        if motion_reduced() {
+            hover = if hover >= 0.5 { 1.0 } else { 0.0 };
+        }
+
         let card_rect = Rect {
-            x: rect.x + tilt,
-            y: rect.y - tilt * 0.5,
+            x: rect.x,
+            y: rect.y,
             width: self.width,
             height: self.height,
         };
+        // Pointer enter/leave/move drive the hover progress; reduced motion
+        // snaps to full/empty instead of animating the tilt.
+        let set_enter = set_hover.clone();
+        renderer.register_handler(
+            "pointerenter",
+            Arc::new(move |_| set_enter(1.0)),
+        );
+        let set_leave = set_hover.clone();
+        renderer.register_handler(
+            "pointerleave",
+            Arc::new(move |_| set_leave(0.0)),
+        );
+        let set_move = set_hover;
+        renderer.register_handler(
+            "pointermove",
+            Arc::new(move |event: Event| {
+                if matches!(event, Event::PointerMove { .. }) {
+                    set_move(1.0);
+                }
+            }),
+        );
+
+        let tilt = if motion_reduced() { 0.0 } else { hover * 8.0 };
+        let tilted = Rect {
+            x: card_rect.x + tilt,
+            y: card_rect.y - tilt * 0.5,
+            ..card_rect
+        };
         // Shadow
-        if self.hover > 0.0 {
-            renderer.push_shadow(12.0 * self.hover, theme::shadow(), [tilt * 0.5, tilt * 0.5]);
+        if hover > 0.0 {
+            renderer.push_shadow(12.0 * hover, theme::shadow(), [tilt * 0.5, tilt * 0.5]);
         }
-        renderer.fill_rounded_rect(card_rect, RADIUS_XL, self.bg_color);
-        renderer.stroke_rounded_rect(card_rect, RADIUS_XL, theme::border(), 1.0);
-        if self.hover > 0.0 {
+        renderer.fill_rounded_rect(tilted, RADIUS_XL, self.bg_color);
+        renderer.stroke_rounded_rect(
+            tilted,
+            RADIUS_XL,
+            if hover > 0.0 { theme::accent() } else { theme::border() },
+            1.0,
+        );
+        if hover > 0.0 {
             renderer.pop_shadow();
         }
         // Spotlight effect
-        if self.hover > 0.0 {
+        if hover > 0.0 {
             let spot_rect = Rect {
-                x: card_rect.x + self.hover * 40.0,
-                y: card_rect.y,
+                x: tilted.x + hover * 40.0,
+                y: tilted.y,
                 width: self.width * 0.6,
                 height: self.height,
             };
@@ -525,15 +614,15 @@ impl View for CardHoverEffect {
             renderer.fill_rounded_rect(
                 spot_rect,
                 RADIUS_XL,
-                theme::with_alpha(spot_color, 0.03 * self.hover),
+                theme::with_alpha(spot_color, 0.03 * hover),
             );
         }
         // Label
         if !self.label.is_empty() {
             renderer.draw_text_raw(
                 &self.label,
-                card_rect.x + 16.0,
-                card_rect.y + 28.0,
+                tilted.x + 16.0,
+                tilted.y + 28.0,
                 16.0,
                 theme::text(),
             );
@@ -554,30 +643,36 @@ impl View for CardHoverEffect {
 
 #[derive(Clone)]
 pub struct ExpandableCard {
+    /// Stable id for persistent disclosure state.
+    instance_id: u64,
     /// Card title.
     pub title: String,
     /// Summary text (always visible).
     pub summary: String,
     /// Expanded detail text.
     pub detail: String,
-    /// Whether the card is expanded.
+    /// Whether the card is expanded (initial state, toggled by interaction).
     pub expanded: bool,
     /// Animation progress 0.0..1.0.
     pub progress: f32,
     /// Card width.
     pub width: f32,
+    /// Callback fired with the new expanded state when toggled.
+    pub on_toggle: Option<Arc<dyn Fn(bool) + Send + Sync>>,
 }
 
 impl ExpandableCard {
     /// Create a new ExpandableCard.
     pub fn new(title: &str) -> Self {
         Self {
+            instance_id: next_widget_id(),
             title: title.to_string(),
             summary: String::new(),
             detail: String::new(),
             expanded: false,
             progress: 0.0,
             width: 300.0,
+            on_toggle: None,
         }
     }
 
@@ -610,6 +705,12 @@ impl ExpandableCard {
         self.width = w;
         self
     }
+
+    /// Set the callback fired when the card is expanded or collapsed.
+    pub fn on_toggle(mut self, cb: impl Fn(bool) + Send + Sync + 'static) -> Self {
+        self.on_toggle = Some(Arc::new(cb));
+        self
+    }
 }
 
 impl View for ExpandableCard {
@@ -618,17 +719,53 @@ impl View for ExpandableCard {
         unreachable!()
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let id = widget_state_hash(self.instance_id, &self.title, "expandable_card");
+        let (expanded, set_expanded) = cvkg_vdom::use_state(id, self.expanded);
+        let progress = if motion_reduced() {
+            if expanded { 1.0 } else { 0.0 }
+        } else if expanded {
+            self.progress.max(if self.expanded { self.progress } else { 0.85 })
+        } else {
+            self.progress.min(if self.expanded { 0.15 } else { self.progress })
+        };
+
         renderer.push_vnode(rect, "ExpandableCard");
+        renderer.register_a11y("button", &self.title);
+        renderer.set_aria_label(&format!("{}: {}", self.title, if expanded { "expanded" } else { "collapsed" }));
+
+        let toggle = {
+            let set_expanded = set_expanded.clone();
+            let cb = self.on_toggle.clone();
+            Arc::new(move || {
+                let cur = read_widget_state::<bool>(id).unwrap_or(expanded);
+                let next = !cur;
+                set_expanded(next);
+                if let Some(cb) = &cb {
+                    (cb)(next);
+                }
+            })
+        };
+        let toggle_click = toggle.clone();
+        renderer.register_handler("pointerclick", Arc::new(move |_| toggle_click()));
+        renderer.register_handler(
+            "keydown",
+            Arc::new(move |event: Event| {
+                if matches!(event, Event::KeyDown { ref key, .. } if key == "Enter" || key == " ") {
+                    toggle();
+                }
+            }),
+        );
+
         let base_h = 64.0;
-        let expanded_h = if self.expanded {
-            let lines = (self.detail.len() as f32 * 8.0 / (self.width - 32.0))
+        let expanded_h = if expanded {
+            let lines = (self.detail.len() as f32 * 8.0 / (self.width - 32.0).max(1.0))
                 .ceil()
                 .max(1.0);
             base_h + lines * 20.0 + 16.0
         } else {
             base_h
         };
-        let h = base_h + (expanded_h - base_h) * self.progress;
+        let h = base_h + (expanded_h - base_h) * progress;
         let card_rect = Rect {
             x: rect.x,
             y: rect.y,
@@ -649,7 +786,7 @@ impl View for ExpandableCard {
         let ch_x = rect.x + self.width - 24.0;
         let ch_y = rect.y + 20.0;
         let chev_col = theme::text_muted();
-        let rot = self.progress;
+        let rot = progress;
         if rot > 0.5 {
             renderer.draw_line(ch_x, ch_y + 4.0, ch_x + 5.0, ch_y, chev_col, 2.0);
             renderer.draw_line(ch_x + 5.0, ch_y, ch_x + 10.0, ch_y + 4.0, chev_col, 2.0);
@@ -668,13 +805,13 @@ impl View for ExpandableCard {
             );
         }
         // Detail (expanded)
-        if self.progress > 0.0 && !self.detail.is_empty() {
+        if progress > 0.0 && !self.detail.is_empty() {
             renderer.draw_text_raw(
                 &self.detail,
                 rect.x + 16.0,
                 rect.y + 60.0,
                 13.0,
-                theme::with_alpha(theme::text(), self.progress),
+                theme::with_alpha(theme::text(), progress),
             );
         }
         renderer.pop_vnode();
@@ -701,26 +838,31 @@ impl View for ExpandableCard {
 
 #[derive(Clone)]
 pub struct DraggableCard {
+    /// Stable id for persistent drag state.
+    instance_id: u64,
     /// Card title.
     pub title: String,
     /// Card description.
     pub description: String,
-    /// Whether the card is currently being dragged.
+    /// Whether the card is currently being dragged (initial state).
     pub is_dragging: bool,
-    /// Drag offset X.
+    /// Drag offset X (initial state).
     pub drag_x: f32,
-    /// Drag offset Y.
+    /// Drag offset Y (initial state).
     pub drag_y: f32,
     /// Card width.
     pub width: f32,
     /// Card height.
     pub height: f32,
+    /// Callback fired on drop with the final pointer coordinates.
+    pub on_drop: Option<Arc<dyn Fn(f32, f32) + Send + Sync>>,
 }
 
 impl DraggableCard {
     /// Create a new DraggableCard.
     pub fn new(title: &str) -> Self {
         Self {
+            instance_id: next_widget_id(),
             title: title.to_string(),
             description: String::new(),
             is_dragging: false,
@@ -728,6 +870,7 @@ impl DraggableCard {
             drag_y: 0.0,
             width: 200.0,
             height: 100.0,
+            on_drop: None,
         }
     }
 
@@ -756,6 +899,22 @@ impl DraggableCard {
         self.height = h;
         self
     }
+
+    /// Set the drop callback receiving the final pointer `(x, y)`.
+    pub fn on_drop(mut self, cb: impl Fn(f32, f32) + Send + Sync + 'static) -> Self {
+        self.on_drop = Some(Arc::new(cb));
+        self
+    }
+}
+
+/// Persistent drag state for `DraggableCard`.
+#[derive(Clone, Copy, Debug, Default)]
+struct DragState {
+    dragging: bool,
+    dx: f32,
+    dy: f32,
+    last_x: f32,
+    last_y: f32,
 }
 
 impl View for DraggableCard {
@@ -764,20 +923,85 @@ impl View for DraggableCard {
         unreachable!()
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let id = widget_state_hash(self.instance_id, &self.title, "draggable_card");
+        let (drag, set_drag) = cvkg_vdom::use_state(
+            id,
+            DragState {
+                dragging: self.is_dragging,
+                dx: self.drag_x,
+                dy: self.drag_y,
+                last_x: 0.0,
+                last_y: 0.0,
+            },
+        );
+
         renderer.push_vnode(rect, "DraggableCard");
+        renderer.register_a11y("button", &self.title);
+        renderer.set_aria_label(&format!("Draggable card: {}", self.title));
+
+        let set_down = set_drag.clone();
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |event: Event| {
+                if let Event::PointerDown { x, y, .. } = event {
+                    let cur = read_widget_state::<DragState>(id).unwrap_or(drag);
+                    set_down(DragState { dragging: true, last_x: x, last_y: y, ..cur });
+                }
+            }),
+        );
+        let set_move = set_drag.clone();
+        renderer.register_handler(
+            "pointermove",
+            Arc::new(move |event: Event| {
+                if let Event::PointerMove { x, y, .. } = event {
+                    let cur = read_widget_state::<DragState>(id).unwrap_or(drag);
+                    if cur.dragging {
+                        set_move(DragState {
+                            dragging: true,
+                            dx: cur.dx + x - cur.last_x,
+                            dy: cur.dy + y - cur.last_y,
+                            last_x: x,
+                            last_y: y,
+                        });
+                    }
+                }
+            }),
+        );
+        let set_up = set_drag;
+        let on_drop = self.on_drop.clone();
+        renderer.register_handler(
+            "pointerup",
+            Arc::new(move |event: Event| {
+                if let Event::PointerUp { x, y, .. } = event {
+                    let cur = read_widget_state::<DragState>(id).unwrap_or(drag);
+                    if cur.dragging {
+                        set_up(DragState { dragging: false, last_x: x, last_y: y, ..cur });
+                        if let Some(cb) = &on_drop {
+                            (cb)(x, y);
+                        }
+                    }
+                }
+            }),
+        );
+
         let card_rect = Rect {
-            x: rect.x + self.drag_x,
-            y: rect.y + self.drag_y,
+            x: rect.x + drag.dx,
+            y: rect.y + drag.dy,
             width: self.width,
             height: self.height,
         };
         // Shadow when dragging
-        if self.is_dragging {
+        if drag.dragging {
             renderer.push_shadow(16.0, theme::shadow(), [0.0, 4.0]);
         }
         renderer.fill_rounded_rect(card_rect, RADIUS_XL, theme::surface_elevated());
-        renderer.stroke_rounded_rect(card_rect, RADIUS_XL, theme::border(), 1.0);
-        if self.is_dragging {
+        renderer.stroke_rounded_rect(
+            card_rect,
+            RADIUS_XL,
+            if drag.dragging { theme::accent() } else { theme::border() },
+            1.0,
+        );
+        if drag.dragging {
             renderer.pop_shadow();
         }
         // Drag handle indicator
@@ -839,7 +1063,7 @@ pub struct ShimmerButton {
     pub width: f32,
     /// Button height.
     pub height: f32,
-    /// Shimmer animation time.
+    /// Shimmer animation time (fallback when renderer has no clock).
     pub time: f32,
     /// Whether the button is disabled.
     pub disabled: bool,
@@ -847,6 +1071,8 @@ pub struct ShimmerButton {
     pub bg_color: [f32; 4],
     /// Text color.
     pub text_color: [f32; 4],
+    /// Callback fired when the button is activated.
+    pub on_click: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl ShimmerButton {
@@ -860,6 +1086,7 @@ impl ShimmerButton {
             disabled: false,
             bg_color: theme::accent(),
             text_color: theme::bg(),
+            on_click: None,
         }
     }
 
@@ -893,6 +1120,12 @@ impl ShimmerButton {
         self.text_color = c;
         self
     }
+
+    /// Set the click callback.
+    pub fn on_click(mut self, cb: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_click = Some(Arc::new(cb));
+        self
+    }
 }
 
 impl View for ShimmerButton {
@@ -902,6 +1135,10 @@ impl View for ShimmerButton {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ShimmerButton");
+        renderer.register_a11y("button", &self.label);
+        if !self.disabled {
+            register_button_keyboard(renderer, self.on_click.clone());
+        }
         let bg = if self.disabled {
             theme::disabled()
         } else {
@@ -913,9 +1150,12 @@ impl View for ShimmerButton {
             self.text_color
         };
         renderer.fill_rounded_rect(rect, RADIUS_XL, bg);
-        // Shimmer sweep
-        if !self.disabled {
-            let sweep_x = rect.x + ((self.time * 100.0) % (rect.width + 80.0)) - 40.0;
+        // Shimmer sweep driven by elapsed_time (or explicit time), snapped off
+        // when reduced motion is active.
+        let elapsed = renderer.elapsed_time();
+        let t = if self.time > 0.0 { self.time } else { elapsed };
+        if !self.disabled && !motion_reduced() {
+            let sweep_x = rect.x + ((t * 100.0) % (rect.width + 80.0)) - 40.0;
             let shimmer_rect = Rect {
                 x: sweep_x,
                 y: rect.y,
@@ -952,8 +1192,19 @@ impl View for ShimmerButton {
 // RippleButton -- button with material ripple effect
 // ----------------------------------------------------------------------------
 
+/// Persistent ripple animation state for `RippleButton`.
+#[derive(Clone, Copy, Debug)]
+struct RippleState {
+    progress: f32,
+    cx: f32,
+    cy: f32,
+    started_at: f32,
+}
+
 #[derive(Clone)]
 pub struct RippleButton {
+    /// Stable id for persistent ripple state.
+    instance_id: u64,
     /// Button label.
     pub label: String,
     /// Button width.
@@ -972,12 +1223,15 @@ pub struct RippleButton {
     pub bg_color: [f32; 4],
     /// Text color.
     pub text_color: [f32; 4],
+    /// Callback fired when the button is activated.
+    pub on_click: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl RippleButton {
     /// Create a new RippleButton.
     pub fn new(label: &str) -> Self {
         Self {
+            instance_id: next_widget_id(),
             label: label.to_string(),
             width: 160.0,
             height: 44.0,
@@ -987,6 +1241,7 @@ impl RippleButton {
             disabled: false,
             bg_color: theme::accent(),
             text_color: theme::bg(),
+            on_click: None,
         }
     }
 
@@ -994,6 +1249,12 @@ impl RippleButton {
     pub fn size(mut self, w: f32, h: f32) -> Self {
         self.width = w;
         self.height = h;
+        self
+    }
+
+    /// Set the click callback.
+    pub fn on_click(mut self, cb: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_click = Some(Arc::new(cb));
         self
     }
 
@@ -1035,7 +1296,56 @@ impl View for RippleButton {
         unreachable!()
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let id = widget_state_hash(self.instance_id, &self.label, "ripple_button");
+        let (ripple_state, set_ripple) = cvkg_vdom::use_state(
+            id,
+            RippleState {
+                progress: self.ripple,
+                cx: self.ripple_cx,
+                cy: self.ripple_cy,
+                started_at: -1.0,
+            },
+        );
+
         renderer.push_vnode(rect, "RippleButton");
+        renderer.register_a11y("button", &self.label);
+        if !self.disabled {
+            register_button_keyboard(renderer, self.on_click.clone());
+            let set_start = set_ripple.clone();
+            let now = renderer.elapsed_time();
+            let w = self.width;
+            let h = self.height;
+            renderer.register_handler(
+                "pointerdown",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerDown { x, y, .. } = event {
+                        let cx = ((x - rect.x) / w.max(1.0)).clamp(0.0, 1.0);
+                        let cy = ((y - rect.y) / h.max(1.0)).clamp(0.0, 1.0);
+                        set_start(RippleState {
+                            progress: if motion_reduced() { 1.0 } else { 0.08 },
+                            cx,
+                            cy,
+                            started_at: now,
+                        });
+                    }
+                }),
+            );
+        }
+
+        let now = renderer.elapsed_time();
+        let mut active = ripple_state;
+        if !motion_reduced() && active.started_at >= 0.0 && now > active.started_at {
+            active.progress = ((now - active.started_at) / 0.45).clamp(0.0, 1.0);
+            if active.progress < 0.99 {
+                set_ripple(active);
+            }
+        }
+        let effective_ripple = if active.started_at >= 0.0 {
+            active.progress
+        } else {
+            self.ripple
+        };
+
         let bg = if self.disabled {
             theme::disabled()
         } else {
@@ -1048,12 +1358,12 @@ impl View for RippleButton {
         };
         renderer.fill_rounded_rect(rect, RADIUS_XL, bg);
         // Ripple effect
-        if self.ripple > 0.0 && !self.disabled {
+        if effective_ripple > 0.0 && !self.disabled {
             let max_r = (self.width * self.width + self.height * self.height).sqrt();
-            let ripple_r = self.ripple * max_r;
-            let cx = rect.x + self.ripple_cx * self.width;
-            let cy = rect.y + self.ripple_cy * self.height;
-            let ripple_alpha = (1.0 - self.ripple) * 0.3;
+            let ripple_r = effective_ripple * max_r;
+            let cx = rect.x + active.cx * self.width;
+            let cy = rect.y + active.cy * self.height;
+            let ripple_alpha = (1.0 - effective_ripple) * 0.3;
             let ripple_color = theme::accent();
             renderer.fill_ellipse(
                 Rect {
@@ -1109,6 +1419,8 @@ pub struct StatefulButton {
     pub height: f32,
     /// Loading spinner rotation angle.
     pub spinner_angle: f32,
+    /// Callback fired when activated in the Idle state.
+    pub on_click: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl StatefulButton {
@@ -1120,6 +1432,7 @@ impl StatefulButton {
             width: 160.0,
             height: 44.0,
             spinner_angle: 0.0,
+            on_click: None,
         }
     }
 
@@ -1141,6 +1454,12 @@ impl StatefulButton {
         self.spinner_angle = a;
         self
     }
+
+    /// Set the click callback (invoked only when Idle).
+    pub fn on_click(mut self, cb: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_click = Some(Arc::new(cb));
+        self
+    }
 }
 
 impl View for StatefulButton {
@@ -1150,6 +1469,14 @@ impl View for StatefulButton {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "StatefulButton");
+        renderer.register_a11y("button", &self.label);
+        renderer.set_aria_label(&format!(
+            "{} ({:?})",
+            self.label, self.state
+        ));
+        if self.state == ButtonState::Idle {
+            register_button_keyboard(renderer, self.on_click.clone());
+        }
         let bg = match self.state {
             ButtonState::Idle => theme::accent(),
             ButtonState::Loading => theme::hover(),
@@ -1168,8 +1495,13 @@ impl View for StatefulButton {
                 let cx = rect.x + self.width / 2.0;
                 let cy = rect.y + self.height / 2.0;
                 let r = 10.0;
+                let spin = if motion_reduced() {
+                    self.spinner_angle
+                } else {
+                    self.spinner_angle + renderer.elapsed_time() * 4.0
+                };
                 for i in 0..8 {
-                    let angle = self.spinner_angle + i as f32 * 0.785;
+                    let angle = spin + i as f32 * 0.785;
                     let px = cx + angle.cos() * r;
                     let py = cy + angle.sin() * r;
                     let alpha = 0.2 + (i as f32 * 0.1);
