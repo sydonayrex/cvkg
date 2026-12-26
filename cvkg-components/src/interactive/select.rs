@@ -1,5 +1,6 @@
 use crate::Color;
 use crate::form_validation::ValidationRule;
+use crate::game::palette::hud_layout;
 use crate::integration::{CompanionBundle, WorldSpaceConfig};
 use crate::theme;
 use crate::{FONT_BASE, RADIUS_MD, RADIUS_SM};
@@ -8,6 +9,31 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_SELECT_ID: AtomicU64 = AtomicU64::new(1);
+
+/// Split a select-like control's face into a left label rail and right chevron
+/// cell from the exact same anchor geometry.
+fn face_rails(anchor: Rect, chevron_size: f32) -> (Rect, Rect) {
+    let chevron = Rect {
+        x: anchor.x + anchor.width - hud_layout::PAD - chevron_size,
+        y: anchor.y,
+        width: chevron_size,
+        height: anchor.height,
+    };
+    let label = Rect {
+        x: anchor.x + hud_layout::PAD,
+        y: anchor.y,
+        width: (chevron.x - hud_layout::GAP - anchor.x - hud_layout::PAD).max(0.0),
+        height: anchor.height,
+    };
+    (label, chevron)
+}
+
+fn draw_chevron(renderer: &mut dyn Renderer, chevron: Rect, is_open: bool) {
+    let glyph = if is_open { "▲" } else { "▼" };
+    let text_x = hud_layout::center_x(renderer, chevron, glyph, 12.0);
+    let text_y = hud_layout::center_y(chevron, 12.0);
+    renderer.draw_text_raw(glyph, text_x, text_y, 12.0, theme::text_muted());
+}
 
 /// Select/Dropdown component with keyboard navigation, dropdown popover, and focus ring.
 ///
@@ -141,7 +167,12 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        renderer.push_vnode_with_companions(rect, "Select", self.companions.to_vec());
+        // Zero-origin VNode rect keeps absolute-coordinate draws unshifted.
+        renderer.push_vnode_with_companions(
+            Rect::new(0.0, 0.0, rect.width, rect.height),
+            "Select",
+            self.companions.to_vec(),
+        );
         renderer.register_a11y("combobox", &self.placeholder);
 
         // 3D world-space: redirect draw calls to offscreen texture when enabled.
@@ -189,10 +220,11 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
             .and_then(|i| self.options.get(i))
             .map(|(l, _)| l.as_str())
             .unwrap_or(&self.placeholder);
+        let (label_rect, chevron_rect) = face_rails(rect, 14.0);
         renderer.draw_text_raw(
             display_text,
-            rect.x + 12.0,
-            rect.y + (rect.height - FONT_BASE) / 2.0,
+            label_rect.x,
+            hud_layout::center_y(label_rect, FONT_BASE),
             FONT_BASE,
             if selected_idx.is_some() {
                 theme::text()
@@ -201,14 +233,8 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
             },
         );
 
-        // Chevron
-        renderer.draw_text_raw(
-            if is_open { "▲" } else { "▼" },
-            rect.x + rect.width - 20.0,
-            rect.y + (rect.height - FONT_BASE) / 2.0,
-            12.0,
-            theme::text_muted(),
-        );
+        // Chevron anchored to the same face rails as the label.
+        draw_chevron(renderer, chevron_rect, is_open);
 
         // Dropdown popover
         if is_open {
@@ -252,8 +278,8 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
 
                 renderer.draw_text_raw(
                     label,
-                    item_rect.x + 12.0,
-                    item_rect.y + (item_height - FONT_BASE) / 2.0,
+                    item_rect.x + hud_layout::PAD,
+                    hud_layout::center_y(item_rect, FONT_BASE),
                     FONT_BASE,
                     if selected_idx == Some(i) {
                         theme::accent()
@@ -269,8 +295,8 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
         if let Some(ref msg) = self.error_message {
             renderer.draw_text_raw(
                 msg,
-                rect.x + 4.0,
-                rect.y + rect.height + 4.0,
+                rect.x + hud_layout::PAD,
+                hud_layout::baseline(rect.y + rect.height + hud_layout::GAP, 11.0),
                 11.0,
                 theme::error_color(),
             );
@@ -524,7 +550,8 @@ impl View for Dropdown {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        renderer.push_vnode(rect, "Dropdown");
+        // Zero-origin VNode rect keeps absolute-coordinate draws unshifted.
+        renderer.push_vnode(Rect::new(0.0, 0.0, rect.width, rect.height), "Dropdown");
         renderer.set_aria_role("combobox");
         renderer.set_aria_label("Dropdown selection");
 
@@ -547,20 +574,15 @@ impl View for Dropdown {
             .get(self.selection)
             .cloned()
             .unwrap_or_default();
+        let (label_rect, chevron_rect) = face_rails(rect, 14.0);
         renderer.draw_text_raw(
             &selected,
-            rect.x + 8.0,
-            rect.y + (rect.height - 14.0) / 2.0,
+            label_rect.x,
+            hud_layout::center_y(label_rect, 14.0),
             14.0,
             theme::text(),
         );
-        renderer.draw_text_raw(
-            if is_expanded { "▲" } else { "▼" },
-            rect.x + rect.width - 20.0,
-            rect.y + (rect.height - 14.0) / 2.0,
-            12.0,
-            theme::text_muted(),
-        );
+        draw_chevron(renderer, chevron_rect, is_expanded);
 
         if is_expanded {
             let popover_h = (self.options.len() as f32 * 30.0).min(200.0);
@@ -593,8 +615,8 @@ impl View for Dropdown {
 
                 renderer.draw_text_raw(
                     opt,
-                    item_rect.x + 8.0,
-                    item_rect.y + (item_rect.height - 14.0) / 2.0,
+                    item_rect.x + hud_layout::PAD,
+                    hud_layout::center_y(item_rect, 14.0),
                     14.0,
                     theme::text(),
                 );
@@ -734,22 +756,17 @@ impl View for Picker {
             .get(self.selection)
             .cloned()
             .unwrap_or_default();
+        let (label_rect, chevron_rect) = face_rails(rect, 14.0);
         renderer.draw_text_raw(
             &selected_text,
-            rect.x + 10.0,
-            rect.y + (rect.height - 14.0) / 2.0,
+            label_rect.x,
+            hud_layout::center_y(label_rect, 14.0),
             14.0,
             theme::text(),
         );
 
-        // Chevron
-        renderer.draw_text_raw(
-            "▼",
-            rect.x + rect.width - 20.0,
-            rect.y + (rect.height - 14.0) / 2.0,
-            12.0,
-            theme::text_muted(),
-        );
+        // Chevron anchored to the same face rails as the label.
+        draw_chevron(renderer, chevron_rect, false);
 
         // Interaction (Cycle options on click)
         let on_change = self.on_change.clone();

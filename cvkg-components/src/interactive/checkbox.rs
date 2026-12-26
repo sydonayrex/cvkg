@@ -1,4 +1,5 @@
 use crate::form_validation::ValidationRule;
+use crate::game::palette::hud_layout;
 use crate::integration::{CompanionBundle, WorldSpaceConfig};
 use crate::theme;
 use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
@@ -142,7 +143,12 @@ impl View for Checkbox {
         };
         let (is_focused, set_focused) = cvkg_vdom::use_state(focus_hash, false);
 
-        renderer.push_vnode_with_companions(rect, "Checkbox", self.companions.to_vec());
+        // Zero-origin VNode rect keeps absolute-coordinate draws unshifted.
+        renderer.push_vnode_with_companions(
+            Rect::new(0.0, 0.0, rect.width, rect.height),
+            "Checkbox",
+            self.companions.to_vec(),
+        );
         renderer.register_a11y("checkbox", self.label.as_deref().unwrap_or("Checkbox"));
 
         // 3D world-space: redirect draw calls to offscreen texture when enabled.
@@ -207,21 +213,30 @@ impl View for Checkbox {
         }
 
         if let Some(label) = &self.label {
+            // Label sits on the GAP rail immediately to the right of the box,
+            // centered on the same vertical anchor as the box itself.
+            let label_rect = Rect {
+                x: box_rect.x + box_rect.width + hud_layout::GAP,
+                y: rect.y,
+                width: (rect.x + rect.width - box_rect.x - box_rect.width - hud_layout::GAP)
+                    .max(0.0),
+                height: rect.height,
+            };
             renderer.draw_text_raw(
                 label,
-                box_rect.x + box_size + 8.0,
-                rect.y + (rect.height - 14.0) / 2.0,
+                label_rect.x,
+                hud_layout::center_y(label_rect, 14.0),
                 14.0,
                 theme::text(),
             );
         }
 
-        // Error message
+        // Error message uses the shared HUD baseline below the control.
         if let Some(ref msg) = self.error_message {
             renderer.draw_text_raw(
                 msg,
-                rect.x,
-                rect.y + rect.height + 2.0,
+                rect.x + hud_layout::PAD,
+                hud_layout::baseline(rect.y + rect.height + hud_layout::GAP, 11.0),
                 11.0,
                 theme::error_color(),
             );
@@ -283,7 +298,7 @@ impl View for Checkbox {
         cvkg_core::Size {
             width: 18.0
                 + if self.label.is_some() {
-                    8.0 + label_width
+                    hud_layout::GAP + label_width
                 } else {
                     0.0
                 },
@@ -359,7 +374,8 @@ impl<V: View> View for Tabs<V> {
         unreachable!()
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        renderer.push_vnode(rect, "Tabs");
+        // Zero-origin VNode rect keeps absolute-coordinate tab draws unshifted.
+        renderer.push_vnode(Rect::new(0.0, 0.0, rect.width, rect.height), "Tabs");
         renderer.set_aria_role("tablist");
         renderer.set_aria_label("Tab navigation");
         let tab_height = 36.0;
@@ -383,10 +399,12 @@ impl<V: View> View for Tabs<V> {
             if is_selected {
                 renderer.stroke_rect(tab_rect, theme::accent(), 2.0);
             }
+            let text_x = hud_layout::center_x(renderer, tab_rect, label, 14.0);
+            let text_y = hud_layout::center_y(tab_rect, 14.0);
             renderer.draw_text_raw(
                 label,
-                tab_rect.x + 12.0,
-                tab_rect.y + (tab_rect.height - 14.0) / 2.0,
+                text_x,
+                text_y,
                 14.0,
                 if is_selected {
                     [1.0, 1.0, 0.0, 1.0]
@@ -438,7 +456,7 @@ impl LayoutView for Checkbox {
         Size {
             width: 18.0
                 + if self.label.is_some() {
-                    8.0 + label_width
+                    hud_layout::GAP + label_width
                 } else {
                     0.0
                 },

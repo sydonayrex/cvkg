@@ -1,3 +1,4 @@
+use crate::game::palette::hud_layout;
 use crate::integration::{CompanionBundle, WorldSpaceConfig};
 use crate::theme;
 use crate::{ButtonSize, ButtonVariant, FONT_BASE, RADIUS_MD};
@@ -485,7 +486,14 @@ impl View for Button {
             height: scaled_h,
         };
 
-        renderer.push_vnode_with_companions(final_rect, "Button", self.companions.to_vec());
+        // Zero-origin VNode rect keeps subsequent absolute-coordinate draws
+        // unshifted: `SoftwareRenderer::push_vnode` accumulates the pushed
+        // rect's origin into the active translation stack.
+        renderer.push_vnode_with_companions(
+            Rect::new(0.0, 0.0, final_rect.width, final_rect.height),
+            "Button",
+            self.companions.to_vec(),
+        );
         renderer.set_key(&self.label);
         renderer.register_a11y("button", &self.label);
 
@@ -623,35 +631,11 @@ impl View for Button {
                 );
             }
         } else {
-            // Label text centered on its shaped line box (the baseline already
-            // includes the font's half-leading). Falls back to the estimate on
-            // renderers without shaping.
-            let style = cvkg_runic_text::TextStyle::new("SF Pro Text", font_size).with_color(
-                (text_color[0].clamp(0.0, 1.0) * 255.0).round() as u8,
-                (text_color[1].clamp(0.0, 1.0) * 255.0).round() as u8,
-                (text_color[2].clamp(0.0, 1.0) * 255.0).round() as u8,
-                (text_color[3].clamp(0.0, 1.0) * 255.0).round() as u8,
-            );
-            let span = cvkg_runic_text::TextSpan::new(&self.label, style);
-            let shaped_opt = renderer.shape_rich_text(
-                &[span],
-                None,
-                cvkg_runic_text::TextAlign::Start,
-                cvkg_runic_text::TextOverflow::Clip,
-            );
-            let sf = renderer.text_scale_factor();
-            let (tw, th) = if let Some(ref shaped) = shaped_opt {
-                (shaped.width / sf, shaped.height / sf)
-            } else {
-                renderer.measure_text(&self.label, font_size)
-            };
-            let text_x = final_rect.x + (final_rect.width - tw) / 2.0;
-            let text_y = final_rect.y + (final_rect.height - th) / 2.0;
-            if let Some(shaped) = shaped_opt {
-                renderer.draw_shaped_text(&shaped, text_x, text_y);
-            } else {
-                renderer.draw_text_raw(&self.label, text_x, text_y, font_size, text_color);
-            }
+            // Label is centered on the exact button face via the measured HUD
+            // layout helpers (same baseline correction as every game HUD label).
+            let text_x = hud_layout::center_x(renderer, final_rect, &self.label, font_size);
+            let text_y = hud_layout::center_y(final_rect, font_size);
+            renderer.draw_text_raw(&self.label, text_x, text_y, font_size, text_color);
         }
 
         // Register interaction handlers
@@ -884,7 +868,12 @@ impl View for Toggle {
             }
         }
 
-        renderer.push_vnode_with_companions(rect, "Toggle", self.companions.to_vec());
+        // Zero-origin VNode rect keeps absolute-coordinate draws unshifted.
+        renderer.push_vnode_with_companions(
+            Rect::new(0.0, 0.0, rect.width, rect.height),
+            "Toggle",
+            self.companions.to_vec(),
+        );
         renderer.set_aria_role("switch");
         renderer.set_aria_label(&self.label);
 
@@ -932,11 +921,17 @@ impl View for Toggle {
             (track_h - 4.0) / 2.0,
             theme::text(),
         );
-        // Label
+        // Label shares the track's vertical center and the GAP rail to its right.
+        let label_rect = Rect {
+            x: track.x + track.width + hud_layout::GAP,
+            y: track.y,
+            width: (rect.x + rect.width - track.x - track.width - hud_layout::GAP).max(0.0),
+            height: track.height,
+        };
         renderer.draw_text_raw(
             &self.label,
-            rect.x + track_w + 8.0,
-            rect.y + (rect.height - 14.0) / 2.0,
+            label_rect.x,
+            hud_layout::center_y(label_rect, 14.0),
             14.0,
             theme::text(),
         );
@@ -986,7 +981,7 @@ impl View for Toggle {
 
         // Focus ring -- WCAG 2.4.7
         if is_focused {
-            let total_w = 40.0 + 8.0 + renderer.measure_text(&self.label, 14.0).0;
+            let total_w = track_w + hud_layout::GAP + renderer.measure_text(&self.label, 14.0).0;
             let toggle_rect = Rect {
                 x: rect.x,
                 y: rect.y,
@@ -1004,7 +999,7 @@ impl View for Toggle {
     ) -> cvkg_core::Size {
         let (tw, th) = renderer.measure_text(&self.label, 14.0);
         cvkg_core::Size {
-            width: 40.0 + 8.0 + tw,
+            width: 40.0 + hud_layout::GAP + tw,
             height: th.max(20.0) + 4.0,
         }
     }
@@ -1041,7 +1036,7 @@ impl LayoutView for Toggle {
     ) -> Size {
         let label_width = self.label.len() as f32 * 14.0 * 0.55;
         Size {
-            width: 40.0 + 8.0 + label_width,
+            width: 40.0 + hud_layout::GAP + label_width,
             height: 24.0,
         }
     }
@@ -1313,10 +1308,16 @@ impl View for Stepper {
         renderer.stroke_rect(rect, theme::text_dim(), 1.0);
 
         let label_w = rect.width * 0.4;
+        let label_rect = Rect {
+            x: rect.x + hud_layout::PAD,
+            y: rect.y,
+            width: (label_w - hud_layout::PAD).max(0.0),
+            height: rect.height,
+        };
         renderer.draw_text_raw(
             &self.label,
-            rect.x + 8.0,
-            rect.y + (rect.height - 14.0) / 2.0,
+            label_rect.x,
+            hud_layout::center_y(label_rect, 14.0),
             14.0,
             theme::text(),
         );
@@ -1337,32 +1338,25 @@ impl View for Stepper {
         };
 
         renderer.fill_rounded_rect(minus_rect, 2.0, theme::surface_elevated());
-        renderer.draw_text_raw(
-            "-",
-            minus_rect.x + 10.0,
-            minus_rect.y + (minus_rect.height - 14.0) / 2.0,
-            14.0,
-            theme::text(),
-        );
+        let minus_x = hud_layout::center_x(renderer, minus_rect, "-", 14.0);
+        let minus_y = hud_layout::center_y(minus_rect, 14.0);
+        renderer.draw_text_raw("-", minus_x, minus_y, 14.0, theme::text());
 
         renderer.fill_rounded_rect(plus_rect, 2.0, theme::surface_elevated());
-        renderer.draw_text_raw(
-            "+",
-            plus_rect.x + 10.0,
-            plus_rect.y + (plus_rect.height - 14.0) / 2.0,
-            14.0,
-            theme::text(),
-        );
+        let plus_x = hud_layout::center_x(renderer, plus_rect, "+", 14.0);
+        let plus_y = hud_layout::center_y(plus_rect, 14.0);
+        renderer.draw_text_raw("+", plus_x, plus_y, 14.0, theme::text());
 
         let val_text = self.value.to_string();
-        let val_x = minus_rect.x + btn_w + 10.0;
-        renderer.draw_text_raw(
-            &val_text,
-            val_x,
-            rect.y + (rect.height - 14.0) / 2.0,
-            14.0,
-            theme::accent(),
-        );
+        let value_rect = Rect {
+            x: minus_rect.x + minus_rect.width + hud_layout::GAP,
+            y: rect.y,
+            width: (plus_rect.x - minus_rect.x - minus_rect.width - hud_layout::GAP * 2.0).max(0.0),
+            height: rect.height,
+        };
+        let val_x = hud_layout::center_x(renderer, value_rect, &val_text, 14.0);
+        let val_y = hud_layout::center_y(value_rect, 14.0);
+        renderer.draw_text_raw(&val_text, val_x, val_y, 14.0, theme::accent());
 
         // Interaction
         let on_change = self.on_change.clone();
@@ -1441,10 +1435,16 @@ impl View for SecureField {
         } else {
             theme::text()
         };
+        let text_rect = Rect {
+            x: rect.x + hud_layout::PAD,
+            y: rect.y,
+            width: (rect.width - hud_layout::PAD * 2.0).max(0.0),
+            height: rect.height,
+        };
         renderer.draw_text_raw(
             &display,
-            rect.x + 8.0,
-            rect.y + (rect.height - 14.0) / 2.0,
+            text_rect.x,
+            hud_layout::center_y(text_rect, 14.0),
             14.0,
             text_color,
         );

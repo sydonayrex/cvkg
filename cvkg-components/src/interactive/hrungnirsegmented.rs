@@ -1,3 +1,4 @@
+use crate::game::palette::hud_layout;
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
 use std::sync::Arc;
@@ -96,17 +97,24 @@ impl View for HrungnirSegmented {
         };
         renderer.fill_rounded_rect(pill_rect, 6.0, [1.0, 1.0, 1.0, 0.15]);
 
-        // Segment labels — all positions are local
+        // Segment labels — anchored to each segment's exact local cell so text
+        // and its sliding pill read as one aligned unit.
         let item_width = w / self.segments.len().max(1) as f32;
         for (i, label) in self.segments.iter().enumerate() {
-            let lx = i as f32 * item_width + item_width / 2.0;
-            let label_w = renderer.measure_text(label, 12.0).0;
+            let cell = cvkg_core::Rect {
+                x: i as f32 * item_width,
+                y: 0.0,
+                width: item_width,
+                height: h,
+            };
             let color = if i == self.selected {
                 [1.0, 1.0, 1.0, 1.0]
             } else {
                 [0.7, 0.7, 0.75, 1.0]
             };
-            renderer.draw_text_raw(label, lx - label_w / 2.0, 8.0, 12.0, color);
+            let text_x = hud_layout::center_x(renderer, cell, label, 12.0);
+            let text_y = hud_layout::center_y(cell, 12.0);
+            renderer.draw_text_raw(label, text_x, text_y, 12.0, color);
 
             // Register click handler for this segment
             if let Some(ref callback) = self.on_select {
