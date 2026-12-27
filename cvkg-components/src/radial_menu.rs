@@ -256,12 +256,11 @@ impl View for RadialMenu {
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event: Event| {
-                    if let Event::PointerClick { x, y, .. } = event {
-                        if let Some(idx) = menu.hit_test(x, y) {
-                            if menu.items.get(idx).is_some_and(|item| item.enabled) {
-                                (cb)(idx);
-                            }
-                        }
+                    if let Event::PointerClick { x, y, .. } = event
+                        && let Some(idx) = menu.hit_test(x, y)
+                        && menu.items.get(idx).is_some_and(|item| item.enabled)
+                    {
+                        (cb)(idx);
                     }
                 }),
             );
@@ -405,10 +404,7 @@ impl View for RadialMenu {
             width: inner_r * 2.0,
             height: inner_r * 2.0,
         };
-        renderer.fill_ellipse(
-            center_circle,
-            theme::with_alpha(theme::surface(), 0.95),
-        );
+        renderer.fill_ellipse(center_circle, theme::with_alpha(theme::surface(), 0.95));
         renderer.stroke_ellipse(center_circle, theme::border_strong(), 1.0);
     }
 }

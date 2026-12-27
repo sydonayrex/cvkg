@@ -145,9 +145,8 @@ impl GpuRenderer {
             {
                 *info
             } else {
-                let rasterized = cvkg_runic_text::with_shared_engine(|engine| {
-                    engine.rasterize(cache_key)
-                });
+                let rasterized =
+                    cvkg_runic_text::with_shared_engine(|engine| engine.rasterize(cache_key));
                 if let Some(image) = rasterized {
                     let glyph_id = image.glyph_id;
                     let data_len = image.data.len();

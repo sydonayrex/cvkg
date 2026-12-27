@@ -1365,20 +1365,19 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         label: Some("CVKG UI Panel SDF Shader"),
         source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(crate::WGSL_UI_PANEL)),
     });
-    let ui_panel_globals_bgl =
-        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("CVKG UI Panel Globals Layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }],
-        });
+    let ui_panel_globals_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("CVKG UI Panel Globals Layout"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }],
+    });
     let ui_panel_globals_buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("CVKG UI Panel Globals"),
         size: std::mem::size_of::<crate::UiPanelGlobals>() as u64,

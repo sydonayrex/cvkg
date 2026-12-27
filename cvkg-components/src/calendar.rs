@@ -23,7 +23,10 @@ const TODAY_CLOCK_STATE_ID: u64 = 0xD47E_0001;
 pub fn set_today_clock(clock: impl Fn() -> Date + Send + Sync + 'static) {
     cvkg_core::update_system_state(|s| {
         let mut next = s.clone();
-        next.set_component_state(TODAY_CLOCK_STATE_ID, InjectedTodayClock(Some(Arc::new(clock))));
+        next.set_component_state(
+            TODAY_CLOCK_STATE_ID,
+            InjectedTodayClock(Some(Arc::new(clock))),
+        );
         next
     });
 }
@@ -45,12 +48,10 @@ pub fn clear_today_clock() {
 pub fn local_today() -> Date {
     if let Some(clock) = cvkg_core::load_system_state()
         .get_component_state::<InjectedTodayClock>(TODAY_CLOCK_STATE_ID)
+        && let Ok(guard) = clock.read()
+        && let Some(cb) = &guard.0
     {
-        if let Ok(guard) = clock.read() {
-            if let Some(cb) = &guard.0 {
-                return cb();
-            }
-        }
+        return cb();
     }
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -62,20 +63,35 @@ pub fn local_today() -> Date {
 /// Returns the local UTC offset in seconds derived from the `TZ` environment
 /// variable, supporting `UTC+HH[:MM]` / `UTC-HH[:MM]` and POSIX `STD[±]H[:M]`.
 fn local_offset_secs() -> i64 {
-    let Ok(tz) = std::env::var("TZ") else { return 0 };
+    let Ok(tz) = std::env::var("TZ") else {
+        return 0;
+    };
     let tz = tz.trim();
     let rest = tz.strip_prefix("UTC").unwrap_or(tz);
     if let Some(sign) = rest.chars().next().filter(|c| *c == '+' || *c == '-') {
-        let digits: String = rest[1..].chars().take_while(|c| c.is_ascii_digit() || *c == ':').collect();
+        let digits: String = rest[1..]
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == ':')
+            .collect();
         let mut parts = digits.split(':');
-        let hours = parts.next().and_then(|p| p.parse::<i64>().ok()).unwrap_or(0);
-        let minutes = parts.next().and_then(|p| p.parse::<i64>().ok()).unwrap_or(0);
+        let hours = parts
+            .next()
+            .and_then(|p| p.parse::<i64>().ok())
+            .unwrap_or(0);
+        let minutes = parts
+            .next()
+            .and_then(|p| p.parse::<i64>().ok())
+            .unwrap_or(0);
         let mag = hours * 3600 + minutes * 60;
         return if sign == '+' { mag } else { -mag };
     }
     // POSIX TZ: "EST5EDT" means 5 hours west of UTC.
     let sign = if rest.contains('+') { -1 } else { 1 };
-    let hours: String = rest.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
+    let hours: String = rest
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
     sign * hours.parse::<i64>().unwrap_or(0) * 3600
 }
 

@@ -65,8 +65,7 @@ impl View for SplitButton {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Button, self.label.clone())
-                .expanded(self.menu_is_open()),
+            AriaProperties::new(AriaRole::Button, self.label.clone()).expanded(self.menu_is_open()),
         )
     }
 

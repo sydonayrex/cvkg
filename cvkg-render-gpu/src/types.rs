@@ -310,7 +310,12 @@ impl SdfPanelInstance {
             cvkg_core::SdfMaterial::LiquidCeramic => 2.0,
         };
         Self {
-            rect: [panel.rect.x, panel.rect.y, panel.rect.width, panel.rect.height],
+            rect: [
+                panel.rect.x,
+                panel.rect.y,
+                panel.rect.width,
+                panel.rect.height,
+            ],
             radii: [
                 panel.radii.tl,
                 panel.radii.tr,

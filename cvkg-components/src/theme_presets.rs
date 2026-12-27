@@ -8,7 +8,7 @@
 //! and all draw calls use SoftwareRenderer-safe primitives (`fill_rect`,
 //! `stroke_rounded_rect`, `draw_line`, `fill_ellipse`, `stroke_ellipse`).
 
-use crate::material_presets::material_pipeline::{rasterize, LightRig, MaterialPipeline, Stage};
+use crate::material_presets::material_pipeline::{LightRig, MaterialPipeline, Stage, rasterize};
 use crate::material_presets::{LiquidKind, MaterialKind, MaterialPreset, SolidKind};
 use cvkg_core::{Color, Rect, Renderer, SemanticColors};
 use cvkg_materials::MaterialSpec;

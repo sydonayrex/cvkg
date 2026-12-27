@@ -23,8 +23,14 @@ impl ContainerLayout for ForgeLayout {}
 
 /// Container-query breakpoints for [`PromptForge`].
 pub const FORGE_BREAKPOINTS: &[ScopeThreshold<ForgeLayout>] = &[
-    ScopeThreshold { min_width: 0.0, mode: ForgeLayout::Compact },
-    ScopeThreshold { min_width: 420.0, mode: ForgeLayout::Wide },
+    ScopeThreshold {
+        min_width: 0.0,
+        mode: ForgeLayout::Compact,
+    },
+    ScopeThreshold {
+        min_width: 420.0,
+        mode: ForgeLayout::Wide,
+    },
 ];
 
 /// Injectable palette for [`PromptForge`], derived from [`crate::theme`].
@@ -142,10 +148,10 @@ impl PromptForge {
     pub fn variable_names(&self) -> Vec<String> {
         let mut names = Vec::new();
         for segment in &self.segments {
-            if let ForgeSegment::Variable { name, .. } = segment {
-                if !names.contains(name) {
-                    names.push(name.clone());
-                }
+            if let ForgeSegment::Variable { name, .. } = segment
+                && !names.contains(name)
+            {
+                names.push(name.clone());
             }
         }
         names
@@ -267,7 +273,13 @@ impl View for PromptForge {
         renderer.stroke_rounded_rect(template_rect, 6.0, p.border, 1.0);
         renderer.fill_rounded_rect(panel_rect, 6.0, theme::surface());
         renderer.stroke_rounded_rect(panel_rect, 6.0, p.border, 1.0);
-        renderer.draw_text_raw("Variables", panel_rect.x + 10.0, panel_rect.y + 10.0, 12.0, p.muted);
+        renderer.draw_text_raw(
+            "Variables",
+            panel_rect.x + 10.0,
+            panel_rect.y + 10.0,
+            12.0,
+            p.muted,
+        );
 
         let mut x = template_rect.x + 10.0;
         let mut y = template_rect.y + 12.0;
@@ -287,7 +299,11 @@ impl View for PromptForge {
                         name.clone()
                     };
                     let var_text = format!("{{{{{}}}}}", display);
-                    let color = if default.is_some() { p.muted } else { p.variable };
+                    let color = if default.is_some() {
+                        p.muted
+                    } else {
+                        p.variable
+                    };
                     renderer.draw_text_raw(&var_text, x, y, 14.0, color);
                     let (w, _) = renderer.measure_text(&var_text, 14.0);
                     x += w;
@@ -320,17 +336,16 @@ impl View for PromptForge {
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |e| {
-                if let Event::PointerDown { x, y, .. } = e {
-                    if x >= rows_rect.x
-                        && x <= rows_rect.x + rows_rect.width
-                        && y >= rows_rect.y + 30.0
+                if let Event::PointerDown { x, y, .. } = e
+                    && x >= rows_rect.x
+                    && x <= rows_rect.x + rows_rect.width
+                    && y >= rows_rect.y + 30.0
+                {
+                    let idx = ((y - rows_rect.y - 30.0) / row_h) as usize;
+                    if let Some(name) = names_for_handler.get(idx)
+                        && let Ok(mut sel) = selected_var.lock()
                     {
-                        let idx = ((y - rows_rect.y - 30.0) / row_h) as usize;
-                        if let Some(name) = names_for_handler.get(idx) {
-                            if let Ok(mut sel) = selected_var.lock() {
-                                *sel = Some(name.clone());
-                            }
-                        }
+                        *sel = Some(name.clone());
                     }
                 }
             }),
@@ -342,14 +357,14 @@ impl View for PromptForge {
             Arc::new(move |e| {
                 if let Event::KeyDown { key, .. } = e {
                     let active = sel_for_key.lock().ok().and_then(|s| s.clone());
-                    if let Some(name) = active {
-                        if let Ok(mut map) = vars_for_key.lock() {
-                            let entry = map.entry(name).or_default();
-                            if key == "Backspace" {
-                                entry.pop();
-                            } else if key.len() == 1 {
-                                entry.push_str(&key);
-                            }
+                    if let Some(name) = active
+                        && let Ok(mut map) = vars_for_key.lock()
+                    {
+                        let entry = map.entry(name).or_default();
+                        if key == "Backspace" {
+                            entry.pop();
+                        } else if key.len() == 1 {
+                            entry.push_str(&key);
                         }
                     }
                 }
@@ -361,13 +376,26 @@ impl View for PromptForge {
             if row_y + row_h > panel_rect.y + panel_rect.height {
                 break;
             }
-            let row = Rect::new(panel_rect.x + 6.0, row_y, panel_rect.width - 12.0, row_h - 4.0);
-            renderer.fill_rounded_rect(row, 4.0, if selected.as_deref() == Some(name.as_str()) {
-                theme::hover()
-            } else {
-                theme::surface_elevated()
-            });
-            let value = vars.lock().ok().and_then(|v| v.get(name).cloned()).unwrap_or_default();
+            let row = Rect::new(
+                panel_rect.x + 6.0,
+                row_y,
+                panel_rect.width - 12.0,
+                row_h - 4.0,
+            );
+            renderer.fill_rounded_rect(
+                row,
+                4.0,
+                if selected.as_deref() == Some(name.as_str()) {
+                    theme::hover()
+                } else {
+                    theme::surface_elevated()
+                },
+            );
+            let value = vars
+                .lock()
+                .ok()
+                .and_then(|v| v.get(name).cloned())
+                .unwrap_or_default();
             let label = if value.is_empty() {
                 format!("{name}: —")
             } else {
@@ -379,6 +407,9 @@ impl View for PromptForge {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        Some(AriaProperties::new(AriaRole::Region, "Prompt template editor"))
+        Some(AriaProperties::new(
+            AriaRole::Region,
+            "Prompt template editor",
+        ))
     }
 }

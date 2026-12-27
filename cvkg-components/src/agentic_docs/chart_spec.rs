@@ -159,7 +159,13 @@ impl View for MultiSeriesPlot {
         }
         renderer.draw_line(plot.x, base_y, plot.x + plot.width, base_y, p.border, 1.0);
         renderer.draw_line(plot.x, plot.y, plot.x, base_y, p.border, 1.0);
-        renderer.draw_text_raw(&format!("{y_max:.0}"), rect.x + 6.0, plot.y + 9.0, 9.0, p.text_muted);
+        renderer.draw_text_raw(
+            &format!("{y_max:.0}"),
+            rect.x + 6.0,
+            plot.y + 9.0,
+            9.0,
+            p.text_muted,
+        );
         renderer.draw_text_raw("0", rect.x + 18.0, base_y, 9.0, p.text_muted);
 
         match self.encoding {
@@ -187,7 +193,9 @@ impl View for MultiSeriesPlot {
                     let color = self.color(si);
                     for (cat, &value) in series.y.iter().enumerate() {
                         let h = (value.max(0.0) / y_max) * plot.height;
-                        let bx = plot.x + cat as f32 * slot + (slot - group) * 0.5
+                        let bx = plot.x
+                            + cat as f32 * slot
+                            + (slot - group) * 0.5
                             + si as f32 * (bar_w + 2.0);
                         renderer.fill_rect(Rect::new(bx, base_y - h, bar_w, h), color);
                     }
@@ -211,14 +219,18 @@ impl View for MultiSeriesPlot {
                         renderer.draw_line(pair[0].0, pair[0].1, pair[1].0, pair[1].1, color, 2.0);
                     }
                     for (x, y) in pts {
-                        renderer.fill_rounded_rect(Rect::new(x - 2.0, y - 2.0, 4.0, 4.0), 2.0, color);
+                        renderer.fill_rounded_rect(
+                            Rect::new(x - 2.0, y - 2.0, 4.0, 4.0),
+                            2.0,
+                            color,
+                        );
                     }
                 }
                 if let Some(first) = self.series.first() {
                     for (i, label) in first.x.iter().enumerate() {
                         if i % (categories / 6).max(1) == 0 {
-                            let x = plot.x
-                                + (i as f32 / (categories - 1).max(1) as f32) * plot.width;
+                            let x =
+                                plot.x + (i as f32 / (categories - 1).max(1) as f32) * plot.width;
                             renderer.draw_text_raw(
                                 &truncate(label, 6),
                                 x - 8.0,
@@ -234,10 +246,14 @@ impl View for MultiSeriesPlot {
                 for (si, series) in self.series.iter().enumerate() {
                     let color = self.color(si);
                     for (i, &v) in series.y.iter().enumerate() {
-                        let x = plot.x
-                            + (i as f32 / (series.y.len() - 1).max(1) as f32) * plot.width;
+                        let x =
+                            plot.x + (i as f32 / (series.y.len() - 1).max(1) as f32) * plot.width;
                         let y = base_y - (v.max(0.0) / y_max) * plot.height;
-                        renderer.fill_rounded_rect(Rect::new(x - 3.0, y - 3.0, 6.0, 6.0), 3.0, color);
+                        renderer.fill_rounded_rect(
+                            Rect::new(x - 3.0, y - 3.0, 6.0, 6.0),
+                            3.0,
+                            color,
+                        );
                     }
                 }
                 renderer.draw_text_raw("INDEX", plot.x, base_y + 13.0, 9.0, p.text_muted);
@@ -268,14 +284,19 @@ impl ChartSpec {
         Some(match self.encoding {
             ChartEncoding::Bar => ChartRender::Bar(
                 BarChart::new()
-                    .bars(first.x.iter().cloned().zip(first.y.iter().copied()).collect())
+                    .bars(
+                        first
+                            .x
+                            .iter()
+                            .cloned()
+                            .zip(first.y.iter().copied())
+                            .collect(),
+                    )
                     .color(palette.accent),
             ),
-            ChartEncoding::Line => ChartRender::Line(
-                LineChart::new()
-                    .data(first.y.clone())
-                    .color(palette.accent),
-            ),
+            ChartEncoding::Line => {
+                ChartRender::Line(LineChart::new().data(first.y.clone()).color(palette.accent))
+            }
             ChartEncoding::Scatter => {
                 let pts: Vec<(f32, f32)> = first
                     .y
@@ -342,8 +363,11 @@ impl View for ChartSpecCard {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Region, "Chart spec card")
-                .value(format!("{} ({})", self.spec.title, self.spec.encoding.label())),
+            AriaProperties::new(AriaRole::Region, "Chart spec card").value(format!(
+                "{} ({})",
+                self.spec.title,
+                self.spec.encoding.label()
+            )),
         )
     }
 
@@ -389,12 +413,13 @@ impl View for ChartSpecCard {
         if self.spec.loading {
             // Deterministic skeleton bands; animation is optional at the app layer.
             for i in 0..4 {
-                let band_w = body.width * match i {
-                    0 => 0.85,
-                    1 => 0.62,
-                    2 => 0.93,
-                    _ => 0.48,
-                };
+                let band_w = body.width
+                    * match i {
+                        0 => 0.85,
+                        1 => 0.62,
+                        2 => 0.93,
+                        _ => 0.48,
+                    };
                 let band = Rect::new(body.x + 12.0, body.y + 16.0 + i as f32 * 28.0, band_w, 14.0);
                 renderer.fill_rounded_rect(band, 3.0, theme::with_alpha(p.text, 0.42));
                 renderer.stroke_rounded_rect(band, 3.0, p.accent, 1.0);
@@ -409,7 +434,13 @@ impl View for ChartSpecCard {
         } else if let Some(view) = self.spec.chart_view(&self.palette) {
             view.render(renderer, body);
         } else {
-            renderer.draw_text_raw("NO SERIES", body.x + 12.0, body.y + 20.0, 11.0, p.text_muted);
+            renderer.draw_text_raw(
+                "NO SERIES",
+                body.x + 12.0,
+                body.y + 20.0,
+                11.0,
+                p.text_muted,
+            );
         }
         renderer.pop_clip_rect();
     }
@@ -659,13 +690,7 @@ impl View for AnomalyCalloutLayer {
             }
             let pin_y = base_y - chart_h * 0.72;
             renderer.fill_rounded_rect(Rect::new(cx - 7.0, pin_y - 7.0, 14.0, 14.0), 7.0, color);
-            renderer.draw_text_raw(
-                callout.kind.glyph(),
-                cx - 3.0,
-                pin_y + 3.0,
-                10.0,
-                p.text,
-            );
+            renderer.draw_text_raw(callout.kind.glyph(), cx - 3.0, pin_y + 3.0, 10.0, p.text);
             renderer.draw_line(cx, pin_y + 7.0, cx, base_y, color, 1.0);
             let caption = truncate(&format!("{} {}", callout.kind.label(), callout.label), 26);
             let caption_w = caption.chars().count() as f32 * 6.2;
@@ -770,7 +795,13 @@ impl View for QueryProvenanceDrawer {
         } else {
             self.provenance.query_id.clone()
         };
-        renderer.draw_text_raw(&truncate(&header, 36), rect.x + 8.0, rect.y + 16.0, 11.0, p.text);
+        renderer.draw_text_raw(
+            &truncate(&header, 36),
+            rect.x + 8.0,
+            rect.y + 16.0,
+            11.0,
+            p.text,
+        );
         if let Some(cb) = &self.on_toggle {
             let header_rect = Rect::new(rect.x, rect.y, rect.width, p.row_height);
             let cb = cb.clone();
@@ -794,9 +825,22 @@ impl View for QueryProvenanceDrawer {
             p.accent,
         );
         if self.expanded {
-            renderer.draw_line(rect.x, rect.y + 24.0, rect.x + rect.width, rect.y + 24.0, p.border, 1.0);
+            renderer.draw_line(
+                rect.x,
+                rect.y + 24.0,
+                rect.x + rect.width,
+                rect.y + 24.0,
+                p.border,
+                1.0,
+            );
             let filters = format!("WHERE {}", self.provenance.predicates.join(" AND "));
-            renderer.draw_text_raw(&truncate(&filters, 62), rect.x + 8.0, rect.y + 40.0, 10.0, p.text_muted);
+            renderer.draw_text_raw(
+                &truncate(&filters, 62),
+                rect.x + 8.0,
+                rect.y + 40.0,
+                10.0,
+                p.text_muted,
+            );
             let mut y = rect.y + 58.0;
             for line in self.provenance.sql.lines().take(3) {
                 if y + 12.0 > rect.y + rect.height {
@@ -911,8 +955,11 @@ impl View for FreshnessBadge {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Status, "Snapshot freshness")
-                .value(format!("{} lag {}s", self.freshness.state().label(), self.freshness.lag_secs)),
+            AriaProperties::new(AriaRole::Status, "Snapshot freshness").value(format!(
+                "{} lag {}s",
+                self.freshness.state().label(),
+                self.freshness.lag_secs
+            )),
         )
     }
 
@@ -1048,8 +1095,11 @@ impl View for CrossFilterBar {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Toolbar, "Cross filter bar")
-                .value(format!("{}: {}", self.dimension, self.selection.values.join(","))),
+            AriaProperties::new(AriaRole::Toolbar, "Cross filter bar").value(format!(
+                "{}: {}",
+                self.dimension,
+                self.selection.values.join(",")
+            )),
         )
     }
 
@@ -1072,7 +1122,11 @@ impl View for CrossFilterBar {
                 break;
             }
             let active = self.selection.values.iter().any(|v| v == option);
-            let label = format!("{} {}", if active { "[x]" } else { "[ ]" }, truncate(option, 8));
+            let label = format!(
+                "{} {}",
+                if active { "[x]" } else { "[ ]" },
+                truncate(option, 8)
+            );
             let btn_w = (label.chars().count() as f32 * 6.6 + 16.0).max(44.0);
             let btn = Rect::new(x, y, btn_w, 20.0);
             let color = if active { p.accent } else { p.text_muted };

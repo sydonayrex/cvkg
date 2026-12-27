@@ -3,8 +3,8 @@
 #[path = "common/ide_visual.rs"]
 mod ide_visual;
 
-use cvkg_components::agent_run::AgentRunState;
 use cvkg_components::advanced::{GullinStat, HatiSwipe, RatatoKey, SkollTime};
+use cvkg_components::agent_run::AgentRunState;
 use cvkg_components::holographic_runestone::HolographicRunestone;
 use cvkg_components::landing::hero::Hero;
 use cvkg_components::oracle_orb::OracleOrb;
@@ -238,7 +238,10 @@ fn oracle_orb_binds_agent_run_state_with_text_cue() {
 fn wyrd_hud_binds_agent_run_state_and_renders_telemetry() {
     let hud = WyrdHUD::new(
         "Agent",
-        vec![("tokens".into(), "1240".into()), ("latency".into(), "84ms".into())],
+        vec![
+            ("tokens".into(), "1240".into()),
+            ("latency".into(), "84ms".into()),
+        ],
     )
     .run_state(AgentRunState::Streaming);
     let mut r = MockRenderer::new();
@@ -371,13 +374,22 @@ fn runestone_editor_merges_text_editor_model_with_gutter_and_highlight() {
 
     let mut r = MockRenderer::new();
     View::render(&editor, &mut r, Rect::new(0.0, 0.0, 520.0, 180.0));
-    assert!(r.handler_count("keydown") >= 1, "editing handlers must be wired");
-    assert!(r.handler_count("pointerdown") >= 1, "caret/selection handlers must be wired");
+    assert!(
+        r.handler_count("keydown") >= 1,
+        "editing handlers must be wired"
+    );
+    assert!(
+        r.handler_count("pointerdown") >= 1,
+        "caret/selection handlers must be wired"
+    );
     r.dispatch(Event::KeyDown {
         key: "x".into(),
         modifiers: KeyModifiers::default(),
     });
-    assert!(!typed.lock().unwrap().is_empty(), "on_change must fire via TextEditor model");
+    assert!(
+        !typed.lock().unwrap().is_empty(),
+        "on_change must fire via TextEditor model"
+    );
 
     // Alias `CodeEditor` must remain the same type.
     let alias: CodeEditor = editor;
@@ -423,8 +435,16 @@ fn context_menu_uses_menu_state_for_keyboard_navigation_and_activation() {
     let f = first.clone();
     let s = second.clone();
     let items = vec![
-        ContextMenuItem::new("Copy").shortcut("⌘C").on_click(move || { f.fetch_add(1, Ordering::SeqCst); }),
-        ContextMenuItem::new("Paste").shortcut("⌘V").on_click(move || { s.fetch_add(1, Ordering::SeqCst); }),
+        ContextMenuItem::new("Copy")
+            .shortcut("⌘C")
+            .on_click(move || {
+                f.fetch_add(1, Ordering::SeqCst);
+            }),
+        ContextMenuItem::new("Paste")
+            .shortcut("⌘V")
+            .on_click(move || {
+                s.fetch_add(1, Ordering::SeqCst);
+            }),
     ];
     let menu_state = MenuState::new(vec![
         MenuItem::action("copy", "Copy"),
@@ -433,7 +453,10 @@ fn context_menu_uses_menu_state_for_keyboard_navigation_and_activation() {
     let menu = ContextMenu::new(items).menu_state(menu_state);
     let mut r = MockRenderer::new();
     View::render(&menu, &mut r, Rect::new(0.0, 0.0, 260.0, 140.0));
-    assert!(r.handler_count("keydown") >= 1, "MenuState must be wired to keydown");
+    assert!(
+        r.handler_count("keydown") >= 1,
+        "MenuState must be wired to keydown"
+    );
     r.dispatch(key_down("ArrowDown"));
     r.dispatch(key_down("Enter"));
     assert_eq!(first.load(Ordering::SeqCst), 0);
@@ -455,7 +478,9 @@ fn dropdown_menu_uses_menu_state_for_keyboard_activation() {
     let h = hit.clone();
     let items = vec![
         DropdownItem::new("First", || {}),
-        DropdownItem::new("Second", move || { h.fetch_add(1, Ordering::SeqCst); }),
+        DropdownItem::new("Second", move || {
+            h.fetch_add(1, Ordering::SeqCst);
+        }),
     ];
     let menu_state = MenuState::new(vec![
         MenuItem::action("first", "First"),
@@ -480,9 +505,13 @@ fn mimir_spotlight_registers_real_ide_and_agent_commands() {
 
     let invoked = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let i = invoked.clone();
-    let palette = MimirSpotlight::ide_commands(move |id| i.lock().unwrap().push(id.to_string()))
-        .open();
-    let labels: Vec<String> = palette.all_commands().iter().map(|c| c.label.clone()).collect();
+    let palette =
+        MimirSpotlight::ide_commands(move |id| i.lock().unwrap().push(id.to_string())).open();
+    let labels: Vec<String> = palette
+        .all_commands()
+        .iter()
+        .map(|c| c.label.clone())
+        .collect();
     assert!(labels.iter().any(|l| l.contains("New File")));
     assert!(labels.iter().any(|l| l.contains("Save")));
     assert!(labels.iter().any(|l| l.contains("Find")));
@@ -500,13 +529,21 @@ fn mimir_spotlight_registers_real_ide_and_agent_commands() {
     let mut r = MockRenderer::new();
     View::render(&palette, &mut r, Rect::new(0.0, 0.0, 640.0, 420.0));
     assert!(r.handler_count("keydown") >= 1);
-    assert_eq!(load_system_state().get_component_state::<bool>(cvkg_components::command_palette::SPOTLIGHT_OPEN_HASH).and_then(|v| v.read().ok().map(|g| *g)), Some(true));
+    assert_eq!(
+        load_system_state()
+            .get_component_state::<bool>(cvkg_components::command_palette::SPOTLIGHT_OPEN_HASH)
+            .and_then(|v| v.read().ok().map(|g| *g)),
+        Some(true)
+    );
 
     let png = render_frame(&palette, 640, 420);
     assert_legible(&png, 300, 3.0);
     save_review_png("wave5_mimir_spotlight", &png);
     r.dispatch(key_down("Enter"));
-    assert!(!invoked.lock().unwrap().is_empty(), "selected IDE command must execute");
+    assert!(
+        !invoked.lock().unwrap().is_empty(),
+        "selected IDE command must execute"
+    );
 }
 
 #[test]
@@ -526,8 +563,14 @@ fn vtree_handles_pointer_toggle_and_wheel_scroll() {
     let mut r = MockRenderer::new();
     let bounds = Rect::new(0.0, 0.0, 240.0, 40.0);
     View::render(&tree, &mut r, bounds);
-    assert!(r.handler_count("pointerdown") >= 1, "VTree needs click toggle");
-    assert!(r.handler_count("pointerwheel") >= 1, "VTree needs scroll handling");
+    assert!(
+        r.handler_count("pointerdown") >= 1,
+        "VTree needs click toggle"
+    );
+    assert!(
+        r.handler_count("pointerwheel") >= 1,
+        "VTree needs scroll handling"
+    );
     assert!(!tree.is_expanded("root"));
     r.dispatch(pointer_down(20.0, 14.0));
     assert!(tree.is_expanded("root"));
@@ -553,7 +596,9 @@ fn outline_view_renders_real_node_labels() {
     use cvkg_components::outline_view::{OutlineNode, OutlineView};
 
     let roots = vec![
-        OutlineNode::new("src").expanded(true).child(OutlineNode::new("lib.rs")),
+        OutlineNode::new("src")
+            .expanded(true)
+            .child(OutlineNode::new("lib.rs")),
         OutlineNode::new("Cargo.toml"),
     ];
     let view = OutlineView::new(roots);
@@ -570,7 +615,10 @@ fn outline_view_renders_real_node_labels() {
             }
         }
     }
-    assert!(!saw_placeholder, "OutlineView must not render placeholder labels");
+    assert!(
+        !saw_placeholder,
+        "OutlineView must not render placeholder labels"
+    );
 
     let png = render_frame(&view, 240, 120);
     assert_legible(&png, 120, 3.0);
@@ -605,10 +653,15 @@ fn constraint_overlay_renders_margin_and_padding_bands_with_toggles() {
     );
     save_review_png("wave5_constraint_overlay", &png);
 
-    let minimal = ConstraintOverlay::new().show_margins(false).show_padding(false);
+    let minimal = ConstraintOverlay::new()
+        .show_margins(false)
+        .show_padding(false);
     let mut r2 = MockRenderer::new();
     View::render(&minimal, &mut r2, Rect::new(0.0, 0.0, 260.0, 140.0));
-    assert!(r2.calls.len() < r.calls.len(), "toggles must suppress bands");
+    assert!(
+        r2.calls.len() < r.calls.len(),
+        "toggles must suppress bands"
+    );
 }
 
 #[test]
@@ -620,8 +673,15 @@ fn live_a11y_announcements_flow_from_menu_navigation() {
 
     let queue = A11yLiveQueue::default();
     let mut mock = MockRenderer::new();
-    View::render(&cvkg_components::primitive::Text::new("Status").announce_urgent("Ready"), &mut mock, Rect::new(0.0, 0.0, 100.0, 20.0));
-    assert_eq!(mock.announcements, vec![("Ready".into(), AnnouncementPriority::Assertive)]);
+    View::render(
+        &cvkg_components::primitive::Text::new("Status").announce_urgent("Ready"),
+        &mut mock,
+        Rect::new(0.0, 0.0, 100.0, 20.0),
+    );
+    assert_eq!(
+        mock.announcements,
+        vec![("Ready".into(), AnnouncementPriority::Assertive)]
+    );
 
     let menu = ContextMenu::new(vec![
         ContextMenuItem::new("Copy"),
@@ -640,7 +700,9 @@ fn live_a11y_announcements_flow_from_menu_navigation() {
     let mut r2 = MockRenderer::new();
     View::render(&menu, &mut r2, Rect::new(0.0, 0.0, 200.0, 100.0));
     assert!(
-        r2.announcements.iter().any(|(m, _)| m.contains("paste") || m.contains("Selected")),
+        r2.announcements
+            .iter()
+            .any(|(m, _)| m.contains("paste") || m.contains("Selected")),
         "keyboard navigation must emit a live announcement, got {:?}",
         r2.announcements
     );
@@ -659,8 +721,16 @@ fn gate_tier_defines_named_portal_z_layers() {
 
     let portal = PhaseGate::new(Text::new("Overlay"), GateTier::Modal);
     assert_eq!(portal.layer(), GateTier::Modal);
-    View::render(&portal, &mut MockRenderer::new(), Rect::new(0.0, 0.0, 100.0, 50.0));
-    assert!(!PortalLayerStack::load().active_tiers().contains(&GateTier::Modal));
+    View::render(
+        &portal,
+        &mut MockRenderer::new(),
+        Rect::new(0.0, 0.0, 100.0, 50.0),
+    );
+    assert!(
+        !PortalLayerStack::load()
+            .active_tiers()
+            .contains(&GateTier::Modal)
+    );
 }
 
 #[test]
@@ -676,16 +746,24 @@ fn flux_and_morph_animations_respect_reduced_motion() {
     assert_eq!(flux.interpolated_rect(0, b), a); // animating from old rect
     flux.tick(0.25);
     let mid = flux.interpolated_rect(0, b);
-    assert!(mid.y > a.y && mid.y < b.y, "expected interpolated y, got {}", mid.y);
+    assert!(
+        mid.y > a.y && mid.y < b.y,
+        "expected interpolated y, got {}",
+        mid.y
+    );
 
     let morphed: Morphed<Text> = Text::new("Morph").morphed(0x1234);
-    View::render(&morphed, &mut MockRenderer::new(), Rect::new(0.0, 0.0, 100.0, 40.0));
+    View::render(
+        &morphed,
+        &mut MockRenderer::new(),
+        Rect::new(0.0, 0.0, 100.0, 40.0),
+    );
 }
 
 #[test]
 fn computed_signal_drives_reactive_kpi_tile() {
-    use cvkg_components::computed_signal::{ComputedSignal, InputRef};
     use cvkg_components::advanced::GullinStat;
+    use cvkg_components::computed_signal::{ComputedSignal, InputRef};
     use cvkg_core::State;
 
     let count = State::new(12_i32);
@@ -738,7 +816,11 @@ fn form_binding_validates_and_announces_field_errors() {
     let mut r = MockRenderer::new();
     View::render(&field, &mut r, Rect::new(0.0, 0.0, 280.0, 70.0));
     r.assert_text_rendered("! API token is required");
-    assert!(r.announcements.iter().any(|(_, p)| *p == AnnouncementPriority::Assertive));
+    assert!(
+        r.announcements
+            .iter()
+            .any(|(_, p)| *p == AnnouncementPriority::Assertive)
+    );
 
     let png = render_frame(&field, 280, 70);
     assert_legible(&png, 120, 3.0);
@@ -997,7 +1079,8 @@ fn wave6_text_anim_buttons_and_cards_wire_handlers() {
 
     let drops = Arc::new(std::sync::Mutex::new(Vec::<[f32; 2]>::new()));
     let drops_c = drops.clone();
-    let draggable = DraggableCard::new("Task").on_drop(move |x, y| drops_c.lock().unwrap().push([x, y]));
+    let draggable =
+        DraggableCard::new("Task").on_drop(move |x, y| drops_c.lock().unwrap().push([x, y]));
     let mut r = MockRenderer::new();
     View::render(&draggable, &mut r, Rect::new(0.0, 0.0, 200.0, 100.0));
     r.dispatch(pointer_down(30.0, 30.0));
@@ -1072,8 +1155,7 @@ fn wave6_time_pickers_wire_hour_minute_and_clock_angle() {
 
     let form_changes = Arc::new(std::sync::Mutex::new(Vec::<Option<(u32, u32)>>::new()));
     let fc = form_changes.clone();
-    let form = FormTimePicker::new()
-        .on_change(move |t| fc.lock().unwrap().push(t));
+    let form = FormTimePicker::new().on_change(move |t| fc.lock().unwrap().push(t));
     let mut r = MockRenderer::new();
     View::render(&form, &mut r, Rect::new(0.0, 0.0, 160.0, 44.0));
     r.dispatch(pointer_click(80.0, 22.0));
@@ -1148,8 +1230,19 @@ fn wave6_date_today_uses_system_clock_and_injectable_override() {
     assert!((1..=31).contains(&now.day));
     assert_eq!(today_date(), (now.day, now.month, now.year as u32));
 
-    set_today_clock(|| Date { year: 2031, month: 7, day: 4 });
-    assert_eq!(Date::today(), Date { year: 2031, month: 7, day: 4 });
+    set_today_clock(|| Date {
+        year: 2031,
+        month: 7,
+        day: 4,
+    });
+    assert_eq!(
+        Date::today(),
+        Date {
+            year: 2031,
+            month: 7,
+            day: 4
+        }
+    );
     assert_eq!(today_date(), (4, 7, 2031));
     clear_today_clock();
 }
@@ -1203,7 +1296,10 @@ fn wave6_search_field_suggestions_tag_and_input_group() {
     let mut r = MockRenderer::new();
     View::render(&field, &mut r, Rect::new(0.0, 0.0, 240.0, 32.0));
     r.dispatch(key_down("e"));
-    assert_eq!(changes.lock().unwrap().last().map(String::as_str), Some("rene"));
+    assert_eq!(
+        changes.lock().unwrap().last().map(String::as_str),
+        Some("rene")
+    );
     r.dispatch(key_down("Enter"));
     assert_eq!(submits.load(Ordering::SeqCst), 1);
 
@@ -1240,7 +1336,10 @@ fn wave6_search_field_suggestions_tag_and_input_group() {
     let mut r = MockRenderer::new();
     View::render(&group, &mut r, Rect::new(0.0, 0.0, 260.0, 36.0));
     r.dispatch(key_down("a"));
-    assert_eq!(group_changes.lock().unwrap().last().map(String::as_str), Some("a"));
+    assert_eq!(
+        group_changes.lock().unwrap().last().map(String::as_str),
+        Some("a")
+    );
     let png = render_frame(&group, 260, 36);
     assert_legible(&png, 90, 3.0);
     save_review_png("wave6_input_group", &png);
@@ -1253,10 +1352,9 @@ fn wave6_empty_state_and_status_bar_render_and_interact() {
 
     let clicks = Arc::new(AtomicUsize::new(0));
     let c = clicks.clone();
-    let empty = EmptyState::new("No results", "Try another query")
-        .action("Clear", move || {
-            c.fetch_add(1, Ordering::SeqCst);
-        });
+    let empty = EmptyState::new("No results", "Try another query").action("Clear", move || {
+        c.fetch_add(1, Ordering::SeqCst);
+    });
     let mut r = MockRenderer::new();
     View::render(&empty, &mut r, Rect::new(0.0, 0.0, 300.0, 160.0));
     assert!(r.handler_count("pointerclick") >= 1);
@@ -1290,7 +1388,11 @@ fn wave6_progress_variants_cooldown_and_spinner_motion() {
     use cvkg_components::visual::progress::{ProgressVariant, SkollProgress};
     use cvkg_components::visual::spinner::{HatiSpinner, SpinnerVariant};
 
-    for variant in [ProgressVariant::Linear, ProgressVariant::Circular, ProgressVariant::Segmented] {
+    for variant in [
+        ProgressVariant::Linear,
+        ProgressVariant::Circular,
+        ProgressVariant::Segmented,
+    ] {
         let progress = SkollProgress::new(0.65).variant(variant).height(24.0);
         let png = render_frame(&progress, 160, 60);
         assert_legible(&png, 12, 3.0);
@@ -1362,7 +1464,10 @@ fn wave6_niflheim_sidebar_hit_tests_rows_and_hover() {
     r.dispatch(pointer_click(40.0, 18.0));
     assert_eq!(*selected.lock().unwrap(), vec!["inbox".to_string()]);
     r.dispatch(pointer_click(40.0, 46.0));
-    assert_eq!(*selected.lock().unwrap(), vec!["inbox".to_string(), "sent".to_string()]);
+    assert_eq!(
+        *selected.lock().unwrap(),
+        vec!["inbox".to_string(), "sent".to_string()]
+    );
 
     let png = render_frame(&sidebar, 220, 120);
     assert_legible(&png, 100, 3.0);
@@ -1394,7 +1499,9 @@ fn wave6_rune_inspector_detaches_resizes_and_closes() {
     r.dispatch(pointer_down(120.0, 18.0));
     r.dispatch(pointer_move(140.0, 30.0));
     r.dispatch(pointer_up(140.0, 30.0));
-    assert!(matches!(inspector.inspector_position(), InspectorPosition::Floating { x, y } if x > 100.0 && y > 100.0));
+    assert!(
+        matches!(inspector.inspector_position(), InspectorPosition::Floating { x, y } if x > 100.0 && y > 100.0)
+    );
     r.dispatch(pointer_down(274.0, 394.0));
     r.dispatch(pointer_move(300.0, 420.0));
     r.dispatch(pointer_up(300.0, 420.0));
@@ -1407,13 +1514,13 @@ fn wave6_rune_inspector_detaches_resizes_and_closes() {
 
 #[test]
 fn wave6_yggdrasil_window_drags_resizes_and_minimizes() {
-    use cvkg_components::window::YggdrasilWindow;
     use cvkg_components::primitive::Text;
+    use cvkg_components::window::YggdrasilWindow;
 
     let minimizes = Arc::new(AtomicUsize::new(0));
     let m = minimizes.clone();
-    let window = YggdrasilWindow::new("Console", Text::new("Ready"))
-        .on_minimize_toggle(move || {
+    let window =
+        YggdrasilWindow::new("Console", Text::new("Ready")).on_minimize_toggle(move || {
             m.fetch_add(1, Ordering::SeqCst);
         });
     let mut r = MockRenderer::new();
@@ -1454,12 +1561,19 @@ fn wave6_drop_vault_filedrop_feeds_upload_queue() {
     let mut r = MockRenderer::new();
     View::render(&vault, &mut r, Rect::new(0.0, 0.0, 320.0, 140.0));
     assert!(r.handler_count("filedrop") >= 1);
-    r.dispatch(Event::FileDrop { x: 100.0, y: 40.0, path: path.to_string_lossy().to_string() });
+    r.dispatch(Event::FileDrop {
+        x: 100.0,
+        y: 40.0,
+        path: path.to_string_lossy().to_string(),
+    });
     assert_eq!(selected.lock().unwrap().len(), 1);
     assert_eq!(selected.lock().unwrap()[0].name, "wave6_drop_fixture.txt");
     assert_eq!(selected.lock().unwrap()[0].size, 10);
     assert_eq!(vault.uploads.lock().unwrap().len(), 1);
-    assert_eq!(vault.uploads.lock().unwrap()[0].status, VaultStatus::Pending);
+    assert_eq!(
+        vault.uploads.lock().unwrap()[0].status,
+        VaultStatus::Pending
+    );
 
     // Oversized file is rejected by the vault's validation seam.
     let bad = Arc::new(AtomicUsize::new(0));
@@ -1469,7 +1583,11 @@ fn wave6_drop_vault_filedrop_feeds_upload_queue() {
     });
     let mut r = MockRenderer::new();
     View::render(&strict, &mut r, Rect::new(0.0, 0.0, 320.0, 140.0));
-    r.dispatch(Event::FileDrop { x: 100.0, y: 40.0, path: path.to_string_lossy().to_string() });
+    r.dispatch(Event::FileDrop {
+        x: 100.0,
+        y: 40.0,
+        path: path.to_string_lossy().to_string(),
+    });
     assert_eq!(bad.load(Ordering::SeqCst), 0);
 
     let png = render_frame(&vault, 320, 140);
@@ -1498,18 +1616,32 @@ fn wave6_async_image_renders_placeholder_ready_and_error_states() {
     cvkg_core::insert::<AssetKey>(Arc::new(TestAssets));
     let placeholder = Text::new("Loading...");
     let mut r = MockRenderer::new();
-    View::render(&AsyncImage::new("loading://slow", placeholder.clone()), &mut r, Rect::new(0.0, 0.0, 120.0, 60.0));
+    View::render(
+        &AsyncImage::new("loading://slow", placeholder.clone()),
+        &mut r,
+        Rect::new(0.0, 0.0, 120.0, 60.0),
+    );
     r.assert_text_rendered("Loading...");
     assert!(r.handler_count("pointerclick") == 0);
 
     let ready = AsyncImage::new("ready://logo", placeholder.clone());
-    assert_eq!(ready.state(), cvkg_components::image::AsyncImageState::Ready);
+    assert_eq!(
+        ready.state(),
+        cvkg_components::image::AsyncImageState::Ready
+    );
     let mut r = MockRenderer::new();
     View::render(&ready, &mut r, Rect::new(0.0, 0.0, 120.0, 60.0));
-    assert!(!r.calls.iter().any(|c| format!("{:?}", c).contains("Loading...")));
+    assert!(
+        !r.calls
+            .iter()
+            .any(|c| format!("{:?}", c).contains("Loading..."))
+    );
 
     let err = AsyncImage::new("error://broken", placeholder.clone());
-    assert!(matches!(err.state(), cvkg_components::image::AsyncImageState::Error(_)));
+    assert!(matches!(
+        err.state(),
+        cvkg_components::image::AsyncImageState::Error(_)
+    ));
     let png = render_frame(&err, 120, 60);
     assert_legible(&png, 40, 3.0);
     save_review_png("wave6_async_image_error", &png);
@@ -1573,7 +1705,9 @@ fn wave7_prompt_chain_and_reasoning_trace_are_interactive() {
     r.dispatch(pointer_click(40.0, 50.0));
     assert_eq!(*picked.lock().unwrap(), vec!["s1".to_string()]);
 
-    let mut chain2 = PromptChainVisualizer::new().state_id(0x3521).step("s1", "Run");
+    let mut chain2 = PromptChainVisualizer::new()
+        .state_id(0x3521)
+        .step("s1", "Run");
     chain2.apply_stream_event(&StreamEvent::ToolCall {
         id: "t1".into(),
         name: "grep".into(),
@@ -1605,10 +1739,13 @@ fn wave7_token_stream_viewer_and_execution_debugger_bind_and_interact() {
     use cvkg_components::ai_workflow_builder::{AIExecutionDebugger, TokenStreamViewer};
     use cvkg_components::streaming::StreamEvent;
 
-    let mut viewer = TokenStreamViewer::new()
-        .state_id(0x3530)
-        .token("hello", cvkg_components::ai_workflow_builder::TokenType::Word);
-    viewer.apply_stream_event(&StreamEvent::Delta { text: " world".into() });
+    let mut viewer = TokenStreamViewer::new().state_id(0x3530).token(
+        "hello",
+        cvkg_components::ai_workflow_builder::TokenType::Word,
+    );
+    viewer.apply_stream_event(&StreamEvent::Delta {
+        text: " world".into(),
+    });
     assert!(viewer.is_streaming);
     assert_eq!(viewer.tokens.len(), 3);
     viewer.apply_stream_event(&StreamEvent::Done);
@@ -1677,7 +1814,7 @@ fn wave7_agent_workflow_typed_nodes_on_node_graph_editor() {
 fn wave7_ai_components_wire_all_documented_callbacks() {
     use cvkg_components::ai_components::{
         DainnSkill, DvalinMedia, FenrirNode, FrekiDrawer, GeriSpark, GraniRate, GullinSnip,
-        HeidruMask, SleipnFlow, SkollPulse,
+        HeidruMask, SkollPulse, SleipnFlow,
     };
     use cvkg_components::primitive::Text;
     use cvkg_core::layout::SizeProposal;
@@ -1828,7 +1965,10 @@ fn wave7_stream_handle_cooperatively_cancels_token_stream() {
     let tokens2 = TokenStream::new("");
     tokens2.bind_handle(handle.clone());
     handle.cancel();
-    tx2.send(StreamEvent::Delta { text: "ignored".into() }).unwrap();
+    tx2.send(StreamEvent::Delta {
+        text: "ignored".into(),
+    })
+    .unwrap();
     drop(tx2);
     pump_stream(rx2, &tokens2, &mut reducer);
     assert!(tokens2.is_cancelled());
@@ -1855,8 +1995,16 @@ fn wave7_consent_gate_and_data_trail_provenance_ui() {
     let selected = Arc::new(std::sync::Mutex::new(Vec::<(TrailKind, String)>::new()));
     let s = selected.clone();
     let trail = DataTrail::new(vec![
-        TrailSource { name: "notes.md".into(), item_count: 3, kind: TrailKind::Document },
-        TrailSource { name: "messages".into(), item_count: 7, kind: TrailKind::Message },
+        TrailSource {
+            name: "notes.md".into(),
+            item_count: 3,
+            kind: TrailKind::Document,
+        },
+        TrailSource {
+            name: "messages".into(),
+            item_count: 7,
+            kind: TrailKind::Message,
+        },
     ])
     .filter(TrailKind::Document)
     .on_select(move |kind, name| s.lock().unwrap().push((kind, name)));
@@ -1897,7 +2045,9 @@ fn wave7_memory_graph_viewer_force_layout_pan_zoom_and_inspects() {
     assert_eq!(positions.len(), 3);
     // Force layout must separate nodes vertically/horizontally, not a single row.
     let ys: Vec<f32> = positions.iter().map(|(_, pos, _)| pos[1]).collect();
-    let y_span = ys.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+    let y_span = ys
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)));
     assert!(y_span.1 - y_span.0 > 20.0);
 
     let mut r = MockRenderer::new();
@@ -1913,7 +2063,13 @@ fn wave7_memory_graph_viewer_force_layout_pan_zoom_and_inspects() {
     r.dispatch(pointer_up(60.0, 270.0));
     assert!(viewer.viewport().pan.0 > 0.0);
     let before_zoom = viewer.viewport().zoom;
-    r.dispatch(Event::PointerWheel { x: 200.0, y: 150.0, delta_x: 0.0, delta_y: -1.0, pointer_precision: 1.0 });
+    r.dispatch(Event::PointerWheel {
+        x: 200.0,
+        y: 150.0,
+        delta_x: 0.0,
+        delta_y: -1.0,
+        pointer_precision: 1.0,
+    });
     assert!(viewer.viewport().zoom > before_zoom);
 
     let png = render_frame(&viewer, 480, 300);
@@ -1944,7 +2100,13 @@ fn wave7_mimirs_well_and_semantic_explorer_force_layout_and_inspect() {
     r.dispatch(pointer_down(positions[0].1[0], positions[0].1[1]));
     assert_eq!(*well_picks.lock().unwrap(), vec!["n1".to_string()]);
     assert_eq!(well.selected_node().as_deref(), Some("n1"));
-    r.dispatch(Event::PointerWheel { x: 200.0, y: 120.0, delta_x: 0.0, delta_y: -1.0, pointer_precision: 1.0 });
+    r.dispatch(Event::PointerWheel {
+        x: 200.0,
+        y: 120.0,
+        delta_x: 0.0,
+        delta_y: -1.0,
+        pointer_precision: 1.0,
+    });
     assert!(well.viewport().zoom > 1.0);
 
     let explorer_picks = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
@@ -1992,7 +2154,10 @@ fn wave7_orchestrator_drags_nodes_and_creates_pending_edges() {
     assert!(r.handler_count("pointerup") >= 1);
 
     let trigger = orch.state.nodes.iter().find(|n| n.id == "trigger").unwrap();
-    let start = (trigger.position.0 + trigger.size.0 / 2.0, trigger.position.1 + 10.0);
+    let start = (
+        trigger.position.0 + trigger.size.0 / 2.0,
+        trigger.position.1 + 10.0,
+    );
     let before_edges = orch.state.edges.len();
     r.dispatch(pointer_down(start.0, start.1));
     r.dispatch(pointer_move(start.0 + 40.0, start.1 + 20.0));
@@ -2005,7 +2170,10 @@ fn wave7_orchestrator_drags_nodes_and_creates_pending_edges() {
     let target = orch.input_port_screen_pos("output_1", "in").unwrap();
     r.dispatch(pointer_down(out[0], out[1]));
     assert!(orch.interaction().pending_edge.is_some());
-    r.dispatch(pointer_move((out[0] + target[0]) / 2.0, (out[1] + target[1]) / 2.0));
+    r.dispatch(pointer_move(
+        (out[0] + target[0]) / 2.0,
+        (out[1] + target[1]) / 2.0,
+    ));
     assert!(orch.interaction().pointer_pos.0 > out[0]);
     r.dispatch(pointer_up(target[0], target[1]));
     assert!(orch.interaction().pending_edge.is_none());
@@ -2124,10 +2292,19 @@ fn wave8_audio_playback_and_pcm_waveform_via_media_backend() {
     let rect = Rect::new(0.0, 0.0, 360.0, 72.0);
     let mut r = MockRenderer::new();
     View::render(&audio, &mut r, rect);
-    assert!(r.handler_count("pointerclick") >= 1, "audio needs transport handlers");
-    assert!(audio.waveform_buckets().len() >= 16, "PCM-derived waveform buckets");
+    assert!(
+        r.handler_count("pointerclick") >= 1,
+        "audio needs transport handlers"
+    );
+    assert!(
+        audio.waveform_buckets().len() >= 16,
+        "PCM-derived waveform buckets"
+    );
     r.dispatch(pointer_click(22.0, 36.0));
-    assert!(backend.transport("voice.wav").playing, "play/pause toggles backend");
+    assert!(
+        backend.transport("voice.wav").playing,
+        "play/pause toggles backend"
+    );
     let scrub = audio.scrub_rect(rect);
     r.dispatch(pointer_click(scrub.x + scrub.width * 0.6, scrub.y + 4.0));
     assert!((backend.transport("voice.wav").position - 0.6).abs() < 0.05);
@@ -2193,8 +2370,18 @@ fn wave8_map_animated_sonar_and_geojson_feature_binding() {
         }
         fn features(&self, _source: &str) -> Vec<GeoFeature> {
             vec![
-                GeoFeature { id: "a".into(), label: "Oslo".into(), lon: 10.75, lat: 59.91 },
-                GeoFeature { id: "b".into(), label: "Bergen".into(), lon: 5.32, lat: 60.39 },
+                GeoFeature {
+                    id: "a".into(),
+                    label: "Oslo".into(),
+                    lon: 10.75,
+                    lat: 59.91,
+                },
+                GeoFeature {
+                    id: "b".into(),
+                    label: "Bergen".into(),
+                    lon: 5.32,
+                    lat: 60.39,
+                },
             ]
         }
     }
@@ -2218,7 +2405,10 @@ fn wave8_map_animated_sonar_and_geojson_feature_binding() {
     assert_eq!(*picks.lock().unwrap(), vec!["a".to_string()]);
 
     // Time-driven sonar sweep when no explicit angle is set; reduced motion snaps.
-    let auto = Map::new().state_id(0x3704).source("norway.geojson").backend(Arc::new(NoopMediaBackend));
+    let auto = Map::new()
+        .state_id(0x3704)
+        .source("norway.geojson")
+        .backend(Arc::new(NoopMediaBackend));
     let angle_a = auto.sonar_angle_at(0.0);
     let angle_b = auto.sonar_angle_at(1.25);
     assert!(angle_a != angle_b, "sonar sweep advances with time");
@@ -2257,8 +2447,24 @@ fn wave8_pie_chart_filled_wedges_legend_and_hit_test() {
     assert_eq!(geometry.len(), 4);
     assert!((geometry[0].sweep - std::f32::consts::TAU * 0.4).abs() < 0.01);
     assert_eq!(pie.legend_rects(rect).len(), 4);
-    assert_eq!(pie.hit_test(rect, geometry[1].center[0] + geometry[1].radius * 0.5 * (geometry[1].start_angle + geometry[1].sweep * 0.5).cos(), geometry[1].center[1] + geometry[1].radius * 0.5 * (geometry[1].start_angle + geometry[1].sweep * 0.5).sin()), Some(1));
-    assert_eq!(pie.hit_test(rect, geometry[0].center[0], geometry[0].center[1]), None);
+    assert_eq!(
+        pie.hit_test(
+            rect,
+            geometry[1].center[0]
+                + geometry[1].radius
+                    * 0.5
+                    * (geometry[1].start_angle + geometry[1].sweep * 0.5).cos(),
+            geometry[1].center[1]
+                + geometry[1].radius
+                    * 0.5
+                    * (geometry[1].start_angle + geometry[1].sweep * 0.5).sin()
+        ),
+        Some(1)
+    );
+    assert_eq!(
+        pie.hit_test(rect, geometry[0].center[0], geometry[0].center[1]),
+        None
+    );
 
     use cvkg_core::View;
     let mut r = MockRenderer::new();
@@ -2277,7 +2483,12 @@ fn wave8_pie_chart_filled_wedges_legend_and_hit_test() {
     // Filled wedge interior vs empty background corner.
     assert_region_not_background(
         &png,
-        Rect::new(geometry[0].center[0] + 10.0, geometry[0].center[1] - 30.0, 30.0, 30.0),
+        Rect::new(
+            geometry[0].center[0] + 10.0,
+            geometry[0].center[1] - 30.0,
+            30.0,
+            30.0,
+        ),
         ide_background_rgba(),
         200,
     );
@@ -2308,7 +2519,10 @@ fn wave8_all_fifteen_gpu_chart_items_render_legibly() {
                 let p = px.0;
                 distinct.insert([p[0], p[1], p[2]]);
                 if p[3] >= 200
-                    && p[..3].iter().zip(bg[..3].iter()).any(|(a, b)| a.abs_diff(*b) > 12)
+                    && p[..3]
+                        .iter()
+                        .zip(bg[..3].iter())
+                        .any(|(a, b)| a.abs_diff(*b) > 12)
                     && ide_visual::contrast_ratio(
                         ide_visual::relative_luminance([p[0], p[1], p[2]]),
                         l_bg,
@@ -2326,29 +2540,127 @@ fn wave8_all_fifteen_gpu_chart_items_render_legibly() {
         }};
     }
 
-    check_chart!("bar", BarChart::new().bars(vec![("A".into(), 4.0), ("B".into(), 8.0), ("C".into(), 6.0)]));
-    check_chart!("histogram", Histogram::new().data(vec![1.0, 2.0, 2.5, 3.0, 3.5, 4.0, 4.2]).bins(5));
-    check_chart!("candlestick", CandlestickChart::new().candles(vec![
-        Candle { open: 10.0, high: 14.0, low: 9.0, close: 13.0 },
-        Candle { open: 13.0, high: 15.0, low: 11.0, close: 12.0 },
-        Candle { open: 12.0, high: 16.0, low: 11.5, close: 15.5 },
-    ]));
-    check_chart!("funnel", FunnelChart::new().stages(vec![("Visit".into(), 100.0), ("Signup".into(), 60.0), ("Buy".into(), 25.0)]));
-    check_chart!("gauge", GaugeChart::new().value(72.0).bounds(0.0, 100.0).label("Load"));
-    check_chart!("heatmap", HeatmapChart::new().grid(vec![vec![0.1, 0.4, 0.9], vec![0.3, 0.8, 0.5], vec![0.7, 0.2, 0.6]]));
-    check_chart!("line", LineChart::new().data(vec![1.0, 3.0, 2.0, 5.0, 4.0, 7.0]));
-    check_chart!("sparkline", SparkLineChart::new().data(vec![2.0, 4.0, 3.0, 6.0, 5.0, 8.0]));
-    check_chart!("pie", PieChart::new().slices(vec![("A".into(), 5.0), ("B".into(), 3.0), ("C".into(), 2.0)]));
-    check_chart!("radar", RadarChart::new().data(vec![0.8, 0.6, 0.9, 0.4, 0.7]).labels(vec!["A", "B", "C", "D", "E"]));
-    check_chart!("range", RangeChart::new().upper(vec![8.0, 9.0, 10.0, 11.0]).lower(vec![2.0, 3.0, 2.5, 4.0]));
-    check_chart!("sankey", SankeyChart::new().flows(vec![("In".into(), "Out".into(), 5.0), ("In".into(), "Cache".into(), 2.0)]));
-    check_chart!("scatter", ScatterPlot::new().points(vec![(0.1, 0.2), (0.3, 0.6), (0.7, 0.4), (0.9, 0.8)]));
-    check_chart!("treemap", TreemapChart::new().nodes(vec![
-        TreemapNode { label: "Root".into(), value: 10.0, children: vec![
-            TreemapNode { label: "Left".into(), value: 6.0, children: vec![], color: None },
-            TreemapNode { label: "Right".into(), value: 4.0, children: vec![], color: None },
-        ], color: None },
-    ]));
+    check_chart!(
+        "bar",
+        BarChart::new().bars(vec![
+            ("A".into(), 4.0),
+            ("B".into(), 8.0),
+            ("C".into(), 6.0)
+        ])
+    );
+    check_chart!(
+        "histogram",
+        Histogram::new()
+            .data(vec![1.0, 2.0, 2.5, 3.0, 3.5, 4.0, 4.2])
+            .bins(5)
+    );
+    check_chart!(
+        "candlestick",
+        CandlestickChart::new().candles(vec![
+            Candle {
+                open: 10.0,
+                high: 14.0,
+                low: 9.0,
+                close: 13.0
+            },
+            Candle {
+                open: 13.0,
+                high: 15.0,
+                low: 11.0,
+                close: 12.0
+            },
+            Candle {
+                open: 12.0,
+                high: 16.0,
+                low: 11.5,
+                close: 15.5
+            },
+        ])
+    );
+    check_chart!(
+        "funnel",
+        FunnelChart::new().stages(vec![
+            ("Visit".into(), 100.0),
+            ("Signup".into(), 60.0),
+            ("Buy".into(), 25.0)
+        ])
+    );
+    check_chart!(
+        "gauge",
+        GaugeChart::new()
+            .value(72.0)
+            .bounds(0.0, 100.0)
+            .label("Load")
+    );
+    check_chart!(
+        "heatmap",
+        HeatmapChart::new().grid(vec![
+            vec![0.1, 0.4, 0.9],
+            vec![0.3, 0.8, 0.5],
+            vec![0.7, 0.2, 0.6]
+        ])
+    );
+    check_chart!(
+        "line",
+        LineChart::new().data(vec![1.0, 3.0, 2.0, 5.0, 4.0, 7.0])
+    );
+    check_chart!(
+        "sparkline",
+        SparkLineChart::new().data(vec![2.0, 4.0, 3.0, 6.0, 5.0, 8.0])
+    );
+    check_chart!(
+        "pie",
+        PieChart::new().slices(vec![
+            ("A".into(), 5.0),
+            ("B".into(), 3.0),
+            ("C".into(), 2.0)
+        ])
+    );
+    check_chart!(
+        "radar",
+        RadarChart::new()
+            .data(vec![0.8, 0.6, 0.9, 0.4, 0.7])
+            .labels(vec!["A", "B", "C", "D", "E"])
+    );
+    check_chart!(
+        "range",
+        RangeChart::new()
+            .upper(vec![8.0, 9.0, 10.0, 11.0])
+            .lower(vec![2.0, 3.0, 2.5, 4.0])
+    );
+    check_chart!(
+        "sankey",
+        SankeyChart::new().flows(vec![
+            ("In".into(), "Out".into(), 5.0),
+            ("In".into(), "Cache".into(), 2.0)
+        ])
+    );
+    check_chart!(
+        "scatter",
+        ScatterPlot::new().points(vec![(0.1, 0.2), (0.3, 0.6), (0.7, 0.4), (0.9, 0.8)])
+    );
+    check_chart!(
+        "treemap",
+        TreemapChart::new().nodes(vec![TreemapNode {
+            label: "Root".into(),
+            value: 10.0,
+            children: vec![
+                TreemapNode {
+                    label: "Left".into(),
+                    value: 6.0,
+                    children: vec![],
+                    color: None
+                },
+                TreemapNode {
+                    label: "Right".into(),
+                    value: 4.0,
+                    children: vec![],
+                    color: None
+                },
+            ],
+            color: None
+        },])
+    );
 
     // Includes all 14 rendered chart views + Candle data model = 15 suite items.
     assert_eq!(14 + 1, 15);

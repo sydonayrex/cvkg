@@ -727,8 +727,12 @@ impl AnimationValue for AnimRect {
         }
     }
     fn distance(&self, other: &Self) -> f32 {
-        [self.x, self.y, self.width, self.height]
-            .distance(&[other.x, other.y, other.width, other.height])
+        [self.x, self.y, self.width, self.height].distance(&[
+            other.x,
+            other.y,
+            other.width,
+            other.height,
+        ])
     }
 }
 

@@ -28,13 +28,24 @@ pub mod hud_layout {
     }
 
     /// X coordinate that horizontally centers measured `text` inside `container`.
-    pub fn center_x(renderer: &mut dyn cvkg_core::Renderer, container: cvkg_core::Rect, text: &str, size: f32) -> f32 {
+    pub fn center_x(
+        renderer: &mut dyn cvkg_core::Renderer,
+        container: cvkg_core::Rect,
+        text: &str,
+        size: f32,
+    ) -> f32 {
         let w = renderer.measure_text(text, size).0;
         container.x + (container.width - w) * 0.5
     }
 
     /// X coordinate that right-aligns measured `text` inside `container` with `pad`.
-    pub fn right_x(renderer: &mut dyn cvkg_core::Renderer, container: cvkg_core::Rect, text: &str, size: f32, pad: f32) -> f32 {
+    pub fn right_x(
+        renderer: &mut dyn cvkg_core::Renderer,
+        container: cvkg_core::Rect,
+        text: &str,
+        size: f32,
+        pad: f32,
+    ) -> f32 {
         let w = renderer.measure_text(text, size).0;
         container.x + container.width - pad - w
     }
@@ -373,7 +384,10 @@ impl GamePalette {
 
     /// Return the marker silhouette name for `marker` index 0..3.
     pub fn marker_glyph(&self, index: usize) -> &'static str {
-        ["circle", "triangle", "diamond"].get(index).copied().unwrap_or("none")
+        ["circle", "triangle", "diamond"]
+            .get(index)
+            .copied()
+            .unwrap_or("none")
     }
 
     /// Return the number of border dots encoding a rarity tier (0..5).

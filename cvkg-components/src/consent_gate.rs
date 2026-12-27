@@ -282,7 +282,15 @@ impl View for DataTrail {
             }
             let active = self.filter == Some(kind);
             let pill = Rect::new(pill_x, y, pill_w, 18.0);
-            renderer.fill_rounded_rect(pill, 4.0, if active { theme::accent() } else { theme::surface_elevated() });
+            renderer.fill_rounded_rect(
+                pill,
+                4.0,
+                if active {
+                    theme::accent()
+                } else {
+                    theme::surface_elevated()
+                },
+            );
             renderer.stroke_rounded_rect(pill, 4.0, theme::border(), 1.0);
             renderer.draw_text_raw(
                 kind.label(),

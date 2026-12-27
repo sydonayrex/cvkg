@@ -604,9 +604,13 @@ mod registry_tests {
     #[test]
     fn registry_lists_every_indexed_component() {
         let all = Registry::all();
-        let index = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../COMPONENTS.md"))
-            .expect("COMPONENTS.md exists");
-        let rows = index.lines().filter(|line| line.starts_with("| **")).count();
+        let index =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../COMPONENTS.md"))
+                .expect("COMPONENTS.md exists");
+        let rows = index
+            .lines()
+            .filter(|line| line.starts_with("| **"))
+            .count();
         assert!(
             all.len() >= rows,
             "registry ({}) is smaller than the index ({} rows)",

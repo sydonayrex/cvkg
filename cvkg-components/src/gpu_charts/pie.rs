@@ -170,7 +170,9 @@ impl PieChart {
         if total <= 0.0 {
             return Vec::new();
         }
-        let legend_w = (rect.width * 0.32).clamp(96.0, 150.0).min(rect.width * 0.45);
+        let legend_w = (rect.width * 0.32)
+            .clamp(96.0, 150.0)
+            .min(rect.width * 0.45);
         let plot = Rect::new(rect.x, rect.y, rect.width - legend_w, rect.height);
         let center = [plot.x + plot.width / 2.0, plot.y + plot.height / 2.0];
         let radius = (plot.width.min(plot.height) / 2.0 - 18.0).max(12.0);
@@ -183,9 +185,11 @@ impl PieChart {
             let v = (*value).max(0.0);
             let fraction = v / total;
             let sweep = fraction * std::f32::consts::TAU;
-            let color = self.colors.get(i).copied().unwrap_or(
-                self.palette.slice_colors[i % self.palette.slice_colors.len()],
-            );
+            let color = self
+                .colors
+                .get(i)
+                .copied()
+                .unwrap_or(self.palette.slice_colors[i % self.palette.slice_colors.len()]);
             let legend_rect = Rect::new(
                 legend_x,
                 rect.y + 12.0 + i as f32 * row_h,
@@ -304,15 +308,8 @@ impl View for PieChart {
         // Legend with color swatch, label, and percentage cue.
         for slice in &slices {
             let r = slice.legend_rect;
-            renderer.fill_rect(
-                Rect::new(r.x, r.y + 2.0, 10.0, 10.0),
-                slice.color,
-            );
-            renderer.stroke_rect(
-                Rect::new(r.x, r.y + 2.0, 10.0, 10.0),
-                p.border,
-                0.5,
-            );
+            renderer.fill_rect(Rect::new(r.x, r.y + 2.0, 10.0, 10.0), slice.color);
+            renderer.stroke_rect(Rect::new(r.x, r.y + 2.0, 10.0, 10.0), p.border, 0.5);
             renderer.draw_text_raw(
                 &format!("{}  {:.0}%", slice.label, slice.fraction * 100.0),
                 r.x + 16.0,
@@ -328,12 +325,11 @@ impl View for PieChart {
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {
-                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
-                        if let Some(idx) = hit_test_geometry(&hit_slices, x, y) {
-                            if let Some(cb) = &cb {
-                                cb(hit_slices[idx].label.clone());
-                            }
-                        }
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev
+                        && let Some(idx) = hit_test_geometry(&hit_slices, x, y)
+                        && let Some(cb) = &cb
+                    {
+                        cb(hit_slices[idx].label.clone());
                     }
                 }),
             );

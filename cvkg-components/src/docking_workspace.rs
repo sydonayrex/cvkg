@@ -492,9 +492,7 @@ impl DockingWorkspace {
                         .floating_rects
                         .get(&f.panel_id)
                         .copied()
-                        .unwrap_or_else(|| {
-                            Rect::new(f.x, f.y, f.width, f.height)
-                        }),
+                        .unwrap_or_else(|| Rect::new(f.x, f.y, f.width, f.height)),
                     bounds,
                 );
                 renderer.fill_rect(rect, theme::surface_elevated());

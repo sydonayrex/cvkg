@@ -176,7 +176,8 @@ impl View for CooldownOverlay {
                 let angle = -std::f32::consts::PI / 2.0 + i as f32 * angle_per_segment;
                 let seg_cx = cx + angle.cos() * (outer_r - self.stroke_width / 2.0);
                 let seg_cy = cy + angle.sin() * (outer_r - self.stroke_width / 2.0);
-                let seg_size = seg_width.min(angle_per_segment * (outer_r - self.stroke_width / 2.0) * 0.5);
+                let seg_size =
+                    seg_width.min(angle_per_segment * (outer_r - self.stroke_width / 2.0) * 0.5);
 
                 renderer.fill_rect(
                     Rect {

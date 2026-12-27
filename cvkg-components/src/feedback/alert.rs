@@ -167,11 +167,18 @@ impl cvkg_core::LayoutView for Alert {
     ) -> Size {
         let title_width = self.title.len() as f32 * 14.0 * 0.55;
         let desc_width = self.description.len() as f32 * 12.0 * 0.55;
-        let action_width = self.action.as_ref().map_or(0.0, |a| a.len() as f32 * 12.0 * 0.55 + 96.0);
+        let action_width = self
+            .action
+            .as_ref()
+            .map_or(0.0, |a| a.len() as f32 * 12.0 * 0.55 + 96.0);
         let content_width = title_width.max(desc_width).max(action_width);
         Size {
             width: (content_width + 64.0).max(280.0),
-            height: if self.description.is_empty() { 56.0 } else { 80.0 },
+            height: if self.description.is_empty() {
+                56.0
+            } else {
+                80.0
+            },
         }
     }
 

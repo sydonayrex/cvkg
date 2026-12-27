@@ -35,7 +35,11 @@ fn bool_in(state_id: u64, role: &str, index: usize) -> bool {
     let hash = role_state_id(state_id, role);
     cvkg_core::load_system_state()
         .get_component_state::<Vec<bool>>(hash)
-        .and_then(|g| g.read().ok().map(|v| v.get(index).copied().unwrap_or(false)))
+        .and_then(|g| {
+            g.read()
+                .ok()
+                .map(|v| v.get(index).copied().unwrap_or(false))
+        })
         .unwrap_or(false)
 }
 
@@ -197,16 +201,23 @@ impl MultiAgentPanel {
         match event {
             StreamEvent::Delta { text } => {
                 self.run_state = AgentRunState::Streaming;
-                if let Some(agent) = self.agents.iter_mut().find(|a| a.status == AgentStatus::Running)
+                if let Some(agent) = self
+                    .agents
+                    .iter_mut()
+                    .find(|a| a.status == AgentStatus::Running)
                 {
-                    agent.progress = (agent.progress + (text.len() as f32 * 0.01).min(0.1)).min(1.0);
+                    agent.progress =
+                        (agent.progress + (text.len() as f32 * 0.01).min(0.1)).min(1.0);
                     agent.current_task = "streaming output".into();
                 }
             }
             StreamEvent::ToolCall { .. } => self.run_state = AgentRunState::ToolRunning,
             StreamEvent::Done => {
                 self.run_state = AgentRunState::Done;
-                if let Some(agent) = self.agents.iter_mut().find(|a| a.status == AgentStatus::Running)
+                if let Some(agent) = self
+                    .agents
+                    .iter_mut()
+                    .find(|a| a.status == AgentStatus::Running)
                 {
                     agent.status = AgentStatus::Completed;
                     agent.progress = 1.0;
@@ -214,7 +225,10 @@ impl MultiAgentPanel {
             }
             StreamEvent::Error(_) => {
                 self.run_state = AgentRunState::Error;
-                if let Some(agent) = self.agents.iter_mut().find(|a| a.status == AgentStatus::Running)
+                if let Some(agent) = self
+                    .agents
+                    .iter_mut()
+                    .find(|a| a.status == AgentStatus::Running)
                 {
                     agent.status = AgentStatus::Failed;
                 }
@@ -225,7 +239,12 @@ impl MultiAgentPanel {
 
     /// Layout geometry shared between rendering and hit-testing.
     fn row_rect(&self, rect: Rect, index: usize) -> Rect {
-        Rect::new(rect.x, rect.y + 38.0 + index as f32 * 52.0, rect.width, 52.0)
+        Rect::new(
+            rect.x,
+            rect.y + 38.0 + index as f32 * 52.0,
+            rect.width,
+            52.0,
+        )
     }
 }
 
@@ -337,7 +356,13 @@ impl View for MultiAgentPanel {
                 );
                 renderer.fill_rounded_rect(cancel_rect, 4.0, theme::surface_elevated());
                 renderer.stroke_rounded_rect(cancel_rect, 4.0, theme::border(), 1.0);
-                renderer.draw_text_raw("×", cancel_rect.x + 10.0, cancel_rect.y + 5.0, 12.0, theme::text());
+                renderer.draw_text_raw(
+                    "×",
+                    cancel_rect.x + 10.0,
+                    cancel_rect.y + 5.0,
+                    12.0,
+                    theme::text(),
+                );
             }
         }
 
@@ -346,7 +371,12 @@ impl View for MultiAgentPanel {
             let rows = self
                 .agents
                 .iter()
-                .map(|a| (a.id.clone(), a.status == AgentStatus::Running || a.status == AgentStatus::Waiting))
+                .map(|a| {
+                    (
+                        a.id.clone(),
+                        a.status == AgentStatus::Running || a.status == AgentStatus::Waiting,
+                    )
+                })
                 .collect::<Vec<_>>();
             let on_select = self.on_select.clone();
             let on_cancel = self.on_cancel.clone();
@@ -359,8 +389,11 @@ impl View for MultiAgentPanel {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
                         for (i, (id, cancellable)) in rows.iter().enumerate() {
                             let row_y = oy + 38.0 + i as f32 * 52.0;
-                            if *cancellable && x >= ox + ow - 42.0 && x <= ox + ow
-                                && y >= row_y + 10.0 && y <= row_y + 30.0
+                            if *cancellable
+                                && x >= ox + ow - 42.0
+                                && x <= ox + ow
+                                && y >= row_y + 10.0
+                                && y <= row_y + 30.0
                             {
                                 if let Some(cb) = &on_cancel {
                                     cb(id.clone());
@@ -558,7 +591,13 @@ impl View for PromptChainVisualizer {
             Rect::new(rect.x, rect.y, rect.width, 24.0),
             theme::surface_elevated(),
         );
-        renderer.draw_text_raw("Prompt Chain", rect.x + 8.0, rect.y + 7.0, 12.0, theme::text());
+        renderer.draw_text_raw(
+            "Prompt Chain",
+            rect.x + 8.0,
+            rect.y + 7.0,
+            12.0,
+            theme::text(),
+        );
         let selected = get_in(self.state_id, "step", 0);
         for (i, step) in self.prompts.iter().enumerate() {
             let y = rect.y + 30.0 + i as f32 * 36.0;
@@ -570,16 +609,25 @@ impl View for PromptChainVisualizer {
             };
 
             let row = Rect::new(rect.x, y, rect.width, 30.0);
-            renderer.fill_rounded_rect(row, 4.0, if selected == i || self._current_step == i {
-                theme::hover()
-            } else {
-                theme::surface()
-            });
-            renderer.stroke_rounded_rect(row, 4.0, if self._current_step == i {
-                theme::accent()
-            } else {
-                theme::border()
-            }, 1.0);
+            renderer.fill_rounded_rect(
+                row,
+                4.0,
+                if selected == i || self._current_step == i {
+                    theme::hover()
+                } else {
+                    theme::surface()
+                },
+            );
+            renderer.stroke_rounded_rect(
+                row,
+                4.0,
+                if self._current_step == i {
+                    theme::accent()
+                } else {
+                    theme::border()
+                },
+                1.0,
+            );
             renderer.fill_rounded_rect(Rect::new(rect.x + 4.0, y + 4.0, 4.0, 22.0), 2.0, color);
 
             renderer.draw_text_raw(
@@ -603,7 +651,11 @@ impl View for PromptChainVisualizer {
 
         if let Some(cb) = &self.on_select {
             let cb = cb.clone();
-            let ids = self.prompts.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+            let ids = self
+                .prompts
+                .iter()
+                .map(|s| s.id.clone())
+                .collect::<Vec<_>>();
             let sid = self.state_id;
             let ox = rect.x;
             let oy = rect.y;
@@ -660,7 +712,10 @@ pub struct GraphViewport {
 
 impl Default for GraphViewport {
     fn default() -> Self {
-        Self { pan: (0.0, 0.0), zoom: 1.0 }
+        Self {
+            pan: (0.0, 0.0),
+            zoom: 1.0,
+        }
     }
 }
 
@@ -717,10 +772,7 @@ pub fn force_direct_layout(
                 (pad + s.0.clamp(0.0, 1.0) * w, pad + s.1.clamp(0.0, 1.0) * h)
             } else {
                 let angle = (i as f32 / n as f32) * std::f32::consts::TAU;
-                (
-                    cx + (w * 0.28) * angle.cos(),
-                    cy + (h * 0.28) * angle.sin(),
-                )
+                (cx + (w * 0.28) * angle.cos(), cy + (h * 0.28) * angle.sin())
             }
         })
         .collect();
@@ -980,7 +1032,13 @@ impl View for MemoryGraphViewer {
             .map(|e| (e.from.clone(), e.to.clone(), e.strength))
             .collect::<Vec<_>>();
         let layout = apply_overrides(
-            force_direct_layout(&ids, &edge_tuples, graph_rect.width, graph_rect.height, None),
+            force_direct_layout(
+                &ids,
+                &edge_tuples,
+                graph_rect.width,
+                graph_rect.height,
+                None,
+            ),
             &interaction.overrides,
         );
 
@@ -1003,7 +1061,9 @@ impl View for MemoryGraphViewer {
         }
 
         for node in &self.nodes {
-            let Some((gx, gy)) = layout.get(&node.id) else { continue };
+            let Some((gx, gy)) = layout.get(&node.id) else {
+                continue;
+            };
             let (sx, sy) = vp.graph_to_screen(*gx, *gy);
             let cx = graph_rect.x + sx;
             let cy = graph_rect.y + sy;
@@ -1013,7 +1073,11 @@ impl View for MemoryGraphViewer {
             renderer.fill_ellipse(node_rect, node.node_type.color());
             renderer.stroke_ellipse(
                 node_rect,
-                if is_selected { theme::accent() } else { theme::border_strong() },
+                if is_selected {
+                    theme::accent()
+                } else {
+                    theme::border_strong()
+                },
                 if is_selected { 3.0 } else { 2.0 },
             );
             renderer.draw_text_raw(
@@ -1032,12 +1096,30 @@ impl View for MemoryGraphViewer {
             .selected
             .as_ref()
             .and_then(|id| self.nodes.iter().find(|n| &n.id == id))
-            .map(|n| format!("{} [{}] w={:.2} zoom={:.2}", n.label, n.node_type.label(), n.weight, vp.zoom))
+            .map(|n| {
+                format!(
+                    "{} [{}] w={:.2} zoom={:.2}",
+                    n.label,
+                    n.node_type.label(),
+                    n.weight,
+                    vp.zoom
+                )
+            })
             .unwrap_or_else(|| format!("Select a node | zoom {:.2}", vp.zoom));
-        renderer.draw_text_raw(&detail, footer.x + 10.0, footer.y + 10.0, 11.0, theme::text());
+        renderer.draw_text_raw(
+            &detail,
+            footer.x + 10.0,
+            footer.y + 10.0,
+            11.0,
+            theme::text(),
+        );
 
         let sid = self.state_id;
-        let nodes = self.nodes.iter().map(|n| (n.id.clone(), n.label.clone(), 15.0 + n.weight * 10.0)).collect::<Vec<_>>();
+        let nodes = self
+            .nodes
+            .iter()
+            .map(|n| (n.id.clone(), n.label.clone(), 15.0 + n.weight * 10.0))
+            .collect::<Vec<_>>();
         let edges_v = edge_tuples.clone();
         let on_select = self.on_select.clone();
         let ox = graph_rect.x;
@@ -1050,14 +1132,19 @@ impl View for MemoryGraphViewer {
                 if let cvkg_core::Event::PointerDown { x, y, .. } = ev {
                     let lx = x - ox;
                     let ly = y - oy;
-                    let ids = nodes.iter().map(|(id, _, _)| id.clone()).collect::<Vec<_>>();
+                    let ids = nodes
+                        .iter()
+                        .map(|(id, _, _)| id.clone())
+                        .collect::<Vec<_>>();
                     let layout = apply_overrides(
                         force_direct_layout(&ids, &edges_v, ow, oh, None),
                         &load_graph_interaction(sid).overrides,
                     );
                     let mut hit = None;
                     for (id, _, radius) in nodes.iter().rev() {
-                        let Some((gx, gy)) = layout.get(id) else { continue };
+                        let Some((gx, gy)) = layout.get(id) else {
+                            continue;
+                        };
                         let (sx, sy) = vp.graph_to_screen(*gx, *gy);
                         let r = radius * vp.zoom + 4.0;
                         if (lx - sx).powi(2) + (ly - sy).powi(2) <= r * r {
@@ -1329,10 +1416,18 @@ impl View for TokenStreamViewer {
                 break;
             }
             if selected == i {
-                renderer.fill_rounded_rect(Rect::new(current_x - 2.0, y - 2.0, w + 4.0, 18.0), 3.0, theme::hover());
+                renderer.fill_rounded_rect(
+                    Rect::new(current_x - 2.0, y - 2.0, w + 4.0, 18.0),
+                    3.0,
+                    theme::hover(),
+                );
             }
             renderer.draw_text_raw(
-                if token.text == "\n" { "↵" } else { &token.text },
+                if token.text == "\n" {
+                    "↵"
+                } else {
+                    &token.text
+                },
                 current_x,
                 y,
                 12.0,
@@ -1347,7 +1442,11 @@ impl View for TokenStreamViewer {
 
         if let Some(cb) = &self.on_select {
             let cb = cb.clone();
-            let widths = self.tokens.iter().map(|t| (t.text.len() as f32 * 7.0).max(8.0)).collect::<Vec<_>>();
+            let widths = self
+                .tokens
+                .iter()
+                .map(|t| (t.text.len() as f32 * 7.0).max(8.0))
+                .collect::<Vec<_>>();
             let sid = self.state_id;
             let ox = rect.x;
             let oy = rect.y;
@@ -1355,7 +1454,8 @@ impl View for TokenStreamViewer {
                 "pointerclick",
                 Arc::new(move |ev| {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = ev
-                        && y >= oy + 26.0 && y <= oy + 46.0
+                        && y >= oy + 26.0
+                        && y <= oy + 46.0
                     {
                         let mut cx = ox + 10.0;
                         for (i, w) in widths.iter().enumerate() {
@@ -1470,7 +1570,13 @@ impl View for ReasoningTraceInspector {
             Rect::new(rect.x, rect.y, rect.width, 22.0),
             theme::surface_elevated(),
         );
-        renderer.draw_text_raw("Reasoning Trace", rect.x + 8.0, rect.y + 6.0, 12.0, theme::text());
+        renderer.draw_text_raw(
+            "Reasoning Trace",
+            rect.x + 8.0,
+            rect.y + 6.0,
+            12.0,
+            theme::text(),
+        );
 
         for (i, step) in self.steps.iter().enumerate() {
             let y = rect.y + 25.0 + i as f32 * 56.0;
@@ -1588,10 +1694,7 @@ pub enum WorkflowNodeType {
 /// The graph editor owns drag, pending-edge, and selection handlers; this
 /// adapter keeps the agentic type vocabulary (`Input`, `Agent`, `Decision`,
 /// ...) on top of the interactive graph editor.
-pub fn agent_workflow_graph(
-    nodes: &[WorkflowNode],
-    edges: &[WorkflowEdge],
-) -> NodeGraphEditor {
+pub fn agent_workflow_graph(nodes: &[WorkflowNode], edges: &[WorkflowEdge]) -> NodeGraphEditor {
     use crate::node_graph_editor::Port;
 
     let graph_nodes: Vec<GraphNode> = nodes
@@ -1608,7 +1711,8 @@ pub fn agent_workflow_graph(
                 .with_size(160.0, 72.0)
                 .with_color(color);
             g.input_ports.push(Port::new("in", "in", PortType::Input));
-            g.output_ports.push(Port::new("out", "out", PortType::Output));
+            g.output_ports
+                .push(Port::new("out", "out", PortType::Output));
             g
         })
         .collect();
@@ -1717,7 +1821,12 @@ impl AIExecutionDebugger {
     }
 
     fn control_rect(rect: Rect, index: usize) -> Rect {
-        Rect::new(rect.x + 10.0 + index as f32 * 86.0, rect.y + 24.0, 78.0, 22.0)
+        Rect::new(
+            rect.x + 10.0 + index as f32 * 86.0,
+            rect.y + 24.0,
+            78.0,
+            22.0,
+        )
     }
 }
 
@@ -1737,7 +1846,10 @@ impl View for AIExecutionDebugger {
             theme::text(),
         );
 
-        let controls = [("Step over", &self.on_step_over), ("Continue", &self.on_continue)];
+        let controls = [
+            ("Step over", &self.on_step_over),
+            ("Continue", &self.on_continue),
+        ];
         for (i, (label, cb)) in controls.iter().enumerate() {
             let r = Self::control_rect(rect, i);
             renderer.fill_rounded_rect(r, 4.0, theme::surface_elevated());
@@ -1749,7 +1861,10 @@ impl View for AIExecutionDebugger {
                     "pointerclick",
                     Arc::new(move |ev| {
                         if let cvkg_core::Event::PointerClick { x, y, .. } = ev
-                            && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
+                            && x >= r.x
+                            && x <= r.x + r.width
+                            && y >= r.y
+                            && y <= r.y + r.height
                         {
                             cb();
                         }
@@ -1787,8 +1902,10 @@ impl View for AIExecutionDebugger {
                     "pointerclick",
                     Arc::new(move |ev| {
                         if let cvkg_core::Event::PointerClick { x, y, .. } = ev
-                            && x >= row.x && x <= row.x + row.width
-                            && y >= row.y && y <= row.y + row.height
+                            && x >= row.x
+                            && x <= row.x + row.width
+                            && y >= row.y
+                            && y <= row.y + row.height
                         {
                             toggle_in(sid, "bp", i);
                             cb(bp.clone());
@@ -1800,7 +1917,10 @@ impl View for AIExecutionDebugger {
         }
 
         y += 6.0;
-        renderer.fill_rect(Rect::new(rect.x, y, rect.width, 18.0), theme::surface_elevated());
+        renderer.fill_rect(
+            Rect::new(rect.x, y, rect.width, 18.0),
+            theme::surface_elevated(),
+        );
         renderer.draw_text_raw("Variables", rect.x + 10.0, y + 4.0, 10.0, theme::text());
         y += 20.0;
         for (name, value) in &self.variables {

@@ -154,8 +154,7 @@ impl LightRig {
     /// Derive a rig from a theme's semantic palette (brighter themes get a
     /// slightly softer key and stronger ambient so relief stays balanced).
     pub fn for_palette(colors: &SemanticColors) -> Self {
-        let lum =
-            (colors.surface.r + colors.surface.g + colors.surface.b) / 3.0;
+        let lum = (colors.surface.r + colors.surface.g + colors.surface.b) / 3.0;
         let mut rig = Self::default();
         rig.key.intensity = 1.60 + (0.5 - lum).clamp(-0.2, 0.2) * 0.30;
         rig.ambient = 0.14 + (lum - 0.2).clamp(0.0, 0.5) * 0.10;
@@ -279,8 +278,7 @@ pub fn voronoi(x: f32, y: f32) -> (f32, u32) {
             let d = (x - px) * (x - px) + (y - py) * (y - py);
             if d < best {
                 best = d;
-                id = ((cx as u32).wrapping_mul(73856093))
-                    ^ ((cy as u32).wrapping_mul(19349663));
+                id = ((cx as u32).wrapping_mul(73856093)) ^ ((cy as u32).wrapping_mul(19349663));
             }
         }
     }
@@ -435,7 +433,11 @@ impl Stage {
                 // Specular highlight is tinted by the theme's text color, warm
                 // key temperature, and the surface's own albedo for metals.
                 let metal = metalness(spec);
-                let tint = lerp3(color3(&colors.text), [base[0], base[1], base[2]], metal * 0.6);
+                let tint = lerp3(
+                    color3(&colors.text),
+                    [base[0], base[1], base[2]],
+                    metal * 0.6,
+                );
                 let kt = rig.key.tint();
                 crate::theme::with_alpha(
                     [
@@ -451,8 +453,10 @@ impl Stage {
                 let grazing = (1.0 - ndv).clamp(0.0, 1.0);
                 let rim = schlick_fresnel(ndv, f0.max(0.05)) * grazing.powf(0.35);
                 let edge = (1.0 - s.bevel).clamp(0.0, 1.0);
-                let strength = rim * (0.35 + 1.15 * edge)
-                    * (0.25 + 0.75 * spec.specular.clamp(0.0, 1.0)) * 0.85;
+                let strength = rim
+                    * (0.35 + 1.15 * edge)
+                    * (0.25 + 0.75 * spec.specular.clamp(0.0, 1.0))
+                    * 0.85;
                 let rim_color = lerp3(
                     lerp3([base[0], base[1], base[2]], color3(&colors.accent), 0.22),
                     color3(&colors.text),
@@ -500,7 +504,12 @@ impl Stage {
                 let warm = color3(&colors.warning);
                 let sss_color = lerp3([base[0], base[1], base[2]], warm, 0.22);
                 crate::theme::with_alpha(
-                    [sss_color[0] * scatter, sss_color[1] * scatter, sss_color[2] * scatter, 1.0],
+                    [
+                        sss_color[0] * scatter,
+                        sss_color[1] * scatter,
+                        sss_color[2] * scatter,
+                        1.0,
+                    ],
                     1.0,
                 )
             }
@@ -549,10 +558,8 @@ impl Stage {
                 }
                 if spec.self_healing {
                     let cell = voronoi(s.u * 11.0, s.v * 8.0);
-                    let sparkle = (1.0 - clamp01(cell.0 * 3.6)).powi(3) * hash2(
-                        s.material_id as i32,
-                        (cell.1 & 0xff) as i32,
-                    );
+                    let sparkle = (1.0 - clamp01(cell.0 * 3.6)).powi(3)
+                        * hash2(s.material_id as i32, (cell.1 & 0xff) as i32);
                     glow += sparkle * 0.42;
                 }
                 if spec.iridescence > 0.0 {
@@ -611,7 +618,10 @@ fn subsurface_amount(spec: &MaterialSpec) -> f32 {
 fn dispersion_amount(spec: &MaterialSpec) -> f32 {
     let facet = (spec.facet_depth_mm * 0.03).max(0.0);
     let irid = spec.iridescence * 0.14;
-    let stained = if matches!(spec.kind, MaterialKind::Solid(cvkg_materials::SolidMaterial::StainedGlass)) {
+    let stained = if matches!(
+        spec.kind,
+        MaterialKind::Solid(cvkg_materials::SolidMaterial::StainedGlass)
+    ) {
         0.08
     } else {
         0.0
@@ -704,8 +714,10 @@ pub fn base_albedo(spec: &MaterialSpec, colors: &SemanticColors) -> [f32; 4] {
     // Text luminance anchors energy so dark IDE themes still yield luminous
     // physical materials; surface luminance supplies a subtle palette tint.
     let base_lum = text_lum.max(0.55);
-    let sat = if matches!(spec.kind, MaterialKind::Liquid(cvkg_materials::LiquidMaterial::LiquidMetal))
-        || metalness(spec) > 0.5
+    let sat = if matches!(
+        spec.kind,
+        MaterialKind::Liquid(cvkg_materials::LiquidMaterial::LiquidMetal)
+    ) || metalness(spec) > 0.5
     {
         0.10
     } else if spec.matte_finish > 0.5 {
@@ -720,7 +732,11 @@ pub fn base_albedo(spec: &MaterialSpec, colors: &SemanticColors) -> [f32; 4] {
         0.42
     };
     let hue = material_hue(spec, colors);
-    let mut rgb = hsv_to_rgb(hue, sat, (base_lum * 0.92 * spec.brightness).clamp(0.12, 0.98));
+    let mut rgb = hsv_to_rgb(
+        hue,
+        sat,
+        (base_lum * 0.92 * spec.brightness).clamp(0.12, 0.98),
+    );
     let contrast = spec.contrast.clamp(0.2, 1.0) / 0.85;
     let mean = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
     for ch in &mut rgb[..3] {
@@ -743,11 +759,7 @@ pub fn base_albedo(spec: &MaterialSpec, colors: &SemanticColors) -> [f32; 4] {
 /// Substrate albedo for one `SurfaceSample`, rotating hue per cell/facet on
 /// multi-spectrum materials (stained glass panes, dichroic prismatic facets).
 /// The spectral anchors come from the semantic palette, never hardcoded RGB.
-fn stage_albedo(
-    spec: &MaterialSpec,
-    colors: &SemanticColors,
-    s: &SurfaceSample,
-) -> [f32; 4] {
+fn stage_albedo(spec: &MaterialSpec, colors: &SemanticColors, s: &SurfaceSample) -> [f32; 4] {
     use cvkg_materials::SolidMaterial as S;
     let mut albedo = base_albedo(spec, colors);
     let multi = matches!(
@@ -777,8 +789,7 @@ fn stage_albedo(
         0.56
     };
     let pane_var = hash2(s.material_id as i32, 7);
-    let val = (base_lum.max(0.55) * (0.42 + 0.56 * pane_var) * spec.brightness)
-        .clamp(0.12, 0.98);
+    let val = (base_lum.max(0.55) * (0.42 + 0.56 * pane_var) * spec.brightness).clamp(0.12, 0.98);
     let pane = hsv_to_rgb(spectral_hue + spec.hue_offset, sat, val);
     // Blend semantic-palette spectral hue with the base tint so themes stay
     // authoritative while panes/facets read as distinct jeweled regions.
@@ -791,7 +802,8 @@ fn stage_albedo(
         let ndv = clamp01(dot3(s.normal, s.view));
         let phase = (1.0 - ndv) * 5.4
             + (s.normal[0] * 2.3 + s.normal[1] * 1.6) * 2.6
-            + s.u * 0.5 + s.v * 0.35;
+            + s.u * 0.5
+            + s.v * 0.35;
         let film = [
             0.50 + 0.50 * phase.cos(),
             0.50 + 0.50 * (phase + 2.094).cos(),
@@ -836,7 +848,8 @@ fn micro_texture_factor(s: &SurfaceSample, spec: &MaterialSpec) -> [f32; 3] {
             [v, v * 0.98, v * 0.95]
         }
         MaterialKind::Solid(cvkg_materials::SolidMaterial::MachinedMetal) => {
-            let brush = (s.v * 150.0).sin() * 0.055 + (value_noise(s.u * 4.0, s.v * 120.0) - 0.5) * 0.12;
+            let brush =
+                (s.v * 150.0).sin() * 0.055 + (value_noise(s.u * 4.0, s.v * 120.0) - 0.5) * 0.12;
             let turning = ((s.u - 0.5).hypot(s.v - 0.5) * 90.0).sin() * 0.035;
             let v = (1.0 + brush + turning).clamp(0.72, 1.25);
             [v, v, v * 1.02]
@@ -887,7 +900,11 @@ fn leather_stitch_channel(u: f32, v: f32) -> f32 {
         .min((1.0 - inset - v).abs());
     let groove = clamp01(edge / 0.016);
     let dash = ((u * 22.0).sin() * (v * 22.0).sin()).abs();
-    if edge < 0.016 && dash > 0.35 { 1.14 } else { 0.74 + 0.26 * groove }
+    if edge < 0.016 && dash > 0.35 {
+        1.14
+    } else {
+        0.74 + 0.26 * groove
+    }
 }
 
 /// An ordered, reusable composition of shading stages.
@@ -899,7 +916,10 @@ pub struct MaterialPipeline {
 impl MaterialPipeline {
     /// Compose an explicit ordered list of stages (must be non-empty).
     pub fn compose(stages: Vec<Stage>) -> Self {
-        assert!(!stages.is_empty(), "material pipeline needs at least one stage");
+        assert!(
+            !stages.is_empty(),
+            "material pipeline needs at least one stage"
+        );
         Self { stages }
     }
 
@@ -978,7 +998,10 @@ impl MaterialPipeline {
 
     /// Replace this pipeline's stage list, returning the modified composition.
     pub fn with_stages(mut self, stages: Vec<Stage>) -> Self {
-        assert!(!stages.is_empty(), "material pipeline needs at least one stage");
+        assert!(
+            !stages.is_empty(),
+            "material pipeline needs at least one stage"
+        );
         self.stages = stages;
         self
     }
@@ -1007,10 +1030,7 @@ impl MaterialPipeline {
                     acc[3] = c[3];
                     initialized = true;
                 }
-                Stage::HeightField
-                | Stage::Diffuse
-                | Stage::Absorption
-                | Stage::MicroTexture => {
+                Stage::HeightField | Stage::Diffuse | Stage::Absorption | Stage::MicroTexture => {
                     for ch in 0..3 {
                         acc[ch] *= c[ch];
                     }
@@ -1035,12 +1055,7 @@ impl MaterialPipeline {
         }
         let alpha = acc[3];
         crate::theme::with_alpha(
-            [
-                tone_map(acc[0]),
-                tone_map(acc[1]),
-                tone_map(acc[2]),
-                alpha,
-            ],
+            [tone_map(acc[0]), tone_map(acc[1]), tone_map(acc[2]), alpha],
             alpha,
         )
     }
@@ -1107,9 +1122,7 @@ fn height_field(
 
     match spec.kind {
         MaterialKind::Liquid(L::LiquidGlass) => {
-            h += 0.14 * (u * 8.5 + v * 3.0).sin()
-                + 0.10 * (v * 10.5 - u * 4.0).cos()
-                + ripple;
+            h += 0.14 * (u * 8.5 + v * 3.0).sin() + 0.10 * (v * 10.5 - u * 4.0).cos() + ripple;
         }
         MaterialKind::Liquid(L::LiquidMetal) => {
             h += 0.16 * (v * 20.0 + (u * 5.0).sin()).sin()
@@ -1125,9 +1138,7 @@ fn height_field(
                 + ripple * 1.0;
         }
         MaterialKind::Liquid(L::LiquidPorcelain) => {
-            h += 0.13 * (u * 6.0 + v * 2.5).sin()
-                + 0.09 * (v * 8.0 - u * 2.0).cos()
-                + ripple * 0.9;
+            h += 0.13 * (u * 6.0 + v * 2.5).sin() + 0.09 * (v * 8.0 - u * 2.0).cos() + ripple * 0.9;
         }
         MaterialKind::Liquid(L::LiquidResin) => {
             let swirl = (u * 7.0 + (v * 5.0).sin() * 1.3).sin() * 0.16;
@@ -1164,9 +1175,7 @@ fn height_field(
             let hammer = (value_noise(u * 46.0, v * 34.0) - 0.5) * 0.055
                 + (value_noise(u * 92.0, v * 68.0) - 0.5) * 0.022;
             let pane_bulge = (fx * (1.0 - fx) * fy * (1.0 - fy)).sqrt() * 0.14;
-            h = 0.28 * bevel * (0.18 + 0.82 * came)
-                + (pane_bulge + hammer) * came
-                + 0.05 * dome;
+            h = 0.28 * bevel * (0.18 + 0.82 * came) + (pane_bulge + hammer) * came + 0.05 * dome;
             let id = row * cols as u32 + col;
             return (h, depth * (0.35 + 0.65 * came), id, 0.0);
         }
@@ -1240,7 +1249,7 @@ pub fn sample_at(
     let compact = rect.height < 90.0;
     let corner_r = ((rect.width.min(rect.height) * (if compact { 0.16 } else { 0.14 }))
         / rect.height.max(1.0))
-        .clamp(0.05, 0.28);
+    .clamp(0.05, 0.28);
     let bevel_px = if compact { 7.0 } else { 16.0 };
     let bevel_w = (bevel_px / rect.height.max(1.0)).clamp(0.03, 0.22);
     let ripples = if reduced_motion { None } else { ripples };
@@ -1330,14 +1339,42 @@ pub fn rasterize(
             let (h, depth, id, ripple) =
                 height_field(u, v, spec, aspect, corner_r, bevel_w, ripple_state);
             let e = 0.0035;
-            let (hl, _, _, _) =
-                height_field((u - e).clamp(0.0, 1.0), v, spec, aspect, corner_r, bevel_w, ripple_state);
-            let (hr, _, _, _) =
-                height_field((u + e).clamp(0.0, 1.0), v, spec, aspect, corner_r, bevel_w, ripple_state);
-            let (hu, _, _, _) =
-                height_field(u, (v - e).clamp(0.0, 1.0), spec, aspect, corner_r, bevel_w, ripple_state);
-            let (hd, _, _, _) =
-                height_field(u, (v + e).clamp(0.0, 1.0), spec, aspect, corner_r, bevel_w, ripple_state);
+            let (hl, _, _, _) = height_field(
+                (u - e).clamp(0.0, 1.0),
+                v,
+                spec,
+                aspect,
+                corner_r,
+                bevel_w,
+                ripple_state,
+            );
+            let (hr, _, _, _) = height_field(
+                (u + e).clamp(0.0, 1.0),
+                v,
+                spec,
+                aspect,
+                corner_r,
+                bevel_w,
+                ripple_state,
+            );
+            let (hu, _, _, _) = height_field(
+                u,
+                (v - e).clamp(0.0, 1.0),
+                spec,
+                aspect,
+                corner_r,
+                bevel_w,
+                ripple_state,
+            );
+            let (hd, _, _, _) = height_field(
+                u,
+                (v + e).clamp(0.0, 1.0),
+                spec,
+                aspect,
+                corner_r,
+                bevel_w,
+                ripple_state,
+            );
             let dx = (hr - hl) / (2.0 * e) * strength;
             let dy = (hd - hu) / (2.0 * e) * strength;
             let sample = SurfaceSample {
@@ -1358,10 +1395,7 @@ pub fn rasterize(
             let final_c = crate::theme::with_alpha(c, c[3] * cov);
             let x0 = rect.x + col as f32 * tile_w;
             let y0 = rect.y + row as f32 * tile_h;
-            renderer.fill_rect(
-                Rect::new(x0, y0, tile_w + 0.35, tile_h + 0.35),
-                final_c,
-            );
+            renderer.fill_rect(Rect::new(x0, y0, tile_w + 0.35, tile_h + 0.35), final_c);
         }
     }
 
@@ -1378,7 +1412,8 @@ pub fn rasterize(
             (rect.height - 2.0 * (inset_px + offset)).max(1.0),
         );
         let rad = (radius - inset_px - offset).max(1.0);
-        let col = crate::theme::with_alpha(band_color, band_color[3] * scale * chamfer_edge.max(0.35));
+        let col =
+            crate::theme::with_alpha(band_color, band_color[3] * scale * chamfer_edge.max(0.35));
         renderer.stroke_rounded_rect(r, rad, col, 1.6);
     }
 
@@ -1444,15 +1479,56 @@ fn draw_detail_pass(
     use cvkg_materials::{LiquidMaterial as L, SolidMaterial as S};
     let clip = inset_rect(rect, 3.0);
     let compact = rect.height < 90.0;
-    let bg = [colors.background.r, colors.background.g, colors.background.b, 1.0];
+    let bg = [
+        colors.background.r,
+        colors.background.g,
+        colors.background.b,
+        1.0,
+    ];
 
     // Key-lit upper-left bevel edge and shadowed lower-right edge, AA-layered.
     let hi = detail_color(0.14, 0.10, 1.45, spec, colors, rig, pipeline);
     let lo = crate::theme::with_alpha(bg, 0.52);
-    aa_line(renderer, clip.x + 5.0, clip.y + 1.5, clip.x + clip.width - 6.0, clip.y + 1.5, hi, 1.1, clip);
-    aa_line(renderer, clip.x + 5.0, clip.y + 1.5, clip.x + 1.5, clip.y + clip.height - 6.0, hi, 0.9, clip);
-    aa_line(renderer, clip.x + 6.0, clip.y + clip.height - 1.5, clip.x + clip.width - 6.0, clip.y + clip.height - 1.5, lo, 1.1, clip);
-    aa_line(renderer, clip.x + clip.width - 1.5, clip.y + 6.0, clip.x + clip.width - 1.5, clip.y + clip.height - 6.0, lo, 1.1, clip);
+    aa_line(
+        renderer,
+        clip.x + 5.0,
+        clip.y + 1.5,
+        clip.x + clip.width - 6.0,
+        clip.y + 1.5,
+        hi,
+        1.1,
+        clip,
+    );
+    aa_line(
+        renderer,
+        clip.x + 5.0,
+        clip.y + 1.5,
+        clip.x + 1.5,
+        clip.y + clip.height - 6.0,
+        hi,
+        0.9,
+        clip,
+    );
+    aa_line(
+        renderer,
+        clip.x + 6.0,
+        clip.y + clip.height - 1.5,
+        clip.x + clip.width - 6.0,
+        clip.y + clip.height - 1.5,
+        lo,
+        1.1,
+        clip,
+    );
+    aa_line(
+        renderer,
+        clip.x + clip.width - 1.5,
+        clip.y + 6.0,
+        clip.x + clip.width - 1.5,
+        clip.y + clip.height - 6.0,
+        lo,
+        1.1,
+        clip,
+    );
 
     match spec.kind {
         MaterialKind::Solid(S::StainedGlass) => {
@@ -1463,13 +1539,49 @@ fn draw_detail_pass(
             let rows = if compact { 2 } else { 3 };
             for i in 1..cols {
                 let x = clip.x + clip.width * (i as f32 / cols as f32);
-                aa_line(renderer, x, clip.y, x, clip.y + clip.height, came_dark, 1.6, clip);
-                aa_line(renderer, x - 1.0, clip.y, x - 1.0, clip.y + clip.height, came_hi, 0.7, clip);
+                aa_line(
+                    renderer,
+                    x,
+                    clip.y,
+                    x,
+                    clip.y + clip.height,
+                    came_dark,
+                    1.6,
+                    clip,
+                );
+                aa_line(
+                    renderer,
+                    x - 1.0,
+                    clip.y,
+                    x - 1.0,
+                    clip.y + clip.height,
+                    came_hi,
+                    0.7,
+                    clip,
+                );
             }
             for j in 1..rows {
                 let y = clip.y + clip.height * (j as f32 / rows as f32);
-                aa_line(renderer, clip.x, y, clip.x + clip.width, y, came_dark, 1.6, clip);
-                aa_line(renderer, clip.x, y - 1.0, clip.x + clip.width, y - 1.0, came_hi, 0.7, clip);
+                aa_line(
+                    renderer,
+                    clip.x,
+                    y,
+                    clip.x + clip.width,
+                    y,
+                    came_dark,
+                    1.6,
+                    clip,
+                );
+                aa_line(
+                    renderer,
+                    clip.x,
+                    y - 1.0,
+                    clip.x + clip.width,
+                    y - 1.0,
+                    came_hi,
+                    0.7,
+                    clip,
+                );
             }
         }
         MaterialKind::Solid(S::Leather) => {
@@ -1481,13 +1593,31 @@ fn draw_detail_pass(
             let mut x = r.x;
             while x + 5.0 <= r.x + r.width {
                 aa_line(renderer, x, r.y, x + 5.0, r.y, stitch, 1.0, clip);
-                aa_line(renderer, x, r.y + r.height, x + 5.0, r.y + r.height, stitch, 1.0, clip);
+                aa_line(
+                    renderer,
+                    x,
+                    r.y + r.height,
+                    x + 5.0,
+                    r.y + r.height,
+                    stitch,
+                    1.0,
+                    clip,
+                );
                 x += step;
             }
             let mut y = r.y + step * 0.5;
             while y + 5.0 <= r.y + r.height {
                 aa_line(renderer, r.x, y, r.x, y + 5.0, stitch, 1.0, clip);
-                aa_line(renderer, r.x + r.width, y, r.x + r.width, y + 5.0, stitch, 1.0, clip);
+                aa_line(
+                    renderer,
+                    r.x + r.width,
+                    y,
+                    r.x + r.width,
+                    y + 5.0,
+                    stitch,
+                    1.0,
+                    clip,
+                );
                 y += step;
             }
         }
@@ -1496,8 +1626,25 @@ fn draw_detail_pass(
             for i in 1..lines {
                 let t = i as f32 / lines as f32;
                 let y = clip.y + clip.height * t;
-                let col = detail_color(0.45, t, if i % 2 == 0 { 1.20 } else { 0.60 }, spec, colors, rig, pipeline);
-                aa_line(renderer, clip.x + 3.0, y, clip.x + clip.width - 3.0, y, col, 0.6, clip);
+                let col = detail_color(
+                    0.45,
+                    t,
+                    if i % 2 == 0 { 1.20 } else { 0.60 },
+                    spec,
+                    colors,
+                    rig,
+                    pipeline,
+                );
+                aa_line(
+                    renderer,
+                    clip.x + 3.0,
+                    y,
+                    clip.x + clip.width - 3.0,
+                    y,
+                    col,
+                    0.6,
+                    clip,
+                );
             }
         }
         _ => {}
@@ -1507,22 +1654,25 @@ fn draw_detail_pass(
     // impulse UV, clamped to the surface rect.
     if let Some(state) = ripples.filter(|_| spec.is_liquid() && spec.viscosity_enabled) {
         for r in &state.ripples {
-                let t = (r.age / state.lifetime.max(0.01)).clamp(0.0, 1.0);
-                let fade = (1.0 - t) * r.strength;
-                let cx = clip.x + r.x * clip.width;
-                let cy = clip.y + r.y * clip.height;
-                for ring in 0..2 {
-                    let rad = (t * 0.36 + ring as f32 * 0.07 + 0.04) * clip.width.min(clip.height);
-                    let col = detail_color(r.x, r.y, 1.65, spec, colors, rig, pipeline);
-                    let col = crate::theme::with_alpha(col, (col[3] * fade * (1.0 - ring as f32 * 0.25)).min(0.72));
-                    if rad > 2.0 && col[3] > 0.02 {
-                        let rr = Rect::new(cx - rad, cy - rad * 0.78, rad * 2.0, rad * 1.56);
-                        // Soft wide halo under a crisp 1px crest smooths the
-                        // stair-stepping of elliptical arcs.
-                        renderer.stroke_ellipse(rr, crate::theme::with_alpha(col, col[3] * 0.30), 3.0);
-                        renderer.stroke_ellipse(rr, col, 1.0);
-                    }
+            let t = (r.age / state.lifetime.max(0.01)).clamp(0.0, 1.0);
+            let fade = (1.0 - t) * r.strength;
+            let cx = clip.x + r.x * clip.width;
+            let cy = clip.y + r.y * clip.height;
+            for ring in 0..2 {
+                let rad = (t * 0.36 + ring as f32 * 0.07 + 0.04) * clip.width.min(clip.height);
+                let col = detail_color(r.x, r.y, 1.65, spec, colors, rig, pipeline);
+                let col = crate::theme::with_alpha(
+                    col,
+                    (col[3] * fade * (1.0 - ring as f32 * 0.25)).min(0.72),
+                );
+                if rad > 2.0 && col[3] > 0.02 {
+                    let rr = Rect::new(cx - rad, cy - rad * 0.78, rad * 2.0, rad * 1.56);
+                    // Soft wide halo under a crisp 1px crest smooths the
+                    // stair-stepping of elliptical arcs.
+                    renderer.stroke_ellipse(rr, crate::theme::with_alpha(col, col[3] * 0.30), 3.0);
+                    renderer.stroke_ellipse(rr, col, 1.0);
                 }
+            }
         }
     }
 }
@@ -1619,7 +1769,8 @@ pub fn draw_material_control(
                 let x = (uu - 0.5) * 2.0;
                 let y = (vv - 0.5) * 2.0;
                 let dome = (1.0 - (x * x + y * y).clamp(0.0, 2.0) * 0.5).max(0.0);
-                let ripple = ripple_height(uu, vv, ripple_state) * if spec.is_liquid() { 1.0 } else { 0.0 };
+                let ripple =
+                    ripple_height(uu, vv, ripple_state) * if spec.is_liquid() { 1.0 } else { 0.0 };
                 0.30 * b + curve * 0.24 * dome + ripple * curve.max(0.0)
             };
             let e = 0.004;
@@ -1655,10 +1806,24 @@ pub fn draw_material_control(
     // Key-lit upper lip and shadowed lower lip reinforce the inset bevel.
     let hi = detail_color(0.12, 0.10, 1.55, spec, colors, rig, pipeline);
     let lo = crate::theme::with_alpha(
-        [colors.background.r, colors.background.g, colors.background.b, 1.0],
+        [
+            colors.background.r,
+            colors.background.g,
+            colors.background.b,
+            1.0,
+        ],
         0.55,
     );
-    aa_line(renderer, rect.x + 5.0, rect.y + 1.5, rect.x + rect.width - 5.0, rect.y + 1.5, hi, 1.1, rect);
+    aa_line(
+        renderer,
+        rect.x + 5.0,
+        rect.y + 1.5,
+        rect.x + rect.width - 5.0,
+        rect.y + 1.5,
+        hi,
+        1.1,
+        rect,
+    );
     aa_line(
         renderer,
         rect.x + 5.0,

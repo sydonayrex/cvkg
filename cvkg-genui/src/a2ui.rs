@@ -497,7 +497,9 @@ pub fn pointer_set(root: &mut Json, path: &str, value: Json) -> bool {
         if !current.is_object() {
             *current = Json::Object(Map::new());
         }
-        let map = current.as_object_mut().unwrap();
+        let Some(map) = current.as_object_mut() else {
+            return false;
+        };
         current = map
             .entry(token.clone())
             .or_insert_with(|| Json::Object(Map::new()));
@@ -506,7 +508,9 @@ pub fn pointer_set(root: &mut Json, path: &str, value: Json) -> bool {
     if !current.is_object() {
         *current = Json::Object(Map::new());
     }
-    let map = current.as_object_mut().unwrap();
+    let Some(map) = current.as_object_mut() else {
+        return false;
+    };
     if value.is_null() {
         return map.remove(last).is_some();
     }

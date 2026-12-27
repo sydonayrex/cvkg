@@ -231,12 +231,11 @@ impl View for ContextTokenMeter {
     fn aria_properties(&self) -> Option<AriaProperties> {
         let state = self.state();
         Some(
-            AriaProperties::new(AriaRole::Progressbar, "Context token usage")
-                .value(format!(
-                    "{}% {}",
-                    self.usage.percent_used(),
-                    state.label()
-                )),
+            AriaProperties::new(AriaRole::Progressbar, "Context token usage").value(format!(
+                "{}% {}",
+                self.usage.percent_used(),
+                state.label()
+            )),
         )
     }
 
@@ -256,7 +255,12 @@ impl View for ContextTokenMeter {
             10.0,
             p.base.text_muted,
         );
-        let status = format!("{} {} {:>3}%", state.glyph(), state.label(), self.usage.percent_used());
+        let status = format!(
+            "{} {} {:>3}%",
+            state.glyph(),
+            state.label(),
+            self.usage.percent_used()
+        );
         renderer.draw_text_raw(
             &status,
             rect.x + rect.width - status.chars().count() as f32 * 6.6 - 12.0,
@@ -272,20 +276,14 @@ impl View for ContextTokenMeter {
         renderer.fill_rounded_rect(track, 3.0, p.track);
         let used = bar_w * (self.usage.percent_used() as f32 / 100.0);
         if used > 0.5 {
-            renderer.fill_rounded_rect(
-                Rect::new(bar_x, bar_y, used, p.bar_height),
-                3.0,
-                color,
-            );
+            renderer.fill_rounded_rect(Rect::new(bar_x, bar_y, used, p.bar_height), 3.0, color);
         }
 
         let detail_y = bar_y + p.bar_height + 16.0;
         let tt_rect = Rect::new(bar_x, detail_y - 11.0, bar_w, 22.0);
         // Require the entire tooltip box plus clip margin to fit inside the card;
         // otherwise skip it rather than drawing a clipped half-tooltip.
-        if tt_rect.y >= rect.y
-            && tt_rect.y + tt_rect.height <= rect.y + rect.height
-        {
+        if tt_rect.y >= rect.y && tt_rect.y + tt_rect.height <= rect.y + rect.height {
             let cached = self
                 .usage
                 .cache_read_tokens

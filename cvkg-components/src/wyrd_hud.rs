@@ -145,7 +145,11 @@ impl View for WyrdHUD {
         renderer.push_vnode(rect, "WyrdHUD");
         let p = self.palette.clone().unwrap_or_default();
         let reduced = cvkg_core::is_reduced_motion();
-        let t = if reduced { 0.0 } else { renderer.elapsed_time() };
+        let t = if reduced {
+            0.0
+        } else {
+            renderer.elapsed_time()
+        };
 
         renderer.fill_rect(rect, p.surface);
         let step = 20.0;
@@ -210,7 +214,12 @@ impl View for WyrdHUD {
             renderer.draw_text_raw(v, val_x, y, 13.0, p.value);
         }
 
-        let scan_y = rect.y + if reduced { rect.height * 0.5 } else { (t * 50.0).fract() * rect.height };
+        let scan_y = rect.y
+            + if reduced {
+                rect.height * 0.5
+            } else {
+                (t * 50.0).fract() * rect.height
+            };
         if self.rage_mode {
             let v_size = 32.0;
             let v_color = theme::with_alpha(p.error, 0.2);
@@ -224,7 +233,12 @@ impl View for WyrdHUD {
                 v_color,
             );
             renderer.fill_rect(
-                Rect::new(rect.x + rect.width - v_size, rect.y + rect.height - v_size, v_size, v_size),
+                Rect::new(
+                    rect.x + rect.width - v_size,
+                    rect.y + rect.height - v_size,
+                    v_size,
+                    v_size,
+                ),
                 v_color,
             );
         }

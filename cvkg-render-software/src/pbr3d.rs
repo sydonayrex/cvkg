@@ -395,9 +395,7 @@ fn perturb_normal(n: Vec3, tangent: Vec4, uv: Vec2, surface: &PbrSurface) -> Vec
 /// phase-shifted cosine lobes stand in for the RGB spectral bands.
 fn thin_film_tint(n: Vec3, v: Vec3, uv: Vec2, strength: f32) -> Vec3 {
     let cos_theta = n.dot(v).clamp(0.0, 1.0);
-    let opd = (1.0 - cos_theta) * 5.4
-        + (n.x * 2.3 + n.y * 1.6) * 2.6
-        + (uv.x * 0.5 + uv.y * 0.35);
+    let opd = (1.0 - cos_theta) * 5.4 + (n.x * 2.3 + n.y * 1.6) * 2.6 + (uv.x * 0.5 + uv.y * 0.35);
     let spectral = Vec3::new(
         0.50 + 0.50 * opd.cos(),
         0.50 + 0.50 * (opd + 2.094).cos(),
@@ -487,8 +485,8 @@ pub(crate) fn shade_pbr(
     // Subtle Fresnel rim to keep silhouette readable against dark backgrounds;
     // iridescent surfaces carry the film's spectral tint on grazing bevels.
     let rim_tint = Vec3::ONE.lerp(film, surface.iridescence * 0.85);
-    let rim = (1.0 - n_dot_v).powi(3) * (0.06 + surface.iridescence * 0.22)
-        * (Vec3::ONE - f0) * rim_tint;
+    let rim =
+        (1.0 - n_dot_v).powi(3) * (0.06 + surface.iridescence * 0.22) * (Vec3::ONE - f0) * rim_tint;
 
     let mut color = direct + ibl_spec + ibl_diffuse + rim + surface.emissive;
     // Gentle distance fog matching the GPU shader's depth attenuation.
@@ -648,7 +646,11 @@ pub(crate) fn rasterize_sdf_panel(
                 ((fx - rect.x) / rect.width.max(1.0)).clamp(0.0, 1.0),
                 ((fy - rect.y) / rect.height.max(1.0)).clamp(0.0, 1.0),
             ];
-            let mut surface = [panel.fill_color[0], panel.fill_color[1], panel.fill_color[2]];
+            let mut surface = [
+                panel.fill_color[0],
+                panel.fill_color[1],
+                panel.fill_color[2],
+            ];
 
             match panel.material {
                 SdfMaterial::Flat => {
@@ -686,23 +688,30 @@ pub(crate) fn rasterize_sdf_panel(
                     // and a wide continuous meniscus sheen matching ui_panel.wgsl.
                     let eps = 1.0_f32;
                     let h = ceramic_height([fx, fy], panel) * (1.0 - uv[1] * 0.35);
-                    let hx = (ceramic_height([fx + eps, fy], panel) - ceramic_height([fx - eps, fy], panel)) * 0.5;
-                    let hy = (ceramic_height([fx, fy + eps], panel) - ceramic_height([fx, fy - eps], panel)) * 0.5;
+                    let hx = (ceramic_height([fx + eps, fy], panel)
+                        - ceramic_height([fx - eps, fy], panel))
+                        * 0.5;
+                    let hy = (ceramic_height([fx, fy + eps], panel)
+                        - ceramic_height([fx, fy - eps], panel))
+                        * 0.5;
                     let n = normalize3([-hx * 1.0, -hy * 1.0, 1.0]);
                     let ndotl = n[0] * light[0] + n[1] * light[1] + n[2] * light[2];
                     let ndoth = n[0] * half_vec[0] + n[1] * half_vec[1] + n[2] * half_vec[2];
-                    let spec = ndoth.max(0.0).powf(panel.specular_power.max(8.0)).clamp(0.0, 0.18);
+                    let spec = ndoth
+                        .max(0.0)
+                        .powf(panel.specular_power.max(8.0))
+                        .clamp(0.0, 0.18);
                     let fresnel = (1.0 - n[2].max(0.0)).powi(3).clamp(0.0, 0.16);
                     let glaze = [0.04, 0.16, 0.20];
                     for ch in 0..3 {
                         surface[ch] = surface[ch] * 0.35 + glaze[ch] * 0.65;
-                        surface[ch] += [0.55, 0.95, 1.0][ch] * (spec * 0.24 + fresnel * 0.12 + h * 0.006);
+                        surface[ch] +=
+                            [0.55, 0.95, 1.0][ch] * (spec * 0.24 + fresnel * 0.12 + h * 0.006);
                         surface[ch] += panel.fill_color[ch] * ndotl.max(0.0) * 0.45;
                     }
                     let norm_amp = panel.wave_amplitude.clamp(0.0, 1.0);
-                    let sheen = (0.5 + 0.5 * (uv[0] * 3.2).sin())
-                        * (1.0 - uv[1]).powi(2)
-                        * norm_amp;
+                    let sheen =
+                        (0.5 + 0.5 * (uv[0] * 3.2).sin()) * (1.0 - uv[1]).powi(2) * norm_amp;
                     // Broad continuous liquid-ceramic meniscus: one smooth
                     // sinusoidal light band with Gaussian falloff (no lines).
                     let wave_y = 0.62 + 0.12 * (uv[0] * 7.5 + 0.6).sin();
@@ -747,7 +756,6 @@ fn normalize3(v: [f32; 3]) -> [f32; 3] {
     let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-6);
     [v[0] / l, v[1] / l, v[2] / l]
 }
-
 
 /// Raymarched volumetric energy core: integrates emission through a spherical
 /// density field with dual-tone (cyan core / magenta rim) scattering and soft
@@ -821,7 +829,12 @@ pub(crate) fn rasterize_volumetric_core(
                 fb.blend_pixel(
                     px,
                     py,
-                    [accum[0].min(1.0), accum[1].min(1.0), accum[2].min(1.0), alpha],
+                    [
+                        accum[0].min(1.0),
+                        accum[1].min(1.0),
+                        accum[2].min(1.0),
+                        alpha,
+                    ],
                 );
             }
         }
@@ -848,8 +861,12 @@ pub(crate) fn rasterize_volumetric_ribbon(
 ) {
     let x0 = (rect[0] * scale + offset[0]).max(0.0) as u32;
     let y0 = (rect[1] * scale + offset[1]).max(0.0) as u32;
-    let x1 = ((rect[0] + rect[2]) * scale + offset[0]).min(fb.width() as f32).max(0.0) as u32;
-    let y1 = ((rect[1] + rect[3]) * scale + offset[1]).min(fb.height() as f32).max(0.0) as u32;
+    let x1 = ((rect[0] + rect[2]) * scale + offset[0])
+        .min(fb.width() as f32)
+        .max(0.0) as u32;
+    let y1 = ((rect[1] + rect[3]) * scale + offset[1])
+        .min(fb.height() as f32)
+        .max(0.0) as u32;
     let w = (rect[2] * scale).max(1.0);
     let h = (rect[3] * scale).max(1.0);
     let amp = amplitude * scale;
@@ -863,7 +880,8 @@ pub(crate) fn rasterize_volumetric_ribbon(
             let fy = py as f32 + 0.5;
             let u = (fx - ox) / w;
             // Flowing centreline: primary wave + gentle harmonic.
-            let cy = oy + h * 0.5
+            let cy = oy
+                + h * 0.5
                 + amp * (u * freq + phase).sin()
                 + amp * 0.35 * (u * freq * 2.1 - phase * 0.7).sin();
             let du = (fy - cy) / h;
@@ -885,8 +903,12 @@ pub(crate) fn rasterize_volumetric_ribbon(
             // the glass instead of cutting off with a hard vertical seam.
             let fade_in = (u / 0.035).clamp(0.0, 1.0);
             let fade_out = ((1.0 - u) / 0.16).clamp(0.0, 1.0);
-            let edge = fade_in * fade_in * (3.0 - 2.0 * fade_in)
-                * fade_out * fade_out * (3.0 - 2.0 * fade_out);
+            let edge = fade_in
+                * fade_in
+                * (3.0 - 2.0 * fade_in)
+                * fade_out
+                * fade_out
+                * (3.0 - 2.0 * fade_out);
             let alpha = (a * 0.85 * edge).clamp(0.0, 0.92);
             if alpha > 0.002 {
                 fb.blend_pixel(px, py, [rgb[0], rgb[1], rgb[2], alpha]);

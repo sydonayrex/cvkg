@@ -74,13 +74,23 @@ fn slice_and_dice(renderer: &mut dyn Renderer, nodes: &[TreemapNode], rect: Rect
         let ratio = node.value.max(0.0) / total;
         let cell = if vertical {
             let w = remaining.width * ratio;
-            let c = Rect { x: remaining.x, y: remaining.y, width: w, height: remaining.height };
+            let c = Rect {
+                x: remaining.x,
+                y: remaining.y,
+                width: w,
+                height: remaining.height,
+            };
             remaining.x += w;
             remaining.width -= w;
             c
         } else {
             let h = remaining.height * ratio;
-            let c = Rect { x: remaining.x, y: remaining.y, width: remaining.width, height: h };
+            let c = Rect {
+                x: remaining.x,
+                y: remaining.y,
+                width: remaining.width,
+                height: h,
+            };
             remaining.y += h;
             remaining.height -= h;
             c
@@ -102,7 +112,12 @@ fn slice_and_dice(renderer: &mut dyn Renderer, nodes: &[TreemapNode], rect: Rect
         renderer.stroke_rounded_rect(cell, RADIUS_XS, theme::border_strong(), 0.75);
 
         if !node.children.is_empty() && cell.height > 40.0 && cell.width > 40.0 {
-            let header = Rect { x: cell.x, y: cell.y, width: cell.width, height: 18.0 };
+            let header = Rect {
+                x: cell.x,
+                y: cell.y,
+                width: cell.width,
+                height: 18.0,
+            };
             renderer.fill_rect(header, theme::surface_elevated());
             renderer.draw_text_raw(&node.label, cell.x + 4.0, cell.y + 9.0, 10.0, theme::text());
             let body = Rect {
@@ -113,7 +128,13 @@ fn slice_and_dice(renderer: &mut dyn Renderer, nodes: &[TreemapNode], rect: Rect
             };
             slice_and_dice(renderer, &node.children, body, depth + 1);
         } else {
-            renderer.draw_text_raw(&node.label, cell.x + 4.0, cell.y + 10.0, 10.0, theme::text());
+            renderer.draw_text_raw(
+                &node.label,
+                cell.x + 4.0,
+                cell.y + 10.0,
+                10.0,
+                theme::text(),
+            );
         }
     }
 }

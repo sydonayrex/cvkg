@@ -235,10 +235,8 @@ impl View for NiflheimSidebar {
         // fired regardless of the pointer position.
         if let Some(cb) = &self.on_select {
             let cb = cb.clone();
-            let hit_rows: Vec<(Rect, String)> = rows
-                .iter()
-                .map(|(r, id, _)| (*r, id.clone()))
-                .collect();
+            let hit_rows: Vec<(Rect, String)> =
+                rows.iter().map(|(r, id, _)| (*r, id.clone())).collect();
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event: Event| {
@@ -271,7 +269,12 @@ impl NiflheimSidebar {
             return;
         }
         rows.push((
-            Rect { x: rect.x, y: *y, width: rect.width, height: item_height },
+            Rect {
+                x: rect.x,
+                y: *y,
+                width: rect.width,
+                height: item_height,
+            },
             item.id.clone(),
             depth,
         ));

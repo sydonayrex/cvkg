@@ -204,13 +204,8 @@ impl View for LogViewer {
         } else {
             0.0
         };
-        let window = compute_virtual_list_window(
-            visible.len(),
-            row_height,
-            scroll_offset,
-            body.height,
-            2,
-        );
+        let window =
+            compute_virtual_list_window(visible.len(), row_height, scroll_offset, body.height, 2);
         let font = 11.0;
         let baseline_offset = (row_height - 2.0).min(15.0);
         for row in window.first_visible..window.last_visible {

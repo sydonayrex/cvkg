@@ -125,9 +125,15 @@ impl View for SectionedBriefBlock {
         renderer.push_clip_rect(rect);
         renderer.fill_rounded_rect(rect, 6.0, p.surface);
         renderer.stroke_rounded_rect(rect, 6.0, p.border, 1.0);
-        renderer.fill_rect(Rect::new(rect.x, rect.y, rect.width, header_h), p.surface_elevated);
+        renderer.fill_rect(
+            Rect::new(rect.x, rect.y, rect.width, header_h),
+            p.surface_elevated,
+        );
         renderer.draw_text_raw("BRIEF SECTIONS", rect.x + 10.0, rect.y + 16.0, 11.0, p.text);
-        let lock_hint = format!("{} LOCKED", self.sections.iter().filter(|s| s.locked).count());
+        let lock_hint = format!(
+            "{} LOCKED",
+            self.sections.iter().filter(|s| s.locked).count()
+        );
         renderer.draw_text_raw(
             &lock_hint,
             rect.x + rect.width - lock_hint.chars().count() as f32 * 6.2 - 10.0,
@@ -226,11 +232,7 @@ pub struct SlideDeckFrameStrip {
 
 impl SlideDeckFrameStrip {
     /// Create a frame strip with master-layout metadata and a 16:9 default master ratio.
-    pub fn new(
-        frames: Vec<SlideFrame>,
-        selected: usize,
-        master_layout: impl Into<String>,
-    ) -> Self {
+    pub fn new(frames: Vec<SlideFrame>, selected: usize, master_layout: impl Into<String>) -> Self {
         Self {
             frames,
             selected,
@@ -284,8 +286,11 @@ impl View for SlideDeckFrameStrip {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Region, "Slide deck frame strip")
-                .value(format!("{} slides, master {}", self.frames.len(), self.master_layout)),
+            AriaProperties::new(AriaRole::Region, "Slide deck frame strip").value(format!(
+                "{} slides, master {}",
+                self.frames.len(),
+                self.master_layout
+            )),
         )
     }
 
@@ -304,7 +309,14 @@ impl View for SlideDeckFrameStrip {
             10.0,
             p.info,
         );
-        renderer.draw_line(rect.x, rect.y + 22.0, rect.x + rect.width, rect.y + 22.0, p.border, 1.0);
+        renderer.draw_line(
+            rect.x,
+            rect.y + 22.0,
+            rect.x + rect.width,
+            rect.y + 22.0,
+            p.border,
+            1.0,
+        );
 
         let mut x = rect.x + 10.0;
         let thumb_w = 82.0;
@@ -318,13 +330,29 @@ impl View for SlideDeckFrameStrip {
             renderer.stroke_rounded_rect(
                 thumb,
                 3.0,
-                if i == self.selected { p.accent } else { p.border },
+                if i == self.selected {
+                    p.accent
+                } else {
+                    p.border
+                },
                 if i == self.selected { 2.0 } else { 1.0 },
             );
-            renderer.draw_text_raw(&truncate(&frame.title, 12), x + 4.0, thumb.y + 13.0, 9.0, p.text);
+            renderer.draw_text_raw(
+                &truncate(&frame.title, 12),
+                x + 4.0,
+                thumb.y + 13.0,
+                9.0,
+                p.text,
+            );
             let bullet_limit = if frame.overflow { 1 } else { 2 };
             for (b, bullet) in frame.bullets.iter().take(bullet_limit).enumerate() {
-                renderer.draw_text_raw(&truncate(bullet, 12), x + 4.0, thumb.y + 27.0 + b as f32 * 10.0, 8.0, p.text_muted);
+                renderer.draw_text_raw(
+                    &truncate(bullet, 12),
+                    x + 4.0,
+                    thumb.y + 27.0 + b as f32 * 10.0,
+                    8.0,
+                    p.text_muted,
+                );
             }
             if frame.overflow {
                 renderer.draw_text_raw("! OVF", x + 4.0, thumb.y + 48.0, 8.0, p.warning);
@@ -333,7 +361,11 @@ impl View for SlideDeckFrameStrip {
         }
 
         let warn = self.warnings().join(" | ");
-        let warn_color = if warn.is_empty() { p.success } else { p.warning };
+        let warn_color = if warn.is_empty() {
+            p.success
+        } else {
+            p.warning
+        };
         let warn_label = if warn.is_empty() {
             "+ NO LAYOUT WARNINGS".to_string()
         } else {
@@ -437,7 +469,10 @@ impl View for BoundGridFormulaCell {
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
         let header_h = 22.0;
-        renderer.fill_rect(Rect::new(rect.x, rect.y, rect.width, header_h), p.surface_elevated);
+        renderer.fill_rect(
+            Rect::new(rect.x, rect.y, rect.width, header_h),
+            p.surface_elevated,
+        );
         renderer.draw_text_raw("ID", rect.x + 8.0, rect.y + 15.0, 10.0, p.text_muted);
         renderer.draw_text_raw("RAW", rect.x + 46.0, rect.y + 15.0, 10.0, p.text_muted);
         renderer.draw_text_raw("VALUE", rect.x + 210.0, rect.y + 15.0, 10.0, p.text_muted);
@@ -450,17 +485,39 @@ impl View for BoundGridFormulaCell {
                 break;
             }
             if i == self.selected {
-                renderer.fill_rect(Rect::new(rect.x, row_y, rect.width, row_h), theme::with_alpha(p.accent, 0.12));
+                renderer.fill_rect(
+                    Rect::new(rect.x, row_y, rect.width, row_h),
+                    theme::with_alpha(p.accent, 0.12),
+                );
             }
-            renderer.draw_line(rect.x, row_y + row_h - 1.0, rect.x + rect.width, row_y + row_h - 1.0, p.border, 1.0);
+            renderer.draw_line(
+                rect.x,
+                row_y + row_h - 1.0,
+                rect.x + rect.width,
+                row_y + row_h - 1.0,
+                p.border,
+                1.0,
+            );
             let color = match cell.kind {
                 FormulaCellKind::Static => p.text,
                 FormulaCellKind::Formula => p.info,
                 FormulaCellKind::AgentDerived => p.accent,
             };
             renderer.draw_text_raw(&cell.id, rect.x + 8.0, row_y + 16.0, 10.0, p.text_muted);
-            renderer.draw_text_raw(&truncate(&cell.raw, 22), rect.x + 46.0, row_y + 16.0, 10.0, color);
-            renderer.draw_text_raw(&truncate(&cell.value, 10), rect.x + 210.0, row_y + 16.0, 10.0, p.text);
+            renderer.draw_text_raw(
+                &truncate(&cell.raw, 22),
+                rect.x + 46.0,
+                row_y + 16.0,
+                10.0,
+                color,
+            );
+            renderer.draw_text_raw(
+                &truncate(&cell.value, 10),
+                rect.x + 210.0,
+                row_y + 16.0,
+                10.0,
+                p.text,
+            );
             renderer.draw_text_raw(cell.kind.label(), rect.x + 292.0, row_y + 16.0, 10.0, color);
         }
         if let Some(cell) = self.cells.get(self.selected)
@@ -647,7 +704,13 @@ impl View for TocClaimMap {
         renderer.push_clip_rect(rect);
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
-        renderer.draw_text_raw("OUTLINE -> EVIDENCE", rect.x + 8.0, rect.y + 15.0, 10.0, p.text_muted);
+        renderer.draw_text_raw(
+            "OUTLINE -> EVIDENCE",
+            rect.x + 8.0,
+            rect.y + 15.0,
+            10.0,
+            p.text_muted,
+        );
         let row_h = p.row_height;
         for (i, node) in self.nodes.iter().enumerate() {
             let y = rect.y + 22.0 + i as f32 * row_h;
@@ -655,7 +718,10 @@ impl View for TocClaimMap {
                 break;
             }
             if i == self.selected {
-                renderer.fill_rect(Rect::new(rect.x, y, rect.width, row_h), theme::with_alpha(p.accent, 0.12));
+                renderer.fill_rect(
+                    Rect::new(rect.x, y, rect.width, row_h),
+                    theme::with_alpha(p.accent, 0.12),
+                );
             }
             let label = format!("S{} {}", node.section_index + 1, truncate(&node.label, 20));
             renderer.draw_text_raw(&label, rect.x + 8.0, y + 16.0, 10.0, p.text);
@@ -780,8 +846,11 @@ impl View for RedlineDiffPill {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Region, "Redline diff pill")
-                .value(format!("{} {}", self.kind.label(), self.scope)),
+            AriaProperties::new(AriaRole::Region, "Redline diff pill").value(format!(
+                "{} {}",
+                self.kind.label(),
+                self.scope
+            )),
         )
     }
 
@@ -794,8 +863,19 @@ impl View for RedlineDiffPill {
         renderer.push_clip_rect(rect);
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
-        let header = format!("{} {} | {}", self.kind.glyph(), self.kind.label(), self.scope);
-        renderer.draw_text_raw(&truncate(&header, 46), rect.x + 8.0, rect.y + 15.0, 10.0, color);
+        let header = format!(
+            "{} {} | {}",
+            self.kind.glyph(),
+            self.kind.label(),
+            self.scope
+        );
+        renderer.draw_text_raw(
+            &truncate(&header, 46),
+            rect.x + 8.0,
+            rect.y + 15.0,
+            10.0,
+            color,
+        );
         renderer.draw_text_raw(
             &truncate(&format!("- {}", self.before), 54),
             rect.x + 8.0,
@@ -907,11 +987,7 @@ impl std::fmt::Debug for ExportRenditionInspector {
 
 impl ExportRenditionInspector {
     /// Create a pre-flight inspector.
-    pub fn new(
-        targets: Vec<ExportFormat>,
-        issues: Vec<ExportPreflightIssue>,
-        ready: bool,
-    ) -> Self {
+    pub fn new(targets: Vec<ExportFormat>, issues: Vec<ExportPreflightIssue>, ready: bool) -> Self {
         Self {
             targets,
             issues,
@@ -959,12 +1035,13 @@ impl View for ExportRenditionInspector {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Region, "Export rendition inspector")
-                .value(if self.ready {
+            AriaProperties::new(AriaRole::Region, "Export rendition inspector").value(
+                if self.ready {
                     format!("{} issues, ready", self.issues.len())
                 } else {
                     format!("{} issues, blocked", self.issues.len())
-                }),
+                },
+            ),
         )
     }
 
@@ -973,7 +1050,13 @@ impl View for ExportRenditionInspector {
         renderer.push_clip_rect(rect);
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
-        renderer.draw_text_raw("PRE-FLIGHT", rect.x + 8.0, rect.y + 15.0, 10.0, p.text_muted);
+        renderer.draw_text_raw(
+            "PRE-FLIGHT",
+            rect.x + 8.0,
+            rect.y + 15.0,
+            10.0,
+            p.text_muted,
+        );
 
         let (status_label, status_color, detail) = self.status(p);
         let status = draw_pill(
@@ -1006,7 +1089,14 @@ impl View for ExportRenditionInspector {
             }
             x += pill.width + 6.0;
         }
-        renderer.draw_line(rect.x, rect.y + 30.0, rect.x + rect.width, rect.y + 30.0, p.border, 1.0);
+        renderer.draw_line(
+            rect.x,
+            rect.y + 30.0,
+            rect.x + rect.width,
+            rect.y + 30.0,
+            p.border,
+            1.0,
+        );
         for (i, issue) in self.issues.iter().enumerate() {
             let y = rect.y + 46.0 + i as f32 * 18.0;
             if y + 12.0 > rect.y + rect.height {

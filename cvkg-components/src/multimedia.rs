@@ -230,7 +230,12 @@ impl Audio {
 
     /// Geometry of the waveform/scrub hit target.
     pub fn scrub_rect(&self, rect: Rect) -> Rect {
-        Rect::new(rect.x + 44.0, rect.y + 8.0, (rect.width - 124.0).max(24.0), rect.height - 16.0)
+        Rect::new(
+            rect.x + 44.0,
+            rect.y + 8.0,
+            (rect.width - 124.0).max(24.0),
+            rect.height - 16.0,
+        )
     }
 }
 
@@ -316,14 +321,14 @@ impl View for Audio {
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {
-                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
-                        if let Some(cb) = &cb {
-                            if hit(x, y, play_rect) {
-                                cb(!playing, pos);
-                            } else if hit(x, y, scrub_rect) {
-                                let ratio = ((x - scrub_rect.x) / scrub_rect.width).clamp(0.0, 1.0);
-                                cb(playing, ratio);
-                            }
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev
+                        && let Some(cb) = &cb
+                    {
+                        if hit(x, y, play_rect) {
+                            cb(!playing, pos);
+                        } else if hit(x, y, scrub_rect) {
+                            let ratio = ((x - scrub_rect.x) / scrub_rect.width).clamp(0.0, 1.0);
+                            cb(playing, ratio);
                         }
                     }
                 }),
@@ -446,7 +451,12 @@ impl Video {
 
     /// Geometry of the bottom-bar scrub track.
     pub fn scrub_rect(&self, rect: Rect) -> Rect {
-        Rect::new(rect.x + 50.0, rect.y + rect.height - 32.0, (rect.width - 130.0).max(24.0), 16.0)
+        Rect::new(
+            rect.x + 50.0,
+            rect.y + rect.height - 32.0,
+            (rect.width - 130.0).max(24.0),
+            16.0,
+        )
     }
 }
 
@@ -468,8 +478,22 @@ impl View for Video {
         let cs = 12.0;
         renderer.draw_line(rect.x, rect.y, rect.x + cs, rect.y, p.accent, 2.0);
         renderer.draw_line(rect.x, rect.y, rect.x, rect.y + cs, p.accent, 2.0);
-        renderer.draw_line(rect.x + rect.width - cs, rect.y, rect.x + rect.width, rect.y, p.accent, 2.0);
-        renderer.draw_line(rect.x + rect.width, rect.y, rect.x + rect.width, rect.y + cs, p.accent, 2.0);
+        renderer.draw_line(
+            rect.x + rect.width - cs,
+            rect.y,
+            rect.x + rect.width,
+            rect.y,
+            p.accent,
+            2.0,
+        );
+        renderer.draw_line(
+            rect.x + rect.width,
+            rect.y,
+            rect.x + rect.width,
+            rect.y + cs,
+            p.accent,
+            2.0,
+        );
 
         // Subtle scanlines
         let mut scan_y = rect.y + 6.0;
@@ -503,7 +527,10 @@ impl View for Video {
         );
 
         // Transport bar
-        renderer.fill_rect(Rect::new(rect.x, bar_y, rect.width, rect.height - (bar_y - rect.y)), p.background);
+        renderer.fill_rect(
+            Rect::new(rect.x, bar_y, rect.width, rect.height - (bar_y - rect.y)),
+            p.background,
+        );
         renderer.draw_line(rect.x, bar_y, rect.x + rect.width, bar_y, p.border, 1.0);
         let play = self.play_button_rect(rect);
         renderer.draw_text_raw(
@@ -518,14 +545,16 @@ impl View for Video {
         let track = Rect::new(scrub.x, scrub.y + 6.0, scrub.width, 4.0);
         renderer.fill_rect(track, p.text_muted);
         renderer.fill_rect(
-            Rect::new(track.x, track.y, track.width * self.playback_progress, track.height),
+            Rect::new(
+                track.x,
+                track.y,
+                track.width * self.playback_progress,
+                track.height,
+            ),
             p.accent,
         );
         let knob_x = track.x + track.width * self.playback_progress;
-        renderer.fill_ellipse(
-            Rect::new(knob_x - 5.0, track.y - 3.0, 10.0, 10.0),
-            p.accent,
-        );
+        renderer.fill_ellipse(Rect::new(knob_x - 5.0, track.y - 3.0, 10.0, 10.0), p.accent);
         renderer.draw_text_raw(
             &format!("{:02.0}%", self.playback_progress * 100.0),
             rect.x + rect.width - 66.0,
@@ -548,10 +577,10 @@ impl View for Video {
                             if let Some(cb) = &toggle {
                                 cb(!playing);
                             }
-                        } else if hit(x, y, scrub_rect) {
-                            if let Some(cb) = &seek {
-                                cb(((x - scrub_rect.x) / scrub_rect.width).clamp(0.0, 1.0));
-                            }
+                        } else if hit(x, y, scrub_rect)
+                            && let Some(cb) = &seek
+                        {
+                            cb(((x - scrub_rect.x) / scrub_rect.width).clamp(0.0, 1.0));
                         }
                     }
                 }),
@@ -709,7 +738,8 @@ impl Map {
         if cvkg_core::is_reduced_motion() {
             return self.sonar_sweep_angle.unwrap_or(0.0);
         }
-        self.sonar_sweep_angle.unwrap_or_else(|| elapsed * 0.9 % std::f32::consts::TAU)
+        self.sonar_sweep_angle
+            .unwrap_or(elapsed * 0.9 % std::f32::consts::TAU)
     }
 }
 
@@ -728,9 +758,23 @@ impl View for Map {
         let steps = 4;
         for i in 1..steps {
             let x = rect.x + (i as f32 / steps as f32) * rect.width;
-            renderer.draw_line(x, rect.y, x, rect.y + rect.height, [p.accent[0], p.accent[1], p.accent[2], 0.12], 0.5);
+            renderer.draw_line(
+                x,
+                rect.y,
+                x,
+                rect.y + rect.height,
+                [p.accent[0], p.accent[1], p.accent[2], 0.12],
+                0.5,
+            );
             let y = rect.y + (i as f32 / steps as f32) * rect.height;
-            renderer.draw_line(rect.x, y, rect.x + rect.width, y, [p.accent[0], p.accent[1], p.accent[2], 0.12], 0.5);
+            renderer.draw_line(
+                rect.x,
+                y,
+                rect.x + rect.width,
+                y,
+                [p.accent[0], p.accent[1], p.accent[2], 0.12],
+                0.5,
+            );
         }
 
         let center_x = rect.x + rect.width / 2.0;
@@ -741,7 +785,12 @@ impl View for Map {
         for i in 1..=3 {
             let r = max_r * (i as f32 / 3.0);
             renderer.stroke_ellipse(
-                Rect { x: center_x - r, y: center_y - r, width: r * 2.0, height: r * 2.0 },
+                Rect {
+                    x: center_x - r,
+                    y: center_y - r,
+                    width: r * 2.0,
+                    height: r * 2.0,
+                },
                 [p.accent[0], p.accent[1], p.accent[2], 0.22],
                 0.75,
             );
@@ -785,16 +834,29 @@ impl View for Map {
             .map(|(f, (_, pos))| (f.label.clone(), *pos))
             .collect();
         for (mx, my, label) in &self.markers {
-            markers.push((label.clone(), [rect.x + mx * rect.width, rect.y + my * rect.height]));
+            markers.push((
+                label.clone(),
+                [rect.x + mx * rect.width, rect.y + my * rect.height],
+            ));
         }
         for (label, [px, py]) in &markers {
             renderer.stroke_ellipse(
-                Rect { x: px - 6.0, y: py - 6.0, width: 12.0, height: 12.0 },
+                Rect {
+                    x: px - 6.0,
+                    y: py - 6.0,
+                    width: 12.0,
+                    height: 12.0,
+                },
                 p.success,
                 1.0,
             );
             renderer.fill_ellipse(
-                Rect { x: px - 2.0, y: py - 2.0, width: 4.0, height: 4.0 },
+                Rect {
+                    x: px - 2.0,
+                    y: py - 2.0,
+                    width: 4.0,
+                    height: 4.0,
+                },
                 p.success,
             );
             renderer.draw_text_raw(label, px + 8.0, py - 6.0, 9.0, p.text);

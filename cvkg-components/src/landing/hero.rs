@@ -98,20 +98,22 @@ impl View for Hero {
             theme::text(),
         );
 
-        if let Some(on_cta) = self.on_cta.as_ref().map(|cb| Arc::clone(cb)) {
+        if let Some(on_cta) = self.on_cta.as_ref().map(Arc::clone) {
             renderer.register_handler(
                 "pointerdown",
                 Arc::new(move |e| {
-                    if let Event::PointerDown { x, y, .. } = e {
-                        if x >= btn.x && x <= btn.x + btn.width && y >= btn.y && y <= btn.y + btn.height
-                        {
-                            on_cta();
-                        }
+                    if let Event::PointerDown { x, y, .. } = e
+                        && x >= btn.x
+                        && x <= btn.x + btn.width
+                        && y >= btn.y
+                        && y <= btn.y + btn.height
+                    {
+                        on_cta();
                     }
                 }),
             );
         }
-        if let Some(on_cta) = self.on_cta.as_ref().map(|cb| Arc::clone(cb)) {
+        if let Some(on_cta) = self.on_cta.as_ref().map(Arc::clone) {
             renderer.register_handler(
                 "keydown",
                 Arc::new(move |e| {
@@ -124,9 +126,6 @@ impl View for Hero {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        Some(
-            AriaProperties::new(AriaRole::Region, "Hero")
-                .description(self.subtitle.clone()),
-        )
+        Some(AriaProperties::new(AriaRole::Region, "Hero").description(self.subtitle.clone()))
     }
 }

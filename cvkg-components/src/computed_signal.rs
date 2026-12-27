@@ -222,7 +222,10 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
 
     /// Return the captured generation snapshot (diagnostic).
     pub fn generations(&self) -> Vec<u64> {
-        self.last_generations.read().map(|g| g.clone()).unwrap_or_default()
+        self.last_generations
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_default()
     }
 
     // -- internal helpers ------------------------------------------------
@@ -230,7 +233,10 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
     /// Return `true` if any input generation has changed since the last
     /// snapshot.
     fn is_stale(&self) -> bool {
-        let last = self.last_generations.read().unwrap_or_else(|e| e.into_inner());
+        let last = self
+            .last_generations
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
         self.inputs
             .iter()
             .enumerate()
@@ -242,7 +248,10 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
 
     /// Snapshot the current generations of all inputs.
     fn snapshot_generations(&self) {
-        let mut last = self.last_generations.write().unwrap_or_else(|e| e.into_inner());
+        let mut last = self
+            .last_generations
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
         last.clear();
         last.extend(self.inputs.iter().map(InputRef::current_generation));
     }

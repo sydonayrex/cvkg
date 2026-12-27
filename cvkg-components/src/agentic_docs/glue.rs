@@ -169,10 +169,12 @@ impl View for EvidenceLineageDrawer {
     fn aria_properties(&self) -> Option<AriaProperties> {
         let c = self.counts();
         Some(
-            AriaProperties::new(AriaRole::Region, "Evidence lineage drawer").value(format!(
-                "{} verified, {} inferred, {} stale, {} unlinked",
-                c.verified, c.inferred, c.stale, c.unlinked
-            )).expanded(self.expanded),
+            AriaProperties::new(AriaRole::Region, "Evidence lineage drawer")
+                .value(format!(
+                    "{} verified, {} inferred, {} stale, {} unlinked",
+                    c.verified, c.inferred, c.stale, c.unlinked
+                ))
+                .expanded(self.expanded),
         )
     }
 
@@ -198,7 +200,14 @@ impl View for EvidenceLineageDrawer {
             10.0,
             p.text,
         );
-        renderer.draw_line(rect.x, rect.y + 22.0, rect.x + rect.width, rect.y + 22.0, p.border, 1.0);
+        renderer.draw_line(
+            rect.x,
+            rect.y + 22.0,
+            rect.x + rect.width,
+            rect.y + 22.0,
+            p.border,
+            1.0,
+        );
         if let Some(cb) = &self.on_toggle {
             let header_rect = Rect::new(rect.x, rect.y, rect.width, 22.0);
             let cb = cb.clone();
@@ -221,7 +230,10 @@ impl View for EvidenceLineageDrawer {
                 break;
             }
             if idx == self.selected {
-                renderer.fill_rect(Rect::new(rect.x, y, rect.width, row_h), theme::with_alpha(p.accent, 0.12));
+                renderer.fill_rect(
+                    Rect::new(rect.x, y, rect.width, row_h),
+                    theme::with_alpha(p.accent, 0.12),
+                );
             }
             let color = link.kind.color(p);
             let badge = format!("{} {}", link.kind.glyph(), link.kind.label());
@@ -251,7 +263,11 @@ impl View for EvidenceLineageDrawer {
             if detail_y + 26.0 <= rect.y + rect.height {
                 let detail = format!(
                     "SOURCE {} | QUERY {} | ENTITY {}",
-                    if link.source_file.is_empty() { "-" } else { &link.source_file },
+                    if link.source_file.is_empty() {
+                        "-"
+                    } else {
+                        &link.source_file
+                    },
                     link.query_id.as_deref().unwrap_or("-"),
                     link.ontology_entity.as_deref().unwrap_or("-")
                 );
@@ -370,8 +386,12 @@ impl View for AssumptionParameterChip {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Button, "Assumption parameter chip")
-                .value(format!("{} {} {}", self.name, self.current_value, self.state.label())),
+            AriaProperties::new(AriaRole::Button, "Assumption parameter chip").value(format!(
+                "{} {} {}",
+                self.name,
+                self.current_value,
+                self.state.label()
+            )),
         )
     }
 
@@ -385,7 +405,11 @@ impl View for AssumptionParameterChip {
         renderer.push_clip_rect(rect);
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
-        let state = format!("{} {}", self.state.glyph(), self.state.label().to_uppercase());
+        let state = format!(
+            "{} {}",
+            self.state.glyph(),
+            self.state.label().to_uppercase()
+        );
         draw_pill(renderer, rect.x + 8.0, rect.y + 7.0, &state, color, p);
         let param = format!(
             "{}: {} (default {})",
@@ -525,8 +549,11 @@ impl View for CheckpointBranchBar {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Toolbar, "Checkpoint and branch bar")
-                .value(format!("{} {}", self.state.label(), self.label)),
+            AriaProperties::new(AriaRole::Toolbar, "Checkpoint and branch bar").value(format!(
+                "{} {}",
+                self.state.label(),
+                self.label
+            )),
         )
     }
 
@@ -552,8 +579,11 @@ impl View for CheckpointBranchBar {
             "DOC {} | DS {} | {}",
             self.document_version, self.dataset_version, self.label
         );
-        let reserve = if self.on_checkpoint.is_some() { 68.0 } else { 0.0 }
-            + if self.on_restore.is_some() { 64.0 } else { 0.0 };
+        let reserve = if self.on_checkpoint.is_some() {
+            68.0
+        } else {
+            0.0
+        } + if self.on_restore.is_some() { 64.0 } else { 0.0 };
         let max_chars = (((rect.width - 128.0 - reserve) / 6.2).max(1.0)) as usize;
         renderer.draw_text_raw(
             &truncate(&versions, max_chars),
@@ -674,8 +704,12 @@ impl View for SchemaTypeGuardCard {
 
     fn aria_properties(&self) -> Option<AriaProperties> {
         Some(
-            AriaProperties::new(AriaRole::Status, "Schema type guard card")
-                .value(format!("{} {} {}", self.column, self.state.label(), self.detail)),
+            AriaProperties::new(AriaRole::Status, "Schema type guard card").value(format!(
+                "{} {} {}",
+                self.column,
+                self.state.label(),
+                self.detail
+            )),
         )
     }
 
@@ -823,7 +857,11 @@ impl View for HumanSignoffLockToggle {
         renderer.push_clip_rect(rect);
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
-        let label = format!("{} {}", self.state.glyph(), self.state.label().to_uppercase());
+        let label = format!(
+            "{} {}",
+            self.state.glyph(),
+            self.state.label().to_uppercase()
+        );
         draw_pill(renderer, rect.x + 8.0, rect.y + 7.0, &label, color, p);
         let max_chars = (((rect.width - 176.0) / 6.2).max(1.0)) as usize;
         renderer.draw_text_raw(
@@ -983,7 +1021,11 @@ impl View for PublishSyncActionCard {
         renderer.push_clip_rect(rect);
         renderer.fill_rounded_rect(rect, 4.0, p.surface);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
-        let state = format!("{} {}", self.state.glyph(), self.state.label().to_uppercase());
+        let state = format!(
+            "{} {}",
+            self.state.glyph(),
+            self.state.label().to_uppercase()
+        );
         draw_pill(renderer, rect.x + 8.0, rect.y + 7.0, &state, color, p);
         let max_target = (((rect.width - 150.0) / 6.2).max(1.0)) as usize;
         renderer.draw_text_raw(
@@ -1009,7 +1051,14 @@ impl View for PublishSyncActionCard {
             draw_button(renderer, btn, action.0, color, p, Some(cb));
         }
 
-        renderer.draw_line(rect.x, rect.y + 32.0, rect.x + rect.width, rect.y + 32.0, p.border, 1.0);
+        renderer.draw_line(
+            rect.x,
+            rect.y + 32.0,
+            rect.x + rect.width,
+            rect.y + 32.0,
+            p.border,
+            1.0,
+        );
         renderer.draw_text_raw(
             &format!("DIFF ({} FILES)", self.diff_files.len()),
             rect.x + 8.0,
@@ -1022,7 +1071,13 @@ impl View for PublishSyncActionCard {
             if y + 10.0 > rect.y + rect.height {
                 break;
             }
-            renderer.draw_text_raw(&truncate(&format!("+ {file}"), 62), rect.x + 10.0, y, 10.0, p.text);
+            renderer.draw_text_raw(
+                &truncate(&format!("+ {file}"), 62),
+                rect.x + 10.0,
+                y,
+                10.0,
+                p.text,
+            );
         }
         renderer.pop_clip_rect();
     }

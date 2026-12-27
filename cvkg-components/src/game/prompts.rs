@@ -740,13 +740,7 @@ impl View for DiegeticTag {
         let size = (11.0 * scale).clamp(10.0, 18.0);
         let label = self.label.trim();
         let label_x = ax + r + hud_layout::GAP;
-        renderer.draw_text_raw(
-            label,
-            label_x,
-            optical_center_y(ay, size),
-            size,
-            p.text,
-        );
+        renderer.draw_text_raw(label, label_x, optical_center_y(ay, size), size, p.text);
 
         // Distance readout shares the PAD right rail with the frame and arc ticks,
         // and the `ay` center rail with the diamond and label.
@@ -788,7 +782,8 @@ impl View for DiegeticTag {
             }
             _ => {
                 for i in 0..3 {
-                    let x = frame.x + frame.width - hud_layout::PAD
+                    let x = frame.x + frame.width
+                        - hud_layout::PAD
                         - (3 - i) as f32 * hud_layout::GAP * 2.0;
                     renderer.draw_line(
                         x,
@@ -1224,10 +1219,7 @@ impl View for GameRadialWheel {
         renderer.draw_text_raw(
             &back,
             back_x,
-            optical_center_y(
-                footer.y + footer.height * 0.5,
-                hud_layout::MIN_GLYPH,
-            ),
+            optical_center_y(footer.y + footer.height * 0.5, hud_layout::MIN_GLYPH),
             hud_layout::MIN_GLYPH,
             p.text_muted,
         );

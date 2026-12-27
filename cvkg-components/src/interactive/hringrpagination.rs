@@ -88,24 +88,50 @@ impl HringrPagination {
         let mut out = Vec::new();
         out.push((
             Some(self.current_page.saturating_sub(1).max(1)),
-            Rect { x, y: rect.y, width: btn_w, height: rect.height },
+            Rect {
+                x,
+                y: rect.y,
+                width: btn_w,
+                height: rect.height,
+            },
         ));
         x += btn_w + spacing;
         for slot in self.page_slots() {
             match slot {
                 PageSlot::Page(page) => {
-                    out.push((Some(page), Rect { x, y: rect.y, width: btn_w, height: rect.height }));
+                    out.push((
+                        Some(page),
+                        Rect {
+                            x,
+                            y: rect.y,
+                            width: btn_w,
+                            height: rect.height,
+                        },
+                    ));
                     x += btn_w + spacing;
                 }
                 PageSlot::Ellipsis => {
-                    out.push((None, Rect { x, y: rect.y, width: btn_w, height: rect.height }));
+                    out.push((
+                        None,
+                        Rect {
+                            x,
+                            y: rect.y,
+                            width: btn_w,
+                            height: rect.height,
+                        },
+                    ));
                     x += btn_w + spacing;
                 }
             }
         }
         out.push((
             Some((self.current_page + 1).min(self.total_pages.max(1))),
-            Rect { x, y: rect.y, width: btn_w, height: rect.height },
+            Rect {
+                x,
+                y: rect.y,
+                width: btn_w,
+                height: rect.height,
+            },
         ));
         out
     }
@@ -171,10 +197,9 @@ impl View for HringrPagination {
                     Event::PointerClick { x, y, .. } => (x, y),
                     _ => return,
                 };
-                if let Some((Some(page), _)) = click_targets
-                    .iter()
-                    .find(|(_, r)| x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height)
-                {
+                if let Some((Some(page), _)) = click_targets.iter().find(|(_, r)| {
+                    x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
+                }) {
                     (on_change)(*page);
                 }
             }),
@@ -195,10 +220,10 @@ impl View for HringrPagination {
                         "End" => Some(total),
                         _ => None,
                     };
-                    if let Some(page) = next {
-                        if page != current {
-                            (on_change_key)(page);
-                        }
+                    if let Some(page) = next
+                        && page != current
+                    {
+                        (on_change_key)(page);
                     }
                 }
             }),

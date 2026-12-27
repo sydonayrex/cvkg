@@ -40,7 +40,13 @@ impl View for RunestoneDecoder {
         renderer.push_vnode(rect, "RunestoneDecoder");
         renderer.fill_rounded_rect(rect, 6.0, theme::surface());
         renderer.stroke_rounded_rect(rect, 6.0, theme::border_strong(), 1.0);
-        renderer.draw_text_raw("DECIPHER", rect.x + 8.0, rect.y + 6.0, 10.0, theme::text_muted());
+        renderer.draw_text_raw(
+            "DECIPHER",
+            rect.x + 8.0,
+            rect.y + 6.0,
+            10.0,
+            theme::text_muted(),
+        );
         let font_size = (rect.height * 0.36).clamp(14.0, 26.0);
         let text_y = rect.y + rect.height * 0.48;
         let progress = if cvkg_core::is_reduced_motion() {
@@ -49,7 +55,12 @@ impl View for RunestoneDecoder {
             let t = renderer.elapsed_time();
             ((t - self.start_time) / self.duration.as_secs_f32()).clamp(0.0, 1.0)
         };
-        let bar = Rect::new(rect.x + 8.0, rect.y + rect.height - 10.0, rect.width - 16.0, 4.0);
+        let bar = Rect::new(
+            rect.x + 8.0,
+            rect.y + rect.height - 10.0,
+            rect.width - 16.0,
+            4.0,
+        );
         renderer.fill_rounded_rect(bar, 2.0, theme::border_strong());
         renderer.fill_rounded_rect(
             Rect::new(bar.x, bar.y, bar.width * progress, bar.height),

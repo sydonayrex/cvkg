@@ -316,6 +316,7 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
     ) {
     }
     /// Raymarched volumetric liquid-ceramic caustic light ribbon.
+    #[allow(clippy::too_many_arguments)]
     fn draw_volumetric_ribbon(
         &mut self,
         _rect: [f32; 4],

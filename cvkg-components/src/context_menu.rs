@@ -3,10 +3,10 @@
 //! Renders a floating card with a list of menu items, each supporting
 //! labels, keyboard shortcuts, disabled state, and optional sub-menu children.
 
-use crate::theme;
-use crate::{FONT_BASE, FONT_SM, RADIUS_MD, RADIUS_SM, SPACE_SM, SPACE_XS};
 use crate::a11y_beacon::A11yLiveQueue;
 use crate::menu_list::{MenuAction, MenuKey, MenuList, MenuState};
+use crate::theme;
+use crate::{FONT_BASE, FONT_SM, RADIUS_MD, RADIUS_SM, SPACE_SM, SPACE_XS};
 use cvkg_core::{Event, KeyModifiers, Never, Rect, Renderer, View};
 use std::sync::{Arc, Mutex};
 
@@ -162,10 +162,9 @@ impl ContextMenu {
             !item.disabled
                 && (item.label == id || item.label.to_lowercase() == id)
                 && item.on_click.is_some()
-        }) {
-            if let Some(cb) = &item.on_click {
-                cb();
-            }
+        }) && let Some(cb) = &item.on_click
+        {
+            cb();
         }
     }
 
@@ -265,19 +264,27 @@ impl View for ContextMenu {
                 theme::text()
             };
 
-            let selected = self.menu_state.as_ref().and_then(|s| {
-                s.lock()
-                    .ok()
-                    .and_then(|state| state.selected_index())
-                    .map(|idx| idx == y_offset_index)
-            }).unwrap_or(false);
+            let selected = self
+                .menu_state
+                .as_ref()
+                .and_then(|s| {
+                    s.lock()
+                        .ok()
+                        .and_then(|state| state.selected_index())
+                        .map(|idx| idx == y_offset_index)
+                })
+                .unwrap_or(false);
 
             // Hover / keyboard-selection highlight background
             if !item.disabled {
                 renderer.fill_rounded_rect(
                     item_rect,
                     RADIUS_SM,
-                    if selected { theme::list_item_selected() } else { theme::surface_elevated() },
+                    if selected {
+                        theme::list_item_selected()
+                    } else {
+                        theme::surface_elevated()
+                    },
                 );
             }
 
@@ -335,26 +342,31 @@ impl View for ContextMenu {
                 .iter()
                 .map(|i| (i.label.clone(), !i.disabled, i.on_click.clone()))
                 .collect();
-            let menu_label = self.items.iter().map(|i| i.label.to_lowercase()).collect::<Vec<_>>();
+            let menu_label = self
+                .items
+                .iter()
+                .map(|i| i.label.to_lowercase())
+                .collect::<Vec<_>>();
             renderer.register_handler(
                 "keydown",
                 Arc::new(move |event: Event| {
                     if let Event::KeyDown { key, .. } = event {
                         let Some(mk) = Self::menu_key(&key) else {
-                            if key.chars().count() == 1 {
-                                if let (Ok(mut s), Some(ch)) = (state.lock(), key.chars().next()) {
-                                    s.typeahead(ch);
-                                }
+                            if key.chars().count() == 1
+                                && let (Ok(mut s), Some(ch)) = (state.lock(), key.chars().next())
+                            {
+                                s.typeahead(ch);
                             }
                             return;
                         };
                         let action = state.lock().ok().and_then(|mut s| s.on_key(mk));
                         match action {
                             Some(MenuAction::Activate(id)) => {
-                                let idx = menu_label
-                                    .iter()
-                                    .position(|l| l == &id.to_lowercase());
-                                if let Some(cb) = idx.and_then(|i| actions.get(i)).and_then(|(_, _, cb)| cb.as_ref()) {
+                                let idx = menu_label.iter().position(|l| l == &id.to_lowercase());
+                                if let Some(cb) = idx
+                                    .and_then(|i| actions.get(i))
+                                    .and_then(|(_, _, cb)| cb.as_ref())
+                                {
                                     cb();
                                 }
                                 live.announce(format!("Activated {id}"));
@@ -363,7 +375,11 @@ impl View for ContextMenu {
                                 live.announce("Menu dismissed");
                             }
                             None => {
-                                if let Some(selected) = state.lock().ok().and_then(|s| s.selected_id().map(str::to_string)) {
+                                if let Some(selected) = state
+                                    .lock()
+                                    .ok()
+                                    .and_then(|s| s.selected_id().map(str::to_string))
+                                {
                                     live.announce(format!("Selected {selected}"));
                                 }
                             }

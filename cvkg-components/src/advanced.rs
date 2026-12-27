@@ -978,7 +978,13 @@ impl<V: View> View for RatatoKey<V> {
         renderer.stroke_rounded_rect(rect, RADIUS_LG, p.border, 1.0);
 
         let pad = 16.0;
-        renderer.draw_text_raw(&self.label, rect.x + pad, rect.y + 14.0, 18.0, theme::text());
+        renderer.draw_text_raw(
+            &self.label,
+            rect.x + pad,
+            rect.y + 14.0,
+            18.0,
+            theme::text(),
+        );
         renderer.draw_text_raw(
             self.authenticator.label(),
             rect.x + pad,
@@ -1001,12 +1007,18 @@ impl<V: View> View for RatatoKey<V> {
         renderer.fill_rounded_rect(indicator, RADIUS_MD, theme::surface());
         renderer.stroke_rounded_rect(indicator, RADIUS_MD, p.border, 1.0);
         let action = match self.state {
-            KeyPromptState::TouchKey | KeyPromptState::PinRequired | KeyPromptState::BiometricPrompt => {
-                "Confirm [Enter]"
-            }
+            KeyPromptState::TouchKey
+            | KeyPromptState::PinRequired
+            | KeyPromptState::BiometricPrompt => "Confirm [Enter]",
             _ => "Dismiss [Esc]",
         };
-        renderer.draw_text_raw(action, indicator.x + 10.0, indicator.y + 7.0, 12.0, theme::text());
+        renderer.draw_text_raw(
+            action,
+            indicator.x + 10.0,
+            indicator.y + 7.0,
+            12.0,
+            theme::text(),
+        );
 
         if let Some(cb) = self.on_decision.clone() {
             let pointer_cb = cb.clone();
@@ -1014,14 +1026,13 @@ impl<V: View> View for RatatoKey<V> {
             renderer.register_handler(
                 "pointerdown",
                 Arc::new(move |e| {
-                    if let Event::PointerDown { x, y, .. } = e {
-                        if x >= rect_copy.x
-                            && x <= rect_copy.x + rect_copy.width
-                            && y >= indicator_y(rect_copy)
-                            && y <= indicator_y(rect_copy) + 28.0
-                        {
-                            pointer_cb(true);
-                        }
+                    if let Event::PointerDown { x, y, .. } = e
+                        && x >= rect_copy.x
+                        && x <= rect_copy.x + rect_copy.width
+                        && y >= indicator_y(rect_copy)
+                        && y <= indicator_y(rect_copy) + 28.0
+                    {
+                        pointer_cb(true);
                     }
                 }),
             );
@@ -1513,10 +1524,22 @@ pub struct ClockZone {
 
 /// Built-in clock zones selectable by [`SkollTime`].
 pub const CLOCK_ZONES: &[ClockZone] = &[
-    ClockZone { label: "UTC", offset_minutes: 0 },
-    ClockZone { label: "America/New_York", offset_minutes: -300 },
-    ClockZone { label: "Europe/London", offset_minutes: 0 },
-    ClockZone { label: "Asia/Tokyo", offset_minutes: 540 },
+    ClockZone {
+        label: "UTC",
+        offset_minutes: 0,
+    },
+    ClockZone {
+        label: "America/New_York",
+        offset_minutes: -300,
+    },
+    ClockZone {
+        label: "Europe/London",
+        offset_minutes: 0,
+    },
+    ClockZone {
+        label: "Asia/Tokyo",
+        offset_minutes: 540,
+    },
 ];
 
 /// Palette for [`SkollTime`], derived from [`crate::theme`].
@@ -1604,10 +1627,10 @@ impl<V> SkollTime<V> {
     }
     /// Select the initial timezone by label (defaults to `"UTC"`).
     pub fn zone(self, label: &str) -> Self {
-        if let Some(idx) = CLOCK_ZONES.iter().position(|z| z.label == label) {
-            if let Ok(mut s) = self.state.lock() {
-                s.zone_index = idx;
-            }
+        if let Some(idx) = CLOCK_ZONES.iter().position(|z| z.label == label)
+            && let Ok(mut s) = self.state.lock()
+        {
+            s.zone_index = idx;
         }
         self
     }
@@ -1678,12 +1701,7 @@ impl<V: View> View for SkollTime<V> {
         // Zone button (left) and format toggle (right).
         let btn_y = rect.y + rect.height - 28.0;
         let zone_btn = Rect::new(rect.x + 8.0, btn_y, rect.width * 0.55, 22.0);
-        let fmt_btn = Rect::new(
-            rect.x + rect.width * 0.60,
-            btn_y,
-            rect.width * 0.36,
-            22.0,
-        );
+        let fmt_btn = Rect::new(rect.x + rect.width * 0.60, btn_y, rect.width * 0.36, 22.0);
         renderer.fill_rounded_rect(zone_btn, 4.0, theme::surface());
         renderer.stroke_rounded_rect(zone_btn, 4.0, p.border, 1.0);
         renderer.draw_text_raw("Zone ▸", zone_btn.x + 8.0, zone_btn.y + 4.0, 11.0, p.muted);
@@ -1702,25 +1720,27 @@ impl<V: View> View for SkollTime<V> {
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |e| {
-                if let Event::PointerDown { x, y, .. } = e {
-                    if let Ok(mut s) = state.lock() {
-                        if x >= zb.x && x <= zb.x + zb.width && y >= zb.y && y <= zb.y + zb.height
-                        {
-                            s.zone_index = (s.zone_index + 1) % CLOCK_ZONES.len();
-                        } else if x >= fb.x
-                            && x <= fb.x + fb.width
-                            && y >= fb.y
-                            && y <= fb.y + fb.height
-                        {
-                            s.use_24h = !s.use_24h;
-                        }
+                if let Event::PointerDown { x, y, .. } = e
+                    && let Ok(mut s) = state.lock()
+                {
+                    if x >= zb.x && x <= zb.x + zb.width && y >= zb.y && y <= zb.y + zb.height {
+                        s.zone_index = (s.zone_index + 1) % CLOCK_ZONES.len();
+                    } else if x >= fb.x
+                        && x <= fb.x + fb.width
+                        && y >= fb.y
+                        && y <= fb.y + fb.height
+                    {
+                        s.use_24h = !s.use_24h;
                     }
                 }
             }),
         );
 
         if let Some(content) = &self.content {
-            content.render(renderer, Rect::new(rect.x + 8.0, rect.y + 70.0, rect.width - 16.0, 20.0));
+            content.render(
+                renderer,
+                Rect::new(rect.x + 8.0, rect.y + 70.0, rect.width - 16.0, 20.0),
+            );
         }
         renderer.pop_vnode();
     }
@@ -1888,7 +1908,12 @@ impl<V: View> View for HatiSwipe<V> {
 
         if !dismissed {
             renderer.fill_rounded_rect(
-                Rect::new(draw_rect.x + 6.0, draw_rect.y + 6.0, 58.0, draw_rect.height - 12.0),
+                Rect::new(
+                    draw_rect.x + 6.0,
+                    draw_rect.y + 6.0,
+                    58.0,
+                    draw_rect.height - 12.0,
+                ),
                 4.0,
                 theme::surface(),
             );
@@ -1956,16 +1981,14 @@ impl<V: View> View for HatiSwipe<V> {
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |e| {
-                if let Event::PointerDown { x, y, .. } = e {
-                    if x >= bounds.x
-                        && x <= bounds.x + bounds.width
-                        && y >= bounds.y
-                        && y <= bounds.y + bounds.height
-                    {
-                        if let Ok(mut s) = state.lock() {
-                            s.start = Some((x, y));
-                        }
-                    }
+                if let Event::PointerDown { x, y, .. } = e
+                    && x >= bounds.x
+                    && x <= bounds.x + bounds.width
+                    && y >= bounds.y
+                    && y <= bounds.y + bounds.height
+                    && let Ok(mut s) = state.lock()
+                {
+                    s.start = Some((x, y));
                 }
             }),
         );
@@ -1973,22 +1996,21 @@ impl<V: View> View for HatiSwipe<V> {
         renderer.register_handler(
             "pointermove",
             Arc::new(move |e| {
-                if let Event::PointerMove { x, y, .. } = e {
-                    if let Ok(mut s) = state.lock() {
-                        if let Some((sx, sy)) = s.start {
-                            let dx = if axis == SwipeAxis::Vertical {
-                                0.0
-                            } else {
-                                x - sx
-                            };
-                            let dy = if axis == SwipeAxis::Horizontal {
-                                0.0
-                            } else {
-                                y - sy
-                            };
-                            s.drag_offset = [dx, dy];
-                        }
-                    }
+                if let Event::PointerMove { x, y, .. } = e
+                    && let Ok(mut s) = state.lock()
+                    && let Some((sx, sy)) = s.start
+                {
+                    let dx = if axis == SwipeAxis::Vertical {
+                        0.0
+                    } else {
+                        x - sx
+                    };
+                    let dy = if axis == SwipeAxis::Horizontal {
+                        0.0
+                    } else {
+                        y - sy
+                    };
+                    s.drag_offset = [dx, dy];
                 }
             }),
         );
@@ -1997,7 +2019,9 @@ impl<V: View> View for HatiSwipe<V> {
         renderer.register_handler(
             "pointerup",
             Arc::new(move |e| {
-                let Event::PointerUp { x, y, .. } = e else { return };
+                let Event::PointerUp { x, y, .. } = e else {
+                    return;
+                };
                 let gesture = if let Ok(mut s) = state.lock() {
                     let (dx, dy) = s
                         .start
@@ -2008,17 +2032,29 @@ impl<V: View> View for HatiSwipe<V> {
                         SwipeAxis::Horizontal => 'h',
                         SwipeAxis::Vertical => 'v',
                         SwipeAxis::Both => {
-                            if dx.abs() >= dy.abs() { 'h' } else { 'v' }
+                            if dx.abs() >= dy.abs() {
+                                'h'
+                            } else {
+                                'v'
+                            }
                         }
                     };
                     let direction = if chosen_axis == 'h' {
                         if dx.abs() >= threshold {
-                            Some(if dx < 0.0 { SwipeDirection::Left } else { SwipeDirection::Right })
+                            Some(if dx < 0.0 {
+                                SwipeDirection::Left
+                            } else {
+                                SwipeDirection::Right
+                            })
                         } else {
                             None
                         }
                     } else if dy.abs() >= threshold {
-                        Some(if dy < 0.0 { SwipeDirection::Up } else { SwipeDirection::Down })
+                        Some(if dy < 0.0 {
+                            SwipeDirection::Up
+                        } else {
+                            SwipeDirection::Down
+                        })
                     } else {
                         None
                     };

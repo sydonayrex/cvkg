@@ -1004,7 +1004,7 @@ fn wave3_streaming_bubble_copy_works_while_streaming() {
 
 #[test]
 fn wave3_thread_switcher_variable_row_virtualization() {
-    use cvkg_components::ide_extras::thread_switcher::{thread_row_prefix_heights, ThreadRow};
+    use cvkg_components::ide_extras::thread_switcher::{ThreadRow, thread_row_prefix_heights};
     use cvkg_core::virtual_list::compute_virtual_list_window_variable;
     let entries: Vec<ThreadEntry> = (0..60)
         .map(|i| ThreadEntry {
@@ -1102,9 +1102,7 @@ fn wave3_rich_text_diagnostics_use_1_based_lines_and_clean_squiggle_strip() {
                 y2,
                 color,
                 ..
-            } if *color == scheme.error || *color == scheme.warning => {
-                Some((*x1, *y1, *x2, *y2))
-            }
+            } if *color == scheme.error || *color == scheme.warning => Some((*x1, *y1, *x2, *y2)),
             _ => None,
         })
         .collect();
@@ -1113,9 +1111,7 @@ fn wave3_rich_text_diagnostics_use_1_based_lines_and_clean_squiggle_strip() {
         .calls
         .iter()
         .filter_map(|c| match c {
-            cvkg_core::testing::DrawCall::DrawLine { y1, color, .. }
-                if *color == scheme.error =>
-            {
+            cvkg_core::testing::DrawCall::DrawLine { y1, color, .. } if *color == scheme.error => {
                 Some(*y1)
             }
             _ => None,
@@ -1163,9 +1159,7 @@ fn wave3_rich_text_diagnostics_use_1_based_lines_and_clean_squiggle_strip() {
         .calls
         .iter()
         .filter_map(|c| match c {
-            cvkg_core::testing::DrawCall::DrawLine { x2, color, .. }
-                if *color == scheme.error =>
-            {
+            cvkg_core::testing::DrawCall::DrawLine { x2, color, .. } if *color == scheme.error => {
                 Some(*x2)
             }
             _ => None,
@@ -1191,9 +1185,7 @@ fn wave3_linter_squiggle_zigzags_inside_band() {
         .calls
         .iter()
         .filter_map(|c| match c {
-            DrawCall::DrawLine {
-                y1, y2, x1, x2, ..
-            } => Some((*y1 + *x1, *y2 + *x2)),
+            DrawCall::DrawLine { y1, y2, x1, x2, .. } => Some((*y1 + *x1, *y2 + *x2)),
             _ => None,
         })
         .collect();
@@ -1276,7 +1268,11 @@ fn wave3_task_ledger_gates_action_buttons_on_callbacks() {
         TaskStatus::Skipped,
     ] {
         assert!(canonical.insert(status_glyph(status)));
-        assert!(raster.insert(cvkg_components::ide_extras::task_ledger::render_glyph(status)));
+        assert!(
+            raster.insert(cvkg_components::ide_extras::task_ledger::render_glyph(
+                status
+            ))
+        );
     }
 }
 
@@ -1367,7 +1363,11 @@ fn wave3_focus_gates_reasoning_and_thread_keydown() {
         key: "ArrowDown".into(),
         modifiers: KeyModifiers::default(),
     });
-    assert_eq!(switcher.selected_index(), 0, "unfocused switcher ignores keys");
+    assert_eq!(
+        switcher.selected_index(),
+        0,
+        "unfocused switcher ignores keys"
+    );
     t.dispatch(Event::FocusIn);
     t.dispatch(Event::KeyDown {
         key: "ArrowDown".into(),
@@ -1480,7 +1480,10 @@ fn wave3_json_inspector_emits_empty_container_rows() {
         row_height: 22.0,
         query: String::new(),
     };
-    assert_eq!(view.aria_properties().unwrap().role, cvkg_core::AriaRole::Table);
+    assert_eq!(
+        view.aria_properties().unwrap().role,
+        cvkg_core::AriaRole::Table
+    );
     let png = render_frame(&view, 420, 140);
     save_review_png("json_inspector_empty", &png);
     assert_legible(&png, 100, 3.0);

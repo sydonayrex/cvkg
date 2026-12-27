@@ -43,8 +43,8 @@ pub mod glass;
 pub mod material;
 pub mod mica;
 
-pub use material::*;
 pub use acrylic::AcrylicMaterial;
 pub use elevation::{ElevationLevel, ElevationShadow};
 pub use glass::GlassMaterial;
+pub use material::*;
 pub use mica::MicaMaterial;

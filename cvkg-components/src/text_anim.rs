@@ -41,10 +41,7 @@ fn register_button_keyboard(
 ) {
     let Some(cb) = on_click else { return };
     let pointer_cb = cb.clone();
-    renderer.register_handler(
-        "pointerclick",
-        Arc::new(move |_| (pointer_cb)()),
-    );
+    renderer.register_handler("pointerclick", Arc::new(move |_| (pointer_cb)()));
     renderer.register_handler(
         "keydown",
         Arc::new(move |event: Event| {
@@ -563,15 +560,9 @@ impl View for CardHoverEffect {
         // Pointer enter/leave/move drive the hover progress; reduced motion
         // snaps to full/empty instead of animating the tilt.
         let set_enter = set_hover.clone();
-        renderer.register_handler(
-            "pointerenter",
-            Arc::new(move |_| set_enter(1.0)),
-        );
+        renderer.register_handler("pointerenter", Arc::new(move |_| set_enter(1.0)));
         let set_leave = set_hover.clone();
-        renderer.register_handler(
-            "pointerleave",
-            Arc::new(move |_| set_leave(0.0)),
-        );
+        renderer.register_handler("pointerleave", Arc::new(move |_| set_leave(0.0)));
         let set_move = set_hover;
         renderer.register_handler(
             "pointermove",
@@ -596,7 +587,11 @@ impl View for CardHoverEffect {
         renderer.stroke_rounded_rect(
             tilted,
             RADIUS_XL,
-            if hover > 0.0 { theme::accent() } else { theme::border() },
+            if hover > 0.0 {
+                theme::accent()
+            } else {
+                theme::border()
+            },
             1.0,
         );
         if hover > 0.0 {
@@ -724,14 +719,20 @@ impl View for ExpandableCard {
         let progress = if motion_reduced() {
             if expanded { 1.0 } else { 0.0 }
         } else if expanded {
-            self.progress.max(if self.expanded { self.progress } else { 0.85 })
+            self.progress
+                .max(if self.expanded { self.progress } else { 0.85 })
         } else {
-            self.progress.min(if self.expanded { 0.15 } else { self.progress })
+            self.progress
+                .min(if self.expanded { 0.15 } else { self.progress })
         };
 
         renderer.push_vnode(rect, "ExpandableCard");
         renderer.register_a11y("button", &self.title);
-        renderer.set_aria_label(&format!("{}: {}", self.title, if expanded { "expanded" } else { "collapsed" }));
+        renderer.set_aria_label(&format!(
+            "{}: {}",
+            self.title,
+            if expanded { "expanded" } else { "collapsed" }
+        ));
 
         let toggle = {
             let set_expanded = set_expanded.clone();
@@ -945,7 +946,12 @@ impl View for DraggableCard {
             Arc::new(move |event: Event| {
                 if let Event::PointerDown { x, y, .. } = event {
                     let cur = read_widget_state::<DragState>(id).unwrap_or(drag);
-                    set_down(DragState { dragging: true, last_x: x, last_y: y, ..cur });
+                    set_down(DragState {
+                        dragging: true,
+                        last_x: x,
+                        last_y: y,
+                        ..cur
+                    });
                 }
             }),
         );
@@ -975,7 +981,12 @@ impl View for DraggableCard {
                 if let Event::PointerUp { x, y, .. } = event {
                     let cur = read_widget_state::<DragState>(id).unwrap_or(drag);
                     if cur.dragging {
-                        set_up(DragState { dragging: false, last_x: x, last_y: y, ..cur });
+                        set_up(DragState {
+                            dragging: false,
+                            last_x: x,
+                            last_y: y,
+                            ..cur
+                        });
                         if let Some(cb) = &on_drop {
                             (cb)(x, y);
                         }
@@ -998,7 +1009,11 @@ impl View for DraggableCard {
         renderer.stroke_rounded_rect(
             card_rect,
             RADIUS_XL,
-            if drag.dragging { theme::accent() } else { theme::border() },
+            if drag.dragging {
+                theme::accent()
+            } else {
+                theme::border()
+            },
             1.0,
         );
         if drag.dragging {
@@ -1470,10 +1485,7 @@ impl View for StatefulButton {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "StatefulButton");
         renderer.register_a11y("button", &self.label);
-        renderer.set_aria_label(&format!(
-            "{} ({:?})",
-            self.label, self.state
-        ));
+        renderer.set_aria_label(&format!("{} ({:?})", self.label, self.state));
         if self.state == ButtonState::Idle {
             register_button_keyboard(renderer, self.on_click.clone());
         }

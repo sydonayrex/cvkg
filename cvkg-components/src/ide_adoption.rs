@@ -171,7 +171,10 @@ pub struct DesignTokenPreview {
 impl DesignTokenPreview {
     /// Create a preview for `tokens` with a title.
     pub fn new(tokens: DesignTokens, title: impl Into<String>) -> Self {
-        Self { tokens, title: title.into() }
+        Self {
+            tokens,
+            title: title.into(),
+        }
     }
 }
 
@@ -188,7 +191,12 @@ impl View for DesignTokenPreview {
         renderer.stroke_rounded_rect(rect, 8.0, t.border, 1.0);
 
         // Background pattern swatch.
-        let swatch = Rect::new(rect.x + 12.0, rect.y + 12.0, rect.width * 0.42, rect.height - 24.0);
+        let swatch = Rect::new(
+            rect.x + 12.0,
+            rect.y + 12.0,
+            rect.width * 0.42,
+            rect.height - 24.0,
+        );
         renderer.fill_rounded_rect(swatch, 4.0, t.surface_elevated);
         let spacing = 16.0;
         match t.background_pattern {
@@ -221,7 +229,11 @@ impl View for DesignTokenPreview {
         let col_x = swatch.x + swatch.width + 16.0;
         renderer.draw_text_raw(&self.title, col_x, rect.y + 16.0, t.font_size(), t.text);
         renderer.draw_text_raw(
-            &format!("Z-layer {} ({})", t.portal_tier.z_index(), t.hover_position_label()),
+            &format!(
+                "Z-layer {} ({})",
+                t.portal_tier.z_index(),
+                t.hover_position_label()
+            ),
             col_x,
             rect.y + 52.0,
             12.0,

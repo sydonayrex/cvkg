@@ -234,11 +234,7 @@ impl View for MaterialShowcase {
             label_size + PAD * 0.6,
         );
         // Opaque high-contrast backing centered on the measured text rail.
-        renderer.fill_rounded_rect(
-            backing,
-            backing.height * 0.5,
-            ink(c.background, 0.94),
-        );
+        renderer.fill_rounded_rect(backing, backing.height * 0.5, ink(c.background, 0.94));
         let label_x = center_x(renderer, backing, label, label_size);
         renderer.draw_text_raw(
             label,
@@ -275,7 +271,12 @@ impl View for MaterialShowcase {
             ink(c.background, 0.82),
         );
         renderer.fill_rounded_rect(
-            Rect::new(track.x, track_y - track_h * 0.25, track.width * 0.62, track_h),
+            Rect::new(
+                track.x,
+                track_y - track_h * 0.25,
+                track.width * 0.62,
+                track_h,
+            ),
             track_h * 0.5,
             ink(c.accent, 0.94),
         );
@@ -312,12 +313,7 @@ impl View for MaterialShowcase {
             pill_h,
         );
         renderer.fill_rounded_rect(pill, pill_h * 0.5, ink(c.background, 0.88));
-        renderer.stroke_rounded_rect(
-            pill,
-            pill_h * 0.5,
-            ink(c.accent, 0.92),
-            1.4,
-        );
+        renderer.stroke_rounded_rect(pill, pill_h * 0.5, ink(c.accent, 0.92), 1.4);
         let knob_h = pill_h - PAD * 0.6;
         let knob = Rect::new(
             pill.x + pill.width - knob_h - PAD * 0.3,
@@ -494,7 +490,11 @@ fn tuned_spec_and_disabled_viscosity_change_rendered_frame() {
     };
     let base = ide_visual::render_frame(&view(MaterialSpec::preset(kind)), 620, 280);
     let tuned = ide_visual::render_frame(
-        &view(MaterialSpec::preset(kind).with_hue(80.0).with_brightness(0.5)),
+        &view(
+            MaterialSpec::preset(kind)
+                .with_hue(80.0)
+                .with_brightness(0.5),
+        ),
         620,
         280,
     );
@@ -510,7 +510,10 @@ fn tuned_spec_and_disabled_viscosity_change_rendered_frame() {
             Ok("1" | "true" | "TRUE" | "True")
         );
     if !reduced_motion {
-        assert_ne!(base, no_viscosity, "disabling viscosity must remove ripples");
+        assert_ne!(
+            base, no_viscosity,
+            "disabling viscosity must remove ripples"
+        );
     }
     ide_visual::save_review_png("material_liquid_glass_tuned", &tuned);
 }
@@ -530,7 +533,10 @@ fn material_surface_view_renders_liquid_and_solid_with_reduced_motion() {
                 .render(renderer, Rect::new(rect.x, rect.y, half, rect.height));
             MaterialSurface::new(MaterialKind::Solid(SolidKind::Clay))
                 .with_state_id(987654322)
-                .render(renderer, Rect::new(rect.x + half, rect.y, half, rect.height));
+                .render(
+                    renderer,
+                    Rect::new(rect.x + half, rect.y, half, rect.height),
+                );
         }
     }
     let png = ide_visual::render_frame(&SurfacePair, 640, 220);
@@ -567,7 +573,12 @@ fn pipeline_stage_order_is_canonical_and_starts_with_base_albedo() {
         for pair in s.windows(2) {
             let a = ALL_STAGES.iter().position(|x| *x == pair[0]).unwrap();
             let b = ALL_STAGES.iter().position(|x| *x == pair[1]).unwrap();
-            assert!(a < b, "{kind:?} stage order violated: {:?} before {:?}", pair[0], pair[1]);
+            assert!(
+                a < b,
+                "{kind:?} stage order violated: {:?} before {:?}",
+                pair[0],
+                pair[1]
+            );
         }
     }
     let stained = MaterialPipeline::for_kind(MaterialKind::Solid(SolidKind::StainedGlass));
@@ -589,7 +600,11 @@ fn schlick_fresnel_and_f0_from_ior_match_physical_equations() {
     approx(schlick_fresnel(0.0, f0), 1.0, 1e-6);
     // At 45 degrees: F0 + (1-F0)*(1-cos45)^5
     let c = (2.0_f32).sqrt().recip();
-    approx(schlick_fresnel(c, f0), f0 + (1.0 - f0) * (1.0 - c).powi(5), 1e-6);
+    approx(
+        schlick_fresnel(c, f0),
+        f0 + (1.0 - f0) * (1.0 - c).powi(5),
+        1e-6,
+    );
     assert!(schlick_fresnel(0.2, f0) > schlick_fresnel(0.8, f0));
 }
 
@@ -631,11 +646,8 @@ fn custom_stage_composition_changes_output_and_is_reusable() {
     let s = sample_at(0.32, 0.28, &spec, hero, None, true);
 
     let full = MaterialPipeline::for_kind(kind);
-    let diffuse_only = MaterialPipeline::compose(vec![
-        Stage::BaseAlbedo,
-        Stage::HeightField,
-        Stage::Diffuse,
-    ]);
+    let diffuse_only =
+        MaterialPipeline::compose(vec![Stage::BaseAlbedo, Stage::HeightField, Stage::Diffuse]);
     let custom = MaterialPipeline::compose(ALL_STAGES.to_vec()).with_stages(vec![
         Stage::BaseAlbedo,
         Stage::Diffuse,
@@ -650,8 +662,14 @@ fn custom_stage_composition_changes_output_and_is_reusable() {
     let b = diffuse_only.evaluate(&s, &rig, &spec, &preset.palette);
     let c = custom.evaluate(&s, &rig, &spec, &preset.palette);
     assert!(a[0..3] != b[0..3], "optics stages must alter radiance");
-    assert!(a[0..3] != c[0..3], "custom composition must produce distinct radiance");
-    assert!(c[0..3] != b[0..3], "custom additive stages must alter radiance");
+    assert!(
+        a[0..3] != c[0..3],
+        "custom composition must produce distinct radiance"
+    );
+    assert!(
+        c[0..3] != b[0..3],
+        "custom additive stages must alter radiance"
+    );
 
     // Rendering through a custom pipeline must also change the PNG.
     struct CustomShowcase {
@@ -687,11 +705,7 @@ fn custom_stage_composition_changes_output_and_is_reusable() {
     );
     assert_ne!(
         base_png,
-        ide_visual::render_frame(
-            &MaterialSurface::new(kind).with_state_id(424242),
-            320,
-            240
-        ),
+        ide_visual::render_frame(&MaterialSurface::new(kind).with_state_id(424242), 320, 240),
         "custom stage list must be used by rasterizer, not a dead abstraction"
     );
     ide_visual::save_review_png("material_custom_diffuse_only", &base_png);
@@ -706,9 +720,18 @@ fn reduced_motion_suppresses_ripple_contribution_in_surface_samples() {
     assert!(!ripples.is_empty());
     let moving = sample_at(0.44, 0.46, &spec, hero, Some(&ripples), false);
     let still = sample_at(0.44, 0.46, &spec, hero, Some(&ripples), true);
-    assert_ne!(moving.height, still.height, "ripples must deform height field");
-    assert_eq!(still.ripple, 0.0, "reduced motion must remove ripple displacement");
-    assert_ne!(moving.normal, still.normal, "ripples must perturb surface normal");
+    assert_ne!(
+        moving.height, still.height,
+        "ripples must deform height field"
+    );
+    assert_eq!(
+        still.ripple, 0.0,
+        "reduced motion must remove ripple displacement"
+    );
+    assert_ne!(
+        moving.normal, still.normal,
+        "ripples must perturb surface normal"
+    );
 
     // Exact same output with ripples present vs absent when reduced motion is on.
     let no_ripples = sample_at(0.44, 0.46, &spec, hero, None, true);
@@ -734,7 +757,9 @@ fn all_thirteen_materials_compile_to_valid_wgsl_material_graphs() {
         let spec = MaterialSpec::preset(kind);
         let pipeline = MaterialPipeline::for_kind(kind);
         let graph = pipeline.graph(&spec, colors);
-        graph.validate().unwrap_or_else(|e| panic!("{kind:?} graph invalid: {e}"));
+        graph
+            .validate()
+            .unwrap_or_else(|e| panic!("{kind:?} graph invalid: {e}"));
 
         let compiled = MaterialCompiler::compile(&graph)
             .unwrap_or_else(|e| panic!("{kind:?} WGSL compile failed: {e}"));
@@ -771,18 +796,39 @@ fn gpu_graph_composition_tracks_shader_features_per_material() {
     };
 
     // Liquids & glass compose GlassBlur transmission.
-    assert!(has_op(MaterialKind::Liquid(LiquidKind::LiquidGlass), |o| matches!(o, MaterialOp::GlassBlur)));
-    assert!(has_op(MaterialKind::Solid(SolidKind::SolidGlass), |o| matches!(o, MaterialOp::GlassBlur)));
-    assert!(has_op(MaterialKind::Solid(SolidKind::StainedGlass), |o| matches!(o, MaterialOp::GlassBlur)));
+    assert!(has_op(
+        MaterialKind::Liquid(LiquidKind::LiquidGlass),
+        |o| matches!(o, MaterialOp::GlassBlur)
+    ));
+    assert!(has_op(
+        MaterialKind::Solid(SolidKind::SolidGlass),
+        |o| matches!(o, MaterialOp::GlassBlur)
+    ));
+    assert!(has_op(
+        MaterialKind::Solid(SolidKind::StainedGlass),
+        |o| matches!(o, MaterialOp::GlassBlur)
+    ));
     // Matte solids do not.
-    assert!(!has_op(MaterialKind::Solid(SolidKind::Clay), |o| matches!(o, MaterialOp::GlassBlur)));
+    assert!(!has_op(MaterialKind::Solid(SolidKind::Clay), |o| matches!(
+        o,
+        MaterialOp::GlassBlur
+    )));
 
     // Jeweled and dichroic materials compose spectral dispersion.
-    assert!(has_op(MaterialKind::Solid(SolidKind::StainedGlass), |o| matches!(o, MaterialOp::LinearGradientMulti { .. })));
-    assert!(has_op(MaterialKind::Solid(SolidKind::PrismaticMetal), |o| matches!(o, MaterialOp::LinearGradientMulti { .. })));
+    assert!(has_op(
+        MaterialKind::Solid(SolidKind::StainedGlass),
+        |o| matches!(o, MaterialOp::LinearGradientMulti { .. })
+    ));
+    assert!(has_op(
+        MaterialKind::Solid(SolidKind::PrismaticMetal),
+        |o| matches!(o, MaterialOp::LinearGradientMulti { .. })
+    ));
 
     // Caustic liquids compose NeonGlow emissive.
-    assert!(has_op(MaterialKind::Liquid(LiquidKind::LiquidResin), |o| matches!(o, MaterialOp::NeonGlow { .. })));
+    assert!(has_op(
+        MaterialKind::Liquid(LiquidKind::LiquidResin),
+        |o| matches!(o, MaterialOp::NeonGlow { .. })
+    ));
 }
 
 // ── Headless 3D PBR rasterizer bridge ──────────────────────────────────────
@@ -817,11 +863,7 @@ fn beveled_plate(hx: f32, hz: f32, thickness: f32, bevel: f32) -> cvkg_core::Mes
         [-ix, y_top, -iz],
     ];
     let mut m = Mesh::default();
-    let mut quad = |a: [f32; 3],
-                    b: [f32; 3],
-                    c: [f32; 3],
-                    d: [f32; 3],
-                    n: Vec3| {
+    let mut quad = |a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3], n: Vec3| {
         let base = m.vertices.len() as u32;
         for p in [a, b, c, d] {
             m.vertices.push(p);
@@ -904,7 +946,12 @@ fn material_spec_renders_on_headless_3d_pbr_rasterizer() {
     ide_visual::save_review_png("material_3d_machined_metal_plate", &png);
 
     // Assert non-blank, physically lit, and directional shading variation.
-    let bg_u8 = [(bg[0] * 255.0) as u8, (bg[1] * 255.0) as u8, (bg[2] * 255.0) as u8, 255];
+    let bg_u8 = [
+        (bg[0] * 255.0) as u8,
+        (bg[1] * 255.0) as u8,
+        (bg[2] * 255.0) as u8,
+        255,
+    ];
     let mut covered = 0usize;
     let mut luma_sum = 0f64;
     let mut luma_min = f32::INFINITY;
@@ -921,8 +968,14 @@ fn material_spec_renders_on_headless_3d_pbr_rasterizer() {
         luma_max = luma_max.max(luma);
     }
     let mean_luma = (luma_sum / covered.max(1) as f64) as f32;
-    assert!(covered > 8000, "3D plate must cover substantial area, got {covered}");
-    assert!(mean_luma > 0.15, "3D plate must be visibly lit, got {mean_luma:.3}");
+    assert!(
+        covered > 8000,
+        "3D plate must cover substantial area, got {covered}"
+    );
+    assert!(
+        mean_luma > 0.15,
+        "3D plate must be visibly lit, got {mean_luma:.3}"
+    );
     assert!(
         luma_max - luma_min > 0.25,
         "3D plate must show directional/bevel lighting variation, got {}..{}",
@@ -969,7 +1022,9 @@ fn diagonal_chamfer_shows_intermediate_antialiased_coverage() {
     let kind = MaterialKind::Solid(SolidKind::SolidGlass);
     let preset = MaterialPreset::for_kind(kind);
     let pipeline = MaterialPipeline::for_kind(kind);
-    let rig = cvkg_components::material_presets::material_pipeline::LightRig::for_palette(&preset.palette);
+    let rig = cvkg_components::material_presets::material_pipeline::LightRig::for_palette(
+        &preset.palette,
+    );
     let bg = ide_visual::IDE_BACKGROUND;
     let width = 220u32;
     let height = 180u32;
@@ -1003,7 +1058,11 @@ fn diagonal_chamfer_shows_intermediate_antialiased_coverage() {
         let i = ((y * width + x) * 4) as usize;
         ide_visual::relative_luminance([pixels[i], pixels[i + 1], pixels[i + 2]])
     };
-    let bg_luma = ide_visual::relative_luminance([(bg[0] * 255.0) as u8, (bg[1] * 255.0) as u8, (bg[2] * 255.0) as u8]);
+    let bg_luma = ide_visual::relative_luminance([
+        (bg[0] * 255.0) as u8,
+        (bg[1] * 255.0) as u8,
+        (bg[2] * 255.0) as u8,
+    ]);
     let plateau = luma(110, 90);
 
     // Walk the upper-left diagonal chamfer: from the outside background into

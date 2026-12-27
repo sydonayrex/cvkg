@@ -6,12 +6,12 @@
 //! Each test asserts WCAG legibility, checks interior-column contrast, and
 //! saves a review PNG under `<temp_dir>/opencode/ide-review/theme_<name>.png`.
 
-#[path = "common/ide_visual.rs"]
-mod ide_visual;
-#[path = "cyberpunk_composed.rs"]
-mod cyberpunk_composed;
 #[path = "apocalyptic_composed.rs"]
 mod apocalyptic_composed;
+#[path = "cyberpunk_composed.rs"]
+mod cyberpunk_composed;
+#[path = "common/ide_visual.rs"]
+mod ide_visual;
 
 use cvkg_components::harness::{HarnessPalette, HarnessStyle};
 use cvkg_core::Rect;

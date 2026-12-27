@@ -228,12 +228,16 @@ impl<T: View> View for DropdownMenu<T> {
                 .map(|h| h == idx)
                 .unwrap_or(false);
 
-            let selected = self.menu_state.as_ref().and_then(|s| {
-                s.lock()
-                    .ok()
-                    .and_then(|state| state.selected_index())
-                    .map(|sel| sel == idx)
-            }).unwrap_or(false);
+            let selected = self
+                .menu_state
+                .as_ref()
+                .and_then(|s| {
+                    s.lock()
+                        .ok()
+                        .and_then(|state| state.selected_index())
+                        .map(|sel| sel == idx)
+                })
+                .unwrap_or(false);
 
             // Hover / keyboard-selection background
             if hovered || selected {
@@ -332,10 +336,11 @@ impl<T: View> View for DropdownMenu<T> {
                         let action = match Self::menu_key(&key) {
                             Some(mk) => state.lock().ok().and_then(|mut s| s.on_key(mk)),
                             None => {
-                                if key.chars().count() == 1 {
-                                    if let (Ok(mut s), Some(ch)) = (state.lock(), key.chars().next()) {
-                                        s.typeahead(ch);
-                                    }
+                                if key.chars().count() == 1
+                                    && let (Ok(mut s), Some(ch)) =
+                                        (state.lock(), key.chars().next())
+                                {
+                                    s.typeahead(ch);
                                 }
                                 None
                             }
@@ -346,7 +351,9 @@ impl<T: View> View for DropdownMenu<T> {
                                     .lock()
                                     .ok()
                                     .and_then(|s| s.items().iter().position(|i| i.id == id));
-                                if let Some(cb) = idx.and_then(|i| callbacks.get(i)).and_then(|c| c.as_ref()) {
+                                if let Some(cb) =
+                                    idx.and_then(|i| callbacks.get(i)).and_then(|c| c.as_ref())
+                                {
                                     cb();
                                 }
                             }

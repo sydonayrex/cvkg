@@ -133,10 +133,8 @@ impl<V: View> View for OnHover<V> {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let [px, py] = renderer.get_pointer_position();
-        let hovered = px >= rect.x
-            && px <= rect.x + rect.width
-            && py >= rect.y
-            && py <= rect.y + rect.height;
+        let hovered =
+            px >= rect.x && px <= rect.x + rect.width && py >= rect.y && py <= rect.y + rect.height;
         let target = if hovered {
             self.spring.target_on_trigger
         } else {
@@ -267,22 +265,34 @@ impl<V: View> View for OnExit<V> {
 pub trait AnimationTriggers: View + Sized {
     /// Animate a spring when the pointer hovers over this view.
     fn on_hover(self, spring: TriggerSpring) -> OnHover<Self> {
-        OnHover { inner: self, spring }
+        OnHover {
+            inner: self,
+            spring,
+        }
     }
 
     /// Animate a spring based on scroll position.
     fn on_scroll(self, spring: TriggerSpring) -> OnScroll<Self> {
-        OnScroll { inner: self, spring }
+        OnScroll {
+            inner: self,
+            spring,
+        }
     }
 
     /// Animate a spring when this view enters the tree (mount).
     fn on_enter(self, spring: TriggerSpring) -> OnEnter<Self> {
-        OnEnter { inner: self, spring }
+        OnEnter {
+            inner: self,
+            spring,
+        }
     }
 
     /// Animate a spring when this view exits the tree (unmount).
     fn on_exit(self, spring: TriggerSpring) -> OnExit<Self> {
-        OnExit { inner: self, spring }
+        OnExit {
+            inner: self,
+            spring,
+        }
     }
 }
 

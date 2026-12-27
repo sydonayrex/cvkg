@@ -23,7 +23,9 @@ pub struct LanguageHighlightProvider {
 impl LanguageHighlightProvider {
     /// Create a provider for `language` (e.g. `"rust"`, `"runic"`, `"python"`).
     pub fn new(language: impl Into<String>) -> Self {
-        Self { language: language.into() }
+        Self {
+            language: language.into(),
+        }
     }
 
     /// Language tag this provider was configured for.
@@ -76,18 +78,17 @@ impl HighlightProvider for LanguageHighlightProvider {
             // Identifiers and keywords.
             if b.is_ascii_alphabetic() || b == b'_' {
                 let start = i;
-                while i < bytes.len()
-                    && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_')
-                {
+                while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
                     i += 1;
                 }
                 let word = &text[start..i];
                 let role = match word {
-                    "fn" | "let" | "pub" | "use" | "mod" | "struct" | "enum" | "impl"
-                    | "if" | "else" | "for" | "while" | "return" | "match" | "const"
-                    | "incantation" => HighlightRole::Keyword,
-                    "String" | "Vec" | "usize" | "i32" | "Option" | "Result" | "bool"
-                    | "rune" | "spell" => HighlightRole::Type,
+                    "fn" | "let" | "pub" | "use" | "mod" | "struct" | "enum" | "impl" | "if"
+                    | "else" | "for" | "while" | "return" | "match" | "const" | "incantation" => {
+                        HighlightRole::Keyword
+                    }
+                    "String" | "Vec" | "usize" | "i32" | "Option" | "Result" | "bool" | "rune"
+                    | "spell" => HighlightRole::Type,
                     _ if bytes.get(i) == Some(&b'(') => HighlightRole::Function,
                     _ => HighlightRole::Variable,
                 };
@@ -211,7 +212,10 @@ impl RunestoneEditor {
 
     /// Current live buffer text.
     pub fn live_text(&self) -> String {
-        self.live_text.lock().map(|s| s.clone()).unwrap_or_else(|_| self.text.clone())
+        self.live_text
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_else(|_| self.text.clone())
     }
 
     /// Build the underlying [`TextEditor`] that owns the editing model.
@@ -265,7 +269,11 @@ impl View for RunestoneEditor {
         renderer.pop_vnode();
     }
 
-    fn intrinsic_size(&self, renderer: &mut dyn Renderer, proposal: cvkg_core::layout::SizeProposal) -> cvkg_core::Size {
+    fn intrinsic_size(
+        &self,
+        renderer: &mut dyn Renderer,
+        proposal: cvkg_core::layout::SizeProposal,
+    ) -> cvkg_core::Size {
         self.text_editor().intrinsic_size(renderer, proposal)
     }
 }

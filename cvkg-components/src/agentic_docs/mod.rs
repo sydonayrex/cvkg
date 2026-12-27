@@ -19,11 +19,11 @@ pub use chart_spec::{
 pub use context_meter::{ContextMeterPalette, ContextMeterState, ContextTokenMeter};
 pub use glue::{
     AssumptionChipState, AssumptionParameterChip, CheckpointBranchBar, CheckpointState,
-    EvidenceCounts, EvidenceKind, EvidenceLineageDrawer, EvidenceLink, HumanSignoffLockToggle, LockState,
-    PublishSyncActionCard, PublishSyncState, SchemaGuardState, SchemaTypeGuardCard,
+    EvidenceCounts, EvidenceKind, EvidenceLineageDrawer, EvidenceLink, HumanSignoffLockToggle,
+    LockState, PublishSyncActionCard, PublishSyncState, SchemaGuardState, SchemaTypeGuardCard,
 };
 pub use office::{
-    BrandGuardrailBar, BrandGuardrailFlag, BrandTokenGuardrailBar, BoundGridFormulaCell,
+    BoundGridFormulaCell, BrandGuardrailBar, BrandGuardrailFlag, BrandTokenGuardrailBar,
     BriefSection, BriefSectionAction, BriefSectionKind, ExportFormat, ExportPreflightIssue,
     ExportRenditionInspector, FormulaCell, FormulaCellKind, RedlineDiffPill, RedlineKind,
     SectionedBriefBlock, SlideDeckFrameStrip, SlideFrame, TocClaimMap, TocClaimNode,
@@ -228,13 +228,7 @@ pub(crate) fn draw_button(
 ) {
     renderer.fill_rounded_rect(rect, 3.0, theme::with_alpha(color, 0.18));
     renderer.stroke_rounded_rect(rect, 3.0, palette.border, 1.0);
-    renderer.draw_text_raw(
-        label,
-        rect.x + 6.0,
-        rect.y + rect.height * 0.7,
-        9.0,
-        color,
-    );
+    renderer.draw_text_raw(label, rect.x + 6.0, rect.y + rect.height * 0.7, 9.0, color);
     if let Some(cb) = on_press {
         let cb = cb.clone();
         renderer.register_handler(

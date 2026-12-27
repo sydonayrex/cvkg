@@ -9,10 +9,8 @@
 //! [`LiquidRippleState`] via CVKG system state.
 
 use cvkg_core::{Color, Rect, Renderer, View};
+pub use cvkg_materials::{LiquidMaterial as LiquidKind, MaterialKind, SolidMaterial as SolidKind};
 use cvkg_materials::{LiquidRippleState, MaterialSpec};
-pub use cvkg_materials::{
-    LiquidMaterial as LiquidKind, MaterialKind, SolidMaterial as SolidKind,
-};
 
 /// Composable physically-grounded shader pipeline backing every material.
 #[path = "material_pipeline.rs"]

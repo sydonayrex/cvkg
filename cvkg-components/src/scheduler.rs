@@ -107,7 +107,8 @@ impl Scheduler {
             .map(|(i, ev)| {
                 let start_clamped = ev.start_hour.max(self.day_start);
                 let end_clamped = (ev.start_hour + ev.duration_hours).min(self.day_end);
-                let ev_x = rect.x + sidebar_w + (start_clamped - self.day_start) * hour_w + event_padding;
+                let ev_x =
+                    rect.x + sidebar_w + (start_clamped - self.day_start) * hour_w + event_padding;
                 let ev_w = ((end_clamped - start_clamped) * hour_w - event_padding * 2.0).max(10.0);
                 let ev_y = rect.y + 40.0 + i as f32 * (event_h + event_padding);
                 (ev.title.clone(), Rect::new(ev_x, ev_y, ev_w, event_h))
@@ -208,12 +209,20 @@ impl View for Scheduler {
             renderer.fill_rounded_rect(
                 *ev_rect,
                 4.0,
-                if is_selected { theme::hover() } else { bg_color },
+                if is_selected {
+                    theme::hover()
+                } else {
+                    bg_color
+                },
             );
             renderer.stroke_rounded_rect(
                 *ev_rect,
                 4.0,
-                if is_selected { theme::border_strong() } else { theme::border() },
+                if is_selected {
+                    theme::border_strong()
+                } else {
+                    theme::border()
+                },
                 if is_selected { 2.0 } else { 1.0 },
             );
             renderer.draw_text_raw(
@@ -226,12 +235,22 @@ impl View for Scheduler {
         }
 
         // Selection footer with explicit textual state.
-        let footer = Rect::new(rect.x + 1.0, rect.y + rect.height - 24.0, rect.width - 2.0, 23.0);
+        let footer = Rect::new(
+            rect.x + 1.0,
+            rect.y + rect.height - 24.0,
+            rect.width - 2.0,
+            23.0,
+        );
         renderer.fill_rect(footer, theme::surface_elevated());
         let detail = selected
             .as_deref()
             .and_then(|t| self.events.iter().find(|e| e.title == t))
-            .map(|e| format!("{}: {:02.0}:00 +{:.1}h", e.title, e.start_hour, e.duration_hours))
+            .map(|e| {
+                format!(
+                    "{}: {:02.0}:00 +{:.1}h",
+                    e.title, e.start_hour, e.duration_hours
+                )
+            })
             .unwrap_or_else(|| "Select an event".to_string());
         renderer.draw_text_raw(&detail, footer.x + 8.0, footer.y + 6.0, 10.0, theme::text());
 
@@ -433,7 +452,14 @@ impl View for Gantt {
         for (name, row, bar_rect) in &task_rects {
             let task = self.tasks.iter().find(|t| t.name == *name);
             let is_selected = selected.as_deref() == Some(name.as_str());
-            renderer.fill_rect(*row, if is_selected { theme::list_item_selected() } else { theme::surface() });
+            renderer.fill_rect(
+                *row,
+                if is_selected {
+                    theme::list_item_selected()
+                } else {
+                    theme::surface()
+                },
+            );
 
             renderer.draw_text_raw(
                 name,
@@ -465,19 +491,35 @@ impl View for Gantt {
             }
         }
 
-        let footer = Rect::new(rect.x + 1.0, rect.y + rect.height - 24.0, rect.width - 2.0, 23.0);
+        let footer = Rect::new(
+            rect.x + 1.0,
+            rect.y + rect.height - 24.0,
+            rect.width - 2.0,
+            23.0,
+        );
         renderer.fill_rect(footer, theme::surface_elevated());
         let detail = selected
             .as_deref()
             .and_then(|name| self.tasks.iter().find(|t| t.name == name))
-            .map(|t| format!("{}: day {:.0}..{:.0} ({:.0}%)", t.name, t.start_day, t.start_day + t.duration_days, t.progress * 100.0))
+            .map(|t| {
+                format!(
+                    "{}: day {:.0}..{:.0} ({:.0}%)",
+                    t.name,
+                    t.start_day,
+                    t.start_day + t.duration_days,
+                    t.progress * 100.0
+                )
+            })
             .unwrap_or_else(|| "Select a task".to_string());
         renderer.draw_text_raw(&detail, footer.x + 8.0, footer.y + 6.0, 10.0, theme::text());
 
         if self.on_select.is_some() {
             let sid = self.state_id;
             let cb = self.on_select.clone();
-            let rows = task_rects.iter().map(|(name, row, _)| (name.clone(), *row)).collect::<Vec<_>>();
+            let rows = task_rects
+                .iter()
+                .map(|(name, row, _)| (name.clone(), *row))
+                .collect::<Vec<_>>();
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {

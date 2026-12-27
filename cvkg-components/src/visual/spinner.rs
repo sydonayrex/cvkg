@@ -90,7 +90,11 @@ impl View for HatiSpinner {
         let cx = rect.x + rect.width / 2.0;
         let cy = rect.y + rect.height / 2.0;
         let r = self.size / 2.0;
-        let t = if motion_reduced() { 0.35 } else { renderer.elapsed_time() };
+        let t = if motion_reduced() {
+            0.35
+        } else {
+            renderer.elapsed_time()
+        };
 
         match self.variant {
             SpinnerVariant::Dots => {

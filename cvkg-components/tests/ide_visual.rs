@@ -38,12 +38,7 @@ fn renders_and_passes_legibility() {
     let png = ide_visual::render_frame(&view, 420, 180);
     ide_visual::assert_legible(&png, 100, 3.0);
     let bg = ide_visual::ide_background_rgba();
-    ide_visual::assert_region_not_background(
-        &png,
-        Rect::new(4.0, 64.0, 120.0, 16.0),
-        bg,
-        1000,
-    );
+    ide_visual::assert_region_not_background(&png, Rect::new(4.0, 64.0, 120.0, 16.0), bg, 1000);
     // Prove the Text glyphs themselves rasterized, independently of the gradient.
     ide_visual::assert_region_not_background(&png, Rect::new(0.0, 0.0, 200.0, 60.0), bg, 50);
     // Confirm u32 -> RGBA unpacking: the opaque red rect must decode with red

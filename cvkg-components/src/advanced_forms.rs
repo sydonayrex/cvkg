@@ -58,7 +58,8 @@ impl View for TimePicker {
             h.finish()
         };
         let (edit_minutes, set_edit_minutes) = cvkg_vdom::use_state(id, false);
-        let (time, set_time) = cvkg_vdom::use_state(id ^ 0x5A5A, self.selected_time.unwrap_or((9, 0)));
+        let (time, set_time) =
+            cvkg_vdom::use_state(id ^ 0x5A5A, self.selected_time.unwrap_or((9, 0)));
         let current = self.selected_time.unwrap_or(time);
 
         renderer.register_a11y("slider", "Time");
@@ -76,7 +77,8 @@ impl View for TimePicker {
                     while angle < 0.0 {
                         angle += std::f32::consts::TAU;
                     }
-                    let step = ((angle / (std::f32::consts::TAU / 12.0)).round() as u32).rem_euclid(12);
+                    let step =
+                        ((angle / (std::f32::consts::TAU / 12.0)).round() as u32).rem_euclid(12);
                     let next = if edit_minutes {
                         (current.0, step * 5)
                     } else {
@@ -124,7 +126,11 @@ impl View for TimePicker {
         renderer.stroke_rounded_rect(
             rect,
             6.0,
-            if edit_minutes { theme::accent() } else { theme::border() },
+            if edit_minutes {
+                theme::accent()
+            } else {
+                theme::border()
+            },
             1.0,
         );
 

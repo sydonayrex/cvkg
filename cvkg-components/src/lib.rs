@@ -185,8 +185,8 @@ pub enum ButtonSize {
 }
 
 // Re-export submodules
-pub mod agentic_docs;
 pub mod advanced_forms;
+pub mod agentic_docs;
 pub mod ai_workflow_builder;
 pub mod bifrost_tabs;
 pub mod calendar;
@@ -208,8 +208,8 @@ pub mod dropdown_menu;
 pub mod editor;
 pub mod effects;
 pub mod error;
-pub mod file_tree;
 pub mod feedback;
+pub mod file_tree;
 pub mod flexiscope;
 pub mod flux_layout;
 pub mod gpu_charts;
@@ -267,13 +267,13 @@ pub mod asset_browser;
 pub mod freyr_inspector;
 pub mod gerd_telemetry;
 pub mod gullveig_inspector;
+pub mod harness;
 pub mod idunn_persistence;
 pub mod layer_system;
 pub mod material_presets;
 pub mod njord_theme;
 pub mod skadi_scripting;
 pub mod theme;
-pub mod harness;
 pub use harness::*;
 pub mod theme_presets;
 pub mod theme_switch;
@@ -339,11 +339,10 @@ pub use mjolnir_slider::MjolnirSlider;
 // ide_extras log viewer level without colliding with the orchestrator's enum.
 pub use multi_agent_orchestrator::{
     AgentConfig, AgentMessage, ExecutionEngine, ExecutionStep, GraphAction, MessageType,
-    MultiAgentOrchestrator, NodeExecutionState, NodeExecutionStatus, NodeMetrics,
-    OrchestratorEdge, OrchestratorLog, OrchestratorNode, OrchestratorNodeType, OrchestratorRun,
-    OrchestratorState, RecurringRun, RetryConfig,
-    RunStatus, ScheduleConfig, SearchState, SkillDef, SkillRegistry, TokenUsage,
-    UndoRedo, ValidationError, ValidationResult, WebhookConfig, WorkflowTemplate,
+    MultiAgentOrchestrator, NodeExecutionState, NodeExecutionStatus, NodeMetrics, OrchestratorEdge,
+    OrchestratorLog, OrchestratorNode, OrchestratorNodeType, OrchestratorRun, OrchestratorState,
+    RecurringRun, RetryConfig, RunStatus, ScheduleConfig, SearchState, SkillDef, SkillRegistry,
+    TokenUsage, UndoRedo, ValidationError, ValidationResult, WebhookConfig, WorkflowTemplate,
     validate_workflow, zoom_to_fit,
 };
 pub use niflheim_demo::*;
@@ -359,18 +358,18 @@ pub use semantic_memory_explorer::*;
 pub use shapes::*;
 pub use shield_wall::ShieldWall;
 pub use skadi_scripting::*;
-pub use timeline_editor::*;
-pub use valkyrie_indicator::ValkyrieIndicator;
-pub use virtual_list::*;
-pub use visual::{
-    AvatarStatus, DraumaSkeleton, EmptyState, HatiCarousel, HatiSpinner, MerkiBadge,
-    MimirsWell, MuninAvatar, ProgressVariant, RuneScript, RunicTooltip, SkollProgress,
-    SleipnirGait, SpinnerVariant, StatusBar, TelemetryView, UrdrTimeline, VölvaScan,
-};
 pub use theme_presets::{
     BorderStyle, CornerCut, FOOTER_EMBELLISHMENT_HEIGHT, FOOTER_STATUS_HEIGHT, HeaderOrnament,
     SurfaceTexture, ThemePreset, apply_frame, footer_status_backing, footer_status_baseline,
     footer_status_row,
+};
+pub use timeline_editor::*;
+pub use valkyrie_indicator::ValkyrieIndicator;
+pub use virtual_list::*;
+pub use visual::{
+    AvatarStatus, DraumaSkeleton, EmptyState, HatiCarousel, HatiSpinner, MerkiBadge, MimirsWell,
+    MuninAvatar, ProgressVariant, RuneScript, RunicTooltip, SkollProgress, SleipnirGait,
+    SpinnerVariant, StatusBar, TelemetryView, UrdrTimeline, VölvaScan,
 };
 pub use window::{GinnungagapWindow, YggdrasilWindow};
 pub use wyrd_hud::WyrdHUD;
@@ -526,18 +525,19 @@ pub use editor::{
     active_line_rect, decoration_from_breakpoint, decoration_from_diagnostic, find_matches,
     gutter_width, matching_brackets, render_find_bar, replace_all,
 };
+pub use ide_extras::{
+    ArtifactPane, ArtifactState, BubbleActions, BubbleState, CitationChip, JsonInspector,
+    LinterColorScheme, LinterPalette, LinterRole, LogEntry, LogLevel, LogViewer,
+    ReasoningAccordion, ReasoningState, ReasoningStep, RichSpan, RichSpanKind, RichTextEditor,
+    SplitButton, StreamingMessageBubble, TaskLedger, TaskStatus, TaskStep, ThreadEntry,
+    ThreadSwitcher,
+};
 pub use ide_project_panel::{
     CallStackPanel, DebugConsole, IdePanelPalette, ProblemsPanel, VariablesPanel,
 };
 pub use ide_seams::{
     DebugAdapter, FileDropHandler, LanguageServer, NoopDebugAdapter, NoopFileDropHandler,
     NoopLanguageServer, NoopSearchBackend, NoopWorkspaceFS, SearchBackend, WorkspaceFS,
-};
-pub use ide_extras::{
-    ArtifactPane, ArtifactState, CitationChip, JsonInspector, LinterColorScheme, LinterPalette,
-    LinterRole, LogEntry, LogLevel, LogViewer, ReasoningAccordion, ReasoningState, ReasoningStep,
-    RichSpan, RichSpanKind, RichTextEditor, SplitButton, StreamingMessageBubble, BubbleActions,
-    BubbleState, TaskLedger, TaskStatus, TaskStep, ThreadEntry, ThreadSwitcher,
 };
 pub use ide_search::{SearchResultsModel, SearchResultsPanel, group_by_file};
 pub use toast::*;

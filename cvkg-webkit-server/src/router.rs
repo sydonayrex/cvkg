@@ -82,36 +82,32 @@ pub struct AppState {
 }
 
 impl AppState {
+    fn generate_dev_token() -> String {
+        // 256 bits from thread RNG; hex-encoded to avoid alphabet bias.
+        format!(
+            "{:016x}{:016x}{:016x}{:016x}",
+            rand::random::<u64>(),
+            rand::random::<u64>(),
+            rand::random::<u64>(),
+            rand::random::<u64>(),
+        )
+    }
+
     /// Create a new AppState instance.
     pub fn new(config: Config, hmr_tx: tokio::sync::broadcast::Sender<String>) -> Self {
         let auth_token = match std::env::var("CVKG_AUTH_TOKEN") {
-            Ok(token) => {
-                if token.is_empty() {
-                    panic!("CVKG_AUTH_TOKEN environment variable must not be empty");
-                }
-                token
+            Ok(token) if !token.is_empty() => token,
+            Ok(_) => {
+                tracing::warn!(
+                    "CVKG_AUTH_TOKEN is empty; generating a temporary dev token. Set CVKG_AUTH_TOKEN to an explicit secret."
+                );
+                Self::generate_dev_token()
             }
             Err(_) => {
-                // Generate a secure random token for development
-                // Use rand 0.10.2 API: random() generates thread-local random values
-                let token: String = (0..32)
-                    .map(|_| {
-                        let byte: u8 = rand::random();
-                        // Use alphanumeric characters
-                        if byte < 26 {
-                            (b'a' + byte) as char
-                        } else if byte < 52 {
-                            (b'A' + (byte - 26)) as char
-                        } else {
-                            (b'0' + ((byte - 52) % 10)) as char
-                        }
-                    })
-                    .collect();
                 tracing::warn!(
-                    "CVKG_AUTH_TOKEN not set. Generated temporary token: {} (save this for authentication!)",
-                    &token[..8]
+                    "CVKG_AUTH_TOKEN not set; generating a temporary dev token. Set CVKG_AUTH_TOKEN to an explicit secret."
                 );
-                token
+                Self::generate_dev_token()
             }
         };
 

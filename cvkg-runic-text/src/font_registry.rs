@@ -133,4 +133,3 @@ pub fn clear_fonts() {
     cfg.load_system_fonts = false;
     cfg.revision += 1;
 }
-

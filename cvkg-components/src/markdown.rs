@@ -137,10 +137,9 @@ fn parse_fence(lines: &[&str], i: usize) -> Option<(String, String, usize)> {
     let line = lines.get(i)?.trim_end();
     let (fence, rest) = if let Some(r) = line.strip_prefix("```") {
         ("```", r)
-    } else if let Some(r) = line.strip_prefix("~~~") {
-        ("~~~", r)
     } else {
-        return None;
+        let r = line.strip_prefix("~~~")?;
+        ("~~~", r)
     };
     let lang = rest.trim().to_string();
     let mut code_lines: Vec<&str> = Vec::new();
@@ -416,26 +415,26 @@ fn parse_inlines(src: &str) -> Vec<Inline> {
         let ch = chars[i];
 
         // Inline code
-        if ch == '`' {
-            if let Some((code, next)) = parse_code_span(&chars, i) {
-                flush_text(&mut out, &mut buf);
-                out.push(Inline::Code(code));
-                i = next;
-                continue;
-            }
+        if ch == '`'
+            && let Some((code, next)) = parse_code_span(&chars, i)
+        {
+            flush_text(&mut out, &mut buf);
+            out.push(Inline::Code(code));
+            i = next;
+            continue;
         }
 
         // Link [text](url)
-        if ch == '[' {
-            if let Some((text, url, next)) = parse_link(&chars, i) {
-                flush_text(&mut out, &mut buf);
-                out.push(Inline::Link {
-                    text: parse_inlines(&text),
-                    url,
-                });
-                i = next;
-                continue;
-            }
+        if ch == '['
+            && let Some((text, url, next)) = parse_link(&chars, i)
+        {
+            flush_text(&mut out, &mut buf);
+            out.push(Inline::Link {
+                text: parse_inlines(&text),
+                url,
+            });
+            i = next;
+            continue;
         }
 
         // Bold **...** or __...__
@@ -452,15 +451,15 @@ fn parse_inlines(src: &str) -> Vec<Inline> {
         }
 
         // Italic *...* or _..._
-        if ch == '*' || ch == '_' {
-            if let Some((inner, next)) = parse_delimited(&chars, i + 1, ch, false) {
-                // Avoid treating empty or space-only as emphasis.
-                if !inner.is_empty() {
-                    flush_text(&mut out, &mut buf);
-                    out.push(Inline::Italic(parse_inlines(&inner)));
-                    i = next;
-                    continue;
-                }
+        if (ch == '*' || ch == '_')
+            && let Some((inner, next)) = parse_delimited(&chars, i + 1, ch, false)
+        {
+            // Avoid treating empty or space-only as emphasis.
+            if !inner.is_empty() {
+                flush_text(&mut out, &mut buf);
+                out.push(Inline::Italic(parse_inlines(&inner)));
+                i = next;
+                continue;
             }
         }
 

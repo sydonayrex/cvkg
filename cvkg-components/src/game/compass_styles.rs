@@ -5,7 +5,10 @@
 //! tapes, 360° military azimuth rulers, scrap-post-apocalyptic compasses, and
 //! minimalist pinned waypoint indicators using `SoftwareRenderer`-safe primitives.
 
-use crate::{game::{GamePalette, HudVisualStyle, hud_text_size}, theme};
+use crate::{
+    game::{GamePalette, HudVisualStyle, hud_text_size},
+    theme,
+};
 use cvkg_core::{Never, Rect, Renderer, View};
 
 /// A waypoint pinned to a compass heading.
@@ -81,12 +84,31 @@ fn draw_tape(renderer: &mut dyn Renderer, rect: Rect, heading: f32, span: f32, c
         if x >= rect.x && x <= rect.x + rect.width {
             let major = (deg % 90.0).abs() < 0.01;
             let mid = (deg % 30.0).abs() < 0.01;
-            let h = if major { rect.height * 0.65 } else if mid { rect.height * 0.4 } else { rect.height * 0.22 };
-            renderer.draw_line(x, rect.y + rect.height - h, x, rect.y + rect.height, color, if major { 2.0 } else { 1.0 });
+            let h = if major {
+                rect.height * 0.65
+            } else if mid {
+                rect.height * 0.4
+            } else {
+                rect.height * 0.22
+            };
+            renderer.draw_line(
+                x,
+                rect.y + rect.height - h,
+                x,
+                rect.y + rect.height,
+                color,
+                if major { 2.0 } else { 1.0 },
+            );
             if major {
                 let label = format!("{:.0}", deg.rem_euclid(360.0));
                 let lw = renderer.measure_text(&label, 10.0).0;
-                renderer.draw_text_raw(&label, x - lw * 0.5, baseline(rect.y + 2.0, 10.0), 10.0, color);
+                renderer.draw_text_raw(
+                    &label,
+                    x - lw * 0.5,
+                    baseline(rect.y + 2.0, 10.0),
+                    10.0,
+                    color,
+                );
             }
         }
         deg += 10.0;
@@ -94,8 +116,16 @@ fn draw_tape(renderer: &mut dyn Renderer, rect: Rect, heading: f32, span: f32, c
 }
 
 /// Draw a pinned waypoint marker below the tape.
-fn draw_waypoint(renderer: &mut dyn Renderer, rect: Rect, wp: &CompassWaypoint, color: [f32; 4], label_color: [f32; 4]) {
-    let marker_x = rect.x + rect.width * 0.5 + ((wp.degrees - rect.height * 0.0).clamp(-180.0, 180.0) * (rect.width / 180.0)) * 0.35;
+fn draw_waypoint(
+    renderer: &mut dyn Renderer,
+    rect: Rect,
+    wp: &CompassWaypoint,
+    color: [f32; 4],
+    label_color: [f32; 4],
+) {
+    let marker_x = rect.x
+        + rect.width * 0.5
+        + ((wp.degrees - rect.height * 0.0).clamp(-180.0, 180.0) * (rect.width / 180.0)) * 0.35;
     let x = marker_x.clamp(rect.x + 8.0, rect.x + rect.width - 8.0);
     let y = rect.y + rect.height + 8.0;
     // Diamond silhouette for waypoints.
@@ -104,7 +134,13 @@ fn draw_waypoint(renderer: &mut dyn Renderer, rect: Rect, wp: &CompassWaypoint, 
     renderer.draw_line(x, y + 6.0, x - 6.0, y, color, 2.0);
     renderer.draw_line(x - 6.0, y, x, y - 6.0, color, 2.0);
     let text = format!("{} · {}", wp.label, wp.distance);
-    renderer.draw_text_raw(&text, x + 10.0, baseline(y - 6.0, hud_text_size()), hud_text_size(), label_color);
+    renderer.draw_text_raw(
+        &text,
+        x + 10.0,
+        baseline(y - 6.0, hud_text_size()),
+        hud_text_size(),
+        label_color,
+    );
     if let Some(elev) = &wp.elevation {
         renderer.draw_text_raw(elev, x + 10.0, baseline(y + 8.0, 10.0), 10.0, label_color);
     }
@@ -126,19 +162,56 @@ impl View for StyledCompass {
         };
         renderer.fill_rounded_rect(rect, 6.0, self.palette.surface);
         renderer.stroke_rounded_rect(rect, 6.0, frame, 1.5);
-        let tape = Rect { x: rect.x + 12.0, y: rect.y + 20.0, width: rect.width - 24.0, height: (rect.height - 32.0).max(20.0) };
-        draw_tape(renderer, tape, self.heading, 120.0, theme::with_alpha(self.palette.text, 0.7));
+        let tape = Rect {
+            x: rect.x + 12.0,
+            y: rect.y + 20.0,
+            width: rect.width - 24.0,
+            height: (rect.height - 32.0).max(20.0),
+        };
+        draw_tape(
+            renderer,
+            tape,
+            self.heading,
+            120.0,
+            theme::with_alpha(self.palette.text, 0.7),
+        );
 
         // Center heading caret.
         let cx = tape.x + tape.width * 0.5;
-        renderer.draw_line(cx, tape.y - 6.0, cx - 5.0, tape.y + 2.0, self.palette.critical, 2.0);
-        renderer.draw_line(cx, tape.y - 6.0, cx + 5.0, tape.y + 2.0, self.palette.critical, 2.0);
+        renderer.draw_line(
+            cx,
+            tape.y - 6.0,
+            cx - 5.0,
+            tape.y + 2.0,
+            self.palette.critical,
+            2.0,
+        );
+        renderer.draw_line(
+            cx,
+            tape.y - 6.0,
+            cx + 5.0,
+            tape.y + 2.0,
+            self.palette.critical,
+            2.0,
+        );
         let heading_txt = format!("{:.0}° {}", self.heading, self.cardinal());
         let hw = renderer.measure_text(&heading_txt, 12.0).0;
-        renderer.draw_text_raw(&heading_txt, cx - hw * 0.5, baseline(rect.y + 4.0, 12.0), 12.0, self.palette.text);
+        renderer.draw_text_raw(
+            &heading_txt,
+            cx - hw * 0.5,
+            baseline(rect.y + 4.0, 12.0),
+            12.0,
+            self.palette.text,
+        );
 
         for wp in &self.waypoints {
-            draw_waypoint(renderer, tape, wp, self.palette.marker[2], self.palette.text);
+            draw_waypoint(
+                renderer,
+                tape,
+                wp,
+                self.palette.marker[2],
+                self.palette.text,
+            );
         }
     }
 }

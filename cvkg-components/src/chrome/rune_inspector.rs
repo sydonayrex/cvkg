@@ -143,7 +143,6 @@ impl View for RuneInspector {
         }
         if let Some(cb) = &self.on_detach_toggle {
             let cb = cb.clone();
-            let detach_rect = detach_rect;
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event: Event| {
@@ -158,20 +157,25 @@ impl View for RuneInspector {
         }
 
         let drag = self.drag.clone();
-        let title_rect = Rect { x: rect.x, y: rect.y, width: rect.width, height: 36.0 };
+        let title_rect = Rect {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: 36.0,
+        };
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event: Event| {
-                if let Event::PointerDown { x, y, .. } = event {
-                    if let Ok(mut d) = drag.lock() {
-                        d.last_x = x;
-                        d.last_y = y;
-                        d.dragging_title = x >= title_rect.x
-                            && x <= title_rect.x + title_rect.width - 60.0
-                            && y >= title_rect.y
-                            && y <= title_rect.y + title_rect.height;
-                        d.resizing = x >= resize_rect.x && y >= resize_rect.y;
-                    }
+                if let Event::PointerDown { x, y, .. } = event
+                    && let Ok(mut d) = drag.lock()
+                {
+                    d.last_x = x;
+                    d.last_y = y;
+                    d.dragging_title = x >= title_rect.x
+                        && x <= title_rect.x + title_rect.width - 60.0
+                        && y >= title_rect.y
+                        && y <= title_rect.y + title_rect.height;
+                    d.resizing = x >= resize_rect.x && y >= resize_rect.y;
                 }
             }),
         );
@@ -200,10 +204,16 @@ impl View for RuneInspector {
                                 .unwrap_or(InspectorPosition::Floating { x: 100.0, y: 100.0 });
                             let pos = match cur {
                                 InspectorPosition::Floating { x: px, y: py } => {
-                                    InspectorPosition::Floating { x: px + dx, y: py + dy }
+                                    InspectorPosition::Floating {
+                                        x: px + dx,
+                                        y: py + dy,
+                                    }
                                 }
                                 InspectorPosition::TrailingAttached => {
-                                    InspectorPosition::Floating { x: 100.0 + dx, y: 100.0 + dy }
+                                    InspectorPosition::Floating {
+                                        x: 100.0 + dx,
+                                        y: 100.0 + dy,
+                                    }
                                 }
                             };
                             next.set_component_state(state_id, pos);
@@ -237,14 +247,12 @@ impl View for RuneInspector {
                     d.dragging_title = false;
                     d.resizing = false;
                 }
-                if was_resizing {
-                    if let Some(cb) = &resize_cb {
-                        let size = cvkg_core::load_system_state()
-                            .get_component_state::<(f32, f32)>(state_id ^ 0x5A5A)
-                            .and_then(|a| a.read().ok().map(|g| *g))
-                            .unwrap_or((280.0, 400.0));
-                        (cb)(size.0, size.1);
-                    }
+                if was_resizing && let Some(cb) = &resize_cb {
+                    let size = cvkg_core::load_system_state()
+                        .get_component_state::<(f32, f32)>(state_id ^ 0x5A5A)
+                        .and_then(|a| a.read().ok().map(|g| *g))
+                        .unwrap_or((280.0, 400.0));
+                    (cb)(size.0, size.1);
                 }
             }),
         );
@@ -258,21 +266,49 @@ impl View for RuneInspector {
 
         // Title bar
         renderer.fill_rounded_rect(
-            Rect { x: rect.x, y: rect.y, width: rect.width, height: 36.0 },
+            Rect {
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: 36.0,
+            },
             12.0,
             theme::surface_elevated(),
         );
         renderer.fill_rect(
-            Rect { x: rect.x + 8.0, y: rect.y + 34.0, width: rect.width - 16.0, height: 2.0 },
+            Rect {
+                x: rect.x + 8.0,
+                y: rect.y + 34.0,
+                width: rect.width - 16.0,
+                height: 2.0,
+            },
             theme::accent(),
         );
-        renderer.draw_text_raw(&self.title, rect.x + 12.0, rect.y + 10.0, 13.0, theme::text());
+        renderer.draw_text_raw(
+            &self.title,
+            rect.x + 12.0,
+            rect.y + 10.0,
+            13.0,
+            theme::text(),
+        );
 
         // Detach toggle and close button with non-color glyph cues.
         renderer.fill_rounded_rect(detach_rect, 4.0, theme::hover());
-        renderer.draw_text_raw("[]", detach_rect.x + 3.0, detach_rect.y + 3.0, 10.0, theme::text());
+        renderer.draw_text_raw(
+            "[]",
+            detach_rect.x + 3.0,
+            detach_rect.y + 3.0,
+            10.0,
+            theme::text(),
+        );
         renderer.fill_ellipse(close_rect, theme::error_color());
-        renderer.draw_text_raw("x", close_rect.x + 6.0, close_rect.y + 3.0, 10.0, theme::bg());
+        renderer.draw_text_raw(
+            "x",
+            close_rect.x + 6.0,
+            close_rect.y + 3.0,
+            10.0,
+            theme::bg(),
+        );
 
         // Resize grip
         renderer.draw_line(

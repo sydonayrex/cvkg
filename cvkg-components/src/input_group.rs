@@ -177,10 +177,10 @@ impl View for InputGroup {
                 renderer.register_handler(
                     "pointerclick",
                     Arc::new(move |event: Event| {
-                        if let Event::PointerClick { x, .. } = event {
-                            if x >= commit_x {
-                                (commit_cb)(commit_value.clone());
-                            }
+                        if let Event::PointerClick { x, .. } = event
+                            && x >= commit_x
+                        {
+                            (commit_cb)(commit_value.clone());
                         }
                     }),
                 );

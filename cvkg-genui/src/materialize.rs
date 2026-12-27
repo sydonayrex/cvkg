@@ -443,11 +443,14 @@ pub fn materialize_expr(node: &AstNode, ctx: &mut MaterializeCtx) -> AstNode {
 }
 
 fn resolve_ref_expr(name: &str, ctx: &mut MaterializeCtx) -> AstNode {
-    if ctx.visited.contains(name) || !ctx.syms.contains_key(name) {
+    if ctx.visited.contains(name) {
         ctx.unres.push(name.to_string());
         return AstNode::Ph(name.to_string());
     }
-    let target = ctx.syms.get(name).cloned().unwrap();
+    let Some(target) = ctx.syms.get(name).cloned() else {
+        ctx.unres.push(name.to_string());
+        return AstNode::Ph(name.to_string());
+    };
     if let Some(unreached) = &mut ctx.unreached {
         unreached.remove(name);
     }
@@ -477,11 +480,14 @@ fn resolve_ref_expr(name: &str, ctx: &mut MaterializeCtx) -> AstNode {
 }
 
 fn resolve_ref_value(name: &str, ctx: &mut MaterializeCtx) -> Value {
-    if ctx.visited.contains(name) || !ctx.syms.contains_key(name) {
+    if ctx.visited.contains(name) {
         ctx.unres.push(name.to_string());
         return Value::Null;
     }
-    let target = ctx.syms.get(name).cloned().unwrap();
+    let Some(target) = ctx.syms.get(name).cloned() else {
+        ctx.unres.push(name.to_string());
+        return Value::Null;
+    };
     if let Some(unreached) = &mut ctx.unreached {
         unreached.remove(name);
     }

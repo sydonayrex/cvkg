@@ -125,7 +125,11 @@ impl View for RavenMessenger {
         renderer.push_vnode(rect, "RavenMessenger");
         renderer.register_a11y("log", "Chat messages");
 
-        let t = if motion_reduced() { 0.0 } else { renderer.elapsed_time() };
+        let t = if motion_reduced() {
+            0.0
+        } else {
+            renderer.elapsed_time()
+        };
         let padding = 12.0;
         let msg_spacing = 8.0;
         let header_h = 20.0;
@@ -152,7 +156,13 @@ impl View for RavenMessenger {
             let (icon, role_label, bubble_color, text_color, align_right) = if is_user {
                 ('>', "You", theme::chat_bubble_user(), theme::text(), true)
             } else if is_system {
-                ('!', "System", theme::surface_elevated(), theme::text_muted(), false)
+                (
+                    '!',
+                    "System",
+                    theme::surface_elevated(),
+                    theme::text_muted(),
+                    false,
+                )
             } else {
                 ('<', "Assistant", theme::surface(), theme::text(), false)
             };

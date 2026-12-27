@@ -134,16 +134,16 @@ impl<V: View> View for YggdrasilWindow<V> {
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event: Event| {
-                if let Event::PointerDown { x, y, .. } = event {
-                    if let Ok(mut d) = drag.lock() {
-                        d.last_x = x;
-                        d.last_y = y;
-                        d.dragging = x >= title_rect.x
-                            && x <= title_rect.x + title_rect.width
-                            && y >= title_rect.y
-                            && y <= title_rect.y + title_rect.height;
-                        d.resizing = x >= resize_rect.x && y >= resize_rect.y;
-                    }
+                if let Event::PointerDown { x, y, .. } = event
+                    && let Ok(mut d) = drag.lock()
+                {
+                    d.last_x = x;
+                    d.last_y = y;
+                    d.dragging = x >= title_rect.x
+                        && x <= title_rect.x + title_rect.width
+                        && y >= title_rect.y
+                        && y <= title_rect.y + title_rect.height;
+                    d.resizing = x >= resize_rect.x && y >= resize_rect.y;
                 }
             }),
         );
@@ -215,14 +215,14 @@ impl<V: View> View for YggdrasilWindow<V> {
                     ) {
                         (cb)(pos.0, pos.1);
                     }
-                } else if d.resizing {
-                    if let (Some(cb), Some(size)) = (
+                } else if d.resizing
+                    && let (Some(cb), Some(size)) = (
                         &resize_cb,
                         s.get_component_state::<(f32, f32)>(state_id ^ 0x1357)
                             .and_then(|a| a.read().ok().map(|g| *g)),
-                    ) {
-                        (cb)(size.0, size.1);
-                    }
+                    )
+                {
+                    (cb)(size.0, size.1);
                 }
             }),
         );
@@ -262,7 +262,13 @@ impl<V: View> View for YggdrasilWindow<V> {
             theme::text(),
         );
         renderer.fill_rounded_rect(minimize_rect, 4.0, theme::hover());
-        renderer.draw_text_raw("_", minimize_rect.x + 6.0, minimize_rect.y + 1.0, 12.0, theme::text());
+        renderer.draw_text_raw(
+            "_",
+            minimize_rect.x + 6.0,
+            minimize_rect.y + 1.0,
+            12.0,
+            theme::text(),
+        );
         renderer.draw_line(
             resize_rect.x + 3.0,
             resize_rect.y + 10.0,
@@ -432,4 +438,3 @@ impl<V1: View, V2: View> View for GinnungagapWindow<V1, V2> {
         }
     }
 }
-

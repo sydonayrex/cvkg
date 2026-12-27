@@ -103,7 +103,12 @@ impl SemanticMemoryExplorer {
     }
 
     fn graph_area(rect: Rect) -> Rect {
-        Rect::new(rect.x, rect.y + 28.0, rect.width, (rect.height - 56.0).max(40.0))
+        Rect::new(
+            rect.x,
+            rect.y + 28.0,
+            rect.width,
+            (rect.height - 56.0).max(40.0),
+        )
     }
 
     fn edge_tuples(&self) -> Vec<(String, String, f32)> {
@@ -117,8 +122,13 @@ impl SemanticMemoryExplorer {
     }
 
     fn graph_layout(&self, area: Rect, st: &ExplorerState) -> HashMap<String, (f32, f32)> {
-        let ids = self.clusters.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
-        let mut layout = force_direct_layout(&ids, &self.edge_tuples(), area.width, area.height, None);
+        let ids = self
+            .clusters
+            .iter()
+            .map(|c| c.id.clone())
+            .collect::<Vec<_>>();
+        let mut layout =
+            force_direct_layout(&ids, &self.edge_tuples(), area.width, area.height, None);
         for (id, pos) in &st.overrides {
             if layout.contains_key(id) {
                 layout.insert(id.clone(), *pos);
@@ -134,7 +144,9 @@ impl SemanticMemoryExplorer {
 
     /// Currently inspected cluster id (selection takes precedence over highlight).
     pub fn selected_node(&self) -> Option<String> {
-        self.load_state().selected.or_else(|| self.highlighted.clone())
+        self.load_state()
+            .selected
+            .or_else(|| self.highlighted.clone())
     }
 
     /// Screen-space `(id, [center_x, center_y], radius)` for every cluster.
@@ -147,7 +159,11 @@ impl SemanticMemoryExplorer {
             .filter_map(|c| {
                 let (gx, gy) = layout.get(&c.id)?;
                 let (sx, sy) = st.viewport.graph_to_screen(*gx, *gy);
-                Some((c.id.clone(), [area.x + sx, area.y + sy], (20.0 + c.strength * 15.0) * st.viewport.zoom))
+                Some((
+                    c.id.clone(),
+                    [area.x + sx, area.y + sy],
+                    (20.0 + c.strength * 15.0) * st.viewport.zoom,
+                ))
             })
             .collect()
     }
@@ -167,8 +183,17 @@ impl View for SemanticMemoryExplorer {
 
         renderer.fill_rect(rect, theme::surface());
         renderer.stroke_rect(rect, theme::border(), 1.0);
-        renderer.fill_rect(Rect::new(rect.x, rect.y, rect.width, 28.0), theme::surface_elevated());
-        renderer.draw_text_raw("Semantic Memory", rect.x + 8.0, rect.y + 8.0, 14.0, theme::text());
+        renderer.fill_rect(
+            Rect::new(rect.x, rect.y, rect.width, 28.0),
+            theme::surface_elevated(),
+        );
+        renderer.draw_text_raw(
+            "Semantic Memory",
+            rect.x + 8.0,
+            rect.y + 8.0,
+            14.0,
+            theme::text(),
+        );
 
         for (from, to, _) in self.edge_tuples() {
             if let (Some(a), Some(b)) = (layout.get(&from), layout.get(&to)) {
@@ -186,17 +211,30 @@ impl View for SemanticMemoryExplorer {
         }
 
         for cluster in &self.clusters {
-            let Some((gx, gy)) = layout.get(&cluster.id) else { continue };
+            let Some((gx, gy)) = layout.get(&cluster.id) else {
+                continue;
+            };
             let (sx, sy) = st.viewport.graph_to_screen(*gx, *gy);
             let cx = area.x + sx;
             let cy = area.y + sy;
             let radius = (20.0 + cluster.strength * 15.0) * st.viewport.zoom;
             let is_active = active.as_deref() == Some(&cluster.id);
             let cluster_rect = Rect::new(cx - radius, cy - radius, radius * 2.0, radius * 2.0);
-            renderer.fill_ellipse(cluster_rect, if is_active { theme::accent() } else { theme::info() });
+            renderer.fill_ellipse(
+                cluster_rect,
+                if is_active {
+                    theme::accent()
+                } else {
+                    theme::info()
+                },
+            );
             renderer.stroke_ellipse(
                 cluster_rect,
-                if is_active { theme::success() } else { theme::border() },
+                if is_active {
+                    theme::success()
+                } else {
+                    theme::border()
+                },
                 if is_active { 3.5 } else { 2.0 },
             );
             renderer.draw_text_raw(
@@ -213,12 +251,24 @@ impl View for SemanticMemoryExplorer {
         let detail = active
             .as_ref()
             .and_then(|id| self.clusters.iter().find(|c| &c.id == id))
-            .map(|c| format!("[selected] {} strength {:.2} links {} zoom {:.2}", c.topic, c.strength, c.connections.len(), st.viewport.zoom))
+            .map(|c| {
+                format!(
+                    "[selected] {} strength {:.2} links {} zoom {:.2}",
+                    c.topic,
+                    c.strength,
+                    c.connections.len(),
+                    st.viewport.zoom
+                )
+            })
             .unwrap_or_else(|| format!("Select a cluster | zoom {:.2}", st.viewport.zoom));
         renderer.draw_text_raw(&detail, footer.x + 8.0, footer.y + 8.0, 10.0, theme::text());
 
         let key = self.state_key();
-        let nodes = self.clusters.iter().map(|c| (c.id.clone(), 20.0 + c.strength * 15.0)).collect::<Vec<_>>();
+        let nodes = self
+            .clusters
+            .iter()
+            .map(|c| (c.id.clone(), 20.0 + c.strength * 15.0))
+            .collect::<Vec<_>>();
         let edges = self.edge_tuples();
         let on_select = self.on_select.clone();
         let ox = area.x;

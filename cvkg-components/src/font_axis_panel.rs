@@ -231,7 +231,13 @@ impl View for FontAxisPanel {
 
         // One slider per axis
         for (row, (_, value)) in rows.iter().zip(self.axis_values.iter()) {
-            renderer.draw_text_raw(&row.label, rect.x + padding, row.track.y - 16.0, 12.0, color_text_label());
+            renderer.draw_text_raw(
+                &row.label,
+                rect.x + padding,
+                row.track.y - 16.0,
+                12.0,
+                color_text_label(),
+            );
 
             let range = row.max - row.min;
             let normalized = if range > 0.0 {
@@ -263,15 +269,14 @@ impl View for FontAxisPanel {
                 renderer.register_handler(
                     "pointerclick",
                     Arc::new(move |event: Event| {
-                        if let Event::PointerClick { x, y, .. } = event {
-                            if x >= track.x
-                                && x <= track.x + track.width
-                                && y >= track.y
-                                && y <= track.y + track.height
-                            {
-                                let t = ((x - track.x) / track.width).clamp(0.0, 1.0);
-                                (cb)(tag, min + t * (max - min));
-                            }
+                        if let Event::PointerClick { x, y, .. } = event
+                            && x >= track.x
+                            && x <= track.x + track.width
+                            && y >= track.y
+                            && y <= track.y + track.height
+                        {
+                            let t = ((x - track.x) / track.width).clamp(0.0, 1.0);
+                            (cb)(tag, min + t * (max - min));
                         }
                     }),
                 );
@@ -323,14 +328,13 @@ impl View for FontAxisPanel {
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event: Event| {
-                    if let Event::PointerClick { x, y, .. } = event {
-                        if x >= toggle_rect.x
-                            && x <= toggle_rect.x + toggle_rect.width
-                            && y >= toggle_rect.y
-                            && y <= toggle_rect.y + toggle_rect.height
-                        {
-                            (cb)(next);
-                        }
+                    if let Event::PointerClick { x, y, .. } = event
+                        && x >= toggle_rect.x
+                        && x <= toggle_rect.x + toggle_rect.width
+                        && y >= toggle_rect.y
+                        && y <= toggle_rect.y + toggle_rect.height
+                    {
+                        (cb)(next);
                     }
                 }),
             );

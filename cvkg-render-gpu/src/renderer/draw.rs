@@ -2385,9 +2385,15 @@ impl GpuRenderer {
         if panels.is_empty() {
             return;
         }
-        self.queue
-            .write_buffer(&self.ui_panel_globals_buffer, 0, bytemuck::bytes_of(globals));
-        let instance_data: Vec<u8> = panels.iter().flat_map(|p| bytemuck::bytes_of(p).iter().copied()).collect();
+        self.queue.write_buffer(
+            &self.ui_panel_globals_buffer,
+            0,
+            bytemuck::bytes_of(globals),
+        );
+        let instance_data: Vec<u8> = panels
+            .iter()
+            .flat_map(|p| bytemuck::bytes_of(p).iter().copied())
+            .collect();
         let instance_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("CVKG SDF UI Panel Instances"),
             size: instance_data.len() as u64,

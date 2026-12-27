@@ -113,27 +113,62 @@ fn draw_slot(
     if !ready {
         let ratio = (ability.cooldown / 10.0).clamp(0.0, 1.0);
         renderer.fill_rect(
-            Rect { x: rect.x + 2.0, y: rect.y + rect.height * (1.0 - ratio), width: rect.width - 4.0, height: rect.height * ratio - 2.0 },
+            Rect {
+                x: rect.x + 2.0,
+                y: rect.y + rect.height * (1.0 - ratio),
+                width: rect.width - 4.0,
+                height: rect.height * ratio - 2.0,
+            },
             theme::with_alpha(hotbar.palette.track, 0.75),
         );
         let timer = format!("{:.1}s", ability.cooldown);
         let tw = renderer.measure_text(&timer, 12.0).0;
-        renderer.draw_text_raw(&timer, rect.x + (rect.width - tw) * 0.5, baseline(rect.y + rect.height * 0.5 - 6.0, 12.0), 12.0, hotbar.palette.text);
+        renderer.draw_text_raw(
+            &timer,
+            rect.x + (rect.width - tw) * 0.5,
+            baseline(rect.y + rect.height * 0.5 - 6.0, 12.0),
+            12.0,
+            hotbar.palette.text,
+        );
     } else {
         let gw = renderer.measure_text(&ability.glyph, 14.0).0;
-        renderer.draw_text_raw(&ability.glyph, rect.x + (rect.width - gw) * 0.5, baseline(rect.y + rect.height * 0.32, 14.0), 14.0, hotbar.palette.text);
+        renderer.draw_text_raw(
+            &ability.glyph,
+            rect.x + (rect.width - gw) * 0.5,
+            baseline(rect.y + rect.height * 0.32, 14.0),
+            14.0,
+            hotbar.palette.text,
+        );
     }
     // Binding tag top-left.
-    renderer.draw_text_raw(&ability.binding, rect.x + 4.0, baseline(rect.y + 3.0, 10.0), 10.0, hotbar.palette.text_muted);
+    renderer.draw_text_raw(
+        &ability.binding,
+        rect.x + 4.0,
+        baseline(rect.y + 3.0, 10.0),
+        10.0,
+        hotbar.palette.text_muted,
+    );
     // Charges top-right.
     if let Some(charges) = &ability.charges {
         let cw = renderer.measure_text(charges, 10.0).0;
-        renderer.draw_text_raw(charges, rect.x + rect.width - cw - 4.0, baseline(rect.y + 3.0, 10.0), 10.0, hotbar.palette.xp);
+        renderer.draw_text_raw(
+            charges,
+            rect.x + rect.width - cw - 4.0,
+            baseline(rect.y + 3.0, 10.0),
+            10.0,
+            hotbar.palette.xp,
+        );
     }
     // Name below slot.
     let name: String = ability.name.chars().take(12).collect();
     let nw = renderer.measure_text(&name, hud_text_size()).0;
-    renderer.draw_text_raw(&name, rect.x + (rect.width - nw) * 0.5, baseline(rect.y + rect.height + 2.0, hud_text_size()), hud_text_size(), hotbar.palette.text);
+    renderer.draw_text_raw(
+        &name,
+        rect.x + (rect.width - nw) * 0.5,
+        baseline(rect.y + rect.height + 2.0, hud_text_size()),
+        hud_text_size(),
+        hotbar.palette.text,
+    );
     if let Some(cb) = &hotbar.on_activate {
         renderer.register_handler("pointerdown", slot_handler(cb.clone(), rect, index));
     }
@@ -149,7 +184,9 @@ impl View for StyledHotbar {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.register_a11y("toolbar", "Ability hotbar");
         let frame_color = match self.style {
-            HudVisualStyle::Holographic | HudVisualStyle::ModularNeon | HudVisualStyle::Competitive => self.palette.prompt,
+            HudVisualStyle::Holographic
+            | HudVisualStyle::ModularNeon
+            | HudVisualStyle::Competitive => self.palette.prompt,
             HudVisualStyle::Runic | HudVisualStyle::Diegetic => self.palette.xp,
             HudVisualStyle::Biometric => self.palette.border,
         };
@@ -164,7 +201,18 @@ impl View for StyledHotbar {
         for (i, ability) in self.abilities.iter().enumerate() {
             let x = rect.x + pad + i as f32 * (slot_w + gap);
             let y = rect.y + pad;
-            draw_slot(self, renderer, Rect { x, y, width: slot_w, height: slot_h }, ability, i);
+            draw_slot(
+                self,
+                renderer,
+                Rect {
+                    x,
+                    y,
+                    width: slot_w,
+                    height: slot_h,
+                },
+                ability,
+                i,
+            );
         }
         // Style-specific footer legend.
         let footer = match self.style {
@@ -175,6 +223,12 @@ impl View for StyledHotbar {
             HudVisualStyle::Diegetic => "HARDPOINTS",
             HudVisualStyle::Competitive => "COMBO CHAIN",
         };
-        renderer.draw_text_raw(footer, rect.x + pad, baseline(rect.y + rect.height - 12.0, 10.0), 10.0, self.palette.text_muted);
+        renderer.draw_text_raw(
+            footer,
+            rect.x + pad,
+            baseline(rect.y + rect.height - 12.0, 10.0),
+            10.0,
+            self.palette.text_muted,
+        );
     }
 }

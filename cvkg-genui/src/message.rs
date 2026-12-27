@@ -149,8 +149,9 @@ pub fn parse_message(raw: &str, options: ParseMessageOptions) -> ParsedMessage {
     }
     let mut sections: Vec<Section> = vec![Section::default()];
     let close = |sections: &mut Vec<Section>| {
-        let body = &mut sections.last_mut().unwrap().lines;
-        if let Some(last) = body.last_mut() {
+        if let Some(section) = sections.last_mut()
+            && let Some(last) = section.lines.last_mut()
+        {
             *last = last.trim_end_matches('\r').to_string();
         }
     };
@@ -158,7 +159,11 @@ pub fn parse_message(raw: &str, options: ParseMessageOptions) -> ParsedMessage {
     for (i, line) in lines.iter().enumerate() {
         let line = line.trim_end_matches('\r');
         match marker(line) {
-            None => sections.last_mut().unwrap().lines.push(line.to_string()),
+            None => {
+                if let Some(section) = sections.last_mut() {
+                    section.lines.push(line.to_string());
+                }
+            }
             Some((kind, query)) => {
                 close(&mut sections);
                 if kind == "end" {
@@ -237,7 +242,9 @@ fn retry_fix(raw: &str) -> String {
                 continue;
             }
         }
-        let c = rest.chars().next().unwrap();
+        let Some(c) = rest.chars().next() else {
+            break;
+        };
         out.push(c);
         prev = Some(c);
         i += c.len_utf8();

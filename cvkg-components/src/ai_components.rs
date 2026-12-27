@@ -330,8 +330,22 @@ impl View for GraniRate {
 
         let cells = Self::action_rects(rect);
         let actions: [(&str, [f32; 4]); 4] = [
-            ("Up", if self.liked == Some(true) { theme::success() } else { theme::text_muted() }),
-            ("Down", if self.liked == Some(false) { theme::error_color() } else { theme::text_muted() }),
+            (
+                "Up",
+                if self.liked == Some(true) {
+                    theme::success()
+                } else {
+                    theme::text_muted()
+                },
+            ),
+            (
+                "Down",
+                if self.liked == Some(false) {
+                    theme::error_color()
+                } else {
+                    theme::text_muted()
+                },
+            ),
             ("Copy", theme::text_muted()),
             ("Regen", theme::text_muted()),
         ];
@@ -540,7 +554,10 @@ impl View for DainnSkill {
         } else {
             toggle_rect.x + 2.0
         };
-        renderer.fill_ellipse(Rect::new(knob_x, toggle_rect.y + 2.0, 16.0, 16.0), theme::bg());
+        renderer.fill_ellipse(
+            Rect::new(knob_x, toggle_rect.y + 2.0, 16.0, 16.0),
+            theme::bg(),
+        );
 
         if let Some(cb) = &self.on_toggle {
             let cb = cb.clone();
@@ -617,7 +634,16 @@ impl View for HeidruMask {
         renderer.push_vnode(rect, "HeidruMask");
         let open = Self::dropdown_open();
         renderer.fill_rounded_rect(rect, 24.0, theme::surface_elevated());
-        renderer.stroke_rounded_rect(rect, 24.0, if open { theme::accent() } else { theme::border() }, 1.0);
+        renderer.stroke_rounded_rect(
+            rect,
+            24.0,
+            if open {
+                theme::accent()
+            } else {
+                theme::border()
+            },
+            1.0,
+        );
 
         // Avatar circle
         renderer.fill_ellipse(
@@ -645,7 +671,12 @@ impl View for HeidruMask {
             .iter()
             .enumerate()
             .map(|(i, name)| {
-                let r = Rect::new(rect.x, rect.y + rect.height + 4.0 + i as f32 * 28.0, rect.width, 26.0);
+                let r = Rect::new(
+                    rect.x,
+                    rect.y + rect.height + 4.0 + i as f32 * 28.0,
+                    rect.width,
+                    26.0,
+                );
                 (name.clone(), r)
             })
             .collect();
@@ -669,7 +700,10 @@ impl View for HeidruMask {
                             if hit_rect(x, y, *r) {
                                 cvkg_core::update_system_state(|s| {
                                     let mut s = s.clone();
-                                    s.set_component_state(component_state_id(0x4845_0000, "open"), false);
+                                    s.set_component_state(
+                                        component_state_id(0x4845_0000, "open"),
+                                        false,
+                                    );
                                     s
                                 });
                                 if let Some(cb) = &cb {
@@ -897,13 +931,17 @@ impl View for FenrirNode {
             theme::text(),
         );
         renderer.draw_text_raw(
-            &format!("{} {}", match self.status {
-                0 => "○",
-                1 => "◐",
-                2 => "✓",
-                3 => "✗",
-                _ => "?",
-            }, self.status_label()),
+            &format!(
+                "{} {}",
+                match self.status {
+                    0 => "○",
+                    1 => "◐",
+                    2 => "✓",
+                    3 => "✗",
+                    _ => "?",
+                },
+                self.status_label()
+            ),
             rect.x + rect.width - 76.0,
             rect.y + 28.0,
             10.0,
@@ -948,7 +986,10 @@ impl SkollPulse {
     }
     /// Bind the pulse to an [`AgentRunState`].
     pub fn run_state(mut self, state: AgentRunState) -> Self {
-        self.active = !matches!(state, AgentRunState::Idle | AgentRunState::Done | AgentRunState::Cancelled);
+        self.active = !matches!(
+            state,
+            AgentRunState::Idle | AgentRunState::Done | AgentRunState::Cancelled
+        );
         self
     }
 }

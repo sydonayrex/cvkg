@@ -27,10 +27,7 @@ fn widget_hash(id: u64, name: &str) -> u64 {
 }
 
 /// Registers pointerclick and Enter/Space handlers for an accessible button.
-fn register_click(
-    renderer: &mut dyn Renderer,
-    on_click: Option<Arc<dyn Fn() + Send + Sync>>,
-) {
+fn register_click(renderer: &mut dyn Renderer, on_click: Option<Arc<dyn Fn() + Send + Sync>>) {
     let Some(cb) = on_click else { return };
     let pointer_cb = cb.clone();
     renderer.register_handler("pointerclick", Arc::new(move |_| (pointer_cb)()));
@@ -433,7 +430,11 @@ impl View for TimePicker {
                     let (h, m) = time_at_point(rect, size, updated.show_hours, updated.hour, x, y);
                     let next = ClockState {
                         hour: if updated.show_hours { h } else { updated.hour },
-                        minute: if updated.show_hours { updated.minute } else { m },
+                        minute: if updated.show_hours {
+                            updated.minute
+                        } else {
+                            m
+                        },
                         show_hours: updated.show_hours,
                     };
                     set_pointer(next);
@@ -511,11 +512,7 @@ impl View for TimePicker {
         );
         // Numbers
         let max_val = 12;
-        let selected = if show_hours {
-            hour % 12
-        } else {
-            minute / 5
-        };
+        let selected = if show_hours { hour % 12 } else { minute / 5 };
         for i in 0..max_val {
             let angle = (i as f32 / max_val as f32) * std::f32::consts::TAU - 1.57;
             let nx = cx + angle.cos() * r * 0.75;
@@ -809,7 +806,11 @@ impl LogoCarousel {
     /// Returns the horizontal marquee offset for a given elapsed time.
     pub fn marquee_offset(&self, time: f32) -> f32 {
         let total_w = self.logos.len() as f32 * (self.logo_width + 20.0);
-        if total_w <= 0.0 { 0.0 } else { (time * self.speed) % total_w }
+        if total_w <= 0.0 {
+            0.0
+        } else {
+            (time * self.speed) % total_w
+        }
     }
     /// Create a new LogoCarousel.
     pub fn new(logos: Vec<String>) -> Self {
@@ -858,7 +859,11 @@ impl View for LogoCarousel {
         let now = renderer.elapsed_time();
         let (mut marquee, set_marquee) = cvkg_vdom::use_state(
             id,
-            MarqueeState { hovered: false, accumulated: 0.0, last_time: now },
+            MarqueeState {
+                hovered: false,
+                accumulated: 0.0,
+                last_time: now,
+            },
         );
         if now > marquee.last_time && !marquee.hovered && !motion_reduced() {
             marquee.accumulated += now - marquee.last_time;
@@ -867,17 +872,23 @@ impl View for LogoCarousel {
         set_marquee(marquee);
 
         let set_enter = set_marquee.clone();
-        renderer.register_handler("pointerenter", Arc::new(move |_| {
-            let mut s = marquee;
-            s.hovered = true;
-            set_enter(s);
-        }));
+        renderer.register_handler(
+            "pointerenter",
+            Arc::new(move |_| {
+                let mut s = marquee;
+                s.hovered = true;
+                set_enter(s);
+            }),
+        );
         let set_leave = set_marquee;
-        renderer.register_handler("pointerleave", Arc::new(move |_| {
-            let mut s = marquee;
-            s.hovered = false;
-            set_leave(s);
-        }));
+        renderer.register_handler(
+            "pointerleave",
+            Arc::new(move |_| {
+                let mut s = marquee;
+                s.hovered = false;
+                set_leave(s);
+            }),
+        );
 
         renderer.push_vnode(rect, "LogoCarousel");
         renderer.register_a11y("marquee", "Logo carousel");
@@ -1264,10 +1275,7 @@ impl Kanban {
     }
 
     /// Set the callback fired when a card moves between columns.
-    pub fn on_card_move(
-        mut self,
-        cb: impl Fn(&str, usize, usize) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn on_card_move(mut self, cb: impl Fn(&str, usize, usize) + Send + Sync + 'static) -> Self {
         self.on_card_move = Some(Arc::new(cb));
         self
     }
@@ -1325,10 +1333,12 @@ impl View for Kanban {
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event: Event| {
-                if let Event::PointerDown { x, y, .. } = event {
-                    if let Some(pos) = board.card_at(rect, x, y) {
-                        set_down(KanbanDrag { dragging: Some(pos) });
-                    }
+                if let Event::PointerDown { x, y, .. } = event
+                    && let Some(pos) = board.card_at(rect, x, y)
+                {
+                    set_down(KanbanDrag {
+                        dragging: Some(pos),
+                    });
                 }
             }),
         );
@@ -1358,12 +1368,10 @@ impl View for Kanban {
                         cur.dragging,
                         board.column_at(rect, x),
                         board.on_card_move.as_ref(),
-                    ) {
-                        if from != to {
-                            if let Some(card) = board.columns.get(from).and_then(|c| c.cards.get(ci)) {
-                                (cb)(&card.title, from, to);
-                            }
-                        }
+                    ) && from != to
+                        && let Some(card) = board.columns.get(from).and_then(|c| c.cards.get(ci))
+                    {
+                        (cb)(&card.title, from, to);
                     }
                 }
             }),
@@ -1385,7 +1393,12 @@ impl View for Kanban {
             // Column header with accent divider
             renderer.draw_text_raw(&col.title, cx + 12.0, rect.y + 24.0, 14.0, theme::text());
             renderer.fill_rect(
-                Rect { x: cx + 12.0, y: rect.y + 42.0, width: self.column_width - 24.0, height: 2.0 },
+                Rect {
+                    x: cx + 12.0,
+                    y: rect.y + 42.0,
+                    width: self.column_width - 24.0,
+                    height: 2.0,
+                },
                 theme::with_alpha(theme::accent(), 0.65),
             );
             // Card count badge
@@ -1424,17 +1437,31 @@ impl View for Kanban {
                     theme::with_alpha(theme::surface_elevated(), 0.95),
                 );
                 renderer.fill_rect(
-                    Rect { x: card_rect.x + 6.0, y: card_rect.y + 2.0, width: card_rect.width - 12.0, height: 4.0 },
+                    Rect {
+                        x: card_rect.x + 6.0,
+                        y: card_rect.y + 2.0,
+                        width: card_rect.width - 12.0,
+                        height: 4.0,
+                    },
                     theme::accent(),
                 );
                 renderer.fill_rect(
-                    Rect { x: card_rect.x, y: card_rect.y + 8.0, width: 3.0, height: card_rect.height - 16.0 },
+                    Rect {
+                        x: card_rect.x,
+                        y: card_rect.y + 8.0,
+                        width: 3.0,
+                        height: card_rect.height - 16.0,
+                    },
                     theme::accent(),
                 );
                 renderer.stroke_rounded_rect(
                     card_rect,
                     RADIUS_LG,
-                    if is_dragged { theme::accent() } else { theme::border_strong() },
+                    if is_dragged {
+                        theme::accent()
+                    } else {
+                        theme::border_strong()
+                    },
                     if is_dragged { 2.0 } else { 1.0 },
                 );
                 renderer.draw_text_raw(

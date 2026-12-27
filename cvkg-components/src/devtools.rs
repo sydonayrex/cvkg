@@ -284,13 +284,21 @@ impl View for ConstraintOverlay {
         // Margin band: outer ring between `rect` and the inset content box.
         if self.show_margins && self.margin > 0.0 {
             let m = self.margin.min(rect.width * 0.45).min(rect.height * 0.45);
-            let inner = Rect::new(rect.x + m, rect.y + m, rect.width - 2.0 * m, rect.height - 2.0 * m);
+            let inner = Rect::new(
+                rect.x + m,
+                rect.y + m,
+                rect.width - 2.0 * m,
+                rect.height - 2.0 * m,
+            );
             renderer.fill_rect(Rect::new(rect.x, rect.y, rect.width, m), self.margin_color);
             renderer.fill_rect(
                 Rect::new(rect.x, inner.y + inner.height, rect.width, m),
                 self.margin_color,
             );
-            renderer.fill_rect(Rect::new(rect.x, inner.y, m, inner.height), self.margin_color);
+            renderer.fill_rect(
+                Rect::new(rect.x, inner.y, m, inner.height),
+                self.margin_color,
+            );
             renderer.fill_rect(
                 Rect::new(inner.x + inner.width, inner.y, m, inner.height),
                 self.margin_color,
@@ -301,20 +309,34 @@ impl View for ConstraintOverlay {
         // Padding band: inner ring between the inset content box and the inner content.
         if self.show_padding && self.padding > 0.0 {
             let m = self.margin.min(rect.width * 0.45).min(rect.height * 0.45);
-            let middle = Rect::new(rect.x + m, rect.y + m, rect.width - 2.0 * m, rect.height - 2.0 * m);
-            let p = self.padding.min(middle.width * 0.45).min(middle.height * 0.45);
+            let middle = Rect::new(
+                rect.x + m,
+                rect.y + m,
+                rect.width - 2.0 * m,
+                rect.height - 2.0 * m,
+            );
+            let p = self
+                .padding
+                .min(middle.width * 0.45)
+                .min(middle.height * 0.45);
             let content = Rect::new(
                 middle.x + p,
                 middle.y + p,
                 middle.width - 2.0 * p,
                 middle.height - 2.0 * p,
             );
-            renderer.fill_rect(Rect::new(middle.x, middle.y, middle.width, p), self.padding_color);
+            renderer.fill_rect(
+                Rect::new(middle.x, middle.y, middle.width, p),
+                self.padding_color,
+            );
             renderer.fill_rect(
                 Rect::new(middle.x, content.y + content.height, middle.width, p),
                 self.padding_color,
             );
-            renderer.fill_rect(Rect::new(middle.x, content.y, p, content.height), self.padding_color);
+            renderer.fill_rect(
+                Rect::new(middle.x, content.y, p, content.height),
+                self.padding_color,
+            );
             renderer.fill_rect(
                 Rect::new(content.x + content.width, content.y, p, content.height),
                 self.padding_color,

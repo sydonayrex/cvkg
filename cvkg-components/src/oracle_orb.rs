@@ -120,10 +120,16 @@ impl View for OracleOrb {
         renderer.push_vnode(rect, "OracleOrb");
         let p = self.palette.clone().unwrap_or_default();
         let reduced = cvkg_core::is_reduced_motion();
-        let t = if reduced { 0.0 } else { renderer.elapsed_time() };
+        let t = if reduced {
+            0.0
+        } else {
+            renderer.elapsed_time()
+        };
         let center_x = rect.x + rect.width / 2.0;
         let center_y = rect.y + (rect.height - 24.0) / 2.0;
-        let base_radius = (self.size / 2.0).min(rect.width / 2.0).min((rect.height - 24.0) / 2.0);
+        let base_radius = (self.size / 2.0)
+            .min(rect.width / 2.0)
+            .min((rect.height - 24.0) / 2.0);
         let state_color = match self.run_state {
             AgentRunState::Error => p.error,
             AgentRunState::Done => p.success,
@@ -160,7 +166,12 @@ impl View for OracleOrb {
         }
 
         renderer.fill_ellipse(
-            Rect::new(center_x - radius, center_y - radius, radius * 2.0, radius * 2.0),
+            Rect::new(
+                center_x - radius,
+                center_y - radius,
+                radius * 2.0,
+                radius * 2.0,
+            ),
             [state_color[0], state_color[1], state_color[2], 0.30],
         );
         let runes = ['ᚦ', 'ᚢ', 'ᚱ', 'ᚲ'];
@@ -182,12 +193,26 @@ impl View for OracleOrb {
             let dist = radius * 1.35;
             let sx = center_x + angle.cos() * dist;
             let sy = center_y + angle.sin() * dist;
-            renderer.fill_rect(Rect { x: sx - 2.0, y: sy - 2.0, width: 4.0, height: 4.0 }, state_color);
+            renderer.fill_rect(
+                Rect {
+                    x: sx - 2.0,
+                    y: sy - 2.0,
+                    width: 4.0,
+                    height: 4.0,
+                },
+                state_color,
+            );
         }
 
         let label = self.status_label();
         let (w, _) = renderer.measure_text(label, 12.0);
-        renderer.draw_text_raw(label, center_x - w / 2.0, rect.y + rect.height - 18.0, 12.0, p.text);
+        renderer.draw_text_raw(
+            label,
+            center_x - w / 2.0,
+            rect.y + rect.height - 18.0,
+            12.0,
+            p.text,
+        );
         renderer.pop_vnode();
     }
 

@@ -144,18 +144,17 @@ impl<V: View> View for FormField<V> {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "FormField");
 
-        let binding_error = self.binding.as_ref().and_then(|b| self.validate(&b.get()).err());
+        let binding_error = self
+            .binding
+            .as_ref()
+            .and_then(|b| self.validate(&b.get()).err());
         let effective_error = binding_error.as_deref().or(self.error_message.as_deref());
         if let Some(err) = &binding_error {
             renderer.announce(err, cvkg_core::AnnouncementPriority::Assertive);
         }
 
         let label_height = 20.0;
-        let error_height = if effective_error.is_some() {
-            18.0
-        } else {
-            0.0
-        };
+        let error_height = if effective_error.is_some() { 18.0 } else { 0.0 };
         let content_top = rect.y + label_height;
         let content_height = rect.height - label_height - error_height;
 
@@ -191,16 +190,16 @@ impl<V: View> View for FormField<V> {
         self.content.render(renderer, content_rect);
 
         // --- Error message (glyph + text, never color alone) ---
-        if let Some(msg) = effective_error {
-            if self.is_dirty || binding_error.is_some() {
-                renderer.draw_text_raw(
-                    &format!("! {msg}"),
-                    rect.x,
-                    content_top + content_height + 2.0,
-                    11.0,
-                    theme::error_color(),
-                );
-            }
+        if let Some(msg) = effective_error
+            && (self.is_dirty || binding_error.is_some())
+        {
+            renderer.draw_text_raw(
+                &format!("! {msg}"),
+                rect.x,
+                content_top + content_height + 2.0,
+                11.0,
+                theme::error_color(),
+            );
         }
         renderer.pop_vnode();
     }

@@ -47,7 +47,11 @@ pub struct HolographicRunestone {
 impl HolographicRunestone {
     /// Create a rune projection of `size` pixels.
     pub fn new(rune: char, size: f32) -> Self {
-        Self { rune, size, palette: None }
+        Self {
+            rune,
+            size,
+            palette: None,
+        }
     }
     /// Override the projection palette.
     pub fn palette(mut self, palette: HologramPalette) -> Self {
@@ -66,12 +70,24 @@ impl View for HolographicRunestone {
         renderer.push_vnode(rect, "HolographicRunestone");
         let p = self.palette.clone().unwrap_or_default();
         let reduced = cvkg_core::is_reduced_motion();
-        let t = if reduced { 0.0 } else { renderer.elapsed_time() };
+        let t = if reduced {
+            0.0
+        } else {
+            renderer.elapsed_time()
+        };
         let center_x = rect.x + rect.width / 2.0;
         let center_y = rect.y + rect.height / 2.0;
         let float_y = if reduced { 0.0 } else { (t * 2.0).sin() * 8.0 };
-        let scale = if reduced { 1.0 } else { 1.0 + (t * 3.0).cos() * 0.05 };
-        let flicker = if reduced || (t * 20.0).sin() <= 0.95 { 1.0 } else { 0.45 };
+        let scale = if reduced {
+            1.0
+        } else {
+            1.0 + (t * 3.0).cos() * 0.05
+        };
+        let flicker = if reduced || (t * 20.0).sin() <= 0.95 {
+            1.0
+        } else {
+            0.45
+        };
         let mut glow = p.glow;
         glow[3] *= flicker;
 
@@ -82,12 +98,33 @@ impl View for HolographicRunestone {
         scanline[3] *= 0.18;
         let mut sy = rect.y + 12.0;
         while sy < rect.y + rect.height - 8.0 {
-            renderer.draw_line(rect.x + 8.0, sy, rect.x + rect.width - 8.0, sy, scanline, 0.5);
+            renderer.draw_line(
+                rect.x + 8.0,
+                sy,
+                rect.x + rect.width - 8.0,
+                sy,
+                scanline,
+                0.5,
+            );
             sy += 12.0;
         }
         let b = 10.0;
-        renderer.draw_line(rect.x + 4.0, rect.y + 4.0, rect.x + 4.0 + b, rect.y + 4.0, p.glow, 1.0);
-        renderer.draw_line(rect.x + 4.0, rect.y + 4.0, rect.x + 4.0, rect.y + 4.0 + b, p.glow, 1.0);
+        renderer.draw_line(
+            rect.x + 4.0,
+            rect.y + 4.0,
+            rect.x + 4.0 + b,
+            rect.y + 4.0,
+            p.glow,
+            1.0,
+        );
+        renderer.draw_line(
+            rect.x + 4.0,
+            rect.y + 4.0,
+            rect.x + 4.0,
+            rect.y + 4.0 + b,
+            p.glow,
+            1.0,
+        );
         renderer.draw_line(
             rect.x + rect.width - 4.0 - b,
             rect.y + rect.height - 4.0,

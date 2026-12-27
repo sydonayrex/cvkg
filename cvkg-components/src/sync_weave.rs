@@ -227,14 +227,14 @@ impl SyncEditor {
 
     /// Delete the character immediately before the local cursor.
     pub fn delete_before_cursor(&self) {
-        if let (Ok(mut buffer), Ok(mut pos)) = (self.buffer.lock(), self.cursor_pos.lock()) {
-            if *pos > 0 {
-                *pos -= 1;
-                if let Some(op) = buffer.local_delete(*pos) {
-                    if let Some(cb) = &self.on_local_op {
-                        cb(op);
-                    }
-                }
+        if let (Ok(mut buffer), Ok(mut pos)) = (self.buffer.lock(), self.cursor_pos.lock())
+            && *pos > 0
+        {
+            *pos -= 1;
+            if let Some(op) = buffer.local_delete(*pos)
+                && let Some(cb) = &self.on_local_op
+            {
+                cb(op);
             }
         }
     }
@@ -265,7 +265,10 @@ impl View for SyncEditor {
         // Render background, chrome header and line gutter.
         renderer.fill_rect(rect, theme::surface());
         let header_h = 28.0;
-        renderer.fill_rect(Rect::new(rect.x, rect.y, rect.width, header_h), theme::surface_elevated());
+        renderer.fill_rect(
+            Rect::new(rect.x, rect.y, rect.width, header_h),
+            theme::surface_elevated(),
+        );
         renderer.draw_text_raw(
             &format!("Sync editor · site {}", self.site_id),
             rect.x + 10.0,
@@ -290,7 +293,13 @@ impl View for SyncEditor {
         let mut y = rect.y + header_h + 8.0;
         let line_height = 20.0;
         for (i, line) in text.lines().enumerate() {
-            renderer.draw_text_raw(&format!("{:>2}", i + 1), rect.x + 8.0, y, 10.0, theme::text_muted());
+            renderer.draw_text_raw(
+                &format!("{:>2}", i + 1),
+                rect.x + 8.0,
+                y,
+                10.0,
+                theme::text_muted(),
+            );
             renderer.draw_text_raw(line, rect.x + gutter_w + 8.0, y, 14.0, theme::text());
             y += line_height;
         }
@@ -330,7 +339,13 @@ impl View for SyncEditor {
             let label_y = (cy + line_height + 2.0).min(rect.y + rect.height - 20.0);
             let label_rect = Rect::new(cx, label_y, label_w, 16.0);
             renderer.fill_rounded_rect(label_rect, 2.0, cursor.color);
-            renderer.draw_text_raw(&cursor.name, label_rect.x + 4.0, label_rect.y + 2.0, 10.0, [0.05, 0.07, 0.10, 1.0]);
+            renderer.draw_text_raw(
+                &cursor.name,
+                label_rect.x + 4.0,
+                label_rect.y + 2.0,
+                10.0,
+                [0.05, 0.07, 0.10, 1.0],
+            );
         }
         renderer.fill_rect(
             Rect::new(rect.x, rect.y + rect.height - 20.0, rect.width, 20.0),
@@ -360,7 +375,8 @@ impl View for SyncEditor {
                         }
                         "ArrowRight" => {
                             if let Ok(mut pos) = editor.cursor_pos.lock() {
-                                *pos = (*pos + 1).min(editor.buffer().lock().map(|b| b.len()).unwrap_or(0));
+                                *pos = (*pos + 1)
+                                    .min(editor.buffer().lock().map(|b| b.len()).unwrap_or(0));
                             }
                         }
                         k if k.chars().count() == 1 => {
@@ -388,7 +404,10 @@ impl View for SyncEditor {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        Some(AriaProperties::new(AriaRole::Textbox, "Collaborative editor"))
+        Some(AriaProperties::new(
+            AriaRole::Textbox,
+            "Collaborative editor",
+        ))
     }
 }
 

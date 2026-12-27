@@ -70,9 +70,15 @@ fn game_palette_derives_theme_roles_and_colorblind_cues() {
     for mode in modes {
         let cues = mode.critical_cues();
         assert_eq!(cues.low, "!", "{mode:?} must pair low state with a glyph");
-        assert_eq!(cues.critical, "!!", "{mode:?} must pair critical state with a glyph");
+        assert_eq!(
+            cues.critical, "!!",
+            "{mode:?} must pair critical state with a glyph"
+        );
         assert_ne!(cues.low, cues.critical);
-        assert_ne!(cues.pattern_a, cues.pattern_b, "{mode:?} must distinguish roles by pattern");
+        assert_ne!(
+            cues.pattern_a, cues.pattern_b,
+            "{mode:?} must distinguish roles by pattern"
+        );
         assert!(!cues.health_glyph.is_empty());
         assert!(!cues.shield_glyph.is_empty());
         assert_ne!(cues.health_glyph, cues.shield_glyph);
@@ -86,7 +92,7 @@ fn game_palette_derives_theme_roles_and_colorblind_cues() {
 // ── Wave G1.2: Meters & Gauges ────────────────────────────────────────────────
 
 use cvkg_components::game::meters::{
-    DamageTrailMeter, MeterState, ManaBar, SegmentedMeter, ShieldBar, StaminaBar, XpBar,
+    DamageTrailMeter, ManaBar, MeterState, SegmentedMeter, ShieldBar, StaminaBar, XpBar,
 };
 use cvkg_core::{Rect, View, testing::MockRenderer};
 
@@ -252,7 +258,10 @@ use cvkg_components::game::ability_slots::{
     AbilitySlot, AbilityState, ChargeCounter, CooldownScrim, Hotbar, SkillCard,
 };
 use cvkg_core::{Event, KeyModifiers};
-use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
 fn key_down(key: &str) -> Event {
     Event::KeyDown {
@@ -294,7 +303,11 @@ fn wave_g1_abilities_pointer_key_callbacks_and_input_mode_swap() {
     assert!(r.handler_count("keydown") >= 1);
     r.dispatch(key_down("1"));
     r.dispatch(pointer_click(36.0, 36.0));
-    assert_eq!(hits.load(Ordering::SeqCst), 2, "both key and pointer must activate");
+    assert_eq!(
+        hits.load(Ordering::SeqCst),
+        2,
+        "both key and pointer must activate"
+    );
 
     let gamepad = slot.clone().input_mode(GameInputMode::Gamepad);
     assert_eq!(gamepad.key_glyph(), "A");
@@ -339,7 +352,11 @@ fn wave_g1_abilities_states_cooldown_sweep_and_charges() {
     ]
     .into_iter()
     .collect();
-    assert_eq!(state_glyphs.len(), 5, "each state needs a distinct glyph cue");
+    assert_eq!(
+        state_glyphs.len(),
+        5,
+        "each state needs a distinct glyph cue"
+    );
 
     let counter = ChargeCounter::new(2, 3).palette(p.clone());
     assert_eq!(counter.aria_value_now(), 2.0);
@@ -531,8 +548,17 @@ fn wave_g2_inventory_rarity_dots_stack_bars_and_states() {
         ItemState::Broken,
     ];
     let cues: std::collections::HashSet<_> = states.iter().map(|s| s.cue_glyph()).collect();
-    assert_eq!(cues.len(), states.len(), "every item state needs a unique glyph");
-    assert_eq!(ItemTile::new(0, "Empty", "").state(ItemState::Empty).rarity_dots(), 0);
+    assert_eq!(
+        cues.len(),
+        states.len(),
+        "every item state needs a unique glyph"
+    );
+    assert_eq!(
+        ItemTile::new(0, "Empty", "")
+            .state(ItemState::Empty)
+            .rarity_dots(),
+        0
+    );
 }
 
 #[test]
@@ -748,7 +774,10 @@ fn wave_g2_spatial_bearings_clamping_and_silhouettes() {
     wp.render(&mut r2, Rect::new(0.0, 0.0, 120.0, 44.0));
     r2.assert_text_rendered("Shrine");
     r2.assert_text_rendered("120m");
-    assert!(r2.calls.len() >= 8, "diamond silhouette draws multiple edges");
+    assert!(
+        r2.calls.len() >= 8,
+        "diamond silhouette draws multiple edges"
+    );
 }
 
 #[test]
@@ -763,7 +792,11 @@ fn wave_g2_spatial_states_hitmarker_and_minimap() {
         SpatialState::Behind,
     ];
     let cues: std::collections::HashSet<_> = states.iter().map(|s| s.cue_glyph()).collect();
-    assert_eq!(cues.len(), states.len(), "each spatial state needs a unique glyph");
+    assert_eq!(
+        cues.len(),
+        states.len(),
+        "each spatial state needs a unique glyph"
+    );
 
     let map = SpatialMiniMap::new((0.0, 0.0, 1000.0, 1000.0))
         .palette(p.clone())
@@ -781,11 +814,12 @@ fn wave_g2_spatial_states_hitmarker_and_minimap() {
     let mut r = MockRenderer::new();
     map.render(&mut r, Rect::new(0.0, 0.0, 220.0, 180.0));
     r.assert_text_rendered("COMBAT");
-    assert!(r.calls.len() >= 20, "map must draw base and marker silhouettes");
+    assert!(
+        r.calls.len() >= 20,
+        "map must draw base and marker silhouettes"
+    );
 
-    let reticle = ReticleHitmarker::new()
-        .palette(p.clone())
-        .trigger_at(1.0);
+    let reticle = ReticleHitmarker::new().palette(p.clone()).trigger_at(1.0);
     assert!((reticle.pulse_ratio(1.0) - 1.0).abs() < 0.001);
     if cvkg_components::spring_hook::motion_reduced() {
         assert!((reticle.pulse_ratio(1.5) - 1.0).abs() < 0.001);
@@ -799,7 +833,10 @@ fn wave_g2_spatial_states_hitmarker_and_minimap() {
     assert!((snapped.pulse_ratio(2.5)).abs() < 0.001);
 
     let mut r2 = MockRenderer::new();
-    reticle.clone().triggered(true).render(&mut r2, Rect::new(0.0, 0.0, 60.0, 60.0));
+    reticle
+        .clone()
+        .triggered(true)
+        .render(&mut r2, Rect::new(0.0, 0.0, 60.0, 60.0));
     r2.assert_text_rendered("HIT");
     let mut r3 = MockRenderer::new();
     snapped.render(&mut r3, Rect::new(0.0, 0.0, 60.0, 60.0));
@@ -907,9 +944,7 @@ impl View for SpatialScene {
 
 // ── Wave G3.1: Prompt & Interaction Callouts ─────────────────────────────────
 
-use cvkg_components::game::prompts::{
-    DiegeticTag, GameRadialWheel, HoldPrompt, PromptState,
-};
+use cvkg_components::game::prompts::{DiegeticTag, GameRadialWheel, HoldPrompt, PromptState};
 
 #[test]
 fn wave_g3_prompts_hold_states_spring_and_toggle_accessibility() {
@@ -921,7 +956,11 @@ fn wave_g3_prompts_hold_states_spring_and_toggle_accessibility() {
         PromptState::Unavailable,
     ];
     let cues: std::collections::HashSet<_> = states.iter().map(|s| s.cue_glyph()).collect();
-    assert_eq!(cues.len(), states.len(), "each prompt state needs a unique glyph cue");
+    assert_eq!(
+        cues.len(),
+        states.len(),
+        "each prompt state needs a unique glyph cue"
+    );
 
     let hits = Arc::new(AtomicUsize::new(0));
     let cb = hits.clone();
@@ -998,7 +1037,10 @@ fn wave_g3_prompts_diegetic_tag_inverse_distance_scale_is_clamped() {
     near.render(&mut r, Rect::new(0.0, 0.0, 180.0, 60.0));
     r.assert_text_rendered("Chest");
     r.assert_text_rendered("2m");
-    assert!(r.calls.len() >= 8, "diegetic tag must draw chamfered frame and bands");
+    assert!(
+        r.calls.len() >= 8,
+        "diegetic tag must draw chamfered frame and bands"
+    );
 }
 
 #[test]
@@ -1026,8 +1068,16 @@ fn wave_g3_prompts_radial_wheel_sectors_hold_and_dismiss() {
     assert_eq!(wheel.sector_glyph(2), "X");
     assert_eq!(wheel.sector_glyph(3), "Y");
     assert!((wheel.hold_ratio() - 0.5).abs() < 0.001);
-    assert_eq!(wheel.hit_test(160.0, 100.0), Some(0), "north is first sector");
-    assert_eq!(wheel.hit_test(220.0, 160.0), Some(1), "east is second sector");
+    assert_eq!(
+        wheel.hit_test(160.0, 100.0),
+        Some(0),
+        "north is first sector"
+    );
+    assert_eq!(
+        wheel.hit_test(220.0, 160.0),
+        Some(1),
+        "east is second sector"
+    );
     assert_eq!(wheel.hit_test(160.0, 160.0), None, "center is the hold hub");
 
     let mut r = MockRenderer::new();
@@ -1158,7 +1208,10 @@ fn wave_g3_narrative_dialogue_portrait_and_typewriter() {
     r.assert_text_rendered("Freya");
     r.assert_text_rendered("The rune ga");
     r.assert_text_rendered("F");
-    assert!(r.calls.len() >= 12, "dialogue needs portrait, frame and layered bands");
+    assert!(
+        r.calls.len() >= 12,
+        "dialogue needs portrait, frame and layered bands"
+    );
 
     let done = dialogue.clone().visible_chars(999);
     assert_eq!(done.displayed_text(), full);
@@ -1174,7 +1227,11 @@ fn wave_g3_narrative_subtitle_size_opacity_and_outline() {
         .background_opacity(1.5)
         .outline(true)
         .speaker("Freya");
-    assert_eq!(sub.effective_font_size(), 24.0, "subtitle size must clamp to 24px");
+    assert_eq!(
+        sub.effective_font_size(),
+        24.0,
+        "subtitle size must clamp to 24px"
+    );
     assert!((sub.effective_opacity() - 1.0).abs() < 0.001);
     assert!(sub.has_outline());
 
@@ -1183,7 +1240,11 @@ fn wave_g3_narrative_subtitle_size_opacity_and_outline() {
         .font_size(4.0)
         .background_opacity(-0.2)
         .outline(false);
-    assert_eq!(quiet.effective_font_size(), 12.0, "subtitle size must clamp to 12px");
+    assert_eq!(
+        quiet.effective_font_size(),
+        12.0,
+        "subtitle size must clamp to 12px"
+    );
     assert!((quiet.effective_opacity() - 0.0).abs() < 0.001);
     assert!(!quiet.has_outline());
 
@@ -1226,9 +1287,17 @@ fn wave_g3_narrative_choice_list_keyboard_and_callback() {
     assert!(r.handler_count("pointerclick") >= 1);
     r.dispatch(key_down("ArrowDown"));
     r.dispatch(key_down("Enter"));
-    assert_eq!(picks.load(Ordering::SeqCst), 2, "down + enter picks second choice");
+    assert_eq!(
+        picks.load(Ordering::SeqCst),
+        2,
+        "down + enter picks second choice"
+    );
     r.dispatch(pointer_click(120.0, 110.0));
-    assert_eq!(picks.load(Ordering::SeqCst), 3, "pointer picks third choice");
+    assert_eq!(
+        picks.load(Ordering::SeqCst),
+        3,
+        "pointer picks third choice"
+    );
 
     let gamepad = choices.clone().input_mode(GameInputMode::Gamepad);
     assert_eq!(gamepad.confirm_glyph(), "A");
@@ -1304,13 +1373,16 @@ impl View for NarrativeScene {
 
     fn render(&self, renderer: &mut dyn cvkg_core::Renderer, rect: Rect) {
         let p = &self.0;
-        DialogueBox::new("Freya", "The rune gate stirs beneath the frost. Light the beacon before the horde arrives.")
-            .palette(p.clone())
-            .portrait_glyph("F")
-            .portrait_role(0)
-            .visible_chars(62)
-            .style(cvkg_components::game::HudVisualStyle::Runic)
-            .render(renderer, Rect::new(12.0, 12.0, 440.0, 124.0));
+        DialogueBox::new(
+            "Freya",
+            "The rune gate stirs beneath the frost. Light the beacon before the horde arrives.",
+        )
+        .palette(p.clone())
+        .portrait_glyph("F")
+        .portrait_role(0)
+        .visible_chars(62)
+        .style(cvkg_components::game::HudVisualStyle::Runic)
+        .render(renderer, Rect::new(12.0, 12.0, 440.0, 124.0));
 
         SubtitleStrip::new("Follow the northern stars, champion.")
             .palette(p.clone())
@@ -1327,11 +1399,15 @@ impl View for NarrativeScene {
             .outline(true)
             .render(renderer, Rect::new(12.0, 224.0, 440.0, 56.0));
 
-        ChoiceList::new(vec!["Trust the seer", "Draw the blade", "Flee into the mist"])
-            .palette(p.clone())
-            .focus_id(93_912)
-            .selected(1)
-            .render(renderer, Rect::new(12.0, 296.0, 440.0, 120.0));
+        ChoiceList::new(vec![
+            "Trust the seer",
+            "Draw the blade",
+            "Flee into the mist",
+        ])
+        .palette(p.clone())
+        .focus_id(93_912)
+        .selected(1)
+        .render(renderer, Rect::new(12.0, 296.0, 440.0, 120.0));
 
         QuestTracker::new("The Frozen Gate")
             .palette(p.clone())

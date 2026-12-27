@@ -682,7 +682,9 @@ impl MultiAgentOrchestrator {
                                 cvkg_core::update_system_state(|s| {
                                     let mut s = s.clone();
                                     let mut st = s
-                                        .get_component_state::<OrchestratorState>(orchestrator_state_key)
+                                        .get_component_state::<OrchestratorState>(
+                                            orchestrator_state_key,
+                                        )
                                         .and_then(|g| g.read().ok().map(|v| (*v).clone()))
                                         .unwrap_or_else(|| initial_down.clone());
                                     st.selected_node = Some(node.id.clone());
@@ -766,11 +768,15 @@ impl MultiAgentOrchestrator {
                                 for port in &node.inputs {
                                     let count = node.inputs.len().max(1) as f32;
                                     let spacing = (node.size.1 - 28.0) / (count + 1.0);
-                                    let idx = node.inputs.iter().position(|p| p == port).unwrap_or(0);
+                                    let idx =
+                                        node.inputs.iter().position(|p| p == port).unwrap_or(0);
                                     let px = node.position.0;
                                     let py = node.position.1 + 28.0 + spacing * (idx as f32 + 1.0);
                                     if (lx - px).powi(2) + (ly - py).powi(2) <= 64.0 {
-                                        let edge_id = format!("edge_{}_{}_{}_{}", from_node, from_port, node.id, port);
+                                        let edge_id = format!(
+                                            "edge_{}_{}_{}_{}",
+                                            from_node, from_port, node.id, port
+                                        );
                                         if !ostate.edges.iter().any(|e| e.id == edge_id) {
                                             ostate.edges.push(OrchestratorEdge::new(
                                                 edge_id, from_node, from_port, &node.id, port,

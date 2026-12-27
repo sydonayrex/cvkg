@@ -178,12 +178,7 @@ impl View for ThreadSwitcher {
         renderer.set_aria_role("listbox");
         // Variable-height prefix sums with absolute `viewport_y` keep the virtual
         // window tight even with many 24px group headers mixed into 40px rows.
-        let window = compute_virtual_list_window_variable(
-            &prefix,
-            rect.y,
-            rect.height,
-            2,
-        );
+        let window = compute_virtual_list_window_variable(&prefix, rect.y, rect.height, 2);
         let start = window.first_visible.min(rows.len());
         let end = window.last_visible.min(rows.len());
         for (idx, row) in rows.iter().enumerate().take(end).skip(start) {

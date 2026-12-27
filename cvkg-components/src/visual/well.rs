@@ -140,7 +140,11 @@ impl MimirsWell {
             .filter_map(|n| {
                 let (gx, gy) = layout.get(&n.id)?;
                 let (sx, sy) = st.viewport.graph_to_screen(*gx, *gy);
-                Some((n.id.clone(), [area.x + sx, area.y + sy], (5.0 + n.weight * 8.0) * st.viewport.zoom))
+                Some((
+                    n.id.clone(),
+                    [area.x + sx, area.y + sy],
+                    (5.0 + n.weight * 8.0) * st.viewport.zoom,
+                ))
             })
             .collect()
     }
@@ -193,17 +197,30 @@ impl View for MimirsWell {
         }
 
         for node in &self.nodes {
-            let Some((gx, gy)) = layout.get(&node.id) else { continue };
+            let Some((gx, gy)) = layout.get(&node.id) else {
+                continue;
+            };
             let (sx, sy) = st.viewport.graph_to_screen(*gx, *gy);
             let cx = area.x + sx;
             let cy = area.y + sy;
             let radius = (5.0 + node.weight * 8.0) * st.viewport.zoom;
             let selected = st.selected.as_deref() == Some(&node.id);
             let node_rect = Rect::new(cx - radius, cy - radius, radius * 2.0, radius * 2.0);
-            renderer.fill_ellipse(node_rect, if selected { theme::accent() } else { theme::info() });
+            renderer.fill_ellipse(
+                node_rect,
+                if selected {
+                    theme::accent()
+                } else {
+                    theme::info()
+                },
+            );
             renderer.stroke_ellipse(
                 node_rect,
-                if selected { theme::border_strong() } else { theme::border() },
+                if selected {
+                    theme::border_strong()
+                } else {
+                    theme::border()
+                },
                 1.5,
             );
             renderer.draw_text_raw(
@@ -221,12 +238,21 @@ impl View for MimirsWell {
             .selected
             .as_ref()
             .and_then(|id| self.nodes.iter().find(|n| &n.id == id))
-            .map(|n| format!("{} (w={:.2}) zoom {:.2}", n.label, n.weight, st.viewport.zoom))
+            .map(|n| {
+                format!(
+                    "{} (w={:.2}) zoom {:.2}",
+                    n.label, n.weight, st.viewport.zoom
+                )
+            })
             .unwrap_or_else(|| format!("Select a node | zoom {:.2}", st.viewport.zoom));
         renderer.draw_text_raw(&info, footer.x + 8.0, footer.y + 7.0, 10.0, theme::text());
 
         let key = self.state_key();
-        let nodes = self.nodes.iter().map(|n| (n.id.clone(), 5.0 + n.weight * 8.0)).collect::<Vec<_>>();
+        let nodes = self
+            .nodes
+            .iter()
+            .map(|n| (n.id.clone(), 5.0 + n.weight * 8.0))
+            .collect::<Vec<_>>();
         let edges = self
             .edges
             .iter()

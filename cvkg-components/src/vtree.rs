@@ -126,7 +126,10 @@ impl View for VTree {
             let indent = *depth as f32 * 16.0;
 
             if i % 2 == 1 {
-                renderer.fill_rect(item_rect, theme::with_alpha(theme::surface_elevated(), 0.35));
+                renderer.fill_rect(
+                    item_rect,
+                    theme::with_alpha(theme::surface_elevated(), 0.35),
+                );
             }
 
             // Expand/collapse indicator
@@ -177,10 +180,10 @@ impl View for VTree {
         renderer.register_handler(
             "pointerwheel",
             Arc::new(move |event| {
-                if let Event::PointerWheel { delta_y, .. } = event {
-                    if let Ok(mut s) = scroll_state.lock() {
-                        *s = (*s + delta_y).clamp(0.0, max_scroll);
-                    }
+                if let Event::PointerWheel { delta_y, .. } = event
+                    && let Ok(mut s) = scroll_state.lock()
+                {
+                    *s = (*s + delta_y).clamp(0.0, max_scroll);
                 }
             }),
         );

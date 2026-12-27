@@ -27,7 +27,12 @@ pub struct CornerRadii {
 
 impl CornerRadii {
     pub const fn uniform(r: f32) -> Self {
-        Self { tl: r, tr: r, br: r, bl: r }
+        Self {
+            tl: r,
+            tr: r,
+            br: r,
+            bl: r,
+        }
     }
 }
 

@@ -88,9 +88,17 @@ pub fn dpad_direction_at(rect: Rect, button_size: f32, x: f32, y: f32) -> Option
         return None;
     }
     if dx.abs() > dy.abs() {
-        Some(if dx > 0.0 { DPadDirection::Right } else { DPadDirection::Left })
+        Some(if dx > 0.0 {
+            DPadDirection::Right
+        } else {
+            DPadDirection::Left
+        })
     } else {
-        Some(if dy > 0.0 { DPadDirection::Down } else { DPadDirection::Up })
+        Some(if dy > 0.0 {
+            DPadDirection::Down
+        } else {
+            DPadDirection::Up
+        })
     }
 }
 
@@ -120,34 +128,34 @@ impl View for DPadControl {
         let center_x = rect.x + rect.width / 2.0;
         let center_y = rect.y + rect.height / 2.0;
 
-        if let Some(cb) = &self.on_direction {
-            if self.enabled {
-                let pointer_cb = cb.clone();
-                let hit_rect = rect;
-                let button_size = s;
-                renderer.register_handler(
-                    "pointerclick",
-                    Arc::new(move |event: Event| {
-                        if let Event::PointerClick { x, y, .. } = event {
-                            if let Some(dir) = dpad_direction_at(hit_rect, button_size, x, y) {
-                                (pointer_cb)(dir);
-                            }
-                        }
-                    }),
-                );
+        if let Some(cb) = &self.on_direction
+            && self.enabled
+        {
+            let pointer_cb = cb.clone();
+            let hit_rect = rect;
+            let button_size = s;
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerClick { x, y, .. } = event
+                        && let Some(dir) = dpad_direction_at(hit_rect, button_size, x, y)
+                    {
+                        (pointer_cb)(dir);
+                    }
+                }),
+            );
 
-                let cb = cb.clone();
-                renderer.register_handler(
-                    "keydown",
-                    Arc::new(move |event: Event| {
-                        if let Event::KeyDown { key, .. } = event {
-                            if let Some(dir) = dpad_direction_for_key(&key) {
-                                (cb)(dir);
-                            }
-                        }
-                    }),
-                );
-            }
+            let cb = cb.clone();
+            renderer.register_handler(
+                "keydown",
+                Arc::new(move |event: Event| {
+                    if let Event::KeyDown { key, .. } = event
+                        && let Some(dir) = dpad_direction_for_key(&key)
+                    {
+                        (cb)(dir);
+                    }
+                }),
+            );
         }
 
         // Background circle
@@ -170,10 +178,46 @@ impl View for DPadControl {
 
         // Direction buttons with non-color glyph cues and accessible labels.
         let buttons = [
-            (DPadDirection::Up, "^", Rect { x: center_x - s / 2.0, y: center_y - s - s, width: s, height: s }),
-            (DPadDirection::Down, "v", Rect { x: center_x - s / 2.0, y: center_y + s, width: s, height: s }),
-            (DPadDirection::Left, "<", Rect { x: center_x - s - s, y: center_y - s / 2.0, width: s, height: s }),
-            (DPadDirection::Right, ">", Rect { x: center_x + s, y: center_y - s / 2.0, width: s, height: s }),
+            (
+                DPadDirection::Up,
+                "^",
+                Rect {
+                    x: center_x - s / 2.0,
+                    y: center_y - s - s,
+                    width: s,
+                    height: s,
+                },
+            ),
+            (
+                DPadDirection::Down,
+                "v",
+                Rect {
+                    x: center_x - s / 2.0,
+                    y: center_y + s,
+                    width: s,
+                    height: s,
+                },
+            ),
+            (
+                DPadDirection::Left,
+                "<",
+                Rect {
+                    x: center_x - s - s,
+                    y: center_y - s / 2.0,
+                    width: s,
+                    height: s,
+                },
+            ),
+            (
+                DPadDirection::Right,
+                ">",
+                Rect {
+                    x: center_x + s,
+                    y: center_y - s / 2.0,
+                    width: s,
+                    height: s,
+                },
+            ),
         ];
         let glyph_color = if self.enabled {
             theme::bg()

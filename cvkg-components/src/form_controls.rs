@@ -222,10 +222,7 @@ impl DateTimePicker {
     }
 
     /// Set the callback fired with `(day, month, year, hour, minute)`.
-    pub fn on_change(
-        mut self,
-        cb: impl Fn((u8, u8, u32, u8, u8)) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn on_change(mut self, cb: impl Fn((u8, u8, u32, u8, u8)) + Send + Sync + 'static) -> Self {
         self.on_change = Some(Arc::new(cb));
         self
     }
@@ -289,7 +286,10 @@ impl View for DateTimePicker {
                 if matches!(event, Event::PointerClick { x, y, .. } if x >= rect.x
                     && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height)
                 {
-                    set_toggle(DateTimeState { open: !state.open, ..state });
+                    set_toggle(DateTimeState {
+                        open: !state.open,
+                        ..state
+                    });
                 }
             }),
         );
@@ -298,7 +298,10 @@ impl View for DateTimePicker {
             "keydown",
             Arc::new(move |event: Event| {
                 if matches!(event, Event::KeyDown { ref key, .. } if key == "Escape") {
-                    set_escape(DateTimeState { open: false, ..state });
+                    set_escape(DateTimeState {
+                        open: false,
+                        ..state
+                    });
                 }
             }),
         );
@@ -311,7 +314,11 @@ impl View for DateTimePicker {
         renderer.stroke_rounded_rect(
             rect,
             8.0,
-            if state.open { theme::accent() } else { theme::border() },
+            if state.open {
+                theme::accent()
+            } else {
+                theme::border()
+            },
             1.0,
         );
         let dt_str = format!(
@@ -334,7 +341,13 @@ impl View for DateTimePicker {
             renderer.register_a11y("dialog", "Date & Time");
             renderer.fill_rounded_rect(pop_rect, 8.0, theme::surface_elevated());
             renderer.stroke_rounded_rect(pop_rect, 8.0, theme::accent(), 1.0);
-            renderer.draw_text_raw("Date & Time", pop_rect.x + 12.0, pop_rect.y + 8.0, 12.0, theme::text_muted());
+            renderer.draw_text_raw(
+                "Date & Time",
+                pop_rect.x + 12.0,
+                pop_rect.y + 8.0,
+                12.0,
+                theme::text_muted(),
+            );
 
             // Date half: a 7-column calendar grid with the current month's
             // real day count, reusing `calendar::Date` for the selected date.
@@ -357,18 +370,33 @@ impl View for DateTimePicker {
             let month_label = format!("{:04}-{:02}", state.year, state.month);
             renderer.draw_text_raw(&month_label, grid_x, pop_rect.y + 28.0, 13.0, theme::text());
             for (i, dow) in ["S", "M", "T", "W", "T", "F", "S"].iter().enumerate() {
-                renderer.draw_text_raw(dow, grid_x + i as f32 * col_w + 12.0, pop_rect.y + 42.0, 11.0, theme::text_muted());
+                renderer.draw_text_raw(
+                    dow,
+                    grid_x + i as f32 * col_w + 12.0,
+                    pop_rect.y + 42.0,
+                    11.0,
+                    theme::text_muted(),
+                );
             }
             for day in 1..=month_days {
                 let idx = day - 1;
                 let cx = grid_x + (idx % 7) as f32 * col_w;
                 let cy = grid_y + (idx / 7) as f32 * row_h;
-                let cell = Rect { x: cx, y: cy, width: col_w - 2.0, height: row_h - 2.0 };
+                let cell = Rect {
+                    x: cx,
+                    y: cy,
+                    width: col_w - 2.0,
+                    height: row_h - 2.0,
+                };
                 let selected_day = day == state.day as u32;
                 renderer.fill_rounded_rect(
                     cell,
                     4.0,
-                    if selected_day { theme::accent() } else { theme::surface() },
+                    if selected_day {
+                        theme::accent()
+                    } else {
+                        theme::surface()
+                    },
                 );
                 let label = day.to_string();
                 let (tw, th) = renderer.measure_text(&label, 12.0);
@@ -377,7 +405,11 @@ impl View for DateTimePicker {
                     cx + (cell.width - tw) * 0.5,
                     cy + (cell.height - th) * 0.5,
                     12.0,
-                    if selected_day { theme::bg() } else { theme::text() },
+                    if selected_day {
+                        theme::bg()
+                    } else {
+                        theme::text()
+                    },
                 );
             }
 
@@ -414,13 +446,23 @@ impl View for DateTimePicker {
                 let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 12.0) * std::f32::consts::TAU;
                 let nx = clock_cx + a.cos() * clock_r * 0.76;
                 let ny = clock_cy + a.sin() * clock_r * 0.76;
-                let label = if i == 0 { "12".to_string() } else { i.to_string() };
+                let label = if i == 0 {
+                    "12".to_string()
+                } else {
+                    i.to_string()
+                };
                 let (tw, th) = renderer.measure_text(&label, 11.0);
                 renderer.draw_text_raw(&label, nx - tw * 0.5, ny - th * 0.5, 11.0, theme::text());
             }
             let time_label = format!("{:02}:{:02}", state.hour, state.minute);
             let (tw, _) = renderer.measure_text(&time_label, 13.0);
-            renderer.draw_text_raw(&time_label, clock_cx - tw * 0.5, clock_rect.y + clock_rect.height + 6.0, 13.0, theme::text());
+            renderer.draw_text_raw(
+                &time_label,
+                clock_cx - tw * 0.5,
+                clock_rect.y + clock_rect.height + 6.0,
+                13.0,
+                theme::text(),
+            );
 
             let cb = self.on_change.clone();
             let set_pick = set_state.clone();
@@ -432,7 +474,7 @@ impl View for DateTimePicker {
                         let mut next = pick_state;
                         let col = ((x - grid_x) / col_w).floor();
                         let row = ((y - grid_y) / row_h).floor();
-                        if col >= 0.0 && col < 7.0 && row >= 0.0 {
+                        if (0.0..7.0).contains(&col) && row >= 0.0 {
                             let day = (row as u32) * 7 + (col as u32) + 1;
                             if day >= 1 && day <= month_days {
                                 next.day = day as u8;
@@ -927,7 +969,9 @@ impl View for SearchSuggestions {
             Arc::new(move |event: Event| {
                 if let Event::KeyDown { key, .. } = event {
                     let next = match key.as_str() {
-                        "ArrowDown" => Some((selected.unwrap_or(0) + 1).min(key_items.len().saturating_sub(1))),
+                        "ArrowDown" => {
+                            Some((selected.unwrap_or(0) + 1).min(key_items.len().saturating_sub(1)))
+                        }
                         "ArrowUp" => Some(selected.unwrap_or(0).saturating_sub(1)),
                         "Enter" => selected,
                         _ => None,
@@ -1076,25 +1120,25 @@ impl View for Tag {
         let pad_y = 4.0;
         let tag_w = tw + pad_x * 2.0 + if self.dismissible { 16.0 } else { 0.0 };
         let tag_h = th + pad_y * 2.0;
-        if self.dismissible {
-            if let Some(cb) = &self.on_dismiss {
-                let pointer_cb = cb.clone();
-                renderer.register_handler(
-                    "pointerclick",
-                    Arc::new(move |event: Event| {
-                        if let Event::PointerClick { x, y, .. } = event {
-                            if x >= rect.x + tag_w - 20.0
-                                && x <= rect.x + tag_w
-                                && y >= rect.y
-                                && y <= rect.y + tag_h
-                            {
-                                (pointer_cb)();
-                            }
-                        }
-                    }),
-                );
-                let key_cb = cb.clone();
-                renderer.register_handler(
+        if self.dismissible
+            && let Some(cb) = &self.on_dismiss
+        {
+            let pointer_cb = cb.clone();
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerClick { x, y, .. } = event
+                        && x >= rect.x + tag_w - 20.0
+                        && x <= rect.x + tag_w
+                        && y >= rect.y
+                        && y <= rect.y + tag_h
+                    {
+                        (pointer_cb)();
+                    }
+                }),
+            );
+            let key_cb = cb.clone();
+            renderer.register_handler(
                     "keydown",
                     Arc::new(move |event: Event| {
                         if matches!(event, Event::KeyDown { ref key, .. } if key == "Enter" || key == "Delete" || key == "Backspace") {
@@ -1102,10 +1146,9 @@ impl View for Tag {
                         }
                     }),
                 );
-            }
         }
         renderer.push_vnode_with_companions(rect, "Tag", self.companions.to_vec());
-        renderer.register_a11y("button" , &format!("{} tag", self.text));
+        renderer.register_a11y("button", &format!("{} tag", self.text));
         let world_id = widget_hash(self.instance_id, "tag_world");
         self.world.begin(renderer, world_id);
         let tag_rect = Rect {

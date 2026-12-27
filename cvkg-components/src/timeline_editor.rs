@@ -187,7 +187,8 @@ impl View for TimelineEditor {
         let ruler_h = 24.0;
         let track_h = 40.0;
         let track_gap = 4.0;
-        let total_h = header_h + ruler_h + 4.0 + self.tracks.len() as f32 * (track_h + track_gap) + 16.0;
+        let total_h =
+            header_h + ruler_h + 4.0 + self.tracks.len() as f32 * (track_h + track_gap) + 16.0;
         if rect.height < total_h {
             renderer.pop_vnode();
             return;
@@ -215,7 +216,14 @@ impl View for TimelineEditor {
             12.0,
             theme::text_muted(),
         );
-        renderer.draw_line(rect.x, rect.y + header_h, rect.x + rect.width, rect.y + header_h, p.border, 1.0);
+        renderer.draw_line(
+            rect.x,
+            rect.y + header_h,
+            rect.x + rect.width,
+            rect.y + header_h,
+            p.border,
+            1.0,
+        );
 
         renderer.fill_rect(Rect::new(rect.x, ruler_y, rect.width, ruler_h), p.ruler);
         let marker_count = 10;
@@ -241,7 +249,14 @@ impl View for TimelineEditor {
         );
 
         let current_x = rect.x + (current_time / visible_duration).clamp(0.0, 1.0) * rect.width;
-        renderer.draw_line(current_x, ruler_y, current_x, rect.y + total_h - 16.0, p.playhead, 2.0);
+        renderer.draw_line(
+            current_x,
+            ruler_y,
+            current_x,
+            rect.y + total_h - 16.0,
+            p.playhead,
+            2.0,
+        );
         renderer.fill_ellipse(
             Rect::new(current_x - 5.0, ruler_y + ruler_h - 5.0, 10.0, 10.0),
             p.playhead,
@@ -252,7 +267,13 @@ impl View for TimelineEditor {
             let track_rect = Rect::new(rect.x, current_y, rect.width, track_h);
             renderer.fill_rounded_rect(track_rect, 4.0, p.track);
             renderer.stroke_rounded_rect(track_rect, 4.0, p.border, 1.0);
-            renderer.draw_text_raw(&track.name, track_rect.x + 10.0, track_rect.y + 10.0, 13.0, p.text);
+            renderer.draw_text_raw(
+                &track.name,
+                track_rect.x + 10.0,
+                track_rect.y + 10.0,
+                13.0,
+                p.text,
+            );
             let kf_summary = format!("{} keys", track.keyframes.len());
             renderer.draw_text_raw(
                 &kf_summary,
@@ -278,16 +299,24 @@ impl View for TimelineEditor {
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |e| {
-                let Event::PointerDown { x, y, .. } = e else { return };
+                let Event::PointerDown { x, y, .. } = e else {
+                    return;
+                };
                 if let Ok(mut s) = state.lock() {
-                    if x >= ruler.x && x <= ruler.x + ruler.width && y >= ruler.y && y <= ruler.y + ruler.height {
-                        s.current_time = ((x - ruler.x) / ruler.width).clamp(0.0, 1.0) * visible_duration;
+                    if x >= ruler.x
+                        && x <= ruler.x + ruler.width
+                        && y >= ruler.y
+                        && y <= ruler.y + ruler.height
+                    {
+                        s.current_time =
+                            ((x - ruler.x) / ruler.width).clamp(0.0, 1.0) * visible_duration;
                         s.drag_playhead = true;
                     } else if tracks_len > 0 && y >= first_track_y {
                         let track_idx = ((y - first_track_y) / (track_h + track_gap)) as usize;
                         if track_idx < tracks_len {
                             // Click in track also positions playhead for scrubbing.
-                            s.current_time = ((x - ruler.x) / ruler.width).clamp(0.0, 1.0) * visible_duration;
+                            s.current_time =
+                                ((x - ruler.x) / ruler.width).clamp(0.0, 1.0) * visible_duration;
                         }
                     }
                 }
@@ -297,11 +326,14 @@ impl View for TimelineEditor {
         renderer.register_handler(
             "pointermove",
             Arc::new(move |e| {
-                let Event::PointerMove { x, .. } = e else { return };
-                if let Ok(mut s) = state.lock() {
-                    if s.drag_playhead || s.drag_keyframe.is_some() {
-                        s.current_time = ((x - bounds.x) / bounds.width).clamp(0.0, 1.0) * visible_duration;
-                    }
+                let Event::PointerMove { x, .. } = e else {
+                    return;
+                };
+                if let Ok(mut s) = state.lock()
+                    && (s.drag_playhead || s.drag_keyframe.is_some())
+                {
+                    s.current_time =
+                        ((x - bounds.x) / bounds.width).clamp(0.0, 1.0) * visible_duration;
                 }
             }),
         );
@@ -319,11 +351,15 @@ impl View for TimelineEditor {
         renderer.register_handler(
             "keydown",
             Arc::new(move |e| {
-                let Event::KeyDown { key, .. } = e else { return };
+                let Event::KeyDown { key, .. } = e else {
+                    return;
+                };
                 if let Ok(mut s) = state.lock() {
                     match key.as_str() {
                         "ArrowLeft" => s.current_time = (s.current_time - 1.0).max(0.0),
-                        "ArrowRight" => s.current_time = (s.current_time + 1.0).min(visible_duration),
+                        "ArrowRight" => {
+                            s.current_time = (s.current_time + 1.0).min(visible_duration)
+                        }
                         "+" | "=" => s.zoom = (s.zoom * 1.25).min(4.0),
                         "-" => s.zoom = (s.zoom / 1.25).max(0.25),
                         _ => {}
@@ -343,7 +379,10 @@ impl LayoutView for TimelineEditor {
         _cache: &mut LayoutCache,
     ) -> Size {
         let height = 32.0 + (self.tracks.len() as f32 * 44.0) + 40.0;
-        Size { width: 600.0, height }
+        Size {
+            width: 600.0,
+            height,
+        }
     }
     fn place_subviews(
         &self,

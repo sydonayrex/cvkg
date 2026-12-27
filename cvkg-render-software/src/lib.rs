@@ -58,12 +58,7 @@ fn now() -> TimeStamp {
 // --- Framebuffer ---
 
 /// 2x2 sub-sample grid offsets (in pixel coordinates).
-const MSAA_OFFSETS: [(f32, f32); 4] = [
-    (0.25, 0.25),
-    (0.75, 0.25),
-    (0.25, 0.75),
-    (0.75, 0.75),
-];
+const MSAA_OFFSETS: [(f32, f32); 4] = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
 
 /// Four subsample color/Z slots for one pixel of the 3D MSAA target.
 #[derive(Debug, Clone)]
@@ -969,13 +964,13 @@ impl SoftwareRenderer {
                         + verts[1].world_normal * b1
                         + verts[2].world_normal * b2)
                         / sum;
-                    let tangent = (verts[0].tangent * b0
-                        + verts[1].tangent * b1
-                        + verts[2].tangent * b2)
-                        / sum;
+                    let tangent =
+                        (verts[0].tangent * b0 + verts[1].tangent * b1 + verts[2].tangent * b2)
+                            / sum;
                     let uv = (verts[0].uv * b0 + verts[1].uv * b1 + verts[2].uv * b2) / sum;
 
-                    let mut rgba = shade_fragment(world_pos, normal, tangent, uv, view_pos, surface);
+                    let mut rgba =
+                        shade_fragment(world_pos, normal, tangent, uv, view_pos, surface);
                     rgba[3] *= global_opacity;
                     if rgba[3] <= 0.0 {
                         continue;

@@ -124,7 +124,12 @@ impl View for SkollProgress {
                 let fill_width = rect.width * animated_value;
                 if fill_width > 0.0 {
                     renderer.fill_rounded_rect(
-                        Rect { x: rect.x, y: rect.y, width: fill_width, height: rect.height },
+                        Rect {
+                            x: rect.x,
+                            y: rect.y,
+                            width: fill_width,
+                            height: rect.height,
+                        },
                         self.border_radius,
                         self.fill,
                     );
@@ -140,7 +145,8 @@ impl View for SkollProgress {
                     let tau = std::f32::consts::TAU;
                     for i in 0..steps {
                         let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / steps as f32) * tau;
-                        let b = -std::f32::consts::FRAC_PI_2 + ((i + 1) as f32 / steps as f32) * tau;
+                        let b =
+                            -std::f32::consts::FRAC_PI_2 + ((i + 1) as f32 / steps as f32) * tau;
                         let active = (i as f32 / steps as f32) < animated_value;
                         renderer.draw_line(
                             cx + a.cos() * r,
@@ -151,7 +157,8 @@ impl View for SkollProgress {
                             4.0,
                         );
                     }
-                    let (tw, th) = renderer.measure_text(&format!("{}%", (self.value * 100.0) as u32), 11.0);
+                    let (tw, th) =
+                        renderer.measure_text(&format!("{}%", (self.value * 100.0) as u32), 11.0);
                     renderer.draw_text_raw(
                         &format!("{}%", (self.value * 100.0) as u32),
                         cx - tw * 0.5,
@@ -169,12 +176,22 @@ impl View for SkollProgress {
                     let sx = rect.x + i as f32 * (seg_w + gap);
                     let active = (i as f32 + 0.5) / count as f32 <= animated_value;
                     renderer.fill_rounded_rect(
-                        Rect { x: sx, y: rect.y, width: seg_w, height: rect.height },
+                        Rect {
+                            x: sx,
+                            y: rect.y,
+                            width: seg_w,
+                            height: rect.height,
+                        },
                         self.border_radius,
                         if active { self.fill } else { self.background },
                     );
                     renderer.stroke_rounded_rect(
-                        Rect { x: sx, y: rect.y, width: seg_w, height: rect.height },
+                        Rect {
+                            x: sx,
+                            y: rect.y,
+                            width: seg_w,
+                            height: rect.height,
+                        },
                         self.border_radius,
                         theme::border(),
                         0.5,

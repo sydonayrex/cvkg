@@ -114,7 +114,8 @@ pub fn build_graph(
                         | MaterialKind::Solid(S::StainedGlass)
                         | MaterialKind::Solid(S::PrismaticMetal)
                 ) {
-                    let f0 = ((spec.refraction.max(1.0) - 1.0) / (spec.refraction.max(1.0) + 1.0)).powi(2);
+                    let f0 = ((spec.refraction.max(1.0) - 1.0) / (spec.refraction.max(1.0) + 1.0))
+                        .powi(2);
                     let tint = color_node(&mut g, role_color(&colors.text, f0 * 3.0 + 0.06));
                     let op = color_node(&mut g, [0.12 + spec.specular * 0.35; 4]);
                     let blend = g.add_node(MaterialOp::LayerBlend {
@@ -134,8 +135,8 @@ pub fn build_graph(
                 // caustic refraction via the studio environment texture.
                 let glass = g.add_node(MaterialOp::GlassBlur);
                 g.connect(chain, MaterialSocket::Color, glass, MaterialSocket::Color);
-                let density = (spec.caustic_depth * 1.4 + spec.translucency * 0.6)
-                    .clamp(0.08, 0.75);
+                let density =
+                    (spec.caustic_depth * 1.4 + spec.translucency * 0.6).clamp(0.08, 0.75);
                 let tinted = color_node(&mut g, role_color(&colors.primary, density));
                 let blend = g.add_node(MaterialOp::LayerBlend {
                     mode: BlendMode::Multiply,
@@ -188,7 +189,10 @@ pub fn build_graph(
                     }
                 };
                 let tex = g.add_node(map);
-                let op = color_node(&mut g, [0.12 + (spec.grain_scale_mm * 0.12).clamp(0.0, 0.25); 4]);
+                let op = color_node(
+                    &mut g,
+                    [0.12 + (spec.grain_scale_mm * 0.12).clamp(0.0, 0.25); 4],
+                );
                 let blend = g.add_node(MaterialOp::LayerBlend {
                     mode: BlendMode::Multiply,
                 });
@@ -223,12 +227,20 @@ pub fn build_graph(
                     stops: spectrum,
                     angle: 0.35 + spec.iridescence,
                 });
-                let op = color_node(&mut g, [0.14 + spec.iridescence * 0.32 + (spec.lead_bevel_mm * 0.08); 4]);
+                let op = color_node(
+                    &mut g,
+                    [0.14 + spec.iridescence * 0.32 + (spec.lead_bevel_mm * 0.08); 4],
+                );
                 let blend = g.add_node(MaterialOp::LayerBlend {
                     mode: BlendMode::Add,
                 });
                 g.connect(chain, MaterialSocket::Color, blend, MaterialSocket::Color);
-                g.connect(disperse, MaterialSocket::Color, blend, MaterialSocket::Color);
+                g.connect(
+                    disperse,
+                    MaterialSocket::Color,
+                    blend,
+                    MaterialSocket::Color,
+                );
                 g.connect(op, MaterialSocket::Float, blend, MaterialSocket::Float);
                 chain = blend;
             }
@@ -318,17 +330,10 @@ pub fn physical_params(spec: &MaterialSpec, colors: &SemanticColors) -> GraphPhy
 pub fn material_3d(spec: &MaterialSpec, colors: &SemanticColors) -> cvkg_core::Material3D {
     let params = physical_params(spec, colors);
     let albedo = base_albedo(spec, colors);
-    let emissive_scale = if spec.caustics {
-        0.10
-    } else {
-        0.0
-    } + if spec.self_healing { 0.08 } else { 0.0 }
+    let emissive_scale = if spec.caustics { 0.10 } else { 0.0 }
+        + if spec.self_healing { 0.08 } else { 0.0 }
         + spec.iridescence * 0.06;
-    let accent = [
-        colors.accent.r,
-        colors.accent.g,
-        colors.accent.b,
-    ];
+    let accent = [colors.accent.r, colors.accent.g, colors.accent.b];
     cvkg_core::Material3D {
         base_color: albedo,
         base_color_texture: None,

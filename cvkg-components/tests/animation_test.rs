@@ -46,17 +46,32 @@ fn spring_presets_match_vocabulary() {
     let fluid = SpringParams::fluid();
     let heavy = SpringParams::heavy();
     let bouncy = SpringParams::bouncy();
-    assert_eq!((snappy.stiffness, snappy.damping, snappy.mass), (800.0, 30.0, 0.4));
-    assert_eq!((fluid.stiffness, fluid.damping, fluid.mass), (400.0, 22.0, 0.5));
-    assert_eq!((heavy.stiffness, heavy.damping, heavy.mass), (200.0, 18.0, 0.8));
-    assert_eq!((bouncy.stiffness, bouncy.damping, bouncy.mass), (300.0, 12.0, 0.6));
+    assert_eq!(
+        (snappy.stiffness, snappy.damping, snappy.mass),
+        (800.0, 30.0, 0.4)
+    );
+    assert_eq!(
+        (fluid.stiffness, fluid.damping, fluid.mass),
+        (400.0, 22.0, 0.5)
+    );
+    assert_eq!(
+        (heavy.stiffness, heavy.damping, heavy.mass),
+        (200.0, 18.0, 0.8)
+    );
+    assert_eq!(
+        (bouncy.stiffness, bouncy.damping, bouncy.mass),
+        (300.0, 12.0, 0.6)
+    );
 }
 
 #[test]
 fn core_and_anim_spring_params_are_identical() {
     let a = SpringParams::snappy();
     let b: cvkg_core::spring::SpringParams = a.into();
-    assert_eq!((b.stiffness, b.damping, b.mass), (a.stiffness, a.damping, a.mass));
+    assert_eq!(
+        (b.stiffness, b.damping, b.mass),
+        (a.stiffness, a.damping, a.mass)
+    );
     let back: SpringParams = b.into();
     assert_eq!(back, a);
 }
@@ -131,7 +146,11 @@ fn hover_trigger_renders_and_uses_spring() {
         "on_hover",
     );
     let state = load_system_state();
-    assert!(state.get_component_state::<SpringSolver>(hover_id).is_some());
+    assert!(
+        state
+            .get_component_state::<SpringSolver>(hover_id)
+            .is_some()
+    );
 }
 
 #[test]
@@ -168,11 +187,7 @@ fn motion_play_is_self_driving() {
     let _ = frame(&motion, 1.0 / 60.0);
     let state = load_system_state();
     // The active spring is registered under a hash involving the preset and rect.
-    let has_solver = state
-        .component_states
-        .keys()
-        .count()
-        > 0;
+    let has_solver = state.component_states.keys().count() > 0;
     assert!(has_solver);
 }
 
@@ -194,21 +209,36 @@ fn style_transition_blends_radius_and_carries_metadata() {
 
 #[test]
 fn animation_value_impls_interpolate_colors_and_rects() {
-    use cvkg_anim::{AnimationValue, AnimRect};
+    use cvkg_anim::{AnimRect, AnimationValue};
     let a = [0.0, 0.0, 0.0, 1.0];
     let b = [1.0, 0.0, 0.0, 1.0];
     assert_eq!(a.lerp(&b, 0.5), [0.5, 0.0, 0.0, 1.0]);
     assert!((a.distance(&b) - 1.0).abs() < 1e-5);
 
-    let r1 = AnimRect { x: 0.0, y: 0.0, width: 10.0, height: 20.0 };
-    let r2 = AnimRect { x: 10.0, y: 20.0, width: 30.0, height: 40.0 };
+    let r1 = AnimRect {
+        x: 0.0,
+        y: 0.0,
+        width: 10.0,
+        height: 20.0,
+    };
+    let r2 = AnimRect {
+        x: 10.0,
+        y: 20.0,
+        width: 30.0,
+        height: 40.0,
+    };
     let mid = r1.lerp(&r2, 0.5);
-    assert_eq!((mid.x, mid.y, mid.width, mid.height), (5.0, 10.0, 20.0, 30.0));
+    assert_eq!(
+        (mid.x, mid.y, mid.width, mid.height),
+        (5.0, 10.0, 20.0, 30.0)
+    );
 }
 
 #[test]
 fn vnode_renderer_reports_deterministic_delta() {
-    let view = Probe { _label: "clock".into() };
+    let view = Probe {
+        _label: "clock".into(),
+    };
     let r = frame(&view, 1.0 / 60.0);
     assert_eq!(r.delta_time(), 1.0 / 60.0);
 }

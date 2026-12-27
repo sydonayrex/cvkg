@@ -228,11 +228,13 @@ pub fn gpu_adapter_available(timeout: std::time::Duration) -> bool {
             }))
             .ok()
             .or_else(|| {
-                futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                    power_preference: wgpu::PowerPreference::LowPower,
-                    compatible_surface: None,
-                    force_fallback_adapter: false,
-                }))
+                futures::executor::block_on(instance.request_adapter(
+                    &wgpu::RequestAdapterOptions {
+                        power_preference: wgpu::PowerPreference::LowPower,
+                        compatible_surface: None,
+                        force_fallback_adapter: false,
+                    },
+                ))
                 .ok()
             });
         let ok = adapter
@@ -391,7 +393,10 @@ mod ui_panel_shader_tests {
     fn sdf_panel_instance_maps_material_ids() {
         let p = cvkg_core::SdfPanel::smoked(cvkg_core::Rect::new(10.0, 20.0, 300.0, 80.0));
         assert_eq!(SdfPanelInstance::from_core(&p).params[2], 1.0);
-        assert_eq!(SdfPanelInstance::from_core(&cvkg_core::SdfPanel::ceramic(p.rect)).params[2], 2.0);
+        assert_eq!(
+            SdfPanelInstance::from_core(&cvkg_core::SdfPanel::ceramic(p.rect)).params[2],
+            2.0
+        );
         assert_eq!(SdfPanelInstance::desc().array_stride, 96);
         assert_eq!(SdfPanelInstance::desc().attributes.len(), 6);
         assert_eq!(std::mem::size_of::<UiPanelGlobals>(), 48);

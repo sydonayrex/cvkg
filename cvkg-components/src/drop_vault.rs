@@ -163,7 +163,10 @@ impl DropVault {
             return false;
         }
         if !self.accepted_types.is_empty()
-            && !self.accepted_types.iter().any(|t| mime_matches(t, &file.mime_type, &file.name))
+            && !self
+                .accepted_types
+                .iter()
+                .any(|t| mime_matches(t, &file.mime_type, &file.name))
         {
             return false;
         }
@@ -181,7 +184,10 @@ impl DropVault {
 
 /// Returns true when an accepted type filter matches a file's MIME or extension.
 fn mime_matches(accepted: &str, mime: &str, name: &str) -> bool {
-    if accepted == mime || accepted == "*/*" || accepted.starts_with("image/") && mime.starts_with("image/") {
+    if accepted == mime
+        || accepted == "*/*"
+        || accepted.starts_with("image/") && mime.starts_with("image/")
+    {
         return true;
     }
     let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
@@ -226,9 +232,9 @@ impl View for DropVault {
         } else {
             "+ Click to browse or drop files"
         };
-        let (tw, _th) = renderer.measure_text(&prompt, 14.0);
+        let (tw, _th) = renderer.measure_text(prompt, 14.0);
         renderer.draw_text_raw(
-            &prompt,
+            prompt,
             rect.x + (rect.width - tw) / 2.0,
             rect.y + 20.0,
             14.0,

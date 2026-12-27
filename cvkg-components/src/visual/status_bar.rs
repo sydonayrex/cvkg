@@ -113,7 +113,12 @@ impl View for StatusBar {
                 height: self.height,
             };
             renderer.fill_rect(
-                Rect { x, y: rect.y + self.height - 4.0, width: w, height: 4.0 },
+                Rect {
+                    x,
+                    y: rect.y + self.height - 4.0,
+                    width: w,
+                    height: 4.0,
+                },
                 seg.color,
             );
             let text = format!("{}: {:.1}", seg.label, seg.value);
@@ -130,14 +135,13 @@ impl View for StatusBar {
                 renderer.register_handler(
                     "pointerclick",
                     Arc::new(move |event: Event| {
-                        if let Event::PointerClick { x: px, y: py, .. } = event {
-                            if px >= seg_rect.x
-                                && px <= seg_rect.x + seg_rect.width
-                                && py >= seg_rect.y
-                                && py <= seg_rect.y + seg_rect.height
-                            {
-                                (cb)(i);
-                            }
+                        if let Event::PointerClick { x: px, y: py, .. } = event
+                            && px >= seg_rect.x
+                            && px <= seg_rect.x + seg_rect.width
+                            && py >= seg_rect.y
+                            && py <= seg_rect.y + seg_rect.height
+                        {
+                            (cb)(i);
                         }
                     }),
                 );

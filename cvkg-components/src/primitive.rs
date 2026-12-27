@@ -729,7 +729,11 @@ impl View for Badge {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(
             rect,
-            if self.on_click.is_some() { "BadgeButton" } else { "Badge" },
+            if self.on_click.is_some() {
+                "BadgeButton"
+            } else {
+                "Badge"
+            },
         );
         if self.on_click.is_some() {
             renderer.register_a11y("button", &self.text);
@@ -746,11 +750,10 @@ impl View for Badge {
             renderer.register_handler(
                 "keydown",
                 std::sync::Arc::new(move |event| {
-                    if matches!(event, cvkg_core::Event::KeyDown { ref key, .. } if key == "Enter" || key == " ") {
-                        if let Some(cb) = &on_click_key {
+                    if matches!(event, cvkg_core::Event::KeyDown { ref key, .. } if key == "Enter" || key == " ")
+                        && let Some(cb) = &on_click_key {
                             cb();
                         }
-                    }
                 }),
             );
         } else {

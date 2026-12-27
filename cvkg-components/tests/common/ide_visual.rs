@@ -8,7 +8,7 @@
 //! without publishing test utilities as library API.
 
 use cvkg_core::{Rect, View};
-use cvkg_export_raster::{encode_png, CapturedFrame};
+use cvkg_export_raster::{CapturedFrame, encode_png};
 use cvkg_render_software::SoftwareRenderer;
 
 /// Opaque dark IDE surface used as the background for every headless render.
@@ -192,7 +192,12 @@ pub fn assert_region_contrast(
     assert!(
         fraction >= min_fraction,
         "region {region:?}: only {} of {} pixels ({:.3}) clear {:.1}:1 against regional background luminance {:.3}, expected >= {:.3}",
-        fg, denom, fraction, min_contrast_ratio, bg_lum, min_fraction
+        fg,
+        denom,
+        fraction,
+        min_contrast_ratio,
+        bg_lum,
+        min_fraction
     );
 }
 

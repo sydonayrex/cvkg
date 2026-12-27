@@ -109,14 +109,13 @@ impl View for EmptyState {
                 renderer.register_handler(
                     "pointerclick",
                     Arc::new(move |event: Event| {
-                        if let Event::PointerClick { x, y, .. } = event {
-                            if x >= btn_rect.x
-                                && x <= btn_rect.x + btn_rect.width
-                                && y >= btn_rect.y
-                                && y <= btn_rect.y + btn_rect.height
-                            {
-                                (pointer_cb)();
-                            }
+                        if let Event::PointerClick { x, y, .. } = event
+                            && x >= btn_rect.x
+                            && x <= btn_rect.x + btn_rect.width
+                            && y >= btn_rect.y
+                            && y <= btn_rect.y + btn_rect.height
+                        {
+                            (pointer_cb)();
                         }
                     }),
                 );

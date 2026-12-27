@@ -457,9 +457,14 @@ impl MaterialSpec {
     /// Semantic theme roles consumed when rendering this material.
     pub fn accent_roles(&self) -> &'static [&'static str] {
         match self.kind {
-            MaterialKind::Liquid(LiquidMaterial::LiquidGlass) => {
-                &["background", "surface", "text", "text_dim", "accent", "success"]
-            }
+            MaterialKind::Liquid(LiquidMaterial::LiquidGlass) => &[
+                "background",
+                "surface",
+                "text",
+                "text_dim",
+                "accent",
+                "success",
+            ],
             MaterialKind::Liquid(LiquidMaterial::LiquidMetal) => {
                 &["background", "surface", "text", "text_dim", "primary"]
             }
@@ -469,12 +474,22 @@ impl MaterialSpec {
             MaterialKind::Liquid(LiquidMaterial::LiquidPorcelain) => {
                 &["background", "surface", "text", "text_dim", "warning"]
             }
-            MaterialKind::Liquid(LiquidMaterial::LiquidResin) => {
-                &["background", "surface", "text", "warning", "primary", "success"]
-            }
-            MaterialKind::Solid(SolidMaterial::SolidGlass) => {
-                &["background", "surface", "text", "text_dim", "accent", "success"]
-            }
+            MaterialKind::Liquid(LiquidMaterial::LiquidResin) => &[
+                "background",
+                "surface",
+                "text",
+                "warning",
+                "primary",
+                "success",
+            ],
+            MaterialKind::Solid(SolidMaterial::SolidGlass) => &[
+                "background",
+                "surface",
+                "text",
+                "text_dim",
+                "accent",
+                "success",
+            ],
             MaterialKind::Solid(SolidMaterial::SolidCeramic) => {
                 &["background", "surface", "text", "warning", "text_dim"]
             }
@@ -559,7 +574,11 @@ mod tests {
             );
             let spec = MaterialSpec::preset(*kind);
             assert_eq!(spec.kind, *kind);
-            assert_eq!(MaterialSpec::preset(*kind), spec, "preset must be deterministic");
+            assert_eq!(
+                MaterialSpec::preset(*kind),
+                spec,
+                "preset must be deterministic"
+            );
             assert!(!spec.accent_roles().is_empty());
         }
         assert_eq!(LIQUIDS.len(), 5);
@@ -721,10 +740,16 @@ mod tests {
         for solid in SOLIDS {
             let s = MaterialSpec::preset(MaterialKind::Solid(solid));
             assert_eq!(s.viscosity_mpas, None, "{solid:?} must have no viscosity");
-            assert_eq!(s.pointer_force, None, "{solid:?} must have no pointer force");
+            assert_eq!(
+                s.pointer_force, None,
+                "{solid:?} must have no pointer force"
+            );
             assert!(!s.viscosity_enabled, "{solid:?} must not enable viscosity");
             let toggled = s.with_viscosity_enabled(true);
-            assert!(!toggled.viscosity_enabled, "solids ignore viscosity toggles");
+            assert!(
+                !toggled.viscosity_enabled,
+                "solids ignore viscosity toggles"
+            );
         }
     }
 

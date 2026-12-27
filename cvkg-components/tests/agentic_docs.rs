@@ -4,10 +4,11 @@
 #[path = "common/ide_visual.rs"]
 mod ide_visual;
 
+use cvkg_components::agent_run::ContextUsage;
 use cvkg_components::agentic_docs::chart_spec::{
-    ChartEncoding, ChartSeries, ChartSpec, ChartSpecCard, RationalePill, DataToChartRationale,
-    AnomalyCallout, AnomalyCalloutKind, AnomalyCalloutLayer, QueryProvenance, QueryProvenanceDrawer,
-    FreshnessBadge, FreshnessState, SnapshotFreshness, CrossFilterBar, CrossFilterSelection,
+    AnomalyCallout, AnomalyCalloutKind, AnomalyCalloutLayer, ChartEncoding, ChartSeries, ChartSpec,
+    ChartSpecCard, CrossFilterBar, CrossFilterSelection, DataToChartRationale, FreshnessBadge,
+    FreshnessState, QueryProvenance, QueryProvenanceDrawer, RationalePill, SnapshotFreshness,
 };
 use cvkg_components::agentic_docs::context_meter::{
     ContextMeterPalette, ContextMeterState, ContextTokenMeter,
@@ -18,24 +19,22 @@ use cvkg_components::agentic_docs::glue::{
     PublishSyncActionCard, PublishSyncState, SchemaGuardState, SchemaTypeGuardCard,
 };
 use cvkg_components::agentic_docs::office::{
-    BrandGuardrailFlag, BrandTokenGuardrailBar, BoundGridFormulaCell, ExportFormat,
-    ExportPreflightIssue, ExportRenditionInspector, FormulaCell, FormulaCellKind, RedlineDiffPill,
-    RedlineKind, SectionedBriefBlock, SlideDeckFrameStrip, SlideFrame, TocClaimMap, TocClaimNode,
-    BriefSection, BriefSectionAction, BriefSectionKind,
+    BoundGridFormulaCell, BrandGuardrailFlag, BrandTokenGuardrailBar, BriefSection,
+    BriefSectionAction, BriefSectionKind, ExportFormat, ExportPreflightIssue,
+    ExportRenditionInspector, FormulaCell, FormulaCellKind, RedlineDiffPill, RedlineKind,
+    SectionedBriefBlock, SlideDeckFrameStrip, SlideFrame, TocClaimMap, TocClaimNode,
 };
-use cvkg_components::agent_run::ContextUsage;
 use cvkg_core::{Never, Rect, Renderer, View};
 
 #[test]
 fn task44_all_twenty_primary_types_exported_from_root() {
     #[allow(unused_imports)]
     use cvkg_components::{
-        AnomalyCalloutLayer, AssumptionParameterChip, BrandTokenGuardrailBar,
-        BoundGridFormulaCell, ChartSpecCard, CheckpointBranchBar, ContextTokenMeter,
-        CrossFilterBar, EvidenceLineageDrawer, ExportRenditionInspector, FreshnessBadge,
-        HumanSignoffLockToggle, PublishSyncActionCard, QueryProvenanceDrawer, RationalePill,
-        RedlineDiffPill, SchemaTypeGuardCard, SectionedBriefBlock, SlideDeckFrameStrip,
-        TocClaimMap,
+        AnomalyCalloutLayer, AssumptionParameterChip, BoundGridFormulaCell, BrandTokenGuardrailBar,
+        ChartSpecCard, CheckpointBranchBar, ContextTokenMeter, CrossFilterBar,
+        EvidenceLineageDrawer, ExportRenditionInspector, FreshnessBadge, HumanSignoffLockToggle,
+        PublishSyncActionCard, QueryProvenanceDrawer, RationalePill, RedlineDiffPill,
+        SchemaTypeGuardCard, SectionedBriefBlock, SlideDeckFrameStrip, TocClaimMap,
     };
     let _: Option<ContextTokenMeter> = None;
     let _: Option<ChartSpecCard> = None;
@@ -83,13 +82,17 @@ impl View for ComposedAgenticBrief {
         let lineage_h = 126.0;
         let publish_h = 96.0;
         let inner_w = rect.width - gap * 2.0;
-        self.chart.render(renderer, Rect::new(rect.x + gap, y0, inner_w, chart_h));
+        self.chart
+            .render(renderer, Rect::new(rect.x + gap, y0, inner_w, chart_h));
         let y1 = y0 + chart_h + gap;
-        self.brief.render(renderer, Rect::new(rect.x + gap, y1, inner_w, brief_h));
+        self.brief
+            .render(renderer, Rect::new(rect.x + gap, y1, inner_w, brief_h));
         let y2 = y1 + brief_h + gap;
-        self.lineage.render(renderer, Rect::new(rect.x + gap, y2, inner_w, lineage_h));
+        self.lineage
+            .render(renderer, Rect::new(rect.x + gap, y2, inner_w, lineage_h));
         let y3 = y2 + lineage_h + gap;
-        self.publish.render(renderer, Rect::new(rect.x + gap, y3, inner_w, publish_h));
+        self.publish
+            .render(renderer, Rect::new(rect.x + gap, y3, inner_w, publish_h));
     }
 }
 
@@ -160,12 +163,7 @@ fn task44_composed_agentic_brief_renders_legibly() {
     let png = render_frame(&composed, 640, 660);
     assert_legible(&png, 350, 3.0);
     // Every vertical band must contain rendered content, proving no empty section.
-    for (y, h) in [
-        (8.0, 190.0),
-        (206.0, 170.0),
-        (384.0, 126.0),
-        (518.0, 96.0),
-    ] {
+    for (y, h) in [(8.0, 190.0), (206.0, 170.0), (384.0, 126.0), (518.0, 96.0)] {
         assert_region_not_background(
             &png,
             Rect::new(8.0, y, 624.0, h),
@@ -176,7 +174,8 @@ fn task44_composed_agentic_brief_renders_legibly() {
     save_review_png("task44_composed_agentic_brief", &png);
 }
 use ide_visual::{
-    assert_legible, assert_region_not_background, ide_background_rgba, render_frame, save_review_png,
+    assert_legible, assert_region_not_background, ide_background_rgba, render_frame,
+    save_review_png,
 };
 use std::sync::Arc;
 
@@ -225,7 +224,10 @@ fn task41_context_token_meter_states_and_visual() {
         ..Default::default()
     };
     assert!(full.is_full());
-    assert_eq!(ContextMeterState::from_usage(&full), ContextMeterState::Critical);
+    assert_eq!(
+        ContextMeterState::from_usage(&full),
+        ContextMeterState::Critical
+    );
     assert_eq!(ContextMeterState::Critical.label(), "critical");
     assert_eq!(ContextMeterState::Critical.glyph(), "!");
     assert_ne!(
@@ -391,7 +393,10 @@ fn task42_sectioned_brief_block_ast_and_actions() {
             locked: false,
         },
     ];
-    assert_eq!(BriefSectionKind::ExecutiveSummary.label(), "Executive Summary");
+    assert_eq!(
+        BriefSectionKind::ExecutiveSummary.label(),
+        "Executive Summary"
+    );
     let actions = Arc::new(std::sync::Mutex::new(Vec::new()));
     let cb_actions = actions.clone();
     let block = SectionedBriefBlock::new(sections).on_action(Arc::new(move |idx, action| {
@@ -521,32 +526,32 @@ fn task42_brief_actions_and_redline_accept_interact() {
 fn task42_guardrail_toc_redline_export_visual() {
     let bar = BrandTokenGuardrailBar::new(
         "Quarterly Master",
-        vec![
-            BrandGuardrailFlag::Typography,
-            BrandGuardrailFlag::Margin,
-        ],
+        vec![BrandGuardrailFlag::Typography, BrandGuardrailFlag::Margin],
     );
     let png = render_frame(&bar, 460, 64);
     assert_legible(&png, 100, 3.0);
     save_review_png("task42_brand_token_guardrail_bar", &png);
 
-    let toc = TocClaimMap::new(vec![
-        TocClaimNode {
-            label: "Executive Summary".into(),
-            section_index: 0,
-            evidence_node: "brief:summary".into(),
-        },
-        TocClaimNode {
-            label: "Revenue KPI".into(),
-            section_index: 1,
-            evidence_node: "q_revenue_01".into(),
-        },
-        TocClaimNode {
-            label: "Regional Chart".into(),
-            section_index: 2,
-            evidence_node: "chart:q_revenue_01".into(),
-        },
-    ], 1);
+    let toc = TocClaimMap::new(
+        vec![
+            TocClaimNode {
+                label: "Executive Summary".into(),
+                section_index: 0,
+                evidence_node: "brief:summary".into(),
+            },
+            TocClaimNode {
+                label: "Revenue KPI".into(),
+                section_index: 1,
+                evidence_node: "q_revenue_01".into(),
+            },
+            TocClaimNode {
+                label: "Regional Chart".into(),
+                section_index: 2,
+                evidence_node: "chart:q_revenue_01".into(),
+            },
+        ],
+        1,
+    );
     let png = render_frame(&toc, 460, 120);
     assert_legible(&png, 120, 3.0);
     save_review_png("task42_toc_claim_map", &png);
@@ -575,7 +580,10 @@ fn task42_guardrail_toc_redline_export_visual() {
         true,
     );
     assert_eq!(ExportFormat::Pptx.extension(), "pptx");
-    assert_eq!(ExportPreflightIssue::OrphanedHeading.label(), "orphaned heading");
+    assert_eq!(
+        ExportPreflightIssue::OrphanedHeading.label(),
+        "orphaned heading"
+    );
     let png = render_frame(&inspector, 460, 140);
     assert_legible(&png, 120, 3.0);
     save_review_png("task42_export_rendition_inspector", &png);
@@ -624,12 +632,8 @@ fn task43_evidence_lineage_and_assumption_chip_visual() {
     assert_legible(&png, 160, 3.0);
     save_review_png("task43_evidence_lineage_drawer", &png);
 
-    let chip = AssumptionParameterChip::new(
-        "FX rate",
-        "1.08",
-        "1.12",
-        AssumptionChipState::Overridden,
-    );
+    let chip =
+        AssumptionParameterChip::new("FX rate", "1.08", "1.12", AssumptionChipState::Overridden);
     assert_eq!(AssumptionChipState::Conflicting.label(), "conflicting");
     let png = render_frame(&chip, 420, 56);
     assert_legible(&png, 100, 3.0);
@@ -638,7 +642,12 @@ fn task43_evidence_lineage_and_assumption_chip_visual() {
 
 #[test]
 fn task43_checkpoint_schema_lock_publish_visual() {
-    let bar = CheckpointBranchBar::new("v4", "ds-2026q4", CheckpointState::Checkpointed, "before chart swap");
+    let bar = CheckpointBranchBar::new(
+        "v4",
+        "ds-2026q4",
+        CheckpointState::Checkpointed,
+        "before chart swap",
+    );
     assert_eq!(CheckpointState::Diverged.label(), "diverged");
     let png = render_frame(&bar, 460, 56);
     assert_legible(&png, 100, 3.0);
@@ -733,8 +742,8 @@ fn pointer_down(x: f32, y: f32) -> cvkg_core::Event {
 
 #[test]
 fn wave10_publish_sync_action_mapping_per_state() {
-    use cvkg_core::testing::MockRenderer;
     use cvkg_core::View;
+    use cvkg_core::testing::MockRenderer;
 
     // DryRun must submit for approval, not re-trigger a dry-run.
     let dry = Arc::new(std::sync::Mutex::new(Vec::<&'static str>::new()));
@@ -771,13 +780,9 @@ fn wave10_publish_sync_action_mapping_per_state() {
     // Synced must offer a fresh dry-run rather than submitting an already-synced diff.
     let dry_again = Arc::new(std::sync::Mutex::new(0usize));
     let d = dry_again.clone();
-    let card = PublishSyncActionCard::new(
-        "Shared Brief / Q4",
-        PublishSyncState::Synced,
-        vec![],
-    )
-    .on_submit(Arc::new(|| panic!("Synced must not submit")))
-    .on_dry_run(Arc::new(move || *d.lock().unwrap() += 1));
+    let card = PublishSyncActionCard::new("Shared Brief / Q4", PublishSyncState::Synced, vec![])
+        .on_submit(Arc::new(|| panic!("Synced must not submit")))
+        .on_dry_run(Arc::new(move || *d.lock().unwrap() += 1));
     let mut renderer = MockRenderer::new();
     card.render(&mut renderer, Rect::new(0.0, 0.0, 460.0, 120.0));
     renderer.dispatch(pointer_down(390.0, 18.0));
@@ -793,8 +798,8 @@ fn wave10_publish_sync_action_mapping_per_state() {
 
 #[test]
 fn wave10_anomaly_callout_uses_real_point_count_and_clamps_indices() {
-    use cvkg_core::testing::{DrawCall, MockRenderer};
     use cvkg_core::View;
+    use cvkg_core::testing::{DrawCall, MockRenderer};
 
     let callouts = vec![AnomalyCallout {
         kind: AnomalyCalloutKind::Outlier,
@@ -814,7 +819,10 @@ fn wave10_anomaly_callout_uses_real_point_count_and_clamps_indices() {
         loading: false,
     };
     let layer = spec.anomaly_layer(callouts.clone());
-    assert_eq!(layer.point_count, 10, "point_count must come from plotted series");
+    assert_eq!(
+        layer.point_count, 10,
+        "point_count must come from plotted series"
+    );
     let mut renderer = MockRenderer::new();
     let rect = Rect::new(0.0, 0.0, 460.0, 140.0);
     layer.render(&mut renderer, rect);
@@ -825,7 +833,9 @@ fn wave10_anomaly_callout_uses_real_point_count_and_clamps_indices() {
         .calls
         .iter()
         .find_map(|call| match call {
-            DrawCall::FillRoundedRect { rect, radius: 7.0, .. } => Some(*rect),
+            DrawCall::FillRoundedRect {
+                rect, radius: 7.0, ..
+            } => Some(*rect),
             _ => None,
         })
         .expect("callout pin drawn");
@@ -843,13 +853,24 @@ fn wave10_anomaly_callout_uses_real_point_count_and_clamps_indices() {
             _ => None,
         })
         .expect("confidence band drawn");
-    assert!(band.height >= 2.0, "band must be positive height after clamping");
+    assert!(
+        band.height >= 2.0,
+        "band must be positive height after clamping"
+    );
     let line_top = renderer.calls.iter().find_map(|call| match call {
-        DrawCall::DrawLine { x1, y1, x2, .. } if (x1 - x2).abs() < 0.01 && (x1 - (expected_cx - 8.0)).abs() < 0.5 => Some(*y1),
+        DrawCall::DrawLine { x1, y1, x2, .. }
+            if (x1 - x2).abs() < 0.01 && (x1 - (expected_cx - 8.0)).abs() < 0.5 =>
+        {
+            Some(*y1)
+        }
         _ => None,
     });
     let line_bottom = renderer.calls.iter().find_map(|call| match call {
-        DrawCall::DrawLine { x1, y1, x2, .. } if (x1 - x2).abs() < 0.01 && (x1 - (expected_cx + 8.0)).abs() < 0.5 => Some(*y1),
+        DrawCall::DrawLine { x1, y1, x2, .. }
+            if (x1 - x2).abs() < 0.01 && (x1 - (expected_cx + 8.0)).abs() < 0.5 =>
+        {
+            Some(*y1)
+        }
         _ => None,
     });
     if let (Some(t), Some(b)) = (line_top, line_bottom) {
@@ -867,7 +888,9 @@ fn wave10_anomaly_callout_uses_real_point_count_and_clamps_indices() {
         .calls
         .iter()
         .find_map(|call| match call {
-            DrawCall::FillRoundedRect { rect, radius: 7.0, .. } => Some(*rect),
+            DrawCall::FillRoundedRect {
+                rect, radius: 7.0, ..
+            } => Some(*rect),
             _ => None,
         })
         .expect("clamped pin drawn");
@@ -881,8 +904,8 @@ fn wave10_anomaly_callout_uses_real_point_count_and_clamps_indices() {
 
 #[test]
 fn wave10_chart_spec_renders_all_series_with_legend() {
-    use cvkg_core::testing::MockRenderer;
     use cvkg_core::View;
+    use cvkg_core::testing::MockRenderer;
 
     let spec = ChartSpec {
         title: "Two series".into(),
@@ -919,23 +942,25 @@ fn wave10_chart_spec_renders_all_series_with_legend() {
             .iter()
             .filter(|c| matches!(c, cvkg_core::testing::DrawCall::FillRoundedRect { .. }))
             .count();
-    assert!(bar_rects >= 6, "both series must produce plotted marks, got {bar_rects}");
+    assert!(
+        bar_rects >= 6,
+        "both series must produce plotted marks, got {bar_rects}"
+    );
 
     // Line and scatter encodings must also include every series name in the legend.
     for encoding in [ChartEncoding::Line, ChartEncoding::Scatter] {
         let mut r = MockRenderer::new();
-        ChartSpec { encoding, ..spec.clone() }
-            .chart_view(&cvkg_components::agentic_docs::AgenticPalette::default())
-            .expect("chart view")
-            .render(&mut r, Rect::new(0.0, 0.0, 460.0, 180.0));
+        ChartSpec {
+            encoding,
+            ..spec.clone()
+        }
+        .chart_view(&cvkg_components::agentic_docs::AgenticPalette::default())
+        .expect("chart view")
+        .render(&mut r, Rect::new(0.0, 0.0, 460.0, 180.0));
         r.assert_text_rendered("Revenue");
         r.assert_text_rendered("Cost");
     }
-    let png = render_frame(
-        &ChartSpecCard::new(spec, true),
-        460,
-        220,
-    );
+    let png = render_frame(&ChartSpecCard::new(spec, true), 460, 220);
     assert_legible(&png, 180, 3.0);
     save_review_png("wave10_chart_spec_multi_series", &png);
 }
@@ -943,8 +968,8 @@ fn wave10_chart_spec_renders_all_series_with_legend() {
 #[test]
 fn wave10_scatter_uses_injected_palette_accent() {
     use cvkg_components::agentic_docs::AgenticPalette;
-    use cvkg_core::testing::{DrawCall, MockRenderer};
     use cvkg_core::View;
+    use cvkg_core::testing::{DrawCall, MockRenderer};
 
     let accent = [0.12, 0.34, 0.56, 1.0];
     let palette = AgenticPalette::default().with_accent(accent);
@@ -964,9 +989,11 @@ fn wave10_scatter_uses_injected_palette_accent() {
         .expect("scatter chart view")
         .render(&mut renderer, Rect::new(0.0, 0.0, 460.0, 180.0));
     assert!(
-        renderer.calls.iter().any(|c| matches!(c, DrawCall::FillEllipse { color, .. } if *color == accent)
-            || matches!(c, DrawCall::FillRoundedRect { color, .. } if *color == accent)
-            || matches!(c, DrawCall::FillRect { color, .. } if *color == accent)),
+        renderer.calls.iter().any(
+            |c| matches!(c, DrawCall::FillEllipse { color, .. } if *color == accent)
+                || matches!(c, DrawCall::FillRoundedRect { color, .. } if *color == accent)
+                || matches!(c, DrawCall::FillRect { color, .. } if *color == accent)
+        ),
         "scatter marks must use injected palette.accent"
     );
 }
@@ -987,24 +1014,32 @@ fn wave10_slide_deck_master_aspect_validation() {
             aspect_ratio: 16.0 / 9.0,
         },
     ];
-    let strip = SlideDeckFrameStrip::new(frames.clone(), 0, "16:9 Master")
-        .master_aspect_ratio(16.0 / 9.0);
+    let strip =
+        SlideDeckFrameStrip::new(frames.clone(), 0, "16:9 Master").master_aspect_ratio(16.0 / 9.0);
     let warnings = strip.warnings();
-    assert_eq!(warnings.len(), 1, "only slide 1 violates 16:9 master: {warnings:?}");
+    assert_eq!(
+        warnings.len(),
+        1,
+        "only slide 1 violates 16:9 master: {warnings:?}"
+    );
     assert!(warnings[0].contains("slide 1") && warnings[0].contains("aspect mismatch"));
 
-    let four_three = SlideDeckFrameStrip::new(frames, 0, "4:3 Master")
-        .master_aspect_ratio(4.0 / 3.0);
+    let four_three =
+        SlideDeckFrameStrip::new(frames, 0, "4:3 Master").master_aspect_ratio(4.0 / 3.0);
     let warnings = four_three.warnings();
-    assert_eq!(warnings.len(), 1, "only slide 2 violates 4:3 master: {warnings:?}");
+    assert_eq!(
+        warnings.len(),
+        1,
+        "only slide 2 violates 4:3 master: {warnings:?}"
+    );
     assert!(warnings[0].contains("slide 2") && warnings[0].contains("aspect mismatch"));
 }
 
 #[test]
 fn wave10_row_height_from_palette_in_table_drawers() {
     use cvkg_components::agentic_docs::AgenticPalette;
-    use cvkg_core::testing::{DrawCall, MockRenderer};
     use cvkg_core::View;
+    use cvkg_core::testing::{DrawCall, MockRenderer};
 
     let palette = AgenticPalette::default().with_row_height(32.0);
     // BoundGridFormulaCell header_h = 22, first row separator at 22 + row_h.
@@ -1025,7 +1060,10 @@ fn wave10_row_height_from_palette_in_table_drawers() {
         DrawCall::DrawLine { y1, .. } if (*y1 - 53.0).abs() < 0.01 => Some(*y1),
         _ => None,
     });
-    assert!(sep.is_some(), "grid row separator must use palette.row_height (22 + 32 - 1 = 53)");
+    assert!(
+        sep.is_some(),
+        "grid row separator must use palette.row_height (22 + 32 - 1 = 53)"
+    );
 
     // TocClaimMap starts rows at rect.y + 22.0; selected row fill height = row_height.
     let toc = TocClaimMap::new(
@@ -1040,7 +1078,9 @@ fn wave10_row_height_from_palette_in_table_drawers() {
     let mut r = MockRenderer::new();
     toc.render(&mut r, Rect::new(0.0, 0.0, 460.0, 120.0));
     assert!(
-        r.calls.iter().any(|c| matches!(c, DrawCall::FillRect { rect, .. } if (rect.height - 32.0).abs() < 0.01)),
+        r.calls.iter().any(
+            |c| matches!(c, DrawCall::FillRect { rect, .. } if (rect.height - 32.0).abs() < 0.01)
+        ),
         "toc selected row must use palette.row_height"
     );
 
@@ -1061,15 +1101,17 @@ fn wave10_row_height_from_palette_in_table_drawers() {
     let mut r = MockRenderer::new();
     drawer.render(&mut r, Rect::new(0.0, 0.0, 460.0, 120.0));
     assert!(
-        r.calls.iter().any(|c| matches!(c, DrawCall::FillRect { rect, .. } if (rect.height - 32.0).abs() < 0.01)),
+        r.calls.iter().any(
+            |c| matches!(c, DrawCall::FillRect { rect, .. } if (rect.height - 32.0).abs() < 0.01)
+        ),
         "lineage selected row must use palette.row_height"
     );
 }
 
 #[test]
 fn wave10_drawer_toggle_headers_are_interactive() {
-    use cvkg_core::testing::MockRenderer;
     use cvkg_core::View;
+    use cvkg_core::testing::MockRenderer;
 
     let toggled = Arc::new(std::sync::Mutex::new(0usize));
     let t = toggled.clone();
@@ -1100,8 +1142,8 @@ fn wave10_drawer_toggle_headers_are_interactive() {
 
 #[test]
 fn wave10_export_inspector_status_and_export_callback() {
-    use cvkg_core::testing::MockRenderer;
     use cvkg_core::View;
+    use cvkg_core::testing::MockRenderer;
 
     // ready=false with zero issues must be BLOCKED, never "+ READY"/"0 ISSUES".
     let blocked = ExportRenditionInspector::new(vec![ExportFormat::Pdf], vec![], false);
@@ -1132,16 +1174,15 @@ fn wave10_export_inspector_status_and_export_callback() {
 
     let exported = Arc::new(std::sync::Mutex::new(Vec::<&'static str>::new()));
     let e = exported.clone();
-    let actionable = ExportRenditionInspector::new(
-        vec![ExportFormat::Docx, ExportFormat::Pdf],
-        vec![],
-        true,
-    )
-    .on_export(Arc::new(move |fmt| e.lock().unwrap().push(match fmt {
-        ExportFormat::Docx => "docx",
-        ExportFormat::Pdf => "pdf",
-        _ => "other",
-    })));
+    let actionable =
+        ExportRenditionInspector::new(vec![ExportFormat::Docx, ExportFormat::Pdf], vec![], true)
+            .on_export(Arc::new(move |fmt| {
+                e.lock().unwrap().push(match fmt {
+                    ExportFormat::Docx => "docx",
+                    ExportFormat::Pdf => "pdf",
+                    _ => "other",
+                })
+            }));
     let mut r = MockRenderer::new();
     actionable.render(&mut r, Rect::new(0.0, 0.0, 460.0, 100.0));
     // Status pill "+ READY" starts at x=100 (w~70) then target pills x=180 and x=240.
@@ -1157,12 +1198,20 @@ fn wave10_evidence_counts_and_signoff_aria() {
     let drawer = EvidenceLineageDrawer::new(
         vec![
             EvidenceLink {
-                target_type: "chart".into(), target_id: "a".into(), source_file: "a".into(),
-                query_id: None, ontology_entity: None, kind: EvidenceKind::Verified,
+                target_type: "chart".into(),
+                target_id: "a".into(),
+                source_file: "a".into(),
+                query_id: None,
+                ontology_entity: None,
+                kind: EvidenceKind::Verified,
             },
             EvidenceLink {
-                target_type: "chart".into(), target_id: "b".into(), source_file: "b".into(),
-                query_id: None, ontology_entity: None, kind: EvidenceKind::Stale,
+                target_type: "chart".into(),
+                target_id: "b".into(),
+                source_file: "b".into(),
+                query_id: None,
+                ontology_entity: None,
+                kind: EvidenceKind::Stale,
             },
         ],
         0,
@@ -1179,7 +1228,11 @@ fn wave10_evidence_counts_and_signoff_aria() {
     let lock = HumanSignoffLockToggle::new("Executive Summary", LockState::Locked);
     let aria = lock.aria_properties().expect("aria properties");
     assert_eq!(aria.role, AriaRole::Switch);
-    assert_eq!(aria.checked, Some(true), "locked switch must expose aria-checked=true");
+    assert_eq!(
+        aria.checked,
+        Some(true),
+        "locked switch must expose aria-checked=true"
+    );
 
     let unlocked = HumanSignoffLockToggle::new("Executive Summary", LockState::Unlocked);
     assert_eq!(unlocked.aria_properties().unwrap().checked, Some(false));
