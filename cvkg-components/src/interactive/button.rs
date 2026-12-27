@@ -1120,7 +1120,8 @@ impl View for Slider {
             s.finish()
         };
 
-        renderer.push_vnode_with_companions(rect, "Slider", self.companions.to_vec());
+        renderer.push_vnode_with_companions_untranslated(rect, "Slider", self.companions.to_vec());
+        let world_origin = renderer.current_translation();
         renderer.set_aria_role("slider");
 
         // 3D world-space: redirect draw calls to offscreen texture when enabled.
@@ -1172,8 +1173,11 @@ impl View for Slider {
         renderer.register_handler(
             "pointerdown",
             std::sync::Arc::new(move |event| {
-                if let Event::PointerDown { x, .. } = event {
-                    let relative_x = (x - track.x) / track.width;
+                if let Event::PointerDown { x, .. } = event
+                    && track.width > 0.0
+                {
+                    let track_world_x = track.x + world_origin.x;
+                    let relative_x = (x - track_world_x) / track.width;
                     let mut val = val_min + relative_x.clamp(0.0, 1.0) * val_range;
                     if let Some(s) = step {
                         val = (val / s).round() * s;

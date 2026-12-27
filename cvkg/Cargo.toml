@@ -184,3 +184,8 @@ path = "tests/feature_gate_tests.rs"
 [[test]]
 name = "prelude_state"
 path = "tests/prelude_state.rs"
+
+[[test]]
+name = "software_interaction_audit"
+path = "tests/software_interaction_audit.rs"
+required-features = ["headless"]

@@ -120,7 +120,11 @@ impl View for MentionInput {
                     height: item_h,
                 };
 
-                renderer.push_vnode(item_rect, "MentionOption");
+                renderer.push_vnode_with_companions_untranslated(
+                    item_rect.offset(-rect.x, -rect.y),
+                    "MentionOption",
+                    Vec::new(),
+                );
                 renderer.draw_text_raw(
                     item,
                     item_rect.x + SPACE_SM,

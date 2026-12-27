@@ -2,11 +2,6 @@ use crate::theme;
 use cvkg_core::{Event, Never, Rect, Renderer, View, load_system_state, update_system_state};
 use std::sync::Arc;
 
-// System-state hash keys for the combobox
-const COMBO_OPEN_HASH: u64 = 0xC00_0001;
-const COMBO_SELECTED_HASH: u64 = 0xC00_0002;
-const COMBO_SEARCH_HASH: u64 = 0xC00_0003;
-
 // =============================================================================
 // COMBOBOX -- Searchable select with keyboard navigation
 // =============================================================================
@@ -135,26 +130,42 @@ impl View for Combobox {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        renderer.push_vnode(rect, "Combobox");
+        renderer.push_vnode_with_companions_untranslated(rect, "Combobox", Vec::new());
+        let combo_open_key = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            "cvkg_combobox".hash(&mut hasher);
+            self.placeholder.hash(&mut hasher);
+            self.options.hash(&mut hasher);
+            hasher.finish()
+        };
+        let combo_selected_key = combo_open_key.wrapping_add(1);
+        let combo_search_key = combo_open_key.wrapping_add(2);
+        let world_origin = renderer.current_translation();
+        let trigger_world = rect.offset(world_origin.x, world_origin.y);
         renderer.set_aria_role("combobox");
 
         // ── Click on trigger → toggle open ──
-        // No manual bounds-check: VDom hit_test already verified the click was
-        // inside this Combobox VNode before dispatching here.
         let on_change_click = self.on_change.clone();
         let options_click = self.options.clone();
         renderer.register_handler(
             "pointerclick",
-            Arc::new(move |_evt| {
+            Arc::new(move |evt| {
+                let Event::PointerClick { x, y, .. } = evt else {
+                    return;
+                };
+                if !trigger_world.contains(x, y) {
+                    return;
+                }
                 let state = load_system_state();
                 let currently_open = state
-                    .get_component_state::<bool>(COMBO_OPEN_HASH)
+                    .get_component_state::<bool>(combo_open_key)
                     .and_then(|v| v.read().ok().map(|g| *g))
                     .unwrap_or(false);
                 if currently_open {
                     // Close and confirm current selection
                     let sel: usize = state
-                        .get_component_state::<usize>(COMBO_SELECTED_HASH)
+                        .get_component_state::<usize>(combo_selected_key)
                         .and_then(|v| v.read().ok().map(|g| *g))
                         .unwrap_or(usize::MAX);
                     let sel_option = if sel < options_click.len() {
@@ -164,16 +175,16 @@ impl View for Combobox {
                     };
                     update_system_state(|s| {
                         let mut s = s.clone();
-                        s.set_component_state(COMBO_OPEN_HASH, false);
-                        s.set_component_state(COMBO_SEARCH_HASH, String::new());
+                        s.set_component_state(combo_open_key, false);
+                        s.set_component_state(combo_search_key, String::new());
                         s
                     });
                     (on_change_click)(sel_option);
                 } else {
                     update_system_state(|s| {
                         let mut s = s.clone();
-                        s.set_component_state(COMBO_OPEN_HASH, true);
-                        s.set_component_state(COMBO_SEARCH_HASH, String::new());
+                        s.set_component_state(combo_open_key, true);
+                        s.set_component_state(combo_search_key, String::new());
                         s
                     });
                 }
@@ -184,16 +195,16 @@ impl View for Combobox {
         {
             let state = load_system_state();
             let sys_open: bool = state
-                .get_component_state::<bool>(COMBO_OPEN_HASH)
+                .get_component_state::<bool>(combo_open_key)
                 .and_then(|v| v.read().ok().map(|g| *g))
                 .unwrap_or(false);
 
-            if state.get_component_state::<bool>(COMBO_OPEN_HASH).is_none() {
+            if state.get_component_state::<bool>(combo_open_key).is_none() {
                 update_system_state(|s| {
                     let mut s = s.clone();
-                    s.set_component_state(COMBO_OPEN_HASH, false);
-                    s.set_component_state(COMBO_SELECTED_HASH, self.selected.unwrap_or(usize::MAX));
-                    s.set_component_state(COMBO_SEARCH_HASH, String::new());
+                    s.set_component_state(combo_open_key, false);
+                    s.set_component_state(combo_selected_key, self.selected.unwrap_or(usize::MAX));
+                    s.set_component_state(combo_search_key, String::new());
                     s
                 });
             }
@@ -210,11 +221,11 @@ impl View for Combobox {
         let (selected_index, search_text) = {
             let state = load_system_state();
             let sel = state
-                .get_component_state::<usize>(COMBO_SELECTED_HASH)
+                .get_component_state::<usize>(combo_selected_key)
                 .and_then(|v| v.read().ok().map(|g| *g))
                 .unwrap_or(self.selected.unwrap_or(usize::MAX));
             let txt = state
-                .get_component_state::<String>(COMBO_SEARCH_HASH)
+                .get_component_state::<String>(combo_search_key)
                 .and_then(|v| v.read().ok().map(|g| g.clone()))
                 .unwrap_or_default();
             (sel, txt)
@@ -310,7 +321,11 @@ impl View for Combobox {
                 height: item_height,
             };
 
-            renderer.push_vnode(item_rect, "ComboboxItem");
+            renderer.push_vnode_with_companions_untranslated(
+                item_rect.offset(-rect.x, -rect.y),
+                "ComboboxItem",
+                Vec::new(),
+            );
 
             let is_selected = i == display_selected;
             if is_selected {
@@ -337,9 +352,9 @@ impl View for Combobox {
                 Arc::new(move |_| {
                     update_system_state(|s| {
                         let mut s = s.clone();
-                        s.set_component_state(COMBO_OPEN_HASH, false);
-                        s.set_component_state(COMBO_SELECTED_HASH, original_idx);
-                        s.set_component_state(COMBO_SEARCH_HASH, String::new());
+                        s.set_component_state(combo_open_key, false);
+                        s.set_component_state(combo_selected_key, original_idx);
+                        s.set_component_state(combo_search_key, String::new());
                         s
                     });
                     (on_change_item)(Some(original_idx));
@@ -360,7 +375,7 @@ impl View for Combobox {
                             update_system_state(|s| {
                                 let mut s = s.clone();
                                 let current: usize = s
-                                    .get_component_state::<usize>(COMBO_SELECTED_HASH)
+                                    .get_component_state::<usize>(combo_selected_key)
                                     .and_then(|v| v.read().ok().map(|g| *g))
                                     .unwrap_or(usize::MAX);
                                 // Find current position in filtered list
@@ -377,7 +392,7 @@ impl View for Combobox {
                                 };
                                 if filtered_count_kb > 0 {
                                     let new_idx = filtered[new_pos];
-                                    s.set_component_state(COMBO_SELECTED_HASH, new_idx);
+                                    s.set_component_state(combo_selected_key, new_idx);
                                 }
                                 s
                             });
@@ -386,7 +401,7 @@ impl View for Combobox {
                             update_system_state(|s| {
                                 let mut s = s.clone();
                                 let current: usize = s
-                                    .get_component_state::<usize>(COMBO_SELECTED_HASH)
+                                    .get_component_state::<usize>(combo_selected_key)
                                     .and_then(|v| v.read().ok().map(|g| *g))
                                     .unwrap_or(usize::MAX);
                                 let pos = if current == usize::MAX {
@@ -400,7 +415,7 @@ impl View for Combobox {
                                 };
                                 if filtered_count_kb > 0 {
                                     let new_idx = filtered[new_pos];
-                                    s.set_component_state(COMBO_SELECTED_HASH, new_idx);
+                                    s.set_component_state(combo_selected_key, new_idx);
                                 }
                                 s
                             });
@@ -422,12 +437,12 @@ impl View for Combobox {
                 {
                     let state = load_system_state();
                     let open = state
-                        .get_component_state::<bool>(COMBO_OPEN_HASH)
+                        .get_component_state::<bool>(combo_open_key)
                         .and_then(|v| v.read().ok().map(|g| *g))
                         .unwrap_or(false);
                     if open {
                         let sel: usize = state
-                            .get_component_state::<usize>(COMBO_SELECTED_HASH)
+                            .get_component_state::<usize>(combo_selected_key)
                             .and_then(|v| v.read().ok().map(|g| *g))
                             .unwrap_or(usize::MAX);
                         let sel_option = if sel < options_enter.len() {
@@ -437,8 +452,8 @@ impl View for Combobox {
                         };
                         update_system_state(|s| {
                             let mut s = s.clone();
-                            s.set_component_state(COMBO_OPEN_HASH, false);
-                            s.set_component_state(COMBO_SEARCH_HASH, String::new());
+                            s.set_component_state(combo_open_key, false);
+                            s.set_component_state(combo_search_key, String::new());
                             s
                         });
                         (on_change_enter)(sel_option);
@@ -456,8 +471,8 @@ impl View for Combobox {
                 {
                     update_system_state(|s| {
                         let mut s = s.clone();
-                        s.set_component_state(COMBO_OPEN_HASH, false);
-                        s.set_component_state(COMBO_SEARCH_HASH, String::new());
+                        s.set_component_state(combo_open_key, false);
+                        s.set_component_state(combo_search_key, String::new());
                         s
                     });
                 }

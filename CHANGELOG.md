@@ -27,6 +27,12 @@
 - **Adele demo:** normalized array-valued attributes in the bundled `data.json` so all
   103 design systems load, added VDOM click boxes for header navigation, system cards,
   and detail actions, and added software-session coverage for those hit boxes.
+- **Continued interaction audit:** fixed Slider world-coordinate click mapping,
+  Combobox per-instance state and dropdown hit nodes, MentionInput suggestion
+  alignment, NativeSelect open/select/close behavior, BifrostTabs close-handler
+  dispatch and close-click selection, and AlertDialog/ConfirmationDialog pointer
+  actions; added software-session interaction tests for these components and Popover
+  open/backdrop dismissal.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 

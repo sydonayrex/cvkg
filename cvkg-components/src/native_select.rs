@@ -6,6 +6,7 @@
 use crate::theme;
 use crate::{FONT_BASE, RADIUS_MD, SPACE_SM};
 use cvkg_core::{Never, Rect, Renderer, View};
+use cvkg_vdom::use_state;
 use std::sync::Arc;
 
 /// NativeSelect - A native dropdown select component.
@@ -97,14 +98,27 @@ impl View for NativeSelect {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        renderer.push_vnode(rect, "NativeSelect");
+        let state_id = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            "cvkg_native_select".hash(&mut hasher);
+            self.value.hash(&mut hasher);
+            self.options.hash(&mut hasher);
+            hasher.finish()
+        };
+        let (internal_open, set_open) = use_state(state_id, self.is_open);
+        let is_open = internal_open || self.is_open;
+
+        renderer.push_vnode_with_companions_untranslated(rect, "NativeSelect", Vec::new());
+        let world_origin = renderer.current_translation();
+        let trigger_world = rect.offset(world_origin.x, world_origin.y);
 
         let bg_color = if self.disabled {
             theme::disabled()
         } else {
             theme::surface()
         };
-        let border_color = if self.is_open {
+        let border_color = if is_open {
             theme::accent()
         } else {
             theme::border()
@@ -130,7 +144,7 @@ impl View for NativeSelect {
         );
 
         // Dropdown arrow (right side)
-        let arrow = if self.is_open { "▲" } else { "▼" };
+        let arrow = if is_open { "▲" } else { "▼" };
         let (aw, _) = renderer.measure_text(arrow, FONT_BASE);
         renderer.draw_text_raw(
             arrow,
@@ -141,7 +155,7 @@ impl View for NativeSelect {
         );
 
         // Dropdown list
-        if self.is_open && !self.disabled {
+        if is_open && !self.disabled {
             let item_h = 36.0;
             let dropdown_h = self.options.len() as f32 * item_h;
             let dropdown_rect = Rect {
@@ -151,7 +165,11 @@ impl View for NativeSelect {
                 height: dropdown_h,
             };
 
-            renderer.push_vnode(dropdown_rect, "NativeSelectDropdown");
+            renderer.push_vnode_with_companions_untranslated(
+                dropdown_rect.offset(-rect.x, -rect.y),
+                "NativeSelectDropdown",
+                Vec::new(),
+            );
 
             // Dropdown background
             renderer.fill_rounded_rect(dropdown_rect, RADIUS_MD, theme::surface_elevated());
@@ -165,7 +183,11 @@ impl View for NativeSelect {
                     height: item_h,
                 };
 
-                renderer.push_vnode(item_rect, "NativeSelectOption");
+                renderer.push_vnode_with_companions_untranslated(
+                    item_rect.offset(-dropdown_rect.x, -dropdown_rect.y),
+                    "NativeSelectOption",
+                    Vec::new(),
+                );
 
                 let is_selected = opt_val == &self.value;
 
@@ -191,9 +213,11 @@ impl View for NativeSelect {
                 // Click handler
                 let on_change = self.on_change.clone();
                 let selected_val = opt_val.clone();
+                let close = set_open.clone();
                 renderer.register_handler(
                     "pointerclick",
                     Arc::new(move |_| {
+                        close(false);
                         (on_change)(selected_val.clone());
                     }),
                 );
@@ -206,14 +230,16 @@ impl View for NativeSelect {
 
         // Click handler to toggle dropdown
         if !self.disabled {
-            let on_change = self.on_change.clone();
-            let current_value = self.value.clone();
+            let toggle = set_open.clone();
+            let currently_open = is_open;
             renderer.register_handler(
                 "pointerclick",
-                Arc::new(move |_| {
-                    // Toggle -- in a real app this would flip a state flag
-                    let _ = &on_change;
-                    let _ = &current_value;
+                Arc::new(move |event| {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = event
+                        && trigger_world.contains(x, y)
+                    {
+                        toggle(!currently_open);
+                    }
                 }),
             );
         }

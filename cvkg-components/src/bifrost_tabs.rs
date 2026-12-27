@@ -215,7 +215,7 @@ impl View for BifrostTabs {
                     let close_sz = close_size;
                     let idx = i;
                     renderer.register_handler(
-                        &format!("pointerdown_close_{}", i),
+                        "pointerdown",
                         Arc::new(move |ev| {
                             if let Event::PointerDown { x, y, .. } = ev
                                 && x >= close_hit_x
@@ -243,10 +243,12 @@ impl View for BifrostTabs {
         let num_tabs = self.options.len();
         let rect_y = rect.y + world_origin.y;
         let rect_h = rect.height;
+        let closable_tabs = self.closable;
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |ev| {
                 if let cvkg_core::Event::PointerDown { x, y, .. } = ev
+                    && tab_w > 0.0
                     && y >= rect_y
                     && y <= rect_y + rect_h
                     && x >= start_x
@@ -254,6 +256,19 @@ impl View for BifrostTabs {
                 {
                     let idx = ((x - start_x) / tab_w) as usize;
                     if idx < num_tabs {
+                        if closable_tabs {
+                            let close_size = 24.0;
+                            let tab_left = start_x + idx as f32 * tab_w;
+                            let close_left = tab_left + tab_w - close_size - 4.0;
+                            let close_top = rect_y + (rect_h - close_size) / 2.0;
+                            if x >= close_left
+                                && x <= close_left + close_size
+                                && y >= close_top
+                                && y <= close_top + close_size
+                            {
+                                return;
+                            }
+                        }
                         on_select(idx);
                     }
                 }

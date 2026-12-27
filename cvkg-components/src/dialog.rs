@@ -131,7 +131,11 @@ impl View for AlertDialog {
             self.title.hash(&mut s);
             s.finish()
         };
-        renderer.push_vnode_with_companions(rect, "AlertDialog", self.companions.to_vec());
+        renderer.push_vnode_with_companions_untranslated(
+            rect,
+            "AlertDialog",
+            self.companions.to_vec(),
+        );
         renderer.register_a11y("alertdialog", &self.title);
 
         // 3D world-space: redirect draw calls to offscreen texture when enabled.
@@ -184,9 +188,16 @@ impl View for AlertDialog {
             width: 88.0,
             height: 44.0,
         };
-        renderer.push_vnode(cancel_rect, "AlertDialog:Cancel");
+        renderer.push_vnode_with_companions_untranslated(
+            cancel_rect.offset(-rect.x, -rect.y),
+            "AlertDialog:Cancel",
+            Vec::new(),
+        );
         renderer.set_aria_role("button");
         renderer.set_aria_label(&self.cancel_label);
+        if let Some(cb) = self.on_close.clone() {
+            renderer.register_handler("pointerclick", Arc::new(move |_| (cb)()));
+        }
         renderer.fill_rounded_rect(cancel_rect, RADIUS_LG, theme::surface());
         renderer.stroke_rounded_rect(cancel_rect, RADIUS_LG, theme::border(), 1.0);
         let (ctw, cth) = renderer.measure_text(&self.cancel_label, 13.0);
@@ -208,9 +219,16 @@ impl View for AlertDialog {
             AlertVariant::Destructive => theme::error_color(),
             _ => theme::accent(),
         };
-        renderer.push_vnode(confirm_rect, "AlertDialog:Confirm");
+        renderer.push_vnode_with_companions_untranslated(
+            confirm_rect.offset(-rect.x, -rect.y),
+            "AlertDialog:Confirm",
+            Vec::new(),
+        );
         renderer.set_aria_role("button");
         renderer.set_aria_label(&self.confirm_label);
+        if let Some(cb) = self.on_close.clone() {
+            renderer.register_handler("pointerclick", Arc::new(move |_| (cb)()));
+        }
         renderer.fill_rounded_rect(confirm_rect, RADIUS_LG, confirm_bg);
         let (ftw, fth) = renderer.measure_text(&self.confirm_label, 13.0);
         renderer.draw_text_raw(
@@ -351,7 +369,7 @@ impl View for ConfirmationDialog {
         if !self.open {
             return;
         }
-        renderer.push_vnode(rect, "ConfirmationDialog");
+        renderer.push_vnode_with_companions_untranslated(rect, "ConfirmationDialog", Vec::new());
         renderer.register_a11y("alertdialog", &self.title);
         renderer.fill_rect(rect, theme::with_alpha(theme::bg(), 0.5));
         let dlg_w = 360.0;
@@ -387,8 +405,14 @@ impl View for ConfirmationDialog {
             width: 72.0,
             height: 44.0,
         };
-        renderer.push_vnode(cancel_rect, "ConfirmationDialog:Cancel");
+        renderer.push_vnode_with_companions_untranslated(
+            cancel_rect.offset(-rect.x, -rect.y),
+            "ConfirmationDialog:Cancel",
+            Vec::new(),
+        );
         renderer.register_a11y("button", &lingua_tong::t("dialog.cancel"));
+        let cancel_click = self.on_cancel.clone();
+        renderer.register_handler("pointerclick", Arc::new(move |_| (cancel_click)()));
         renderer.fill_rounded_rect(cancel_rect, RADIUS_MD, theme::surface());
         renderer.stroke_rounded_rect(cancel_rect, RADIUS_MD, theme::border(), 1.0);
         let cancel_text = lingua_tong::t("dialog.cancel");
@@ -407,8 +431,14 @@ impl View for ConfirmationDialog {
             width: 80.0,
             height: 44.0,
         };
-        renderer.push_vnode(confirm_rect, "ConfirmationDialog:Confirm");
+        renderer.push_vnode_with_companions_untranslated(
+            confirm_rect.offset(-rect.x, -rect.y),
+            "ConfirmationDialog:Confirm",
+            Vec::new(),
+        );
         renderer.register_a11y("button", &self.confirm_label);
+        let confirm_click = self.on_confirm.clone();
+        renderer.register_handler("pointerclick", Arc::new(move |_| (confirm_click)()));
         renderer.fill_rounded_rect(confirm_rect, RADIUS_MD, theme::error_color());
         let (ftw, fth) = renderer.measure_text(&self.confirm_label, 12.0);
         renderer.draw_text_raw(
