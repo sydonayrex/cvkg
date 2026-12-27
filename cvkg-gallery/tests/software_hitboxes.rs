@@ -73,7 +73,9 @@ fn gallery_hitboxes_and_interactions_work_in_software_session() {
     session.render();
     assert_eq!(GalleryState::global().read().theme, GalleryTheme::Dark);
 
-    let hit = session.hit_test(366.0, 22.0).expect("toolbar segment hit");
+    let Some(hit) = session.hit_test(366.0, 22.0) else {
+        panic!("toolbar segment hit");
+    };
     assert_eq!(
         session.vdom().nodes[&hit].component_type,
         "HrungnirSegmented"
@@ -123,9 +125,9 @@ fn gallery_hitboxes_and_interactions_work_in_software_session() {
     // Select dropdown opens and its option hit node sits below the field.
     reset("Select");
     session.render();
-    let select = session
-        .find_interactive("Choose an option")
-        .expect("select node");
+    let Some(select) = session.find_interactive("Choose an option") else {
+        panic!("select node");
+    };
     assert_eq!(
         session.click(
             select.rect.x + select.rect.width * 0.5,
@@ -134,11 +136,13 @@ fn gallery_hitboxes_and_interactions_work_in_software_session() {
         EventResponse::Handled
     );
     session.render();
-    let dropdown = session
+    let Some(dropdown) = session
         .interactive_nodes()
         .into_iter()
         .find(|n| n.component_type == "SelectDropdown")
-        .expect("dropdown hit node");
+    else {
+        panic!("dropdown hit node");
+    };
     assert!(dropdown.rect.y >= select.rect.y + select.rect.height);
     let option_x = dropdown.rect.x + dropdown.rect.width * 0.5;
     let option_y = dropdown.rect.y + 32.0 + 16.0;
@@ -156,7 +160,9 @@ fn gallery_hitboxes_and_interactions_work_in_software_session() {
     // Popover trigger has a real non-zero intrinsic hit box.
     reset("Popover");
     session.render();
-    let trigger = session.find_interactive("Open").expect("popover trigger");
+    let Some(trigger) = session.find_interactive("Open") else {
+        panic!("popover trigger");
+    };
     assert!(trigger.rect.width > 0.0 && trigger.rect.height > 0.0);
     assert_eq!(
         session.hit_test(
@@ -241,14 +247,22 @@ fn gallery_hitboxes_and_interactions_work_in_software_session() {
             {"cmd":"png_base64"}
         ]"#,
     );
-    let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
-    let results = parsed.as_array().expect("batch response");
+    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        panic!("batch response should be valid JSON: {raw}");
+    };
+    let Some(results) = parsed.as_array() else {
+        panic!("batch response should be an array");
+    };
     assert_eq!(results[0]["ok"], true);
-    assert!(results[1]["count"].as_u64().unwrap() > 0);
+    assert!(results[1]["count"].as_u64().is_some_and(|count| count > 0));
     assert_eq!(results[2]["response"], "Handled");
     assert_eq!(results[4]["clicked"], true);
     assert_eq!(results[5]["node"]["label"], "Primary Button");
-    assert!(results[6]["base64"].as_str().unwrap().starts_with("iVBOR"));
+    assert!(
+        results[6]["base64"]
+            .as_str()
+            .is_some_and(|encoded| encoded.starts_with("iVBOR"))
+    );
     assert_eq!(
         GalleryState::global().read().selected_component.as_deref(),
         Some("Button")

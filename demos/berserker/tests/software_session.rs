@@ -53,11 +53,13 @@ fn berserker_click_boxes_work_in_software_session() {
             .count(),
         5
     );
-    let dpad = nodes
+    let Some(dpad) = nodes
         .iter()
         .find(|n| n.component_type == "DPadControl")
-        .expect("dpad node")
-        .rect;
+        .map(|node| node.rect)
+    else {
+        panic!("dpad node");
+    };
 
     // Nornir menu bar: each item opens its menu, its first dropdown item is
     // hit-testable, and choosing it closes the menu.
@@ -165,9 +167,9 @@ fn berserker_click_boxes_work_in_software_session() {
     for node in &nodes {
         let x = node.rect.x + node.rect.width * 0.5;
         let y = node.rect.y + node.rect.height * 0.5;
-        let hit = session
-            .hit_test(x, y)
-            .expect("interactive center should hit");
+        let Some(hit) = session.hit_test(x, y) else {
+            panic!("interactive center should hit");
+        };
         let mut cur = Some(hit);
         let mut reached = false;
         while let Some(id) = cur {

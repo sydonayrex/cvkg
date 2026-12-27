@@ -13,11 +13,11 @@
 //! # fn demo(view: impl View + 'static) {
 //! let mut session = SoftwareSession::new(view, 800, 600);
 //! session.render();
-//! session.save_png("/tmp/initial.png").unwrap();
+//! let _ = session.save_png("/tmp/initial.png");
 //! if let Some(button) = session.find_interactive("Save") {
 //!     session.click(button.rect.x + button.rect.width / 2.0, button.rect.y + button.rect.height / 2.0);
 //!     session.render();
-//!     session.save_png("/tmp/after-click.png").unwrap();
+//!     let _ = session.save_png("/tmp/after-click.png");
 //! }
 //! # }
 //! ```

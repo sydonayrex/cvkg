@@ -86,10 +86,12 @@ fn adele_click_boxes_work_in_software_session() {
     }
 
     // Navigate Catalog -> Comparison -> Catalog using header hit boxes.
-    let comparison = navs
+    let Some(comparison) = navs
         .iter()
         .find(|n| n.label.as_deref() == Some("Comparison"))
-        .unwrap();
+    else {
+        panic!("Comparison nav");
+    };
     assert_eq!(
         session.click(
             comparison.rect.x + comparison.rect.width * 0.5,
@@ -100,11 +102,13 @@ fn adele_click_boxes_work_in_software_session() {
     session.render();
     assert_eq!(session.view().view_mode(), ViewMode::Comparison);
 
-    let catalog_nav = session
+    let Some(catalog_nav) = session
         .interactive_nodes()
         .into_iter()
         .find(|n| n.component_type == "AdeleNav" && n.label.as_deref() == Some("Catalog"))
-        .expect("Catalog nav");
+    else {
+        panic!("Catalog nav");
+    };
     assert_eq!(
         session.click(
             catalog_nav.rect.x + catalog_nav.rect.width * 0.5,
@@ -116,12 +120,16 @@ fn adele_click_boxes_work_in_software_session() {
     assert_eq!(session.view().view_mode(), ViewMode::Catalog);
 
     // Click a visible system card to open its detail view.
-    let card = session
+    let Some(card) = session
         .interactive_nodes()
         .into_iter()
         .find(|n| n.component_type == "SystemCard" && in_viewport(n.rect, width, height))
-        .expect("visible system card");
-    let card_label = card.label.clone().expect("card accessible label");
+    else {
+        panic!("visible system card");
+    };
+    let Some(card_label) = card.label.clone() else {
+        panic!("card accessible label");
+    };
     assert_eq!(
         session.click(
             card.rect.x + card.rect.width * 0.5,
@@ -136,9 +144,9 @@ fn adele_click_boxes_work_in_software_session() {
     );
 
     // Detail action buttons are clickable; Add to Comparison mutates state.
-    let add = session
-        .find_interactive("Add to Comparison")
-        .expect("Add to Comparison button");
+    let Some(add) = session.find_interactive("Add to Comparison") else {
+        panic!("Add to Comparison button");
+    };
     assert_eq!(
         session.hit_test(
             add.rect.x + add.rect.width * 0.5,
@@ -152,11 +160,13 @@ fn adele_click_boxes_work_in_software_session() {
 
     // Comparison view now renders with the selected system and keeps header
     // navigation clickable; Catalog returns to the grid.
-    let comparison = session
+    let Some(comparison) = session
         .interactive_nodes()
         .into_iter()
         .find(|n| n.component_type == "AdeleNav" && n.label.as_deref() == Some("Comparison"))
-        .expect("Comparison nav");
+    else {
+        panic!("Comparison nav");
+    };
     assert_eq!(
         session.click(
             comparison.rect.x + comparison.rect.width * 0.5,
