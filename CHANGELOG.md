@@ -61,6 +61,11 @@
   hardened material ripple stepping against non-finite dt/coordinates/force, added
   serde derives for material spec/ripple types, clarified clamping/docs for material
   builders, and added regressions.
+
+- **Procedural PBR materials (additive):** added `cvkg-materials::procedural`
+  (`ProceduralMaterial`, `ProceduralPbrSpec`) with Gemini-guide preset data for
+  18 procedural materials (5 liquids, 13 solids), including pattern/texture control
+  parameters for shader consumers; existing `MaterialSpec` API unchanged.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 

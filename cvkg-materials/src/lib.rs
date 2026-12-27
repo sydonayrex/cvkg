@@ -42,9 +42,11 @@ pub mod elevation;
 pub mod glass;
 pub mod material;
 pub mod mica;
+pub mod procedural;
 
 pub use acrylic::AcrylicMaterial;
 pub use elevation::{ElevationLevel, ElevationShadow};
 pub use glass::GlassMaterial;
 pub use material::*;
 pub use mica::MicaMaterial;
+pub use procedural::{ProceduralMaterial, ProceduralPbrSpec};
