@@ -763,8 +763,8 @@ impl View for Map {
                 rect.y,
                 x,
                 rect.y + rect.height,
-                [p.accent[0], p.accent[1], p.accent[2], 0.12],
-                0.5,
+                [p.accent[0], p.accent[1], p.accent[2], 0.18],
+                0.75,
             );
             let y = rect.y + (i as f32 / steps as f32) * rect.height;
             renderer.draw_line(
@@ -772,8 +772,8 @@ impl View for Map {
                 y,
                 rect.x + rect.width,
                 y,
-                [p.accent[0], p.accent[1], p.accent[2], 0.12],
-                0.5,
+                [p.accent[0], p.accent[1], p.accent[2], 0.18],
+                0.75,
             );
         }
 
@@ -791,8 +791,8 @@ impl View for Map {
                     width: r * 2.0,
                     height: r * 2.0,
                 },
-                [p.accent[0], p.accent[1], p.accent[2], 0.22],
-                0.75,
+                [p.accent[0], p.accent[1], p.accent[2], 0.28],
+                1.0,
             );
         }
 
@@ -801,7 +801,7 @@ impl View for Map {
         let wedge_span = 0.55f32;
         for i in 0..wedge_steps {
             let a = sweep - wedge_span * (i as f32 / wedge_steps as f32);
-            let alpha = 0.04 * (1.0 - i as f32 / wedge_steps as f32);
+            let alpha = 0.22 * (1.0 - i as f32 / wedge_steps as f32);
             renderer.draw_line(
                 center_x,
                 center_y,
@@ -817,7 +817,7 @@ impl View for Map {
             center_x + max_r * sweep.cos(),
             center_y + max_r * sweep.sin(),
             p.accent,
-            1.5,
+            2.0,
         );
 
         let geo_features = self.geo_features();
