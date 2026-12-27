@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SECTION = re.compile(r"^\[[^\]]+\]", re.M)
-VERSION_FIELD = re.compile(r'version\s*=\s*"[^"]+"')
+VERSION_FIELD = re.compile(r'(?<![\w-])version\s*=\s*"[^"]+"')
 INLINE_PIN = re.compile(r'(cvkg[^\n]*path[^\n]*version\s*=\s*")[^"]+(")')
 
 

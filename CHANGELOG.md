@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.6.2 - 2026-12-26
+
+- **GPU gamma/color parity:** the composite pass now preserves display-referred scene
+  colors instead of applying ACES and double-encoding through sRGB targets. SDR colors
+  match the software renderer, with an output-format pipeline override so hardware sRGB
+  surfaces cancel the encode instead of washing out. All UI replica scenes now match
+  software mean luminance within ~1 level (previously 3-5x too bright).
+- **Inline SVG rendering on GPU:** `draw_svg`/`draw_svg_with_offset` now lazily parse and
+  cache raw SVG markup when the model cache misses, matching the software renderer and
+  restoring missing inline icons and SVG marks (e.g. the Claude star/quadfoil).
+- **SDF/glass coverage fixes:** corrected the inverted `aa_sdf_coverage` sign so rounded
+  rects, clips, and glass interiors render correctly, and guarded glass slice clipping
+  so inactive slices do not discard glass fragments.
+- **ScrollView layout:** implemented intrinsic sizing, layout, and `LayoutView` support so
+  ScrollView content is laid out and visible instead of rendering blank.
+- **WASI demo build:** gated windowing-dependent `cvkg-components` off for `wasm32-wasip1`
+  and added a minimal WASI shell so `niflheim-wasi-demo` builds and loads in the WASM
+  verification test.
+- **Release and test maintenance:** regenerated the wasm shader variants, gallery docs and
+  registry indexes, added the missing scene-consistency snapshot, refreshed the Niflheim
+  GPU golden, and fixed the version-bump script so it no longer rewrites `rust-version`.
+
 ## v0.6.1 - 2026-12-26
 
 - **GPU text rendering fixes:** route `GpuRenderer` shaping through the shared
