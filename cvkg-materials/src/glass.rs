@@ -43,6 +43,7 @@ impl GlassMaterial {
     /// Create a `GlassMaterial` with default parameters.
     ///
     /// Defaults: 12 px blur, 0.15 refraction, 0.3 frost, clear tint, 0.5 roughness.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -50,6 +51,7 @@ impl GlassMaterial {
     /// Set the backdrop blur radius in logical pixels.
     ///
     /// Negative values are clamped to 0 (no blur).
+    #[must_use]
     pub fn with_blur(mut self, blur: f32) -> Self {
         self.backdrop_blur = blur.max(0.0);
         self
@@ -58,6 +60,7 @@ impl GlassMaterial {
     /// Set the refraction strength.
     ///
     /// Clamped to [0, 1]. 0 = no distortion, 1 = maximum IOR distortion.
+    #[must_use]
     pub fn with_refraction(mut self, refraction: f32) -> Self {
         self.refraction = refraction.clamp(0.0, 1.0);
         self
@@ -65,7 +68,8 @@ impl GlassMaterial {
 
     /// Set the frost opacity.
     ///
-    /// Clamped to [0, 1]. 0 = fully transparent white layer, 1 = fully opaque frost.
+    /// Clamped to [0, 1]. 0 = clear, 1 = fully frosted.
+    #[must_use]
     pub fn with_frost(mut self, frost: f32) -> Self {
         self.frost = frost.clamp(0.0, 1.0);
         self
@@ -75,6 +79,7 @@ impl GlassMaterial {
     ///
     /// Components are **not** clamped here; backends must handle out-of-range HDR values
     /// if they choose to accept them. Typical usage should pass values in [0, 1].
+    #[must_use]
     pub fn with_tint(mut self, tint: [f32; 4]) -> Self {
         self.tint = tint;
         self
@@ -83,6 +88,7 @@ impl GlassMaterial {
     /// Set the surface roughness.
     ///
     /// Clamped to [0, 1]. 0 = mirror-like specular, 1 = fully diffuse.
+    #[must_use]
     pub fn with_roughness(mut self, roughness: f32) -> Self {
         self.roughness = roughness.clamp(0.0, 1.0);
         self

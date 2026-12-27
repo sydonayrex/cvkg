@@ -124,6 +124,7 @@ impl ElevationLevel {
     /// - Monotonically increasing: `LevelN.z_depth() < Level(N+1).z_depth()`.
     /// - Values are in logical Z units; the scale is chosen so that 1.0 ≈ 1 dp of
     ///   apparent lift when rendered with a standard perspective camera.
+    #[must_use]
     pub fn z_depth(self) -> f32 {
         match self {
             ElevationLevel::Level0 => 0.0,

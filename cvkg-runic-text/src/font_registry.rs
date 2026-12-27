@@ -5,7 +5,7 @@
 //! are selectable through `TextStyle::family` / `Text::family`, and an optional
 //! default family override lets an app replace CVKG's built-in UI face globally.
 //!
-//! ```
+//! ```no_run
 //! use cvkg_runic_text::{register_font_bytes, set_default_font_family};
 //! let bytes = std::fs::read("MyFont.ttf").unwrap();
 //! register_font_bytes(&bytes).unwrap();

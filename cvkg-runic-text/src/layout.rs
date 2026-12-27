@@ -410,7 +410,8 @@ impl TextEngine {
                         if let (Some(info), Some(pos)) = (infos.first(), positions.first())
                             && info.glyph_id != 0
                         {
-                            let scale = style.font_size / (resolved.units_per_em as f32);
+                            let fallback_units_per_em = face.units_per_em().max(1) as f32;
+                            let scale = style.font_size / fallback_units_per_em;
                             glyphs[i].glyph_id = info.glyph_id as u16;
                             glyphs[i].x = glyph_x + (pos.x_offset as f32) * scale;
                             glyphs[i].y = (pos.y_offset as f32) * scale;
@@ -484,6 +485,7 @@ impl TextEngine {
         let mut primary_metrics = (0.0f32, 0.0f32, 0.0f32);
         let mut primary_line_height_px = DEFAULT_LINE_HEIGHT * DEFAULT_FONT_SIZE;
         let mut global_glyph_index = 0;
+        let mut run_x_offset = 0.0f32;
 
         let mut span_byte_offset = 0;
         for span in spans {
@@ -549,14 +551,23 @@ impl TextEngine {
                     primary_line_height_px = span.style.line_height.to_pixels(span.style.font_size);
                 }
 
-                // Adjust cluster offsets since shape_run thinks chunk_text starts at 0
+                // Adjust cluster offsets since shape_run thinks chunk_text starts at 0.
+                // shape_run already returns run-local absolute x positions; add the
+                // cumulative end of previous runs so multi-span wrapping sees real positions.
+                let mut run_end_x = run_x_offset;
                 for glyph in &mut run_glyphs {
                     glyph.cluster += chunk_start as u32;
+                    glyph.x += run_x_offset;
                     glyph.glyph_index = global_glyph_index;
                     glyph.time_offset = global_glyph_index as f32 * 0.05;
                     global_glyph_index += 1;
+                    let end = glyph.x + glyph.advance_width;
+                    if end > run_end_x {
+                        run_end_x = end;
+                    }
                     all_glyphs.push(*glyph);
                 }
+                run_x_offset = run_end_x;
 
                 chunk_start = chunk_end;
             }

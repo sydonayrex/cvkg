@@ -42,6 +42,7 @@ impl MicaMaterial {
     /// Create a `MicaMaterial` with default parameters.
     ///
     /// Defaults: 0.5 tint opacity, neutral white tint, 1.0 luminosity, standard (non-alt) variant.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -49,12 +50,14 @@ impl MicaMaterial {
     /// Set the tint overlay opacity.
     ///
     /// Clamped to [0, 1].
+    #[must_use]
     pub fn with_tint_opacity(mut self, opacity: f32) -> Self {
         self.tint_opacity = opacity.clamp(0.0, 1.0);
         self
     }
 
     /// Set the tint color as RGBA in 0..1 linear space.
+    #[must_use]
     pub fn with_tint(mut self, tint: [f32; 4]) -> Self {
         self.tint = tint;
         self
@@ -62,9 +65,9 @@ impl MicaMaterial {
 
     /// Set the luminosity multiplier.
     ///
-    /// 1.0 = unchanged wallpaper luminance. Values in [0, 2] are typical;
-    /// the builder does not clamp this to allow HDR rendering pipelines to
-    /// experiment with super-unity values, but standard usage should stay in [0, 2].
+    /// 1.0 = unchanged wallpaper luminance. Negative values are clamped to `0.0`;
+    /// values above `1.0` are allowed for HDR/brightening experiments.
+    #[must_use]
     pub fn with_luminosity(mut self, luminosity: f32) -> Self {
         self.luminosity = luminosity.max(0.0);
         self
@@ -75,12 +78,14 @@ impl MicaMaterial {
     /// MicaAlt is used for secondary surfaces that sit below the primary Mica
     /// surface (e.g., tab strips, secondary sidebars). It uses a darker blend
     /// to create visual separation from the primary surface.
+    #[must_use]
     pub fn alt(mut self) -> Self {
         self.alt_variant = true;
         self
     }
 
     /// Disable the MicaAlt variant, reverting to the standard (lighter) Mica.
+    #[must_use]
     pub fn standard(mut self) -> Self {
         self.alt_variant = false;
         self

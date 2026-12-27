@@ -714,3 +714,41 @@ fn explicit_strategies_unchanged() {
     assert_eq!(HintingStrategy::None.for_size(10.0), HintingStrategy::None);
     assert_eq!(HintingStrategy::Auto.for_size(24.0), HintingStrategy::Auto);
 }
+
+#[test]
+fn multi_span_layout_offsets_runs_for_wrapping() {
+    let mut engine = TextEngine::new_light();
+    engine.load_font_bytes(include_bytes!("../Fonts/Jupiteroid.ttf"));
+    let style = TextStyle::new("Jupiteroid", 24.0);
+    let spans = [
+        TextSpan::new("AAAA ", style.clone()),
+        TextSpan::new("BBBB", style),
+    ];
+    let shaped =
+        match engine.shape_layout(&spans, Some(80.0), TextAlign::Start, TextOverflow::WordWrap) {
+            Ok(v) => v,
+            Err(_) => {
+                assert!(false, "shape_layout failed");
+                return;
+            }
+        };
+    // Regression: span glyphs must carry cumulative x positions before wrapping so
+    // multi-span text can wrap/break correctly instead of overlapping at x=0.
+    assert!(shaped.glyphs.len() >= 8);
+    let mut second_line_starts = Vec::new();
+    for g in &shaped.glyphs {
+        if (g.cluster as usize) >= 5 {
+            second_line_starts.push(g.x);
+        }
+    }
+    // At least one glyph from the second span must be placed after the line start
+    // when on the same line, or the text must have wrapped into multiple lines.
+    let has_wrapped = shaped.lines.len() > 1;
+    let has_offset_on_line = second_line_starts.iter().any(|x| *x > 1.0);
+    assert!(
+        has_wrapped || has_offset_on_line,
+        "second span was not offset/wrapped correctly: lines={} xs={:?}",
+        shaped.lines.len(),
+        second_line_starts
+    );
+}

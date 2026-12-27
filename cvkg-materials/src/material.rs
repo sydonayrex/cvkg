@@ -13,7 +13,7 @@
 //! pointer-driven ripples consumed by `cvkg-components::material_presets`.
 
 /// Physics-based dynamic-viscosity liquid materials.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LiquidMaterial {
     /// 01 — Refractive caustic glass (1850 mPa·s).
     LiquidGlass,
@@ -28,7 +28,7 @@ pub enum LiquidMaterial {
 }
 
 /// Tactile 3D solid materials with micro-textures and physical depth.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SolidMaterial {
     /// 06 — Monolithic solid glass with internal refraction and beveled chamfers.
     SolidGlass,
@@ -49,7 +49,7 @@ pub enum SolidMaterial {
 }
 
 /// Two-family material taxonomy used by presets and surface renderers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MaterialKind {
     /// Physics-based, dynamic-viscosity, pointer-reactive liquid.
     Liquid(LiquidMaterial),
@@ -61,7 +61,7 @@ pub enum MaterialKind {
 ///
 /// Coordinates are normalized `[0, 1]` fractions of the surface rect so the
 /// same state can drive hero panels and compact controls of different sizes.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LiquidRipple {
     /// Horizontal origin of the ripple in `[0, 1]`.
     pub x: f32,
@@ -81,7 +81,7 @@ pub struct LiquidRipple {
 ///   cleared immediately so surfaces remain static.
 /// - `push_pointer(x, y, force, viscosity_enabled)` is a no-op when viscosity
 ///   is disabled or the surface is a solid, and caps the ripple count.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LiquidRippleState {
     /// Currently active ripples, oldest first.
     pub ripples: Vec<LiquidRipple>,
@@ -99,6 +99,7 @@ impl Default for LiquidRippleState {
 
 impl LiquidRippleState {
     /// Create an empty ripple state (8 ripple cap, 1.2 s lifetime).
+    #[must_use]
     pub fn new() -> Self {
         Self {
             ripples: Vec::new(),
@@ -116,11 +117,17 @@ impl LiquidRippleState {
             self.ripples.clear();
             return;
         }
-        let dt = dt.max(0.0);
+        if !dt.is_finite() || dt <= 0.0 {
+            // A bogus delta would poison ages; skip advancement but keep state.
+            self.ripples
+                .retain(|r| r.age.is_finite() && r.age < self.lifetime);
+            return;
+        }
         for ripple in &mut self.ripples {
             ripple.age += dt;
         }
-        self.ripples.retain(|r| r.age < self.lifetime);
+        self.ripples
+            .retain(|r| r.age.is_finite() && r.age < self.lifetime);
     }
 
     /// Emit a ripple at normalized `(x, y)` with `force` in `[0, 1]`.
@@ -130,11 +137,15 @@ impl LiquidRippleState {
         if !viscosity_enabled || self.max_ripples == 0 || self.lifetime <= 0.0 {
             return;
         }
+        if !x.is_finite() || !y.is_finite() || !force.is_finite() {
+            return;
+        }
         let strength = force.clamp(0.0, 1.0);
         if strength <= 0.0 {
             return;
         }
-        self.ripples.retain(|r| r.age < self.lifetime);
+        self.ripples
+            .retain(|r| r.age.is_finite() && r.age < self.lifetime);
         if self.ripples.len() >= self.max_ripples {
             self.ripples.remove(0);
         }
@@ -147,13 +158,14 @@ impl LiquidRippleState {
     }
 
     /// True when no ripples are active.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.ripples.is_empty()
     }
 }
 
 /// Full physical and tunable color specification for one of the thirteen materials.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MaterialSpec {
     /// Material family and variant.
     pub kind: MaterialKind,
@@ -225,6 +237,7 @@ impl MaterialSpec {
     /// Solids always have `viscosity_mpas == None`, `pointer_force == None`,
     /// and `viscosity_enabled == false`; liquids always carry a positive
     /// viscosity and `viscosity_enabled == true`.
+    #[must_use]
     pub fn preset(kind: MaterialKind) -> MaterialSpec {
         // Baseline shared by every preset; family-specific fields override it.
         let base = MaterialSpec {
@@ -415,25 +428,37 @@ impl MaterialSpec {
         }
     }
 
-    /// Apply a hue rotation in degrees on top of the nominal `hue_offset`.
+    /// Set the user-adjustable hue rotation (degrees) stored in `hue_offset`.
+    #[must_use]
     pub fn with_hue(mut self, degrees: f32) -> Self {
         self.hue_offset = degrees;
         self
     }
 
-    /// Override the nominal brightness in `[0, 1]`.
+    /// Override the nominal brightness in `[0, 1]` (non-finite values fall back to `0.0`).
+    #[must_use]
     pub fn with_brightness(mut self, brightness: f32) -> Self {
-        self.brightness = brightness.clamp(0.0, 1.0);
+        self.brightness = if brightness.is_finite() {
+            brightness.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self
     }
 
-    /// Override the nominal contrast in `[0, 1]`.
+    /// Override the nominal contrast in `[0, 1]` (non-finite values fall back to `0.0`).
+    #[must_use]
     pub fn with_contrast(mut self, contrast: f32) -> Self {
-        self.contrast = contrast.clamp(0.0, 1.0);
+        self.contrast = if contrast.is_finite() {
+            contrast.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self
     }
 
     /// Apply an optional linear RGBA tint over the theme-derived palette.
+    #[must_use]
     pub fn with_tint(mut self, tint: Option<[f32; 4]>) -> Self {
         self.tint = tint;
         self
@@ -450,6 +475,7 @@ impl MaterialSpec {
     }
 
     /// True for the five physics-based liquid materials.
+    #[must_use]
     pub fn is_liquid(&self) -> bool {
         matches!(self.kind, MaterialKind::Liquid(_))
     }
@@ -811,5 +837,62 @@ mod tests {
         state.push_pointer(0.3, 0.3, 0.8, true);
         state.step(0.016, true);
         assert!(state.is_empty(), "reduced motion clears ripple state");
+    }
+    #[test]
+    fn ripple_state_respects_reduced_motion_and_caps() {
+        let mut s = LiquidRippleState::new();
+        s.push_pointer(0.5, 0.5, 1.0, true);
+        assert_eq!(s.ripples.len(), 1);
+        s.step(0.1, true);
+        assert!(s.is_empty(), "reduced motion must clear ripples");
+        for i in 0..16 {
+            s.push_pointer(i as f32 / 16.0, 0.5, 0.5, true);
+        }
+        assert!(s.ripples.len() <= s.max_ripples);
+        s.step(10.0, false);
+        assert!(s.is_empty(), "expired ripples must be dropped");
+    }
+
+    #[test]
+    fn ripple_state_ignores_non_finite_and_invalid_inputs() {
+        let mut s = LiquidRippleState::new();
+        s.push_pointer(0.5, 0.5, 1.0, true);
+        assert_eq!(s.ripples.len(), 1);
+        s.step(f32::NAN, false);
+        assert_eq!(s.ripples.len(), 1, "NaN dt must not advance/poison");
+        s.step(f32::INFINITY, false);
+        assert_eq!(s.ripples.len(), 1, "infinite dt must not advance/poison");
+        s.push_pointer(f32::NAN, 0.5, 1.0, true);
+        s.push_pointer(0.5, f32::NAN, 1.0, true);
+        s.push_pointer(0.5, 0.5, f32::NAN, true);
+        assert_eq!(
+            s.ripples.len(),
+            1,
+            "non-finite pointer inputs must be ignored"
+        );
+
+        let mut disabled = LiquidRippleState::new();
+        disabled.max_ripples = 0;
+        disabled.push_pointer(0.5, 0.5, 1.0, true);
+        assert!(disabled.is_empty());
+
+        let mut bad_life = LiquidRippleState::new();
+        bad_life.lifetime = 0.0;
+        bad_life.push_pointer(0.5, 0.5, 1.0, true);
+        assert!(bad_life.is_empty());
+    }
+
+    #[test]
+    fn material_spec_clamps_brightness_and_contrast() {
+        let s = MaterialSpec::preset(MaterialKind::Liquid(LiquidMaterial::LiquidGlass))
+            .with_brightness(2.0)
+            .with_contrast(-1.0);
+        approx(s.brightness, 1.0);
+        approx(s.contrast, 0.0);
+        let nan = MaterialSpec::preset(MaterialKind::Liquid(LiquidMaterial::LiquidGlass))
+            .with_brightness(f32::NAN)
+            .with_contrast(f32::NAN);
+        approx(nan.brightness, 0.0);
+        approx(nan.contrast, 0.0);
     }
 }

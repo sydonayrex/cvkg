@@ -53,6 +53,14 @@
   collision broad/narrow phase (collider offsets, 3D manifolds), sleep detection,
   snapshot restore, spatial query poses, shape-cast/raycast edge cases, heightmap/SPH/
   XPBD guards, and scene-graph flattening parent order; added regression tests.
+
+- **Runic-text/scheduler/render-native/render-software/materials audit:** fixed
+  multi-span text shaping so run glyph x positions carry cumulative offsets before
+  wrapping/width decisions, fixed fallback glyph scaling to use fallback font
+  units-per-em, fixed shaping glyph-index cache updates when replacing cached keys,
+  hardened material ripple stepping against non-finite dt/coordinates/force, added
+  serde derives for material spec/ripple types, clarified clamping/docs for material
+  builders, and added regressions.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 

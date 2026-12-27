@@ -41,6 +41,7 @@ impl AcrylicMaterial {
     ///
     /// Defaults: 30 px blur, semi-transparent white tint, 0.02 noise opacity,
     /// light gray fallback.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -48,12 +49,14 @@ impl AcrylicMaterial {
     /// Set the blur radius in logical pixels.
     ///
     /// Negative values are clamped to 0 (no blur).
+    #[must_use]
     pub fn with_blur_radius(mut self, radius: f32) -> Self {
         self.blur_radius = radius.max(0.0);
         self
     }
 
     /// Set the tint color as RGBA in 0..1 linear space.
+    #[must_use]
     pub fn with_tint(mut self, tint: [f32; 4]) -> Self {
         self.tint = tint;
         self
@@ -62,12 +65,14 @@ impl AcrylicMaterial {
     /// Set the noise texture opacity.
     ///
     /// Clamped to [0, 1]. Values around 0.02 produce a subtle, natural-looking grain.
+    #[must_use]
     pub fn with_noise_opacity(mut self, opacity: f32) -> Self {
         self.noise_opacity = opacity.clamp(0.0, 1.0);
         self
     }
 
     /// Set the fallback color used when backdrop sampling is unavailable.
+    #[must_use]
     pub fn with_fallback_color(mut self, color: [f32; 4]) -> Self {
         self.fallback_color = color;
         self

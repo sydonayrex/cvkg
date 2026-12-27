@@ -33,8 +33,17 @@ pub fn global_cache_get(key: &CacheKey) -> Option<Vec<GlyphInstance>> {
 
 pub fn global_cache_insert(key: CacheKey, value: Vec<GlyphInstance>) {
     let mut cache = get_global_cache();
-    // Remove existing entry from ordering if updating an existing key
+    // Remove existing entry from ordering/index if updating an existing key.
     if cache.cache.contains_key(&key) {
+        if let Some(old_glyphs) = cache.cache.get(&key) {
+            let old_keys: Vec<u64> = old_glyphs.iter().map(|g| g.cache_key).collect();
+            for gk in old_keys {
+                // Only remove if this index entry still points at the same cache key.
+                if cache.glyph_index.get(&gk).is_some_and(|(k, _)| *k == key) {
+                    cache.glyph_index.remove(&gk);
+                }
+            }
+        }
         cache.cache_order.retain(|k| k != &key);
     } else if cache.cache.len() >= MAX_CACHE_SIZE
         && let Some(oldest) = cache.cache_order.first().cloned()
@@ -45,7 +54,9 @@ pub fn global_cache_insert(key: CacheKey, value: Vec<GlyphInstance>) {
             .map(|glyphs| glyphs.iter().map(|g| g.cache_key).collect())
             .unwrap_or_default();
         for gk in &old_keys_to_remove {
-            cache.glyph_index.remove(gk);
+            if cache.glyph_index.get(gk).is_some_and(|(k, _)| *k == oldest) {
+                cache.glyph_index.remove(gk);
+            }
         }
         cache.cache.remove(&oldest);
         cache.cache_order.remove(0);
