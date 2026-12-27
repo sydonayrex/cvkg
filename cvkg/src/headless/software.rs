@@ -673,9 +673,9 @@ mod tests {
             nodes.iter().any(|n| n.component_type == "Button"),
             "expected a clickable Button node, got {nodes:?}"
         );
-        let button = session
-            .find_interactive("Save")
-            .expect("Save button should be discoverable by label");
+        let Some(button) = session.find_interactive("Save") else {
+            panic!("Save button should be discoverable by label");
+        };
         assert!(button.rect.x >= 40.0 && button.rect.x < 160.0);
 
         let response = session.click(
@@ -716,8 +716,12 @@ mod tests {
                 {"cmd":"png_base64"}
             ]"#,
         );
-        let value: serde_json::Value = serde_json::from_str(&response).unwrap();
-        let results = value.as_array().expect("batch response array");
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&response) else {
+            panic!("batch response should be valid JSON: {response}");
+        };
+        let Some(results) = value.as_array() else {
+            panic!("batch response should be an array: {response}");
+        };
         assert_eq!(results.len(), 8);
         assert_eq!(results[0]["ok"], true);
         assert_eq!(results[1]["node"]["label"], "Save");
@@ -726,24 +730,27 @@ mod tests {
         assert_eq!(results[4]["response"], "Ignored");
         assert_eq!(results[5]["size"][0], 320);
         assert_eq!(results[6]["ok"], true);
-        assert!(results[7]["base64"].as_str().unwrap().starts_with("iVBOR"));
+        assert!(
+            results[7]["base64"]
+                .as_str()
+                .is_some_and(|encoded| encoded.starts_with("iVBOR"))
+        );
         assert_eq!(clicks.load(Ordering::SeqCst), 1);
 
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&session.handle_json("not json")).unwrap()["ok"],
-            false
-        );
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&session.handle_json(r#"{"cmd":"nope"}"#))
-                .unwrap()["ok"],
-            false
-        );
+        let invalid: serde_json::Value =
+            serde_json::from_str(&session.handle_json("not json")).unwrap_or_default();
+        assert_eq!(invalid["ok"], false);
+        let unknown: serde_json::Value =
+            serde_json::from_str(&session.handle_json(r#"{"cmd":"nope"}"#)).unwrap_or_default();
+        assert_eq!(unknown["ok"], false);
 
         let input = std::io::Cursor::new(b"{\"cmd\":\"render\"}\n\n{\"cmd\":\"quit\"}\n".to_vec());
         let mut output = Vec::new();
-        run_json_lines(&mut session, input, &mut output).unwrap();
-        let lines = String::from_utf8(output).unwrap();
+        assert!(run_json_lines(&mut session, input, &mut output).is_ok());
+        let Ok(lines) = String::from_utf8(output) else {
+            panic!("harness output should be UTF-8");
+        };
         assert_eq!(lines.lines().count(), 2);
-        assert!(lines.lines().next().unwrap().contains("\"ok\":true"));
+        assert!(matches!(lines.lines().next(), Some(line) if line.contains("\"ok\":true")));
     }
 }
