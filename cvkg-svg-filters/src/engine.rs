@@ -18,6 +18,8 @@ pub(crate) struct FilterUniforms {
     pub(crate) param1: f32,
     pub(crate) param2: f32,
     pub(crate) param3: f32,
+    // WGSL vec4 members are 16-byte aligned; pad 72 -> 80 before cm_row0.
+    pub(crate) _param_pad: [f32; 2],
     pub(crate) cm_row0: [f32; 4],
     pub(crate) cm_row1: [f32; 4],
     pub(crate) cm_row2: [f32; 4],
@@ -37,8 +39,12 @@ pub(crate) struct FilterUniforms {
     pub(crate) turb_seed: f32,
     pub(crate) turb_num_octaves: f32,
     pub(crate) _tpad: f32,
+    // WGSL vec3 members are 16-byte aligned; pad 260 -> 272.
+    pub(crate) _light_align_pad: [f32; 3],
     // Lighting parameters
     pub(crate) light_position: [f32; 3],
+    // Pad 284 -> 288 so light_color is 16-byte aligned.
+    pub(crate) _light_color_pad: f32,
     pub(crate) light_color: [f32; 3],
     pub(crate) light_ambient: f32,
     pub(crate) light_diffuse_k: f32,
@@ -46,7 +52,22 @@ pub(crate) struct FilterUniforms {
     pub(crate) light_shininess: f32,
     pub(crate) light_surface_scale: f32,
     pub(crate) time: f32,
+    // Pad the 324-byte payload to the WGSL uniform struct size (336 bytes).
+    pub(crate) _tail_pad: [f32; 3],
 }
+
+// FilterUniforms mirrors `FilterParams` in svg_filters.wgsl. These assertions
+// catch layout drift at compile time instead of letting the GPU read garbage.
+const _: () = assert!(std::mem::size_of::<FilterUniforms>() == 336);
+const _: () = assert!(std::mem::offset_of!(FilterUniforms, region) == 0);
+const _: () = assert!(std::mem::offset_of!(FilterUniforms, mode) == 48);
+const _: () = assert!(std::mem::offset_of!(FilterUniforms, cm_row0) == 80);
+const _: () = assert!(std::mem::offset_of!(FilterUniforms, offset) == 160);
+const _: () = assert!(std::mem::offset_of!(FilterUniforms, kernel) == 176);
+const _: () = assert!(std::mem::offset_of!(FilterUniforms, turb_base_freq) == 240);
+const _: () = assert!(std::mem::offset_of!(FilterUniforms, light_position) == 272);
+const _: () = assert!(std::mem::offset_of!(FilterUniforms, light_color) == 288);
+const _: () = assert!(std::mem::offset_of!(FilterUniforms, time) == 320);
 
 impl Default for FilterUniforms {
     fn default() -> Self {
@@ -60,6 +81,7 @@ impl Default for FilterUniforms {
             param1: 0.0,
             param2: 0.0,
             param3: 0.0,
+            _param_pad: [0.0; 2],
             cm_row0: [1.0, 0.0, 0.0, 0.0],
             cm_row1: [0.0, 1.0, 0.0, 0.0],
             cm_row2: [0.0, 0.0, 1.0, 0.0],
@@ -79,7 +101,9 @@ impl Default for FilterUniforms {
             turb_seed: 0.0,
             turb_num_octaves: 1.0,
             _tpad: 0.0,
+            _light_align_pad: [0.0; 3],
             light_position: [0.5, 0.5, 1.0],
+            _light_color_pad: 0.0,
             light_color: [1.0, 1.0, 1.0],
             light_ambient: 0.2,
             light_diffuse_k: 0.8,
@@ -87,6 +111,7 @@ impl Default for FilterUniforms {
             light_shininess: 32.0,
             light_surface_scale: 1.0,
             time: 0.0,
+            _tail_pad: [0.0; 3],
         }
     }
 }
@@ -104,7 +129,6 @@ pub struct FilterEngine {
     pub(crate) bind_group_layout: wgpu::BindGroupLayout,
     pub(crate) pipeline: wgpu::RenderPipeline,
     pub(crate) _render_pipeline_layout: wgpu::PipelineLayout,
-    pub(crate) quad_vertex_buffer: wgpu::Buffer,
     pub(crate) uniform_buffer: wgpu::Buffer,
     pub(crate) _shader_module: wgpu::ShaderModule,
     pub(crate) lut_texture: Option<wgpu::Texture>,
@@ -254,7 +278,7 @@ impl FilterEngine {
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                 }),
                 primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    topology: wgpu::PrimitiveTopology::TriangleList,
                     strip_index_format: None,
                     front_face: wgpu::FrontFace::Ccw,
                     cull_mode: None,
@@ -267,19 +291,6 @@ impl FilterEngine {
                 multiview_mask: None,
                 cache: None,
             });
-
-        let quad_vertices: [f32; 8] = [-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0];
-        let quad_vertex_buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("svg_filter_quad"),
-            size: std::mem::size_of_val(&quad_vertices) as u64,
-            usage: wgpu::BufferUsages::VERTEX,
-            mapped_at_creation: true,
-        });
-        quad_vertex_buffer
-            .slice(..)
-            .get_mapped_range_mut()
-            .copy_from_slice(bytemuck::cast_slice(&quad_vertices));
-        quad_vertex_buffer.unmap();
 
         let uniform_buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("svg_filter_uniforms"),
@@ -316,7 +327,6 @@ impl FilterEngine {
             bind_group_layout,
             pipeline: render_pipeline,
             _render_pipeline_layout: render_pipeline_layout,
-            quad_vertex_buffer,
             uniform_buffer,
             _shader_module: shader_module,
             lut_texture: None,
@@ -425,8 +435,9 @@ impl FilterEngine {
             });
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &bind_group, &[]);
-            pass.set_vertex_buffer(0, self.quad_vertex_buffer.slice(..));
-            pass.draw(0..4, 0..1);
+            // The fullscreen-triangle vertex shader derives positions from
+            // @builtin(vertex_index); no vertex buffer is bound.
+            pass.draw(0..3, 0..1);
         }
         self.gpu.queue.submit(std::iter::once(encoder.finish()));
         Ok(())

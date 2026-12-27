@@ -203,6 +203,7 @@ pub(crate) struct SurfaceContext {
     pub(crate) gbuffer_albedo: crate::kvasir::resource::ResourceId,
     pub(crate) gbuffer_normal: crate::kvasir::resource::ResourceId,
     pub(crate) gbuffer_motion: crate::kvasir::resource::ResourceId,
+    pub(crate) gbuffer_depth: crate::kvasir::resource::ResourceId,
     pub(crate) ssao_tex: crate::kvasir::resource::ResourceId,
 }
 
@@ -230,6 +231,7 @@ pub struct HeadlessContext {
     pub gbuffer_albedo: crate::kvasir::resource::ResourceId,
     pub gbuffer_normal: crate::kvasir::resource::ResourceId,
     pub gbuffer_motion: crate::kvasir::resource::ResourceId,
+    pub gbuffer_depth: crate::kvasir::resource::ResourceId,
     pub ssao_tex: crate::kvasir::resource::ResourceId,
 }
 

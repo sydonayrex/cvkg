@@ -47,6 +47,10 @@ fn fs_composite(in: VertexOutput) -> @location(0) vec4<f32> {
         vec3<f32>(1.0),
     );
 
+    // Color-blindness simulation is applied to the final display-referred
+    // composite image so it also affects bloom highlights.
+    display_color = apply_color_blind(display_color);
+
     if (OUTPUT_SRGB > 0.5) {
         display_color = srgb_to_linear_vec3(display_color);
     }

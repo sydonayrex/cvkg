@@ -88,11 +88,21 @@ impl KvasirNode for GlobalIlluminationNode {
             0,
             bytemuck::bytes_of(&header),
         );
-        ctx.queue.write_buffer(
-            &ctx.renderer.gi_probe_buffer,
-            0,
-            bytemuck::cast_slice(&self.gi_uniforms.probe_coefficients),
-        );
+        // Only upload probes that fit both the CPU grid and the tier-sized GPU
+        // storage buffer. Writing the full 4096-probe array into a reduced-tier
+        // buffer (512 probes) would overflow the buffer and fail validation.
+        let probe_count = self
+            .gi_uniforms
+            .probe_coefficients
+            .len()
+            .min(ctx.renderer.capability_tier.gi_probe_count);
+        if probe_count > 0 {
+            ctx.queue.write_buffer(
+                &ctx.renderer.gi_probe_buffer,
+                0,
+                bytemuck::cast_slice(&self.gi_uniforms.probe_coefficients[..probe_count]),
+            );
+        }
         // Invariant: probe_coefficients[0] affects fragment lighting.
     }
 }

@@ -488,7 +488,9 @@ impl KvasirNode for GlassNode {
             }
 
             let env_bg = if let Some(portal_idx) = portal_index {
-                let portal_res_id = ResourceId(2000 + portal_idx as u32);
+                // Portal backdrop textures use the graph's 3000+i range
+                // (PreWorldPanel textures occupy 2000+i).
+                let portal_res_id = ResourceId(3000 + portal_idx as u32);
                 if let Some(portal_view) = ctx.registry.get_texture_view(portal_res_id) {
                     let cache_key = (ctx.renderer.current_window, portal_res_id, 0, false);
                     let mut cache =

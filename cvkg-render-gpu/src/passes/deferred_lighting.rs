@@ -61,10 +61,18 @@ impl KvasirNode for DeferredLightingNode {
             Some(v) => v,
             None => return,
         };
+        let depth_view = match ctx
+            .registry
+            .get_texture_view(crate::kvasir::nodes::RES_GBUFFER_DEPTH)
+        {
+            Some(v) => v,
+            None => return,
+        };
 
         // Bind G-buffer textures + depth + ssao (group 1)
 
         let sampler = &ctx.renderer.sampler;
+        let depth_sampler = &ctx.renderer.non_filtering_sampler;
         let deferred_bg = ctx.get_or_create_bind_group(
             (RES_GBUFFER_ALBEDO, 0, false), // key for caching - use main G-buffer resource
             &ctx.renderer.deferred_bgl,
@@ -87,11 +95,11 @@ impl KvasirNode for DeferredLightingNode {
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
-                    resource: wgpu::BindingResource::TextureView(ctx.depth_view),
+                    resource: wgpu::BindingResource::TextureView(&depth_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
-                    resource: wgpu::BindingResource::Sampler(sampler),
+                    resource: wgpu::BindingResource::Sampler(depth_sampler),
                 },
                 wgpu::BindGroupEntry {
                     binding: 6,

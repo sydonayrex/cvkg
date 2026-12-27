@@ -83,6 +83,19 @@ python3 scripts/validate_shaders.py --check
 
 CI runs both as the `shader-validation` job in `.github/workflows/ci.yml`.
 
+Standalone/entry-stage shaders that are composed at runtime (`common`, `ssao`,
+`deferred_lighting`, `blur_pyramid`, `skinning`, `particles`, `effects`, `volumetric`,
+`tonemap`, `ui_panel`) are also parsed and validated in
+`cvkg-render-gpu/src/lib.rs` (`shader_validation_tests`). The SVG filter shader is
+validated in `cvkg-svg-filters/src/lib.rs`. Headless GPU regression tests additionally
+push a validation error scope around deferred/skinned 3D and color-blindness frames to
+catch pipeline layout/attachment mismatches at draw time when an adapter is available.
+
+Seven legacy shader files (`filter_*.wgsl`, `gradient_multi.wgsl`,
+`material_gradient.wgsl`, `taa.wgsl`) are not referenced by Rust pipelines and are
+reported as warnings by `scripts/validate_shaders.py`; they are retained but not part of
+the validated runtime shader set.
+
 ### What is *not* covered
 
 - No wgpu device is created in CI, so runtime shader-module creation, pipeline

@@ -390,6 +390,8 @@ pub struct GpuRenderer {
     pub color_blind_intensity: f32,
     /// Sampler for the color blindness pass (reused from main pipeline).
     pub(crate) sampler: wgpu::Sampler,
+    /// Non-filtering sampler for depth texture sampling (SSAO/deferred).
+    pub(crate) non_filtering_sampler: wgpu::Sampler,
 
     // Timestamp Queries (Norse: Skuld = future/time/debt)
     pub(crate) skuld_queries: Option<wgpu::QuerySet>,
@@ -1015,7 +1017,8 @@ impl GpuRenderer {
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba16Float,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             };
 
@@ -1164,6 +1167,23 @@ impl GpuRenderer {
                 .registry
                 .allocate_image(&self.device, &gbuffer_motion_desc);
 
+            self.registry.remove_image(ctx.gbuffer_depth);
+            let gbuffer_depth_desc = crate::kvasir::resource::ResourceDescriptor {
+                label: Some("G-Buffer Depth Resize".into()),
+                kind: crate::kvasir::resource::ResourceKind::Image {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    width,
+                    height,
+                    mip_level_count: 1,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                },
+                lifetime: crate::kvasir::resource::ResourceLifetime::Persistent,
+            };
+            ctx.gbuffer_depth = self
+                .registry
+                .allocate_image(&self.device, &gbuffer_depth_desc);
+
             let ssao_desc = crate::kvasir::resource::ResourceDescriptor {
                 label: Some("SSAO Resize".into()),
                 kind: crate::kvasir::resource::ResourceKind::Image {
@@ -1193,8 +1213,13 @@ impl GpuRenderer {
                 label: Some("Scene Bind Group Resize"),
             });
 
+            let view_count = if use_texture_binding_arrays {
+                self.capability_tier.texture_array_count.max(1) as usize
+            } else {
+                1
+            };
             let scene_views: Vec<&wgpu::TextureView> =
-                (0..32).map(|_| &ctx.scene_texture).collect();
+                (0..view_count).map(|_| &ctx.scene_texture).collect();
             ctx.scene_texture_bind_group =
                 self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     layout: &self.texture_bind_group_layout,

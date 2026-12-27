@@ -25,3 +25,22 @@ pub use heatmap::*;
 pub use pool::*;
 pub use types::*;
 pub use validators::*;
+
+#[cfg(test)]
+mod svg_filters_shader_tests {
+    use super::engine::FILTER_SHADER_WGSL;
+
+    #[test]
+    fn svg_filter_wgsl_validates_with_naga() {
+        let mut frontend = naga::front::wgsl::Frontend::new();
+        let module = frontend
+            .parse(FILTER_SHADER_WGSL)
+            .unwrap_or_else(|e| panic!("svg_filters.wgsl parse failed: {e:?}"));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("svg_filters.wgsl validation failed: {e:?}"));
+    }
+}

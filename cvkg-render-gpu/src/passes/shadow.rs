@@ -236,9 +236,15 @@ impl KvasirNode for ShadowNode {
 
         // Render each cascade into its viewport quadrant in the atlas
         for (i, vp) in cascade_vps.iter().enumerate() {
-            // Write cascade_vps[i] into scene_buffer's light_vp field (offset 320)
-            ctx.queue
-                .write_buffer(&ctx.renderer.scene_buffer, 320, bytemuck::bytes_of(vp));
+            // Write cascade_vps[i] into scene_buffer's light_vp field.
+            // Use offset_of! instead of a hardcoded byte offset so the write
+            // stays aligned with the Rust/WGSL SceneUniforms layout.
+            let light_vp_offset = std::mem::offset_of!(cvkg_core::SceneUniforms, light_vp) as u64;
+            ctx.queue.write_buffer(
+                &ctx.renderer.scene_buffer,
+                light_vp_offset,
+                bytemuck::bytes_of(vp),
+            );
 
             let col = (i % 2) as f32;
             let row = (i / 2) as f32;
@@ -257,6 +263,12 @@ impl KvasirNode for ShadowNode {
             // These are at group(2) in the shader (via common.wgsl includes)
             pass.set_pipeline(&ctx.renderer.shadow_pipeline);
             pass.set_bind_group(2, &ctx.renderer.berserker_bind_group, &[]);
+
+            // The shadow pipeline uses InstanceData3D (locations 5-10) for the
+            // model matrix, so the per-instance 3D buffer must be bound.
+            if let Some(ref inst_buffer) = ctx.renderer.instance_buffer_3d {
+                pass.set_vertex_buffer(1, inst_buffer.slice(..));
+            }
 
             // For each mesh, set vertex/index buffers and draw depth only.
             for mesh in self.mesh_instances.iter() {

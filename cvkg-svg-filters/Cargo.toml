@@ -16,3 +16,4 @@ usvg = "0.47"
 
 [dev-dependencies]
 strict-num = "0.2"
+naga = { workspace = true }

@@ -415,3 +415,60 @@ mod ui_panel_shader_tests {
         assert_eq!(std::mem::offset_of!(UiPanelGlobals, color_grade), 32);
     }
 }
+
+#[cfg(test)]
+mod shader_validation_tests {
+    fn assert_valid_wgsl(name: &str, source: &str) {
+        let mut frontend = naga::front::wgsl::Frontend::new();
+        let module = frontend
+            .parse(source)
+            .unwrap_or_else(|e| panic!("[{name}] parse failed:\n{}", e.emit_to_string(source)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("[{name}] validation failed: {e:?}"));
+    }
+
+    #[test]
+    fn standalone_pipeline_shaders_validate_with_naga() {
+        for (name, source) in [
+            ("effects.wgsl", include_str!("shaders/effects.wgsl")),
+            ("particles.wgsl", include_str!("shaders/particles.wgsl")),
+            ("skinning.wgsl", include_str!("shaders/skinning.wgsl")),
+            ("ssao.wgsl", include_str!("shaders/ssao.wgsl")),
+            (
+                "deferred_lighting.wgsl",
+                include_str!("shaders/deferred_lighting.wgsl"),
+            ),
+            ("tonemap.wgsl", include_str!("shaders/tonemap.wgsl")),
+            (
+                "blur_pyramid.wgsl",
+                include_str!("shaders/blur_pyramid.wgsl"),
+            ),
+            ("volumetric.wgsl", include_str!("shaders/volumetric.wgsl")),
+            ("common.wgsl", include_str!("shaders/common.wgsl")),
+            ("common_wasm.wgsl", include_str!("shaders/common_wasm.wgsl")),
+        ] {
+            assert_valid_wgsl(name, source);
+        }
+    }
+
+    #[test]
+    fn tonemap_fullscreen_vertex_covers_screen() {
+        // Regression: vertex 2 used to collapse onto vertex 0, producing a
+        // zero-area triangle and an empty tone-mapped frame.
+        let source = include_str!("shaders/tonemap.wgsl");
+        let module = naga::front::wgsl::parse_str(source)
+            .unwrap_or_else(|e| panic!("tonemap.wgsl parse failed: {e:?}"));
+        let vs = module
+            .entry_points
+            .iter()
+            .find(|e| e.name == "vs_fullscreen")
+            .unwrap_or_else(|| panic!("tonemap vs_fullscreen entry"));
+        assert_eq!(vs.stage, naga::ShaderStage::Vertex);
+        assert!(source.contains("f32(i32(vid) / 2) * 4.0 - 1.0"));
+        assert!(source.contains("f32(i32(vid) % 2) * 4.0 - 1.0"));
+    }
+}

@@ -33,6 +33,17 @@
   dispatch and close-click selection, and AlertDialog/ConfirmationDialog pointer
   actions; added software-session interaction tests for these components and Popover
   open/backdrop dismissal.
+- **GPU/WGSL correctness audit:** fixed CPU/WGSL uniform layout mismatches for
+  color-blindness, SVG filter parameters, effect arguments and GI probe storage; fixed
+  skinning output to match the 64-byte `Vertex3D` layout and copy static attributes;
+  fixed the degenerate tone-mapping fullscreen triangle and the PBR opacity field; fixed
+  color-blindness matrix column uploads and moved its application into the composite
+  pass; fixed shadow `light_vp` scene-buffer offset writes; fixed deferred G-Buffer
+  layouts, depth format/sample-count compatibility, missing shadow instance bindings,
+  and 3D/scene render-graph ordering; fixed portal backdrop blur IDs, allocation, and
+  full-screen copy; fixed SVG filter pipeline topology, gamma/LUT transfer math, and
+  unsupported-mode handling; added standalone shader validation and headless GPU
+  regression tests.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 

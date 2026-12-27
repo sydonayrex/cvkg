@@ -966,9 +966,24 @@ impl GpuRenderer {
             .iter()
             .any(|c| matches!(c.material, cvkg_core::DrawMaterial::Glass { .. }));
         let has_bloom = self.bloom_enabled;
-        let has_accessibility =
-            self.color_blind_mode != crate::color_blindness::ColorBlindMode::Normal;
+        // Color-blindness is applied inside the composite shader (using the
+        // color_blind uniform bound in berserker_bind_group), so the graph no
+        // longer needs a separate Accessibility pass that would be overwritten
+        // by the final composite.
+        let has_accessibility = false;
         let has_deferred = self.deferred_enabled;
+
+        // Keep the color-blind uniform buffer initialized and current every
+        // frame, even in Normal mode (identity matrix + zero intensity).
+        let color_blind_uniforms = crate::color_blindness::ColorBlindUniforms::new(
+            self.color_blind_mode,
+            self.color_blind_intensity,
+        );
+        self.queue.write_buffer(
+            &self.color_blind_uniform_buffer,
+            0,
+            bytemuck::bytes_of(&color_blind_uniforms),
+        );
 
         // Build the frame graph using the Kvasir helper for correct pass ordering.
         // Conditional passes (glass, bloom, accessibility) are included/excluded based on frame state.
@@ -1004,7 +1019,7 @@ impl GpuRenderer {
         );
 
         // G-Buffer and SSAO resource aliases for deferred rendering
-        let (gbuffer_albedo, gbuffer_normal, gbuffer_motion, ssao_tex) =
+        let (gbuffer_albedo, gbuffer_normal, gbuffer_motion, gbuffer_depth, ssao_tex) =
             if let Some(window_id) = self.current_window {
                 let ctx = self
                     .surfaces
@@ -1014,6 +1029,7 @@ impl GpuRenderer {
                     ctx.gbuffer_albedo,
                     ctx.gbuffer_normal,
                     ctx.gbuffer_motion,
+                    ctx.gbuffer_depth,
                     ctx.ssao_tex,
                 )
             } else {
@@ -1025,6 +1041,7 @@ impl GpuRenderer {
                     ctx.gbuffer_albedo,
                     ctx.gbuffer_normal,
                     ctx.gbuffer_motion,
+                    ctx.gbuffer_depth,
                     ctx.ssao_tex,
                 )
             };
@@ -1034,6 +1051,8 @@ impl GpuRenderer {
             .alias(crate::kvasir::nodes::RES_GBUFFER_NORMAL, gbuffer_normal);
         self.registry
             .alias(crate::kvasir::nodes::RES_GBUFFER_MOTION, gbuffer_motion);
+        self.registry
+            .alias(crate::kvasir::nodes::RES_GBUFFER_DEPTH, gbuffer_depth);
         self.registry
             .alias(crate::kvasir::nodes::RES_SSAO_OUT, ssao_tex);
 
@@ -2149,6 +2168,11 @@ impl GpuRenderer {
                     .get(i)
                     .copied()
                     .unwrap_or([0.0, 0.0, 0.0, 0.0]);
+                let raw_uv = mesh.tex_coords.get(i).copied().unwrap_or([0.0, 0.0]);
+                let uv = [
+                    raw_uv[0] * material.uv_scale[0] + material.uv_offset[0],
+                    raw_uv[1] * material.uv_scale[1] + material.uv_offset[1],
+                ];
                 skinned_vertices.push(crate::vertex::SkinnedVertex {
                     position: mesh.vertices[i],
                     _pad0: 0.0,
@@ -2156,6 +2180,14 @@ impl GpuRenderer {
                     _pad1: 0.0,
                     joint_indices: joints,
                     joint_weights: weights,
+                    uv,
+                    _pad2: [0.0; 2],
+                    color: material.base_color,
+                    tangent: mesh
+                        .tangents
+                        .get(i)
+                        .copied()
+                        .unwrap_or([0.0, 0.0, 1.0, 1.0]),
                 });
             }
 
@@ -2307,6 +2339,11 @@ impl GpuRenderer {
                     .get(i)
                     .copied()
                     .unwrap_or([0.0, 0.0, 0.0, 0.0]);
+                let raw_uv = mesh.tex_coords.get(i).copied().unwrap_or([0.0, 0.0]);
+                let uv = [
+                    raw_uv[0] * material.uv_scale[0] + material.uv_offset[0],
+                    raw_uv[1] * material.uv_scale[1] + material.uv_offset[1],
+                ];
                 skinned_vertices.push(crate::vertex::SkinnedVertex {
                     position: mesh.vertices[i],
                     _pad0: 0.0,
@@ -2314,6 +2351,14 @@ impl GpuRenderer {
                     _pad1: 0.0,
                     joint_indices: joints,
                     joint_weights: weights,
+                    uv,
+                    _pad2: [0.0; 2],
+                    color: material.base_color,
+                    tangent: mesh
+                        .tangents
+                        .get(i)
+                        .copied()
+                        .unwrap_or([0.0, 0.0, 1.0, 1.0]),
                 });
             }
 

@@ -67,7 +67,9 @@ pub(crate) fn create_surface_context(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba16Float,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     };
 
@@ -212,6 +214,20 @@ pub(crate) fn create_surface_context(
         lifetime: crate::kvasir::resource::ResourceLifetime::Persistent,
     };
     let gbuffer_motion_tex = registry.allocate_image(device, &gbuffer_motion_desc);
+
+    // Single-sample depth for the deferred G-Buffer + SSAO path.
+    let gbuffer_depth_desc = crate::kvasir::resource::ResourceDescriptor {
+        label: Some("G-Buffer Depth".into()),
+        kind: crate::kvasir::resource::ResourceKind::Image {
+            format: wgpu::TextureFormat::Depth32Float,
+            width,
+            height,
+            mip_level_count: 1,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        },
+        lifetime: crate::kvasir::resource::ResourceLifetime::Persistent,
+    };
+    let gbuffer_depth_tex = registry.allocate_image(device, &gbuffer_depth_desc);
 
     // SSAO output texture
     let ssao_desc = crate::kvasir::resource::ResourceDescriptor {
@@ -362,6 +378,7 @@ pub(crate) fn create_surface_context(
         gbuffer_albedo: gbuffer_albedo_tex,
         gbuffer_normal: gbuffer_normal_tex,
         gbuffer_motion: gbuffer_motion_tex,
+        gbuffer_depth: gbuffer_depth_tex,
         ssao_tex,
     }
 }
@@ -397,7 +414,9 @@ pub(crate) fn create_headless_context(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba16Float,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     };
 
@@ -557,6 +576,20 @@ pub(crate) fn create_headless_context(
     };
     let gbuffer_motion_tex = registry.allocate_image(device, &gbuffer_motion_desc);
 
+    // Single-sample depth for the deferred G-Buffer + SSAO path.
+    let gbuffer_depth_desc = crate::kvasir::resource::ResourceDescriptor {
+        label: Some("G-Buffer Depth".into()),
+        kind: crate::kvasir::resource::ResourceKind::Image {
+            format: wgpu::TextureFormat::Depth32Float,
+            width,
+            height,
+            mip_level_count: 1,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        },
+        lifetime: crate::kvasir::resource::ResourceLifetime::Persistent,
+    };
+    let gbuffer_depth_tex = registry.allocate_image(device, &gbuffer_depth_desc);
+
     // SSAO output texture
     let ssao_desc = crate::kvasir::resource::ResourceDescriptor {
         label: Some("SSAO Output".into()),
@@ -708,6 +741,7 @@ pub(crate) fn create_headless_context(
         gbuffer_albedo: gbuffer_albedo_tex,
         gbuffer_normal: gbuffer_normal_tex,
         gbuffer_motion: gbuffer_motion_tex,
+        gbuffer_depth: gbuffer_depth_tex,
         ssao_tex,
     }
 }

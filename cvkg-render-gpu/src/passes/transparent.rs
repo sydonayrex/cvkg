@@ -55,7 +55,18 @@ impl KvasirNode for TransparentNode {
                 return;
             }
         };
-        let depth_view = ctx.depth_view;
+        // Transparent pipeline is single-sample and renders to the non-MSAA
+        // scene target, matching Opaque3dNode's single-sample depth.
+        let depth_view = match ctx
+            .registry
+            .get_texture_view(crate::kvasir::nodes::RES_GBUFFER_DEPTH)
+        {
+            Some(v) => v,
+            None => {
+                tracing::error!("TransparentNode: missing single-sample depth target");
+                return;
+            }
+        };
 
         // Get shadow resources and create bind group 3
         let shadow_bind_group = match ctx.registry.get_texture_view(self.shadow_map) {
@@ -132,7 +143,7 @@ impl KvasirNode for TransparentNode {
                 depth_slice: None,
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth_view,
+                view: &depth_view,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Load, // Load existing depth
                     store: wgpu::StoreOp::Store,

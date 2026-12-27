@@ -23,6 +23,7 @@ pub(crate) struct CompiledPipelines {
     pub(crate) color_blind_bind_group_layout: wgpu::BindGroupLayout,
     pub(crate) color_blind_uniform_buffer: wgpu::Buffer,
     pub(crate) sampler: wgpu::Sampler,
+    pub(crate) non_filtering_sampler: wgpu::Sampler,
     pub(crate) kawase_down_pipeline: wgpu::RenderPipeline,
     pub(crate) kawase_up_pipeline: wgpu::RenderPipeline,
     pub(crate) kawase_bind_group_layout: wgpu::BindGroupLayout,
@@ -309,12 +310,28 @@ pub(crate) fn compile_render_pipelines(
 
     let pbr_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Surtr PBR Pipeline Layout"),
+        // vs_main_3d/fs_main only statically use group(2) scene uniforms and
+        // group(3) material/shadow/IBL/GI bindings. Leave groups 0/1 empty so
+        // 3D passes do not need to bind texture/env groups they never read.
         bind_group_layouts: &[
-            Some(texture_bind_group_layout),
-            Some(env_bind_group_layout),
+            None,
+            None,
             Some(berserker_bind_group_layout),
             Some(pbr_material_bind_group_layout), // GI is folded into this layout at @group(3) bindings 2,3
         ],
+        immediate_size: 0,
+    });
+    let shadow_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Surtr Shadow Pipeline Layout"),
+        // material_shadow.wgsl only reads SceneUniforms at group(2).
+        bind_group_layouts: &[None, None, Some(berserker_bind_group_layout), None],
+        immediate_size: 0,
+    });
+    let gbuffer_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("Surtr G-Buffer Pipeline Layout"),
+        // vs_main_3d reads SceneUniforms at group(2); fs_gbuffer reads no
+        // external bindings (it only writes interpolated vertex data).
+        bind_group_layouts: &[None, None, Some(berserker_bind_group_layout), None],
         immediate_size: 0,
     });
 
@@ -395,7 +412,7 @@ pub(crate) fn compile_render_pipelines(
 
     let shadow_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("Surtr Shadow Map"),
-        layout: Some(&pipeline_layout),
+        layout: Some(&shadow_pipeline_layout),
         vertex: wgpu::VertexState {
             module: &shadow_shader,
             entry_point: Some("vs_shadow"),
@@ -823,6 +840,20 @@ pub(crate) fn compile_render_pipelines(
         ..Default::default()
     });
 
+    // Non-filtering sampler required for sampling depth textures as f32
+    // (SSAO / deferred lighting). Binding the linear `sampler` to a
+    // NonFiltering layout entry is a validation error.
+    let non_filtering_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("Surtr Non-Filtering Sampler"),
+        address_mode_u: wgpu::AddressMode::ClampToEdge,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        address_mode_w: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Nearest,
+        min_filter: wgpu::FilterMode::Nearest,
+        mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+        ..Default::default()
+    });
+
     let volumetric_depth_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         address_mode_u: wgpu::AddressMode::ClampToEdge,
         address_mode_v: wgpu::AddressMode::ClampToEdge,
@@ -1222,7 +1253,9 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
                 module: &deferred_shader,
                 entry_point: Some("fs_deferred_resolve"),
                 targets: &[Some(wgpu::ColorTargetState {
-                    format,
+                    // Resolves into RES_SCENE, which is HDR Rgba16Float (not
+                    // the swapchain's display format).
+                    format: wgpu::TextureFormat::Rgba16Float,
                     blend: None,
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
@@ -1247,7 +1280,7 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
 
     let gbuffer_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("Surtr G-Buffer"),
-        layout: Some(&pbr_layout),
+        layout: Some(&gbuffer_layout),
         vertex: wgpu::VertexState {
             module: &gbuffer_shader,
             entry_point: Some("vs_main_3d"),
@@ -1280,7 +1313,9 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth32Float,
             depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::Less),
+            // Renderer uses reverse-Z (clear 0.0, nearer = larger depth), matching
+            // the main/UI PBR pipelines. Using Less here rejected every fragment.
+            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),
@@ -1417,10 +1452,9 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         }),
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: None,
-        multisample: wgpu::MultisampleState {
-            count: 4,
-            ..Default::default()
-        },
+        // draw_sdf_panels renders directly into the caller's single-sample
+        // view; a hardcoded 4x count made the pipeline incompatible with it.
+        multisample: wgpu::MultisampleState::default(),
         multiview_mask: None,
         cache: pipeline_cache,
     });
@@ -1445,6 +1479,7 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         color_blind_bind_group_layout: color_blind_bgl,
         color_blind_uniform_buffer,
         sampler,
+        non_filtering_sampler,
         kawase_down_pipeline,
         kawase_up_pipeline,
         kawase_bind_group_layout: kawase_bgl,

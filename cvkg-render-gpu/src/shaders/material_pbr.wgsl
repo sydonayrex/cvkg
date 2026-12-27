@@ -39,14 +39,24 @@ fn fresnel_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
 
 /// Evaluates L0 and L1 spherical harmonics to sample local diffuse indirect lighting.
 fn read_probe(grid_coord: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
-    // For now, sample from GI uniform buffer when available
-    // L2 SH evaluation would use all 9 coefficients here
-    let probe_idx = u32(grid_coord.x) + u32(grid_coord.y) * gi.probe_dimensions.x + u32(grid_coord.z) * gi.probe_dimensions.x * gi.probe_dimensions.y;
+    // For now, sample from GI storage buffer when available.
+    // L2 SH evaluation would use all 9 coefficients here.
+    // Negative coordinates are invalid grid cells; return black instead of
+    // converting a negative float to u32 (which is undefined / huge).
+    if grid_coord.x < 0.0 || grid_coord.y < 0.0 || grid_coord.z < 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let dims = max(gi.probe_dimensions, vec3<u32>(1u));
+    let probe_idx = u32(grid_coord.x) + u32(grid_coord.y) * dims.x + u32(grid_coord.z) * dims.x * dims.y;
     if probe_idx >= 4096u {
         return vec3<f32>(0.0);
     }
-    // Extract L0 coefficients (indices 0-2)
-    let l0 = gi_probes[probe_idx][0].xyz;
+    // Each probe is 12 floats stored as 3 vec4<f32>; L0 RGB is the first vec3.
+    let base = probe_idx * 3u;
+    if base + 2u >= arrayLength(&gi_probes) {
+        return vec3<f32>(0.0);
+    }
+    let l0 = gi_probes[base].xyz;
     return max(l0, vec3<f32>(0.0));
 }
 
@@ -117,7 +127,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         // ── Mode 13: 3D Surface — Basic PBR Lighting Model with Shadows
         let metallic = in.slice.x;
         let roughness = in.slice.y;
-        let opacity  = in.slice.z;
+        // material_overrides layout is [metallic, roughness, reserved, opacity];
+        // opacity is the .w component (slice.z is reserved).
+        let opacity  = in.slice.w;
 
         let n = safe_normalize_vec3(in.normal, vec3<f32>(0.0, 0.0, 1.0));
         let light_dir = safe_normalize_vec3(scene.light_direction, vec3<f32>(0.0, 0.0, 1.0));

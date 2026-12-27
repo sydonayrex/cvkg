@@ -100,6 +100,11 @@ pub const RES_GBUFFER_MOTION: ResourceId = ResourceId(402);
 /// SSAO output resource.
 pub const RES_SSAO_OUT: ResourceId = ResourceId(403);
 
+/// Single-sample depth buffer used by the deferred G-Buffer/SSAO path.
+/// The main scene depth is MSAA (QualityLevel-dependent) and cannot be bound
+/// as a non-multisampled sampling source in deferred lighting/SSAO.
+pub const RES_GBUFFER_DEPTH: ResourceId = ResourceId(404);
+
 /// Render graph configuration parameters.
 pub struct RenderGraphConfig<'a> {
     pub has_glass: bool,
@@ -207,25 +212,12 @@ pub fn build_render_graph(config: &RenderGraphConfig<'_>) -> super::graph::Kvasi
         last_scene_node = glass;
     }
 
-    let ui = builder.add_node(Box::new(UINode::new()));
-    builder.connect(last_scene_node, RES_SCENE, ui);
-    last_scene_node = ui;
-
-    // Volumetric raymarching (conditional, for fog/light shaft effects)
-    let has_volumetric = config.has_volumetric;
-    if has_volumetric {
-        let volumetric = builder.add_node(Box::new(VolumetricNode::new()));
-        builder.connect(last_scene_node, RES_SCENE, volumetric);
-        last_scene_node = volumetric;
-    }
-
-    // 3D Skinning compute pass (runs before shadow, dispatches GPU skinning for all skinned meshes)
+    // 3D Skinning compute pass (runs before shadow/opaque/deferred, which read
+    // the skinned vertex buffers).
     let skinning_node = builder.add_node(Box::new(SkinningNode {
         inputs: vec![],
         outputs: vec![],
     }));
-    // SkinningNode writes to per-mesh dst_buffers; no resource connections needed.
-    // It must run before shadow/opaque3d passes that read the skinned vertex data.
 
     // 3D Shadow pass (runs after skinning, outputs shadow map)
     if let Some(light) = &config.directional_light
@@ -240,57 +232,68 @@ pub fn build_render_graph(config: &RenderGraphConfig<'_>) -> super::graph::Kvasi
             camera_view_proj: config.camera_view_proj,
         }));
         // Shadow runs after skinning — skinning writes to per-mesh dst_buffers.
-        // Connect skinning → shadow to enforce deterministic ordering in topological
-        // sort. Without this edge both nodes have indegree 0 and their relative order
-        // depends on HashMap iteration (non-deterministic across runs), which would
-        // cause shadow to sometimes read stale skinned vertex data.
         builder.connect(skinning_node, shadow_rid, shadow_node);
-        // Shadow runs before scene — scene reads the shadow map.
+
+        // Global Illumination (baked GI sampling) uploads the probe buffers read
+        // by PBR shaders. Order it before the passes that sample them.
+        let gi_node = builder.add_node(Box::new(GlobalIlluminationNode {
+            volume: crate::passes::gi::IrradianceVolume {
+                origin: glam::Vec3::ZERO,
+                spacing: glam::Vec3::new(8.0, 8.0, 8.0),
+                dimensions: [8, 8, 8],
+            },
+            environment_probes: Vec::new(),
+            lightmap: None,
+            gi_uniforms: cvkg_core::GiUniforms::default(),
+        }));
 
         if config.has_deferred {
             // G-Buffer pass: writes albedo, normal, motion vectors, depth
             let gbuffer_node = builder.add_node(Box::new(GBufferNode {
                 mesh_instances: config.mesh_instances_3d.clone(),
             }));
-            // G-Buffer reads skinned vertex buffers — connect via a synthetic
-            // gbuffer-staging resource so the topological sort deterministically
-            // orders skinning before gbuffer.
             builder.connect(skinning_node, shadow_rid, gbuffer_node);
+            builder.connect(gi_node, ResourceId(10001), gbuffer_node);
 
             // SSAO pass: samples depth/normal + outputs occlusion
             let ssao_node = builder.add_node(Box::new(SsaoNode {
-                depth_buffer: ResourceId(0), // placeholder - depth sampled from ctx.depth_view
+                depth_buffer: ResourceId(0), // placeholder - depth sampled from registry
                 normal_buffer: RES_GBUFFER_NORMAL,
-                inputs: [RES_GBUFFER_NORMAL, RES_SCENE], // scene for depth view access
+                inputs: [RES_GBUFFER_NORMAL, RES_SCENE],
             }));
+            builder.connect(gbuffer_node, RES_GBUFFER_NORMAL, ssao_node);
 
-            // Deferred lighting: reads G-Buffer + SSAO + shadow map
+            // Deferred lighting: reads G-Buffer + SSAO + shadow map, writes scene
             let deferred_lighting_node = builder.add_node(Box::new(DeferredLightingNode {
                 ssao_occlusion: RES_SSAO_OUT,
                 shadow_atlas: shadow_rid,
                 scene_output: RES_SCENE,
                 inputs: [RES_GBUFFER_ALBEDO, RES_GBUFFER_NORMAL],
             }));
+            // Order after the 2D background/glass chain and all G-buffer producers.
+            builder.connect(last_scene_node, RES_SCENE, deferred_lighting_node);
             builder.connect(gbuffer_node, RES_GBUFFER_ALBEDO, deferred_lighting_node);
             builder.connect(gbuffer_node, RES_GBUFFER_NORMAL, deferred_lighting_node);
             builder.connect(ssao_node, RES_SSAO_OUT, deferred_lighting_node);
             builder.connect(shadow_node, shadow_rid, deferred_lighting_node);
-            // Deferred lighting outputs to RES_SCENE for downstream passes
-            builder.connect(deferred_lighting_node, RES_SCENE, last_scene_node);
-
-            // Global Illumination (baked GI sampling) - runs after deferred lighting
-            let _gi_node = builder.add_node(Box::new(GlobalIlluminationNode {
-                volume: crate::passes::gi::IrradianceVolume {
-                    origin: glam::Vec3::ZERO,
-                    spacing: glam::Vec3::new(8.0, 8.0, 8.0),
-                    dimensions: [8, 8, 8],
-                },
-                environment_probes: Vec::new(),
-                lightmap: None,
-                gi_uniforms: cvkg_core::GiUniforms::default(),
-            }));
-            // GI node has no resource connections currently (stub implementation)
             last_scene_node = deferred_lighting_node;
+
+            // Transparent geometry blends over the resolved deferred scene.
+            if !config.transparent_meshes_3d.is_empty() {
+                let mut transparent_meshes = config.transparent_meshes_3d.clone();
+                transparent_meshes.sort_by(|a, b| {
+                    b.view_depth
+                        .partial_cmp(&a.view_depth)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+                let transparent_node = builder.add_node(Box::new(TransparentNode {
+                    mesh_instances: transparent_meshes,
+                    shadow_map: shadow_rid,
+                    camera_pos: config.camera_pos,
+                }));
+                builder.connect(last_scene_node, RES_SCENE, transparent_node);
+                last_scene_node = transparent_node;
+            }
         } else {
             // 3D Opaque pass (runs after shadow, reads shadow map)
             let opaque_3d_node = builder.add_node(Box::new(Opaque3dNode {
@@ -298,22 +301,19 @@ pub fn build_render_graph(config: &RenderGraphConfig<'_>) -> super::graph::Kvasi
                 light: *light,
                 shadow_map: shadow_rid,
             }));
+            builder.connect(last_scene_node, RES_SCENE, opaque_3d_node);
+            builder.connect(gi_node, ResourceId(10001), opaque_3d_node);
             builder.connect(shadow_node, shadow_rid, opaque_3d_node);
-            builder.connect(opaque_3d_node, RES_SCENE, last_scene_node);
-            // Opaque 3d writes to scene — update last_scene_node to chain off it.
             last_scene_node = opaque_3d_node;
 
             // 3D Transparent pass (runs after opaque, reads shadow map)
-            // Transparent meshes must be sorted by view_depth (back-to-front)
             if !config.transparent_meshes_3d.is_empty() {
                 let mut transparent_meshes = config.transparent_meshes_3d.clone();
-                // Sort by view_depth descending (farthest first for back-to-front)
                 transparent_meshes.sort_by(|a, b| {
                     b.view_depth
                         .partial_cmp(&a.view_depth)
                         .unwrap_or(std::cmp::Ordering::Equal)
                 });
-
                 let transparent_node = builder.add_node(Box::new(TransparentNode {
                     mesh_instances: transparent_meshes,
                     shadow_map: shadow_rid,
@@ -323,6 +323,20 @@ pub fn build_render_graph(config: &RenderGraphConfig<'_>) -> super::graph::Kvasi
                 last_scene_node = transparent_node;
             }
         }
+    }
+
+    // Top-level 2D UI overlays render after 3D geometry so they are not erased
+    // by the 3D scene passes (which clear/replace RES_SCENE).
+    let ui = builder.add_node(Box::new(UINode::new()));
+    builder.connect(last_scene_node, RES_SCENE, ui);
+    last_scene_node = ui;
+
+    // Volumetric raymarching (conditional, for fog/light shaft effects)
+    let has_volumetric = config.has_volumetric;
+    if has_volumetric {
+        let volumetric = builder.add_node(Box::new(VolumetricNode::new()));
+        builder.connect(last_scene_node, RES_SCENE, volumetric);
+        last_scene_node = volumetric;
     }
 
     // Bloom extraction and blur (conditional)

@@ -54,7 +54,19 @@ impl KvasirNode for Opaque3dNode {
                 return;
             }
         };
-        let depth_view = ctx.depth_view;
+        // PBR pipeline is single-sample and renders to the non-MSAA scene
+        // target, so use the single-sample G-buffer depth (not the MSAA scene
+        // depth, which is attachment-incompatible).
+        let depth_view = match ctx
+            .registry
+            .get_texture_view(crate::kvasir::nodes::RES_GBUFFER_DEPTH)
+        {
+            Some(v) => v,
+            None => {
+                tracing::error!("Opaque3dNode: missing single-sample depth target");
+                return;
+            }
+        };
 
         // Get shadow resources and update scene uniforms.
         let shadow_bind_group = match ctx.registry.get_texture_view(self.shadow_map) {
@@ -172,7 +184,7 @@ impl KvasirNode for Opaque3dNode {
                 depth_slice: None,
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth_view,
+                view: &depth_view,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
                     store: wgpu::StoreOp::Store,

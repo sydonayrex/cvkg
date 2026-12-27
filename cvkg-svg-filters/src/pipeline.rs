@@ -282,17 +282,13 @@ impl FilterEngine {
             usvg::BlendMode::Screen => 2u32,
             usvg::BlendMode::Darken => 3u32,
             usvg::BlendMode::Lighten => 4u32,
-            usvg::BlendMode::Overlay => 5u32,
-            usvg::BlendMode::HardLight => 6u32,
-            usvg::BlendMode::SoftLight => 7u32,
-            usvg::BlendMode::ColorDodge => 8u32,
-            usvg::BlendMode::ColorBurn => 9u32,
-            usvg::BlendMode::Exclusion => 10u32,
-            usvg::BlendMode::Hue => 11u32,
-            usvg::BlendMode::Saturation => 12u32,
-            usvg::BlendMode::Color => 13u32,
-            usvg::BlendMode::Luminosity => 14u32,
-            usvg::BlendMode::Difference => 15u32,
+            other => {
+                // The fragment shader only implements the five separable
+                // modes above; other modes previously fell through to Normal.
+                return Err(FilterError::Unsupported(format!(
+                    "feBlend mode {other:?} is not implemented in the GPU shader"
+                )));
+            }
         };
 
         let mut params = FilterUniforms::default();
@@ -642,6 +638,20 @@ impl FilterEngine {
             usvg::filter::TransferFunction::Linear { .. } => 3u32,
             usvg::filter::TransferFunction::Gamma { .. } => 4u32,
         };
+
+        // Table/Discrete transfer functions need a per-channel lookup table,
+        // which the shader's uniform layout does not carry. Fail loudly rather
+        // than silently rendering them as identity.
+        match func {
+            usvg::filter::TransferFunction::Table(_)
+            | usvg::filter::TransferFunction::Discrete(_) => {
+                return Err(FilterError::Unsupported(
+                    "feComponentTransfer: table/discrete transfer functions are not                      implemented in the GPU shader (only identity/linear/gamma)"
+                        .to_string(),
+                ));
+            }
+            _ => {}
+        }
 
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];

@@ -20,15 +20,12 @@ struct VertexOutput {
 
 @vertex
 fn vs_fullscreen(@builtin(vertex_index) vid: u32) -> VertexOutput {
-    let pos = vec4<f32>(
-        select(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vid == 1u),
-        0.0,
-        1.0
-    );
-    let uv = vec2<f32>(
-        select(0.0, 2.0, vid == 1u),
-        select(0.0, 2.0, vid > 0u),
-    );
+    // Fullscreen triangle: (-1,-1), (-1,3), (3,-1) in clip space.
+    // Matches common.wgsl's vs_fullscreen UV mapping (top-left = (0,0)).
+    let x = f32(i32(vid) / 2) * 4.0 - 1.0;
+    let y = f32(i32(vid) % 2) * 4.0 - 1.0;
+    let pos = vec4<f32>(x, y, 0.0, 1.0);
+    let uv = vec2<f32>((x + 1.0) * 0.5, (1.0 - y) * 0.5);
     return VertexOutput(pos, uv);
 }
 

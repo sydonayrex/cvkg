@@ -357,12 +357,20 @@ fn component_transfer(in: VertexOutput) -> vec4<f32> {
             );
         }
         case XFER_GAMMA: {
-            let gamma = max(params.param0, 0.01);
-            return vec4<f32>(
-                pow(src.r, gamma),
-                pow(src.g, gamma),
-                pow(src.b, gamma),
-                src.a,
+            // param0 = amplitude, param1 = exponent, param2 = offset
+            // (matches FilterUniforms written by pipeline.rs).
+            let amplitude = params.param0;
+            let exponent = max(params.param1, 0.01);
+            let offset = params.param2;
+            return clamp(
+                vec4<f32>(
+                    pow(src.r, exponent),
+                    pow(src.g, exponent),
+                    pow(src.b, exponent),
+                    pow(src.a, exponent),
+                ) * amplitude + vec4<f32>(offset),
+                vec4<f32>(0.0),
+                vec4<f32>(1.0),
             );
         }
         default { // IDENTITY, TABLE, DISCRETE: pass through
@@ -613,12 +621,18 @@ fn component_transfer_lut(in: VertexOutput) -> vec4<f32> {
     let src = textureSample(t_src, s_src, in.texcoord);
     let lut_size = 256.0;
 
-    // Sample each channel's transfer function from the LUT
-    // LUT layout: R values [0,255], G values [256,511], B values [512,767], A values [768,1023]
-    let r = textureSample(t_lut, s_lut, vec2<f32>(src.r, 0.0)).r;
-    let g = textureSample(t_lut, s_lut, vec2<f32>(src.g, 0.333)).g;
-    let b = textureSample(t_lut, s_lut, vec2<f32>(src.b, 0.666)).b;
-    let a = textureSample(t_lut, s_lut, vec2<f32>(src.a, 1.0)).a;
+    // Sample each channel's transfer function from the LUT.
+    // The LUT is 256x4 with one channel per row; with a linear sampler the
+    // normalized V coordinate must hit each row's texel center
+    // ((row + 0.5) / 4) so filtering never blends adjacent channels.
+    let row_r = 0.5 / 4.0;
+    let row_g = 1.5 / 4.0;
+    let row_b = 2.5 / 4.0;
+    let row_a = 3.5 / 4.0;
+    let r = textureSample(t_lut, s_lut, vec2<f32>(src.r, row_r)).r;
+    let g = textureSample(t_lut, s_lut, vec2<f32>(src.g, row_g)).g;
+    let b = textureSample(t_lut, s_lut, vec2<f32>(src.b, row_b)).b;
+    let a = textureSample(t_lut, s_lut, vec2<f32>(src.a, row_a)).a;
 
     return vec4<f32>(r, g, b, a);
 }

@@ -65,11 +65,39 @@ struct CsmUniforms {
 };
 @group(2) @binding(2) var<uniform> csm: CsmUniforms;
 
+// Post-process color blindness transform, uploaded every frame from
+// `cvkg_render_gpu::color_blindness::ColorBlindUniforms`.
+// Layout MUST match the Rust #[repr(C)] struct (80 bytes, 16-byte aligned).
+struct ColorBlindUniforms {
+    matrix_0: vec3<f32>,
+    _pad_m0: f32,
+    matrix_1: vec3<f32>,
+    _pad_m1: f32,
+    matrix_2: vec3<f32>,
+    _pad_m2: f32,
+    mode: u32,
+    intensity: f32,
+    color_space: u32,
+    _pad0: f32,
+    _pad1: f32,
+    _pad2: f32,
+    _pad3: f32,
+    _pad4: f32,
+};
+@group(2) @binding(3) var<uniform> color_blind: ColorBlindUniforms;
+
+fn apply_color_blind(rgb: vec3<f32>) -> vec3<f32> {
+    let mat = mat3x3<f32>(color_blind.matrix_0, color_blind.matrix_1, color_blind.matrix_2);
+    return mix(rgb, mat * rgb, clamp(color_blind.intensity, 0.0, 1.0));
+}
+
 // --- Group 3: Global Illumination (folded into gradient/pbr group for WebGPU 4-group limit) ---
 // Header is a small uniform buffer (volume parameters). Probe coefficients
-// live in a separate storage buffer (read-only) because they are 4096 *
-// (4 * vec3<f32>) = 256 KB, which exceeds the 64 KB WebGPU default limit on
-// uniform buffer sizes.
+// live in a separate storage buffer (read-only):
+//   4096 probes * 12 floats = 196,608 bytes (48 bytes per probe), which
+// exceeds the 64 KB WebGPU default limit on uniform buffer sizes.
+// Each probe is 12 floats laid out as 3 vec4<f32> (L0 RGB in the first vec4),
+// matching Rust `cvkg_core::GiUniforms::probe_coefficients: [[f32; 12]; 4096]`.
 struct GiHeader {
     volume_origin: vec3<f32>,
     _pad0: f32,
@@ -79,7 +107,7 @@ struct GiHeader {
     _pad2: u32,
 };
 @group(3) @binding(2) var<uniform> gi: GiHeader;
-@group(3) @binding(3) var<storage, read> gi_probes: array<array<vec3<f32>, 4>>;
+@group(3) @binding(3) var<storage, read> gi_probes: array<vec4<f32>>;
 
 // --- Group 0: Main Texture Array ---
 @group(0) @binding(0) var t_diffuse: binding_array<texture_2d<f32>, 32>;
@@ -237,7 +265,10 @@ fn vs_main_3d(in: VertexInput3D) -> VertexOutput {
     out.clip_position = view_proj * world_pos;
     out.world_pos = world_pos.xy; // 2D for UI compositing compatibility
     out.world_pos_3d = world_pos.xyz; // Full 3D for PBR lighting
-    out.world_normal = normalize((model * vec4<f32>(in.normal, 0.0)).xyz);
+    out.world_normal = safe_normalize_vec3(
+        (model * vec4<f32>(in.normal, 0.0)).xyz,
+        vec3<f32>(0.0, 0.0, 1.0)
+    );
 
     // Pass material overrides through to the fragment shader via slice.
     let mo = in.material_overrides;

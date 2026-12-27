@@ -38,8 +38,10 @@ pub enum ColorBlindMode {
 impl ColorBlindMode {
     /// Returns the 3x3 color transformation matrix for this mode.
     ///
-    /// Matrix is in column-major order for WGLSL, operating on linear RGB.
-    /// Values are based on the Brettel, Viénot & Mollon (1997) model.
+    /// Matrix is in row-major order (row r maps input RGB to output channel r),
+    /// operating on RGB. Values are based on the Brettel, Viénot & Mollon (1997)
+    /// model. [`ColorBlindUniforms::new`] transposes these rows into the three
+    /// column vectors uploaded to WGSL.
     pub fn matrix(&self) -> [f32; 9] {
         match self {
             // Identity -- no transformation
@@ -100,13 +102,19 @@ pub fn shader_source() -> &'static str {
     r#"
 struct ColorBlindUniforms {
     matrix_0: vec3<f32>,
+    _pad_m0: f32,
     matrix_1: vec3<f32>,
+    _pad_m1: f32,
     matrix_2: vec3<f32>,
+    _pad_m2: f32,
     mode: u32,
     intensity: f32,  // 0.0 = no effect, 1.0 = full simulation
     color_space: u32,
     _pad0: f32,
     _pad1: f32,
+    _pad2: f32,
+    _pad3: f32,
+    _pad4: f32,
 };
 
 @group(0) @binding(0) var t_screen: texture_2d<f32>;
@@ -157,7 +165,7 @@ fn fs_color_blind(in: VertexOutput) -> @location(0) vec4<f32> {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ColorBlindUniforms {
-    /// Column 0 of the 3x3 transformation matrix.
+    /// Column 0 of the 3x3 transformation matrix (WGSL `mat3x3` is column-major).
     pub matrix_0: [f32; 3],
     _pad_m0: f32, // vec3<f32> is 16-byte aligned in WGSL
     /// Column 1.
@@ -173,24 +181,39 @@ pub struct ColorBlindUniforms {
     color_space: u32,
     _pad0: f32,
     _pad1: f32,
+    // Pad to 80 bytes, the 16-byte-aligned WGSL uniform struct size.
+    _pad2: f32,
+    _pad3: f32,
+    _pad4: f32,
 }
+
+// Layout must match the WGSL `ColorBlindUniforms` struct byte-for-byte.
+const _: () = assert!(std::mem::size_of::<ColorBlindUniforms>() == 80);
+const _: () = assert!(std::mem::offset_of!(ColorBlindUniforms, mode) == 48);
+const _: () = assert!(std::mem::offset_of!(ColorBlindUniforms, intensity) == 52);
+const _: () = assert!(std::mem::offset_of!(ColorBlindUniforms, color_space) == 56);
 
 impl ColorBlindUniforms {
     /// Create uniforms from a mode and intensity.
     pub fn new(mode: ColorBlindMode, intensity: f32) -> Self {
         let m = mode.matrix();
+        // `ColorBlindMode::matrix()` returns row-major rows; WGSL's
+        // `mat3x3<f32>(col0, col1, col2)` takes column vectors.
         Self {
-            matrix_0: [m[0], m[1], m[2]],
+            matrix_0: [m[0], m[3], m[6]],
             _pad_m0: 0.0,
-            matrix_1: [m[3], m[4], m[5]],
+            matrix_1: [m[1], m[4], m[7]],
             _pad_m1: 0.0,
-            matrix_2: [m[6], m[7], m[8]],
+            matrix_2: [m[2], m[5], m[8]],
             _pad_m2: 0.0,
             mode: mode as u32,
             intensity: intensity.clamp(0.0, 1.0),
             color_space: 0,
             _pad0: 0.0,
             _pad1: 0.0,
+            _pad2: 0.0,
+            _pad3: 0.0,
+            _pad4: 0.0,
         }
     }
 }
@@ -231,6 +254,41 @@ mod tests {
         let u = ColorBlindUniforms::new(ColorBlindMode::Deuteranopia, 0.8);
         assert_eq!(u.intensity, 0.8);
         assert_eq!(u.mode, 2); // Deuteranopia = index 2 in enum
+    }
+
+    #[test]
+    fn test_uniform_layout_matches_wgsl() {
+        assert_eq!(std::mem::size_of::<ColorBlindUniforms>(), 80);
+        assert_eq!(std::mem::offset_of!(ColorBlindUniforms, matrix_0), 0);
+        assert_eq!(std::mem::offset_of!(ColorBlindUniforms, matrix_1), 16);
+        assert_eq!(std::mem::offset_of!(ColorBlindUniforms, matrix_2), 32);
+        assert_eq!(std::mem::offset_of!(ColorBlindUniforms, mode), 48);
+        assert_eq!(std::mem::offset_of!(ColorBlindUniforms, intensity), 52);
+        assert_eq!(std::mem::offset_of!(ColorBlindUniforms, color_space), 56);
+    }
+
+    #[test]
+    fn test_uniform_uploads_columns_not_rows() {
+        let m = ColorBlindMode::Protanopia.matrix();
+        let u = ColorBlindUniforms::new(ColorBlindMode::Protanopia, 1.0);
+        // Column vectors are the transposed rows of the row-major matrix().
+        assert_eq!(u.matrix_0, [m[0], m[3], m[6]]);
+        assert_eq!(u.matrix_1, [m[1], m[4], m[7]]);
+        assert_eq!(u.matrix_2, [m[2], m[5], m[8]]);
+    }
+
+    #[test]
+    fn test_shader_validates_with_naga() {
+        let mut frontend = naga::front::wgsl::Frontend::new();
+        let module = frontend
+            .parse(shader_source())
+            .unwrap_or_else(|e| panic!("color blindness shader parse failed: {e:?}"));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("color blindness shader validation failed: {e:?}"));
     }
 
     #[test]

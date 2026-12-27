@@ -59,6 +59,13 @@ impl KvasirNode for GBufferNode {
             Some(v) => v,
             None => return,
         };
+        let depth_view = match ctx
+            .registry
+            .get_texture_view(crate::kvasir::nodes::RES_GBUFFER_DEPTH)
+        {
+            Some(v) => v,
+            None => return,
+        };
 
         // Create a render pass rendering to three attachments + depth
         let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -93,7 +100,7 @@ impl KvasirNode for GBufferNode {
                 }),
             ],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: ctx.depth_view,
+                view: &depth_view,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
                     store: wgpu::StoreOp::Store,
@@ -117,7 +124,11 @@ impl KvasirNode for GBufferNode {
 
         // Draw each mesh instance
         for mesh in self.mesh_instances.iter() {
-            pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
+            if let Some(skinned) = &mesh.skinned_buffer {
+                pass.set_vertex_buffer(0, skinned.slice(..));
+            } else {
+                pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
+            }
             pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
             let inst = mesh.instance_index;
             pass.draw_indexed(0..mesh.index_count, 0, inst..(inst + 1));

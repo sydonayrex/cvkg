@@ -52,8 +52,16 @@ impl KvasirNode for SsaoNode {
             Some(v) => v,
             None => return,
         };
+        let depth_view = match ctx
+            .registry
+            .get_texture_view(crate::kvasir::nodes::RES_GBUFFER_DEPTH)
+        {
+            Some(v) => v,
+            None => return,
+        };
 
         let sampler = &ctx.renderer.sampler;
+        let depth_sampler = &ctx.renderer.non_filtering_sampler;
 
         // Create SSAO bind group with depth (from context) and normal texture
         let ssao_bg = ctx.get_or_create_bind_group(
@@ -62,11 +70,11 @@ impl KvasirNode for SsaoNode {
             &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(ctx.depth_view),
+                    resource: wgpu::BindingResource::TextureView(&depth_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::Sampler(sampler),
+                    resource: wgpu::BindingResource::Sampler(depth_sampler),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,

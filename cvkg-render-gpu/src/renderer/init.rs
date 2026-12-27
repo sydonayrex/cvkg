@@ -480,6 +480,18 @@ impl GpuRenderer {
                         },
                         count: None,
                     },
+                    // Binding 3: color-blindness post-process uniforms read by
+                    // the composite shader (common.wgsl).
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 3,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
+                    },
                 ],
                 label: Some("Surtr Berserker Bind Group Layout"),
             });
@@ -736,17 +748,6 @@ impl GpuRenderer {
 
         let dummy_view = dummy_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        // Non-filtering sampler required by the gradient bind group layout.
-        let gradient_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            address_mode_w: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-            ..Default::default()
-        });
-
         // Gradient bind group: requires non-filterable texture + non-filtering sampler.
         // The gradient layout expects Float { filterable: false } texture.
         let gradient_dummy_texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -999,10 +1000,10 @@ impl GpuRenderer {
         // shader declares `array<array<vec3<f32>, 4>>` (runtime-sized), so
         // reducing the buffer size on the reduced tier just gives the GPU
         // fewer probes to read -- no WGSL changes needed.
-        let probe_byte_len = (tier.gi_probe_count * 12 * std::mem::size_of::<f32>()) as u64;
         let probe_init_len = tier
             .gi_probe_count
             .min(gi_defaults.probe_coefficients.len());
+        let probe_byte_len = (probe_init_len * 12 * std::mem::size_of::<f32>()) as u64;
         let gi_probe_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Surtr GI Probe Buffer"),
             contents: bytemuck::cast_slice(&gi_defaults.probe_coefficients[..probe_init_len]),
@@ -1076,6 +1077,10 @@ impl GpuRenderer {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: csm_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: pipes.color_blind_uniform_buffer.as_entire_binding(),
                 },
             ],
             label: Some("Surtr Berserker Bind Group"),
@@ -1340,6 +1345,7 @@ impl GpuRenderer {
             color_blind_bind_group_layout: pipes.color_blind_bind_group_layout,
             color_blind_uniform_buffer: pipes.color_blind_uniform_buffer,
             sampler: pipes.sampler,
+            non_filtering_sampler: pipes.non_filtering_sampler,
             kawase_down_pipeline: pipes.kawase_down_pipeline,
             kawase_up_pipeline: pipes.kawase_up_pipeline,
             kawase_bind_group_layout: pipes.kawase_bind_group_layout,

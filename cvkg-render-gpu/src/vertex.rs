@@ -218,6 +218,9 @@ impl FillVertexConstructor<Vertex> for SceneVertexConstructor {
 }
 
 /// Raw input vertex representation for compute-skinning calculations.
+///
+/// The explicit padding fields mirror the WGSL `SkinnedVertex` storage struct
+/// layout (112 bytes per vertex) so vec3 members land on 16-byte boundaries.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct SkinnedVertex {
@@ -227,17 +230,30 @@ pub struct SkinnedVertex {
     pub _pad1: f32,
     pub joint_indices: [u32; 4],
     pub joint_weights: [f32; 4],
+    /// Static UV carried through the compute pass (matches `Vertex3D`).
+    pub uv: [f32; 2],
+    pub _pad2: [f32; 2],
+    /// Static vertex color (matches `Vertex3D`).
+    pub color: [f32; 4],
+    /// Static tangent (matches `Vertex3D`).
+    pub tangent: [f32; 4],
 }
 
-/// Output vertex representation containing computed position, normal, uv, color, and tangent.
+/// Output vertex representation written by the skinning compute shader.
+///
+/// Layout matches `Vertex3D`'s packed vertex-attribute layout (64 bytes:
+/// position @0, normal @12, uv @24, color @32, tangent @48) so the destination
+/// buffer can be bound directly with `Vertex3D::desc()`.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct SkinnedOutput {
     pub position: [f32; 3],
-    pub _pad_pos: f32,
     pub normal: [f32; 3],
-    pub _pad_norm: f32,
     pub uv: [f32; 2],
     pub color: [f32; 4],
     pub tangent: [f32; 4],
 }
+
+const _: () = assert!(std::mem::size_of::<SkinnedVertex>() == 112);
+const _: () = assert!(std::mem::size_of::<SkinnedOutput>() == std::mem::size_of::<Vertex3D>());
+const _: () = assert!(std::mem::size_of::<SkinnedOutput>() == 64);

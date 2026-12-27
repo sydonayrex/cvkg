@@ -8,7 +8,10 @@ struct EffectParams {
     time: f32,
     pad0: f32,
     size: vec2<f32>,
-    args: array<f32, 16>,
+    // 16 floats laid out as 4 vec4<f32> so uniform-address-space array stride
+    // is 16 bytes (WGSL forbids array<f32, N> in uniform buffers). Byte-for-byte
+    // identical to Rust `EffectUniforms.args: [f32; 16]`.
+    args: array<vec4<f32>, 4>,
 };
 
 @group(0) @binding(0) var t_layer: texture_2d<f32>;
@@ -80,9 +83,9 @@ fn bcs_hsb2rgb(c: vec3<f32>) -> vec3<f32> {
 fn bcs_emboss(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
-    var strength = params.args[0];
-    var angle = params.args[1];
-    var mix_amount = params.args[2];
+    var strength = params.args[0][0];
+    var angle = params.args[0][1];
+    var mix_amount = params.args[0][2];
 
     var dir = vec2<f32>(cos(angle), sin(angle));
     var offset = 1.5; // pixel offset for edge detection
@@ -114,10 +117,10 @@ fn bcs_heatShimmer(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var amplitude = params.args[0];
-    var frequency = params.args[1];
-    var speed = params.args[2];
-    var vertical_bias = params.args[3];
+    var amplitude = params.args[0][0];
+    var frequency = params.args[0][1];
+    var speed = params.args[0][2];
+    var vertical_bias = params.args[0][3];
 
     var uv = position / size;
 
@@ -147,10 +150,10 @@ fn bcs_holographic(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var intensity = params.args[0];
-    var scale = params.args[1];
-    var speed = params.args[2];
-    var angle_offset = params.args[3];
+    var intensity = params.args[0][0];
+    var scale = params.args[0][1];
+    var speed = params.args[0][2];
+    var angle_offset = params.args[0][3];
 
     var uv = position / size;
     var original = textureSample(t_layer, s_layer, position / params.size);
@@ -188,10 +191,10 @@ fn bcs_inkBleed(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var warp_strength = params.args[0];
-    var scale = params.args[1];
-    var speed = params.args[2];
-    var detail = params.args[3];
+    var warp_strength = params.args[0][0];
+    var scale = params.args[0][1];
+    var speed = params.args[0][2];
+    var detail = params.args[0][3];
 
     var uv = position / size;
 
@@ -224,10 +227,10 @@ fn bcs_inkBleed(in: VertexOutput) -> @location(0) vec4<f32> {
 fn bcs_frosted(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
-    var frost_amount = params.args[0];
-    var grain_size = params.args[1];
-    var clear_radius = params.args[2];
-    var clear_softness = params.args[3];
+    var frost_amount = params.args[0][0];
+    var grain_size = params.args[0][1];
+    var clear_radius = params.args[0][2];
+    var clear_softness = params.args[0][3];
 
     var uv = position / size;
 
@@ -244,11 +247,13 @@ fn bcs_frosted(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Multi-sample for blur approximation (5 taps)
     var scatter = frost_mask * 8.0;
-    var sum = textureSample(t_layer, s_layer, position / params.size);
-    sum += textureSample(t_layer, s_layer, position + vec2<f32>(nx, ny / params.size) * scatter);
-    sum += textureSample(t_layer, s_layer, position + vec2<f32>(-ny, nx / params.size) * scatter);
-    sum += textureSample(t_layer, s_layer, position + vec2<f32>(-nx, -ny / params.size) * scatter * 0.7);
-    sum += textureSample(t_layer, s_layer, position + vec2<f32>(ny, -nx / params.size) * scatter * 0.7);
+    let base_uv = position / params.size;
+    let scatter_uv = vec2<f32>(1.0, 1.0) / params.size * scatter;
+    var sum = textureSample(t_layer, s_layer, base_uv);
+    sum += textureSample(t_layer, s_layer, base_uv + vec2<f32>(nx, ny) * scatter_uv);
+    sum += textureSample(t_layer, s_layer, base_uv + vec2<f32>(-ny, nx) * scatter_uv);
+    sum += textureSample(t_layer, s_layer, base_uv + vec2<f32>(-nx, -ny) * scatter_uv * 0.7);
+    sum += textureSample(t_layer, s_layer, base_uv + vec2<f32>(ny, -nx) * scatter_uv * 0.7);
     sum /= 5.0;
 
     // Blend between sharp original and frosted
@@ -268,11 +273,11 @@ fn bcs_frosted(in: VertexOutput) -> @location(0) vec4<f32> {
 fn bcs_chromaticSplit(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
-    var spread = params.args[0];
-    var angle = params.args[1];
-    var edge_only = params.args[2];
+    var spread = params.args[0][0];
+    var angle = params.args[0][1];
+    var edge_only = params.args[0][2];
     var time = params.time;
-    var animate = params.args[3];
+    var animate = params.args[0][3];
 
     var uv = position / size;
 
@@ -308,11 +313,11 @@ fn bcs_liveRipple(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var amplitude = params.args[0];
-    var frequency = params.args[1];
-    var speed = params.args[2];
-    var damping = params.args[3];
-    var ring_count = params.args[4];
+    var amplitude = params.args[0][0];
+    var frequency = params.args[0][1];
+    var speed = params.args[0][2];
+    var damping = params.args[0][3];
+    var ring_count = params.args[1][0];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -356,12 +361,12 @@ fn bcs_liveRipple(in: VertexOutput) -> @location(0) vec4<f32> {
 fn bcs_touchRipple(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
-    var touchPos = vec2<f32>(params.args[0], params.args[1]);
-    var touchAge = params.args[2];
-    var amplitude = params.args[3];
-    var frequency = params.args[4];
-    var speed = params.args[5];
-    var decay = params.args[6];
+    var touchPos = vec2<f32>(params.args[0][0], params.args[0][1]);
+    var touchAge = params.args[0][2];
+    var amplitude = params.args[0][3];
+    var frequency = params.args[1][0];
+    var speed = params.args[1][1];
+    var decay = params.args[1][2];
 
     if (touchAge < 0.01 || touchAge > 5.0) {
         return textureSample(t_layer, s_layer, position / params.size);
@@ -394,8 +399,8 @@ fn bcs_touchRipple(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Subtle chromatic shift on the ripple
     var chromaAmt = abs(wave) * 0.08;
-    var rSamp = textureSample(t_layer, s_layer, clamp(displaced + dir * chromaAmt, vec2<f32>(0.0 / params.size), size));
-    var bSamp = textureSample(t_layer, s_layer, clamp(displaced - dir * chromaAmt, vec2<f32>(0.0 / params.size), size));
+    var rSamp = textureSample(t_layer, s_layer, clamp(displaced + dir * chromaAmt, vec2<f32>(0.0), size));
+    var bSamp = textureSample(t_layer, s_layer, clamp(displaced - dir * chromaAmt, vec2<f32>(0.0), size));
     color.r = mix(color.r, rSamp.r, f32(envelope * timeFade * 0.3));
     color.b = mix(color.b, bSamp.b, f32(envelope * timeFade * 0.3));
 
@@ -410,10 +415,10 @@ fn bcs_liquidChrome(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var distortion = params.args[0];
-    var chrome_intensity = params.args[1];
-    var flow_speed = params.args[2];
-    var reflection_scale = params.args[3];
+    var distortion = params.args[0][0];
+    var chrome_intensity = params.args[0][1];
+    var flow_speed = params.args[0][2];
+    var reflection_scale = params.args[0][3];
 
     var uv = position / size;
 
@@ -459,10 +464,10 @@ fn bcs_glitch(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var intensity = params.args[0];
-    var block_size = params.args[1];
-    var scan_lines = params.args[2];
-    var color_shift = params.args[3];
+    var intensity = params.args[0][0];
+    var block_size = params.args[0][1];
+    var scan_lines = params.args[0][2];
+    var color_shift = params.args[0][3];
 
     var uv = position / size;
 
@@ -491,9 +496,9 @@ fn bcs_glitch(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Color channel separation during glitch
     var shift = color_shift * glitchActive;
-    var r = textureSample(t_layer, s_layer, displaced + vec2<f32>(shift, 0.0 / params.size));
+    var r = textureSample(t_layer, s_layer, (displaced + vec2<f32>(shift, 0.0)) / params.size);
     var g = textureSample(t_layer, s_layer, displaced / params.size);
-    var b = textureSample(t_layer, s_layer, displaced - vec2<f32>(shift, 0.0 / params.size));
+    var b = textureSample(t_layer, s_layer, (displaced - vec2<f32>(shift, 0.0)) / params.size);
 
     var result = vec4<f32>(r.r, g.g, b.b, g.a);
 
@@ -518,10 +523,10 @@ fn bcs_vortex(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var twist_amount = params.args[0];
-    var radius = params.args[1];
-    var speed = params.args[2];
-    var falloff = params.args[3];
+    var twist_amount = params.args[0][0];
+    var radius = params.args[0][1];
+    var speed = params.args[0][2];
+    var falloff = params.args[0][3];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -560,10 +565,10 @@ fn bcs_pulse(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var amplitude = params.args[0];
-    var bpm = params.args[1];
-    var sharpness = params.args[2];
-    var glow_intensity = params.args[3];
+    var amplitude = params.args[0][0];
+    var bpm = params.args[0][1];
+    var sharpness = params.args[0][2];
+    var glow_intensity = params.args[0][3];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -601,10 +606,10 @@ fn bcs_wavePool(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var amplitude = params.args[0];
-    var wavelength = params.args[1];
-    var speed = params.args[2];
-    var complexity = params.args[3];
+    var amplitude = params.args[0][0];
+    var wavelength = params.args[0][1];
+    var speed = params.args[0][2];
+    var complexity = params.args[0][3];
 
     var uv = position / size;
     var totalOffset = vec2<f32>(0.0);
@@ -636,11 +641,11 @@ fn bcs_etherealAura(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var aura_width = params.args[0];
-    var aura_intensity = params.args[1];
-    var pulse_speed = params.args[2];
-    var distortion = params.args[3];
-    var hue_shift = params.args[4];
+    var aura_width = params.args[0][0];
+    var aura_intensity = params.args[0][1];
+    var pulse_speed = params.args[0][2];
+    var distortion = params.args[0][3];
+    var hue_shift = params.args[1][0];
 
     var uv = position / size;
 
@@ -692,9 +697,9 @@ fn bcs_etherealAura(in: VertexOutput) -> @location(0) vec4<f32> {
     var chromaAmount = pulsedMask * distortion * 0.12;
     var chromaDir = normalize(vec2<f32>(uv.x - 0.5, uv.y - 0.5) + 0.001) * chromaAmount;
 
-    var rr = textureSample(t_layer, s_layer, clamp(displaced + chromaDir, vec2<f32>(0.0 / params.size), size));
+    var rr = textureSample(t_layer, s_layer, clamp(displaced + chromaDir, vec2<f32>(0.0), size));
     var gg = textureSample(t_layer, s_layer, displaced / params.size);
-    var bb = textureSample(t_layer, s_layer, clamp(displaced - chromaDir, vec2<f32>(0.0 / params.size), size));
+    var bb = textureSample(t_layer, s_layer, clamp(displaced - chromaDir, vec2<f32>(0.0), size));
     var color = vec4<f32>(rr.r, gg.g, bb.b, gg.a);
 
     // Aura glow color
@@ -718,10 +723,10 @@ fn bcs_blackHole(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var mass = params.args[0];
-    var spin = params.args[1];
-    var distortion = params.args[2];
-    var ring_brightness = params.args[3];
+    var mass = params.args[0][0];
+    var spin = params.args[0][1];
+    var distortion = params.args[0][2];
+    var ring_brightness = params.args[0][3];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -786,10 +791,10 @@ fn bcs_melt(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var melt_amount = params.args[0];
-    var drip_scale = params.args[1];
-    var speed = params.args[2];
-    var heat = params.args[3];
+    var melt_amount = params.args[0][0];
+    var drip_scale = params.args[0][1];
+    var speed = params.args[0][2];
+    var heat = params.args[0][3];
 
     var uv = position / size;
 
@@ -832,10 +837,10 @@ fn bcs_kaleidoscope(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var segments = params.args[0];
-    var rotation = params.args[1];
-    var zoom = params.args[2];
-    var animate_speed = params.args[3];
+    var segments = params.args[0][0];
+    var rotation = params.args[0][1];
+    var zoom = params.args[0][2];
+    var animate_speed = params.args[0][3];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -871,11 +876,11 @@ fn bcs_kaleidoscope(in: VertexOutput) -> @location(0) vec4<f32> {
 fn bcs_refractLens(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
-    var touch_pos = vec2<f32>(params.args[0], params.args[1]);
-    var lens_radius = params.args[2];
-    var refraction = params.args[3];
-    var aberration = params.args[4];
-    var wobble = params.args[5];
+    var touch_pos = vec2<f32>(params.args[0][0], params.args[0][1]);
+    var lens_radius = params.args[0][2];
+    var refraction = params.args[0][3];
+    var aberration = params.args[1][0];
+    var wobble = params.args[1][1];
 
     var uv = position / size;
     var aspectRatio = size.x / size.y;
@@ -901,7 +906,7 @@ fn bcs_refractLens(in: VertexOutput) -> @location(0) vec4<f32> {
         pushDir.x /= aspectRatio;
         var pushAmount = outerRing * 8.0;
         var pushed = position + pushDir * pushAmount;
-        return textureSample(t_layer, s_layer, clamp(pushed, vec2<f32>(0.0 / params.size), size));
+        return textureSample(t_layer, s_layer, clamp(pushed, vec2<f32>(0.0), size));
     }
 
     // Sphere surface normal
@@ -924,7 +929,7 @@ fn bcs_refractLens(in: VertexOutput) -> @location(0) vec4<f32> {
     chromaDir.x /= aspectRatio;
 
     var rr = textureSample(t_layer, s_layer, clamp((refractedUV + chromaDir * chroma / params.size) * size, vec2<f32>(0.0), size));
-    var gg = textureSample(t_layer, s_layer, clamp(refractedUV * size, vec2<f32>(0.0 / params.size), size));
+    var gg = textureSample(t_layer, s_layer, clamp(refractedUV * size, vec2<f32>(0.0), size));
     var bb = textureSample(t_layer, s_layer, clamp((refractedUV - chromaDir * chroma / params.size) * size, vec2<f32>(0.0), size));
 
     var color = vec4<f32>(rr.r, gg.g, bb.b, 1.0);
@@ -954,10 +959,10 @@ fn bcs_plasma(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var intensity = params.args[0];
-    var scale = params.args[1];
-    var speed = params.args[2];
-    var color_mode = params.args[3];
+    var intensity = params.args[0][0];
+    var scale = params.args[0][1];
+    var speed = params.args[0][2];
+    var color_mode = params.args[0][3];
 
     var uv = position / size;
     var color = textureSample(t_layer, s_layer, position / params.size);
@@ -1014,10 +1019,10 @@ fn bcs_echo(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var echo_count = params.args[0];
-    var spread = params.args[1];
-    var direction = params.args[2];
-    var fade = params.args[3];
+    var echo_count = params.args[0][0];
+    var spread = params.args[0][1];
+    var direction = params.args[0][2];
+    var fade = params.args[0][3];
 
     var base = textureSample(t_layer, s_layer, position / params.size);
     var result = base;
@@ -1058,10 +1063,10 @@ fn bcs_shatter(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var shard_count = params.args[0];
-    var explode = params.args[1];
-    var rotation_amt = params.args[2];
-    var edge_glow = params.args[3];
+    var shard_count = params.args[0][0];
+    var explode = params.args[0][1];
+    var rotation_amt = params.args[0][2];
+    var edge_glow = params.args[0][3];
 
     var uv = position / size;
 
@@ -1170,10 +1175,10 @@ fn bcs_neonEdge(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var edge_strength = params.args[0];
-    var glow_amount = params.args[1];
-    var color_cycle = params.args[2];
-    var mix_original = params.args[3];
+    var edge_strength = params.args[0][0];
+    var glow_amount = params.args[0][1];
+    var color_cycle = params.args[0][2];
+    var mix_original = params.args[0][3];
 
     var uv = position / size;
     var original = textureSample(t_layer, s_layer, position / params.size);
@@ -1182,14 +1187,14 @@ fn bcs_neonEdge(in: VertexOutput) -> @location(0) vec4<f32> {
     var step_x = 1.0;
     var step_y = 1.0;
 
-    var tl = textureSample(t_layer, s_layer, position + vec2<f32>(-step_x, -step_y / params.size));
-    var tc = textureSample(t_layer, s_layer, position + vec2<f32>(0, -step_y / params.size));
-    var tr = textureSample(t_layer, s_layer, position + vec2<f32>(step_x, -step_y / params.size));
-    var ml = textureSample(t_layer, s_layer, position + vec2<f32>(-step_x, 0 / params.size));
-    var mr = textureSample(t_layer, s_layer, position + vec2<f32>(step_x, 0 / params.size));
-    var bl = textureSample(t_layer, s_layer, position + vec2<f32>(-step_x, step_y / params.size));
-    var bc = textureSample(t_layer, s_layer, position + vec2<f32>(0, step_y / params.size));
-    var br = textureSample(t_layer, s_layer, position + vec2<f32>(step_x, step_y / params.size));
+    var tl = textureSample(t_layer, s_layer, (position + vec2<f32>(-step_x, -step_y)) / params.size);
+    var tc = textureSample(t_layer, s_layer, (position + vec2<f32>(0.0, -step_y)) / params.size);
+    var tr = textureSample(t_layer, s_layer, (position + vec2<f32>(step_x, -step_y)) / params.size);
+    var ml = textureSample(t_layer, s_layer, (position + vec2<f32>(-step_x, 0.0)) / params.size);
+    var mr = textureSample(t_layer, s_layer, (position + vec2<f32>(step_x, 0.0)) / params.size);
+    var bl = textureSample(t_layer, s_layer, (position + vec2<f32>(-step_x, step_y)) / params.size);
+    var bc = textureSample(t_layer, s_layer, (position + vec2<f32>(0.0, step_y)) / params.size);
+    var br = textureSample(t_layer, s_layer, (position + vec2<f32>(step_x, step_y)) / params.size);
 
     // Luminance of each sample
     var ltl = dot(vec3<f32>(tl.rgb), vec3<f32>(0.299, 0.587, 0.114));
@@ -1230,10 +1235,10 @@ fn bcs_pixelateStorm(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var pixel_size = params.args[0];
-    var storm_amount = params.args[1];
-    var swirl = params.args[2];
-    var pulse = params.args[3];
+    var pixel_size = params.args[0][0];
+    var storm_amount = params.args[0][1];
+    var swirl = params.args[0][2];
+    var pulse = params.args[0][3];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -1278,10 +1283,10 @@ fn bcs_shockwave(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var wave_speed = params.args[0];
-    var ring_width = params.args[1];
-    var strength = params.args[2];
-    var repeat_rate = params.args[3];
+    var wave_speed = params.args[0][0];
+    var ring_width = params.args[0][1];
+    var strength = params.args[0][2];
+    var repeat_rate = params.args[0][3];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -1321,8 +1326,8 @@ fn bcs_shockwave(in: VertexOutput) -> @location(0) vec4<f32> {
     // Chromatic split on the ring
     var chromaAmt = ringMask * strength * 0.15;
     var chromaDir = vec2<f32>(dir.x * chromaAmt, dir.y * chromaAmt);
-    var rSamp = textureSample(t_layer, s_layer, clamp(samplePos + chromaDir, vec2<f32>(0.0 / params.size), size));
-    var bSamp = textureSample(t_layer, s_layer, clamp(samplePos - chromaDir, vec2<f32>(0.0 / params.size), size));
+    var rSamp = textureSample(t_layer, s_layer, clamp(samplePos + chromaDir, vec2<f32>(0.0), size));
+    var bSamp = textureSample(t_layer, s_layer, clamp(samplePos - chromaDir, vec2<f32>(0.0), size));
     color.r = mix(color.r, rSamp.r, f32(ringMask * 0.6));
     color.b = mix(color.b, bSamp.b, f32(ringMask * 0.6));
 
@@ -1340,10 +1345,10 @@ fn bcs_thermal(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var intensity = params.args[0];
-    var shimmer = params.args[1];
-    var noise_speed = params.args[2];
-    var palette_shift = params.args[3];
+    var intensity = params.args[0][0];
+    var shimmer = params.args[0][1];
+    var noise_speed = params.args[0][2];
+    var palette_shift = params.args[0][3];
 
     var uv = position / size;
 
@@ -1394,10 +1399,10 @@ fn bcs_morphBreathe(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var breathe_depth = params.args[0];
-    var breathe_rate = params.args[1];
-    var warp_complexity = params.args[2];
-    var organic = params.args[3];
+    var breathe_depth = params.args[0][0];
+    var breathe_rate = params.args[0][1];
+    var warp_complexity = params.args[0][2];
+    var organic = params.args[0][3];
 
     var uv = position / size;
 
@@ -1459,10 +1464,10 @@ fn bcs_gravityWells(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var well_strength = params.args[0];
-    var well_count = params.args[1];
-    var orbit_speed = params.args[2];
-    var warp_falloff = params.args[3];
+    var well_strength = params.args[0][0];
+    var well_count = params.args[0][1];
+    var orbit_speed = params.args[0][2];
+    var warp_falloff = params.args[0][3];
 
     var uv = position / size;
     var aspectRatio = size.x / size.y;
@@ -1499,8 +1504,8 @@ fn bcs_gravityWells(in: VertexOutput) -> @location(0) vec4<f32> {
     // Chromatic aberration proportional to total displacement
     var dispMag = length(totalDisp) * 0.1;
     var chromaDir = totalDisp * 0.08;
-    var rSamp = textureSample(t_layer, s_layer, clamp(samplePos + chromaDir, vec2<f32>(0.0 / params.size), size));
-    var bSamp = textureSample(t_layer, s_layer, clamp(samplePos - chromaDir, vec2<f32>(0.0 / params.size), size));
+    var rSamp = textureSample(t_layer, s_layer, clamp(samplePos + chromaDir, vec2<f32>(0.0), size));
+    var bSamp = textureSample(t_layer, s_layer, clamp(samplePos - chromaDir, vec2<f32>(0.0), size));
     var chromaBlend = clamp(dispMag * 0.02, 0.0, 0.5);
     color.r = mix(color.r, rSamp.r, f32(chromaBlend));
     color.b = mix(color.b, bSamp.b, f32(chromaBlend));
@@ -1516,10 +1521,10 @@ fn bcs_liquidMirror(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var mirror_axis = params.args[0];
-    var ripple = params.args[1];
-    var speed = params.args[2];
-    var depth = params.args[3];
+    var mirror_axis = params.args[0][0];
+    var ripple = params.args[0][1];
+    var speed = params.args[0][2];
+    var depth = params.args[0][3];
 
     var uv = position / size;
 
@@ -1586,10 +1591,10 @@ fn bcs_aurora(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var intensity = params.args[0];
-    var bands = params.args[1];
-    var speed = params.args[2];
-    var color_shift = params.args[3];
+    var intensity = params.args[0][0];
+    var bands = params.args[0][1];
+    var speed = params.args[0][2];
+    var color_shift = params.args[0][3];
 
     var uv = position / size;
     var color = textureSample(t_layer, s_layer, position / params.size);
@@ -1652,10 +1657,10 @@ fn bcs_wormhole(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var depth = params.args[0];
-    var speed = params.args[1];
-    var twist = params.args[2];
-    var radius = params.args[3];
+    var depth = params.args[0][0];
+    var speed = params.args[0][1];
+    var twist = params.args[0][2];
+    var radius = params.args[0][3];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -1722,10 +1727,10 @@ fn bcs_duochrome(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var intensity = params.args[0];
-    var hue1 = params.args[1];
-    var hue2 = params.args[2];
-    var contrast = params.args[3];
+    var intensity = params.args[0][0];
+    var hue1 = params.args[0][1];
+    var hue2 = params.args[0][2];
+    var contrast = params.args[0][3];
 
     var original = textureSample(t_layer, s_layer, position / params.size);
 
@@ -1767,10 +1772,10 @@ fn bcs_disintegrate(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var threshold = params.args[0];
-    var edgeWidth = params.args[1];
-    var driftAmount = params.args[2];
-    var direction = params.args[3];
+    var threshold = params.args[0][0];
+    var edgeWidth = params.args[0][1];
+    var driftAmount = params.args[0][2];
+    var direction = params.args[0][3];
 
     var uv = position / size;
     var original = textureSample(t_layer, s_layer, position / params.size);
@@ -1829,10 +1834,10 @@ fn bcs_solarize(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var threshold = params.args[0];
-    var curveIntensity = params.args[1];
-    var colorSeparation = params.args[2];
-    var animate = params.args[3];
+    var threshold = params.args[0][0];
+    var curveIntensity = params.args[0][1];
+    var colorSeparation = params.args[0][2];
+    var animate = params.args[0][3];
 
     var original = textureSample(t_layer, s_layer, position / params.size);
     var uv = position / size;
@@ -1867,10 +1872,10 @@ fn bcs_pixelateMosaic(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var pixelSize = params.args[0];
-    var bevel = params.args[1];
-    var animateAssemble = params.args[2];
-    var gap = params.args[3];
+    var pixelSize = params.args[0][0];
+    var bevel = params.args[0][1];
+    var animateAssemble = params.args[0][2];
+    var gap = params.args[0][3];
 
     var uv = position / size;
 
@@ -1926,10 +1931,10 @@ fn bcs_datamosh(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var blockCorruption = params.args[0];
-    var smearAmount = params.args[1];
-    var colorBleed = params.args[2];
-    var glitchRate = params.args[3];
+    var blockCorruption = params.args[0][0];
+    var smearAmount = params.args[0][1];
+    var colorBleed = params.args[0][2];
+    var glitchRate = params.args[0][3];
 
     var uv = position / size;
     var original = textureSample(t_layer, s_layer, position / params.size);
@@ -1954,8 +1959,8 @@ fn bcs_datamosh(in: VertexOutput) -> @location(0) vec4<f32> {
 
     var rOffset = smearOffset * (1.0 + colorBleed * 0.3);
     var bOffset = smearOffset * (1.0 - colorBleed * 0.2);
-    var rSamp = textureSample(t_layer, s_layer, clamp(position + rOffset, vec2<f32>(0.0 / params.size), size));
-    var bSamp = textureSample(t_layer, s_layer, clamp(position + bOffset, vec2<f32>(0.0 / params.size), size));
+    var rSamp = textureSample(t_layer, s_layer, clamp(position + rOffset, vec2<f32>(0.0), size));
+    var bSamp = textureSample(t_layer, s_layer, clamp(position + bOffset, vec2<f32>(0.0), size));
 
     var result = smeared;
     result.r = mix(smeared.r, rSamp.r, f32(colorBleed));
@@ -1979,10 +1984,10 @@ fn bcs_magneticField(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var fieldStrength = params.args[0];
-    var lineCount = params.args[1];
-    var fieldTurbulence = params.args[2];
-    var polarity = params.args[3];
+    var fieldStrength = params.args[0][0];
+    var lineCount = params.args[0][1];
+    var fieldTurbulence = params.args[0][2];
+    var polarity = params.args[0][3];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -2039,10 +2044,10 @@ fn bcs_underwaterCaustics(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var causticScale = params.args[0];
-    var causticIntensity = params.args[1];
-    var waterDistortion = params.args[2];
-    var waterDepth = params.args[3];
+    var causticScale = params.args[0][0];
+    var causticIntensity = params.args[0][1];
+    var waterDistortion = params.args[0][2];
+    var waterDepth = params.args[0][3];
 
     var uv = position / size;
 
@@ -2098,10 +2103,10 @@ fn bcs_topographic(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var lineCount = params.args[0];
-    var lineWidth = params.args[1];
-    var colorize = params.args[2];
-    var animate = params.args[3];
+    var lineCount = params.args[0][0];
+    var lineWidth = params.args[0][1];
+    var colorize = params.args[0][2];
+    var animate = params.args[0][3];
 
     var uv = position / size;
     var original = textureSample(t_layer, s_layer, position / params.size);
@@ -2152,10 +2157,10 @@ fn bcs_smokeReveal(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var smokeAmount = params.args[0];
-    var smokeScale = params.args[1];
-    var windSpeed = params.args[2];
-    var smokeTurb = params.args[3];
+    var smokeAmount = params.args[0][0];
+    var smokeScale = params.args[0][1];
+    var windSpeed = params.args[0][2];
+    var smokeTurb = params.args[0][3];
 
     var uv = position / size;
     var original = textureSample(t_layer, s_layer, position / params.size);
@@ -2202,10 +2207,10 @@ fn bcs_geometricWarp(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var spiralTight = params.args[0];
-    var zoomRepeat = params.args[1];
-    var rotation = params.args[2];
-    var blend = params.args[3];
+    var spiralTight = params.args[0][0];
+    var zoomRepeat = params.args[0][1];
+    var rotation = params.args[0][2];
+    var blend = params.args[0][3];
 
     var uv = position / size;
     var center = vec2<f32>(0.5, 0.5);
@@ -2251,10 +2256,10 @@ fn bcs_shatterGlass(in: VertexOutput) -> @location(0) vec4<f32> {
     var position = in.uv * params.size;
     var size = params.size;
     var time = params.time;
-    var crackDensity = params.args[0];
-    var glassRefraction = params.args[1];
-    var prismStrength = params.args[2];
-    var shatterSpread = params.args[3];
+    var crackDensity = params.args[0][0];
+    var glassRefraction = params.args[0][1];
+    var prismStrength = params.args[0][2];
+    var shatterSpread = params.args[0][3];
 
     var uv = position / size;
 

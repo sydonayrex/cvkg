@@ -5,6 +5,10 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use wgpu::TextureFormat;
 
+/// Serialize headless GPU unit tests: concurrent device creation can crash
+/// some drivers (same guard used by integration tests).
+static GPU_TEST_LOCK: Mutex<()> = Mutex::new(());
+
 #[test]
 fn returns_lock_when_not_poisoned() {
     let mutex = Mutex::new(HashMap::<u64, u32>::new());
@@ -758,4 +762,138 @@ fn from_external_method_signature_compiles() {
     }
 
     assert_exists::<_, _>(GpuRenderer::from_external);
+}
+
+#[test]
+fn uniform_layout_offsets_match_wgsl() {
+    use cvkg_core::{ColorTheme, SceneUniforms};
+    assert_eq!(std::mem::size_of::<ColorTheme>(), 176);
+    assert_eq!(std::mem::offset_of!(ColorTheme, color_space), 152);
+    assert_eq!(std::mem::size_of::<SceneUniforms>(), 352);
+    // light_vp is where ShadowNode uploads per-cascade matrices; the shader
+    // mirrors this exact offset.
+    assert_eq!(std::mem::offset_of!(SceneUniforms, light_vp), 272);
+    assert_eq!(std::mem::offset_of!(SceneUniforms, ambient_color), 336);
+    assert_eq!(std::mem::size_of::<crate::types::EffectUniforms>(), 80);
+    assert_eq!(std::mem::offset_of!(crate::types::EffectUniforms, args), 16);
+}
+
+#[test]
+fn headless_deferred_skinned_scene_has_no_validation_errors() {
+    use cvkg_core::{Camera3D, FrameRenderer, Material3D, Mesh, Renderer, Transform3D};
+    let _gpu = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if !crate::gpu_adapter_available(std::time::Duration::from_secs(5)) {
+        eprintln!("[gpu-guard] skipping headless_deferred_skinned_scene_has_no_validation_errors");
+        return;
+    }
+
+    // A skinned triangle with valid joints and non-default attributes for the
+    // fields that were previously missing from the compute output.
+    let make_mesh = || Mesh {
+        vertices: vec![[-0.8, -0.8, 0.0], [0.8, -0.8, 0.0], [0.0, 0.8, 0.0]],
+        normals: vec![[0.0, 0.0, 1.0]; 3],
+        indices: vec![0, 1, 2],
+        tex_coords: vec![[0.1, 0.2], [0.8, 0.2], [0.5, 0.9]],
+        tangents: vec![[1.0, 0.0, 0.0, 1.0]; 3],
+        joint_indices: vec![[0, 0, 0, 0]; 3],
+        joint_weights: vec![[1.0, 0.0, 0.0, 0.0]; 3],
+    };
+    let transform = Transform3D::default();
+
+    for deferred in [true, false] {
+        let mut renderer = pollster::block_on(GpuRenderer::forge_headless(96, 96))
+            .unwrap_or_else(|e| panic!("headless renderer: {e}"));
+        renderer.deferred_enabled = deferred;
+        renderer.upload_joint_matrices(&[glam::Mat4::IDENTITY, glam::Mat4::IDENTITY]);
+        let camera = Camera3D {
+            position: glam::Vec3::new(0.0, 0.0, 3.0),
+            target: glam::Vec3::ZERO,
+            up: glam::Vec3::Y,
+            fov_y: 60f32.to_radians(),
+            near: 0.1,
+            far: 100.0,
+            perspective: true,
+            aspect: 1.0,
+        };
+
+        let opaque = make_mesh();
+        let opaque_material = Material3D::unlit([0.9, 0.2, 0.1, 1.0]);
+        let transparent = make_mesh();
+        let transparent_material = Material3D {
+            opacity: 0.5,
+            ..Material3D::unlit([0.2, 0.8, 0.1, 0.5])
+        };
+
+        let error_scope = renderer
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
+        // Frame 0 skips G-Buffer/SSAO/deferred; run two frames so the deferred
+        // resolve, shadow, opaque and transparent passes actually execute.
+        for _ in 0..2 {
+            let encoder = renderer.begin_frame_headless();
+            // begin_frame_headless resets the 2D ortho projection; set the 3D
+            // camera after it so the frame uses the perspective projection.
+            renderer.set_camera_3d(&camera);
+            renderer.submit_mesh_3d(&opaque, &opaque_material, &transform);
+            renderer.submit_mesh_3d(&transparent, &transparent_material, &transform);
+            renderer.render_frame();
+            renderer.end_frame(encoder);
+        }
+        let _ = renderer.device.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        });
+        let error = pollster::block_on(error_scope.pop());
+        assert!(
+            error.is_none(),
+            "3D frame (deferred={deferred}) produced a wgpu validation error: {error:?}"
+        );
+
+        let pixels =
+            pollster::block_on(renderer.capture_frame()).unwrap_or_else(|e| panic!("capture: {e}"));
+        assert!(
+            pixels.chunks_exact(4).any(|p| p != [5, 5, 13, 255]),
+            "3D mesh did not render visibly (deferred={deferred})"
+        );
+    }
+}
+
+#[test]
+fn color_blind_composite_transforms_output() {
+    use cvkg_core::{FrameRenderer, Rect, Renderer};
+    let _gpu = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if !crate::gpu_adapter_available(std::time::Duration::from_secs(5)) {
+        eprintln!("[gpu-guard] skipping color_blind_composite_transforms_output");
+        return;
+    }
+    let render = |mode: crate::color_blindness::ColorBlindMode| -> Vec<u8> {
+        let mut renderer = pollster::block_on(GpuRenderer::forge_headless(64, 64))
+            .unwrap_or_else(|e| panic!("headless renderer: {e}"));
+        renderer.color_blind_mode = mode;
+        renderer.color_blind_intensity = 1.0;
+        let encoder = renderer.begin_frame_headless();
+        renderer.fill_rect(
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 64.0,
+                height: 64.0,
+            },
+            [1.0, 0.0, 0.0, 1.0],
+        );
+        renderer.render_frame();
+        renderer.end_frame(encoder);
+        pollster::block_on(renderer.capture_frame()).unwrap_or_else(|e| panic!("capture: {e}"))
+    };
+
+    let normal = render(crate::color_blindness::ColorBlindMode::Normal);
+    let protan = render(crate::color_blindness::ColorBlindMode::Protanopia);
+    let normal_center = &normal[(32 * 64 + 32) * 4..(32 * 64 + 32) * 4 + 4];
+    let protan_center = &protan[(32 * 64 + 32) * 4..(32 * 64 + 32) * 4 + 4];
+    assert!(normal_center[0] > 200 && normal_center[1] < 30);
+    assert!(
+        protan_center[1] > 80,
+        "protanopia should mix red into green/blue channels; got {protan_center:?}"
+    );
+    assert!(protan_center[0] > 80 && protan_center[0] < 220);
 }

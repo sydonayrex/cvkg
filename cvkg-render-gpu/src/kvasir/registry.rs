@@ -11,7 +11,9 @@ pub struct TextureResource {
 #[derive(Default)]
 pub struct ResourceRegistry {
     textures: RefCell<HashMap<ResourceId, TextureResource>>,
-    pool: RefCell<HashMap<(wgpu::TextureFormat, u32, u32), Vec<TextureResource>>>,
+    pool: RefCell<
+        HashMap<(wgpu::TextureFormat, u32, u32, u32, wgpu::TextureUsages), Vec<TextureResource>>,
+    >,
     next_id: std::cell::Cell<u32>,
 }
 
@@ -71,41 +73,38 @@ impl ResourceRegistry {
         size: [u32; 2],
     ) -> ResourceId {
         let id = ResourceId(1000 + target_id as u32);
-        let pool_key = (
-            wgpu::TextureFormat::Bgra8UnormSrgb,
-            size[0].max(1),
-            size[1].max(1),
-        );
+        let width = size[0].max(1);
+        let height = size[1].max(1);
+        let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+        let pool_key = (wgpu::TextureFormat::Bgra8UnormSrgb, width, height, 1, usage);
 
         let tex_res = {
-            // Scope the pool borrow so it's released before texture creation (if needed)
             let mut pool = self.pool.borrow_mut();
             if let Some(mut t) = pool.get_mut(&pool_key).and_then(|list| list.pop()) {
                 t.lifetime = ResourceLifetime::Frame;
-                return id;
-            }
-            // Pool borrow released here — now create the texture
-            drop(pool);
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(&format!("Offscreen {}", target_id)),
-                size: wgpu::Extent3d {
-                    width: size[0].max(1),
-                    height: size[1].max(1),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Bgra8UnormSrgb,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            });
-            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            TextureResource {
-                texture: Some(texture),
-                view,
-                lifetime: ResourceLifetime::Frame,
+                t
+            } else {
+                drop(pool);
+                let texture = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some(&format!("Offscreen {}", target_id)),
+                    size: wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Bgra8UnormSrgb,
+                    usage,
+                    view_formats: &[],
+                });
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+                TextureResource {
+                    texture: Some(texture),
+                    view,
+                    lifetime: ResourceLifetime::Frame,
+                }
             }
         };
 
@@ -116,7 +115,18 @@ impl ResourceRegistry {
     pub fn allocate_image(&self, device: &wgpu::Device, desc: &ResourceDescriptor) -> ResourceId {
         let id = ResourceId(self.next_id.get());
         self.next_id.set(self.next_id.get() + 1);
+        self.allocate_image_at(id, device, desc)
+    }
 
+    /// Allocate (or recycle) an image resource under an explicit `ResourceId`.
+    /// Used by graph nodes that own a well-known resource slot (e.g. portal
+    /// backdrop blur textures with IDs derived from the portal index).
+    pub fn allocate_image_at(
+        &self,
+        id: ResourceId,
+        device: &wgpu::Device,
+        desc: &ResourceDescriptor,
+    ) -> ResourceId {
         if let ResourceKind::Image {
             format,
             width,
@@ -125,7 +135,10 @@ impl ResourceRegistry {
             usage,
         } = &desc.kind
         {
-            let pool_key = (*format, *width, *height);
+            // Include mip count and usage in the pool key: reusing a texture
+            // with a different mip chain / usage yields an incompatible
+            // attachment or binding later.
+            let pool_key = (*format, *width, *height, *mip_level_count, *usage);
             let tex_res = {
                 let mut pool = self.pool.borrow_mut();
                 if let Some(mut t) = pool.get_mut(&pool_key).and_then(|list| list.pop()) {
@@ -196,7 +209,13 @@ impl ResourceRegistry {
             {
                 let size = tex.size();
                 let format = tex.format();
-                let pool_key = (format, size.width, size.height);
+                let pool_key = (
+                    format,
+                    size.width,
+                    size.height,
+                    tex.mip_level_count(),
+                    tex.usage(),
+                );
                 let mut pool = self.pool.borrow_mut();
                 let pool_list = pool.entry(pool_key).or_default();
                 if pool_list.len() < 4 {

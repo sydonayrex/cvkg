@@ -51,6 +51,73 @@ impl KvasirNode for BackdropRegionNode {
                 return;
             }
         };
+        let scene_w = scene_tex.width();
+        let scene_h = scene_tex.height();
+
+        let scale = ctx.scale_factor;
+        // Clamp the logical query rect to the physical scene bounds before
+        // issuing the texture copy (out-of-bounds copy extents are invalid).
+        let x0 = (self.region.x * scale).floor().max(0.0);
+        let y0 = (self.region.y * scale).floor().max(0.0);
+        let x1 = ((self.region.x + self.region.width) * scale)
+            .ceil()
+            .min(scene_w as f32);
+        let y1 = ((self.region.y + self.region.height) * scale)
+            .ceil()
+            .min(scene_h as f32);
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let rx = x0 as u32;
+        let ry = y0 as u32;
+        let rw = (x1 - x0) as u32;
+        let rh = (y1 - y0) as u32;
+
+        // The portal blur texture is scene-sized so the glass shader can sample
+        // it with ordinary normalized screen UVs; only the requested region is
+        // copied/blurred, and the glass scissor limits sampling to that region.
+        let needs_new = match ctx.registry.get_texture(self.output_id) {
+            Some(tex) => {
+                tex.width() != scene_w
+                    || tex.height() != scene_h
+                    || tex.format() != wgpu::TextureFormat::Rgba16Float
+            }
+            None => true,
+        };
+        if needs_new {
+            ctx.registry.remove_image(self.output_id);
+            // Cached mip views and bind groups still reference the old
+            // texture/view; drop any belonging to this portal resource.
+            {
+                let mut cache = GpuRenderer::lock_or_clear_cache(&ctx.renderer.texture_view_cache);
+                cache.retain(|(_, id, _), _| *id != self.output_id);
+            }
+            {
+                let mut cache = GpuRenderer::lock_or_clear_cache(&ctx.renderer.bind_group_cache);
+                cache.retain(|(_, id, _, _), _| *id != self.output_id);
+            }
+            let max_dim = scene_w.max(scene_h);
+            let mip_level_count = if max_dim <= 1 {
+                1
+            } else {
+                (max_dim.trailing_zeros() + 1).clamp(2, 8)
+            };
+            let desc = crate::kvasir::resource::ResourceDescriptor {
+                label: Some(format!("Portal Backdrop Blur {}", self.output_id.0)),
+                kind: crate::kvasir::resource::ResourceKind::Image {
+                    format: wgpu::TextureFormat::Rgba16Float,
+                    width: scene_w,
+                    height: scene_h,
+                    mip_level_count,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_DST,
+                },
+                lifetime: crate::kvasir::resource::ResourceLifetime::Persistent,
+            };
+            ctx.registry
+                .allocate_image_at(self.output_id, ctx.device, &desc);
+        }
         let blur_tex = match ctx.registry.get_texture(self.output_id) {
             Some(v) => v,
             None => {
@@ -59,19 +126,8 @@ impl KvasirNode for BackdropRegionNode {
             }
         };
 
-        let scale = ctx.scale_factor;
-        let rx = (self.region.x * scale) as u32;
-        let ry = (self.region.y * scale) as u32;
-        let rw = (self.region.width * scale) as u32;
-        let rh = (self.region.height * scale) as u32;
-
-        // Phase 1: GPU copy of the scissored region from scene to blur target.
-        // Uses copy_texture_to_texture for an actual pixel-exact copy (no shader needed).
-        let _src_extent = wgpu::Extent3d {
-            width: scene_tex.width(),
-            height: scene_tex.height(),
-            depth_or_array_layers: 1,
-        };
+        // Phase 1: GPU copy of the scissored region from scene to blur target
+        // at the same coordinates (pixel-exact copy, no shader needed).
         let dst_extent = wgpu::Extent3d {
             width: rw,
             height: rh,
@@ -87,7 +143,7 @@ impl KvasirNode for BackdropRegionNode {
             wgpu::TexelCopyTextureInfo {
                 texture: &blur_tex,
                 mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
+                origin: wgpu::Origin3d { x: rx, y: ry, z: 0 },
                 aspect: wgpu::TextureAspect::All,
             },
             dst_extent,
@@ -133,13 +189,15 @@ impl KvasirNode for BackdropRegionNode {
                         .clone()
                 };
 
-                let w = (rw >> mip).max(1);
-                let h = (rh >> mip).max(1);
+                let w = (scene_w >> mip).max(1);
+                let h = (scene_h >> mip).max(1);
+                let src_w = (scene_w >> (mip - 1)).max(1);
+                let src_h = (scene_h >> (mip - 1)).max(1);
                 let kernel = mip as f32;
 
                 let uniform_data: [f32; 8] = [
-                    w as f32,
-                    h as f32,
+                    src_w as f32,
+                    src_h as f32,
                     (mip - 1) as f32,
                     kernel,
                     0.0,
@@ -226,12 +284,22 @@ impl KvasirNode for BackdropRegionNode {
                         .clone()
                 };
 
-                let w = (rw >> (mip - 1)).max(1);
-                let h = (rh >> (mip - 1)).max(1);
+                let w = (scene_w >> (mip - 1)).max(1);
+                let h = (scene_h >> (mip - 1)).max(1);
+                let src_w = (scene_w >> mip).max(1);
+                let src_h = (scene_h >> mip).max(1);
                 let kernel = mip as f32;
 
-                let uniform_data: [f32; 8] =
-                    [w as f32, h as f32, mip as f32, kernel, 0.0, 0.0, 0.0, 0.0];
+                let uniform_data: [f32; 8] = [
+                    src_w as f32,
+                    src_h as f32,
+                    mip as f32,
+                    kernel,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                ];
                 ctx.queue
                     .write_buffer(kawase_uniform, 0, bytemuck::cast_slice(&uniform_data));
 
