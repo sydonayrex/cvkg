@@ -347,8 +347,9 @@ impl VDom {
             (Some(a), Some(b)) => {
                 a.len() != b.len()
                     || a.keys().any(|k| {
-                        b.get(k)
-                            .is_none_or(|bv| !std::sync::Arc::ptr_eq(a.get(k).unwrap(), bv))
+                        b.get(k).is_none_or(|bv| {
+                            a.get(k).is_some_and(|av| !std::sync::Arc::ptr_eq(av, bv))
+                        })
                     })
             }
         };

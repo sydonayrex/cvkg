@@ -226,19 +226,28 @@ fn native_pointer_capture_survives_rebuild_sequence() {
             (
                 "pointerdown".to_string(),
                 Arc::new(move |_| {
-                    fired_down.lock().unwrap().push("down");
+                    fired_down
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push("down");
                 }) as _,
             ),
             (
                 "pointerup".to_string(),
                 Arc::new(move |_| {
-                    fired_up.lock().unwrap().push("up");
+                    fired_up
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push("up");
                 }) as _,
             ),
             (
                 "pointerclick".to_string(),
                 Arc::new(move |_| {
-                    fired_click.lock().unwrap().push("click");
+                    fired_click
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push("click");
                 }) as _,
             ),
         ]
@@ -266,7 +275,10 @@ fn native_pointer_capture_survives_rebuild_sequence() {
     assert_eq!(down, cvkg_core::EventResponse::Handled);
     assert_eq!(up, cvkg_core::EventResponse::Handled);
     assert_eq!(click, cvkg_core::EventResponse::Handled);
-    assert_eq!(*fired.lock().unwrap(), vec!["down", "up", "click"]);
+    assert_eq!(
+        *fired.lock().unwrap_or_else(|e| e.into_inner()),
+        vec!["down", "up", "click"]
+    );
 }
 
 #[test]
@@ -289,19 +301,28 @@ fn native_pointer_capture_falls_back_to_rebuilt_target() {
             (
                 "pointerdown".to_string(),
                 Arc::new(move |_| {
-                    fired_down.lock().unwrap().push("down");
+                    fired_down
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push("down");
                 }) as _,
             ),
             (
                 "pointerup".to_string(),
                 Arc::new(move |_| {
-                    fired_up.lock().unwrap().push("up");
+                    fired_up
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push("up");
                 }) as _,
             ),
             (
                 "pointerclick".to_string(),
                 Arc::new(move |_| {
-                    fired_click.lock().unwrap().push("click");
+                    fired_click
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push("click");
                 }) as _,
             ),
         ]
@@ -336,7 +357,10 @@ fn native_pointer_capture_falls_back_to_rebuilt_target() {
     assert_eq!(down, cvkg_core::EventResponse::Handled);
     assert_eq!(up, cvkg_core::EventResponse::Handled);
     assert_eq!(click, cvkg_core::EventResponse::Handled);
-    assert_eq!(*fired.lock().unwrap(), vec!["down", "up", "click"]);
+    assert_eq!(
+        *fired.lock().unwrap_or_else(|e| e.into_inner()),
+        vec!["down", "up", "click"]
+    );
 }
 
 /// Regression for `docs/nodal-coordinate-migration.md` Phase 8. After
@@ -373,7 +397,7 @@ fn pointer_click_via_vdom_dispatch_fires_registrations() {
         .insert(
             "pointerclick".to_string(),
             Arc::new(move |_evt| {
-                f.lock().unwrap().push("click");
+                f.lock().unwrap_or_else(|e| e.into_inner()).push("click");
             }) as _,
         );
     vdom.root = Some(root_id);
@@ -399,9 +423,12 @@ fn pointer_click_via_vdom_dispatch_fires_registrations() {
         "VDom.dispatch_event must Handled when a registered handler exists on the hit node"
     );
     assert!(
-        fired.lock().unwrap().contains(&"click"),
+        fired
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&"click"),
         "registered pointerclick handler must fire — got {:?}",
-        *fired.lock().unwrap()
+        *fired.lock().unwrap_or_else(|e| e.into_inner())
     );
 }
 
@@ -433,14 +460,18 @@ fn phase8_hit_test_then_dispatch_is_the_only_input_path() {
     vdom.event_handlers.entry(button_id).or_default().insert(
         "pointerclick".to_string(),
         Arc::new(move |_evt| {
-            f.lock().unwrap().push("button_click");
+            f.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push("button_click");
         }) as _,
     );
     let f2 = Arc::clone(&fired);
     vdom.event_handlers.entry(root_id).or_default().insert(
         "pointerclick".to_string(),
         Arc::new(move |_evt| {
-            f2.lock().unwrap().push("root_click");
+            f2.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push("root_click");
         }) as _,
     );
 
@@ -471,7 +502,7 @@ fn phase8_hit_test_then_dispatch_is_the_only_input_path() {
     });
 
     assert_eq!(response, cvkg_core::EventResponse::Handled);
-    let fired_events = fired.lock().unwrap();
+    let fired_events = fired.lock().unwrap_or_else(|e| e.into_inner());
     assert!(
         fired_events.contains(&"button_click"),
         "button handler must fire first: got {:?}",
@@ -683,7 +714,7 @@ mod p1_46_47_49_51_tests {
         let mutex_clone = Arc::clone(&mutex);
 
         let handle = thread::spawn(move || {
-            let _guard = mutex_clone.lock().unwrap();
+            let _guard = mutex_clone.lock().unwrap_or_else(|e| e.into_inner());
             panic!("simulated thread panic while holding lock");
         });
 
@@ -703,7 +734,7 @@ mod p1_46_47_49_51_tests {
         for i in 0..5 {
             let m = Arc::clone(&mutex);
             let handle = thread::spawn(move || {
-                let _guard = m.lock().unwrap();
+                let _guard = m.lock().unwrap_or_else(|e| e.into_inner());
                 panic!("panic iteration {}", i);
             });
             let _ = handle.join();
@@ -723,7 +754,7 @@ mod p1_46_47_49_51_tests {
         let gpu_clone = Arc::clone(&gpu);
 
         let handle = thread::spawn(move || {
-            let mut state = gpu_clone.lock().unwrap();
+            let mut state = gpu_clone.lock().unwrap_or_else(|e| e.into_inner());
             state.frame_count += 1;
             panic!("GPU render panic");
         });
@@ -742,7 +773,7 @@ mod p1_46_47_49_51_tests {
         let data_clone = Arc::clone(&data);
 
         let handle = thread::spawn(move || {
-            let mut guard = data_clone.lock().unwrap();
+            let mut guard = data_clone.lock().unwrap_or_else(|e| e.into_inner());
             guard.push(6);
             panic!("mid-mutation panic");
         });

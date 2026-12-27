@@ -354,7 +354,10 @@ pub fn run() {
             if let Some(t) = &target {
                 check_cmd.arg("--target").arg(t);
             }
-            let status = check_cmd.status().expect("Failed to execute cargo check");
+            let Ok(status) = check_cmd.status() else {
+                eprintln!("Failed to execute cargo check.");
+                return;
+            };
             if !status.success() {
                 eprintln!("{} cargo check failed.", style("❌").red());
                 failed = true;
@@ -370,19 +373,25 @@ pub fn run() {
                 if let Some(t) = &target {
                     clippy_cmd.arg("--target").arg(t);
                 }
-                let clippy_status = clippy_cmd.status().expect("Failed to execute cargo clippy");
+                let Ok(clippy_status) = clippy_cmd.status() else {
+                    eprintln!("Failed to execute cargo clippy.");
+                    return;
+                };
                 if !clippy_status.success() {
                     eprintln!("{} cargo clippy found issues.", style("❌").red());
                     failed = true;
                 }
 
                 println!("{} Running cargo fmt --check...", style("📝").blue());
-                let fmt_status = std::process::Command::new("cargo")
+                let Ok(fmt_status) = std::process::Command::new("cargo")
                     .arg("fmt")
                     .arg("--")
                     .arg("--check")
                     .status()
-                    .expect("Failed to execute cargo fmt");
+                else {
+                    eprintln!("Failed to execute cargo fmt.");
+                    return;
+                };
                 if !fmt_status.success() {
                     eprintln!("{} cargo fmt found formatting issues.", style("❌").red());
                     failed = true;
@@ -410,7 +419,10 @@ pub fn run() {
             if ui {
                 cmd.arg("ui");
             }
-            let status = cmd.status().expect("Failed to execute cargo test");
+            let Ok(status) = cmd.status() else {
+                eprintln!("Failed to execute cargo test.");
+                return;
+            };
 
             if status.success() {
                 println!(
@@ -519,7 +531,10 @@ pub fn run() {
             }
 
             let dist_dir = std::path::Path::new("dist");
-            std::fs::create_dir_all(dist_dir).expect("Failed to create dist directory");
+            if let Err(error) = std::fs::create_dir_all(dist_dir) {
+                eprintln!("Failed to create dist directory: {error}");
+                return;
+            }
 
             println!("📦 Bundling CVKG WASM for production...");
             let mut cmd = std::process::Command::new("wasm-pack");
@@ -532,15 +547,16 @@ pub fn run() {
                 cmd.arg("--release");
             }
 
-            let status = cmd.status().expect("Failed to execute wasm-pack");
+            let Ok(status) = cmd.status() else {
+                eprintln!("Failed to execute wasm-pack.");
+                return;
+            };
             if status.success() {
                 let project_name = std::env::current_dir()
-                    .unwrap()
-                    .file_name()
-                    .unwrap()
-                    .to_str()
-                    .unwrap()
-                    .replace('-', "_");
+                    .ok()
+                    .and_then(|path| path.file_name().map(|name| name.to_owned()))
+                    .and_then(|name| name.to_str().map(|name| name.replace('-', "_")))
+                    .unwrap_or_else(|| "cvkg_app".to_string());
 
                 let base_tag = if base_path.is_empty() {
                     String::new()
@@ -577,8 +593,10 @@ pub fn run() {
                     base_tag, script_path
                 );
 
-                std::fs::write(dist_dir.join("index.html"), html)
-                    .expect("Failed to write index.html");
+                if let Err(error) = std::fs::write(dist_dir.join("index.html"), html) {
+                    eprintln!("Failed to write index.html: {error}");
+                    return;
+                }
 
                 if std::path::Path::new("assets").exists() {
                     println!("📦 Copying assets to dist/assets...");
@@ -623,15 +641,24 @@ pub fn run() {
                     }
                 }
                 "view" => {
-                    let name = name.expect("component name required for view");
+                    let Some(name) = name else {
+                        eprintln!("component name required for view");
+                        return;
+                    };
                     match registry.source(&name) {
                         Some(source) => println!("{source}"),
                         None => eprintln!("unknown component: {name}"),
                     }
                 }
                 "diff" => {
-                    let name = name.expect("component name required for diff");
-                    let local = local.expect("--local is required for diff");
+                    let Some(name) = name else {
+                        eprintln!("component name required for diff");
+                        return;
+                    };
+                    let Some(local) = local else {
+                        eprintln!("--local is required for diff");
+                        return;
+                    };
                     match registry.matches_local(&name, &local) {
                         Some(true) => println!("in sync"),
                         Some(false) => println!("differs from registry source"),
@@ -639,16 +666,28 @@ pub fn run() {
                     }
                 }
                 "add" => {
-                    let name = name.expect("component name required for add");
-                    let target = local.expect("--local is required for add (target directory)");
+                    let Some(name) = name else {
+                        eprintln!("component name required for add");
+                        return;
+                    };
+                    let Some(target) = local else {
+                        eprintln!("--local is required for add (target directory)");
+                        return;
+                    };
                     match registry.add(&name, &target) {
                         Ok(path) => println!("added {}", path.display()),
                         Err(error) => eprintln!("component add error: {error}"),
                     }
                 }
                 "update" => {
-                    let name = name.expect("component name required for update");
-                    let target = local.expect("--local is required for update");
+                    let Some(name) = name else {
+                        eprintln!("component name required for update");
+                        return;
+                    };
+                    let Some(target) = local else {
+                        eprintln!("--local is required for update");
+                        return;
+                    };
                     match registry.update(&name, &target) {
                         Ok(true) => println!("updated {}", target.display()),
                         Ok(false) => println!("already current"),

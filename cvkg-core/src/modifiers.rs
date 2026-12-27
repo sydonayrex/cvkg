@@ -379,7 +379,7 @@ impl ViewModifier for EvolvingInteractionModifier {
         let state = crate::load_system_state();
         let vitality = state
             .get_component_state::<f32>(self.id)
-            .map(|v| *v.read().unwrap())
+            .map(|v| *v.read().unwrap_or_else(|e| e.into_inner()))
             .unwrap_or(1.0);
 
         // Calculate evolutionary growth factors
@@ -397,7 +397,7 @@ impl ViewModifier for EvolvingInteractionModifier {
                     let mut s = s.clone();
                     let v = s
                         .get_component_state::<f32>(id)
-                        .map(|v| *v.read().unwrap())
+                        .map(|v| *v.read().unwrap_or_else(|e| e.into_inner()))
                         .unwrap_or(1.0);
                     s.set_component_state(id, (v + 0.05).min(5.0)); // Cap at 5.0
                     s
@@ -633,7 +633,7 @@ impl ViewModifier for SpringAnimationModifier {
 
         if let Some(lock) = solver_lock_opt {
             // Found a solver. Tick it.
-            let mut solver = lock.write().unwrap();
+            let mut solver = lock.write().unwrap_or_else(|e| e.into_inner());
             solver.set_target(self.target);
             current_val = solver.tick(renderer.delta_time());
 

@@ -23,7 +23,7 @@ fn get_global_cache() -> std::sync::MutexGuard<'static, GlobalCacheInner> {
             })
         })
         .lock()
-        .unwrap()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn global_cache_get(key: &CacheKey) -> Option<Vec<GlyphInstance>> {

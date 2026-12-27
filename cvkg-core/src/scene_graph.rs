@@ -51,5 +51,5 @@ impl BifrostRegistry {
 pub fn bifrost_registry() -> std::sync::MutexGuard<'static, BifrostRegistry> {
     static REGISTRY: Lazy<Mutex<BifrostRegistry>> =
         Lazy::new(|| Mutex::new(BifrostRegistry::new()));
-    REGISTRY.lock().unwrap()
+    REGISTRY.lock().unwrap_or_else(|e| e.into_inner())
 }

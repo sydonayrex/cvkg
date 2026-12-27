@@ -51,8 +51,12 @@ pub fn apply_force_directed_layout(graph: &mut FlowGraph, iterations: usize) {
                 let force = (k * k) / dist;
                 let disp = (delta / dist) * force;
 
-                *displacements.get_mut(&v).unwrap() += disp;
-                *displacements.get_mut(&u).unwrap() -= disp;
+                if let Some(displacement) = displacements.get_mut(&v) {
+                    *displacement += disp;
+                }
+                if let Some(displacement) = displacements.get_mut(&u) {
+                    *displacement -= disp;
+                }
             }
         }
 
@@ -71,8 +75,12 @@ pub fn apply_force_directed_layout(graph: &mut FlowGraph, iterations: usize) {
                 let force = (dist * dist) / k;
                 let disp = (delta / dist) * force;
 
-                *displacements.get_mut(&v).unwrap() -= disp;
-                *displacements.get_mut(&u).unwrap() += disp;
+                if let Some(displacement) = displacements.get_mut(&v) {
+                    *displacement -= disp;
+                }
+                if let Some(displacement) = displacements.get_mut(&u) {
+                    *displacement += disp;
+                }
             }
         }
 

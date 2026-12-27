@@ -248,7 +248,7 @@ mod dashboard_tests {
                 height: 60.0,
             },
         );
-        let s = state.lock().unwrap();
+        let s = state.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(s.nodes.len(), 1);
         assert_eq!(s.nodes[0].id, 1);
     }
@@ -265,7 +265,7 @@ mod dashboard_tests {
                 label: "flows".into(),
             },
         );
-        let s = state.lock().unwrap();
+        let s = state.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(s.edges.len(), 1);
     }
 
@@ -275,7 +275,7 @@ mod dashboard_tests {
         for i in 0..150 {
             add_event(&state, "test", &format!("event {}", i));
         }
-        let s = state.lock().unwrap();
+        let s = state.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(s.events.len(), 100);
     }
 
@@ -283,7 +283,7 @@ mod dashboard_tests {
     fn test_set_theme_token() {
         let state = Arc::new(Mutex::new(GraphState::default()));
         set_theme_token(&state, "primary", [0.5, 0.5, 1.0, 1.0]);
-        let s = state.lock().unwrap();
+        let s = state.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(s.themes.get("primary"), Some(&vec![0.5, 0.5, 1.0, 1.0]));
     }
 }

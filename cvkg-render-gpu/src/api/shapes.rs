@@ -69,11 +69,15 @@ impl GpuRenderer {
         let material = self.current_material();
         let tid = self.get_texture_id("__mega_heim");
 
-        if self.draw_calls.last().is_none()
-            || self.current_texture_id != tid
-            || self.draw_calls.last().unwrap().scissor_rect != self.clip_stack.last().copied()
-            || self.draw_calls.last().unwrap().material != material
-        {
+        let needs_new_draw_call = match self.draw_calls.last() {
+            None => true,
+            Some(last) => {
+                self.current_texture_id != tid
+                    || last.scissor_rect != self.clip_stack.last().copied()
+                    || last.material != material
+            }
+        };
+        if needs_new_draw_call {
             self.current_texture_id = tid;
             let (translation, scale, rotation, _, _) = self.current_transform();
             // Phase 3b/3c: overlay parent Renderer's translation.

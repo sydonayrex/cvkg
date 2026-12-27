@@ -1190,8 +1190,8 @@ impl cvkg_core::Renderer for GpuRenderer {
                 instance_start: (self.instance_data.len() - 1) as u32,
                 draw_order: 0,
             });
-        } else {
-            self.draw_calls.last_mut().unwrap().index_count += mesh.indices.len() as u32;
+        } else if let Some(last) = self.draw_calls.last_mut() {
+            last.index_count += mesh.indices.len() as u32;
         }
     }
 

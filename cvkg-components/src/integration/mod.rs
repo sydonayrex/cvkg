@@ -387,9 +387,9 @@ impl WorldSpaceConfig {
         if !self.is_enabled() {
             return;
         }
-        let panel = self
-            .to_panel()
-            .expect("is_enabled() implies to_panel() Some");
+        let Some(panel) = self.to_panel() else {
+            return;
+        };
         renderer.begin_world_space_panel_full(cvkg_core::WorldSpacePanelFullParams {
             node_id,
             transform: &panel.transform,

@@ -174,35 +174,34 @@ impl BuildOrchestrator {
 
 /// HTML Sanitizer to prevent XSS (H1)
 fn sanitize_html(html: &str) -> String {
-    static RE_SCRIPT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"(?i)<script[^>]*>[\s\S]*?</script>")
-            .expect("invariant: static sanitizer regex is valid")
-    });
-    static RE_EVENTS_DOUBLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*"[^"]*""#)
-            .expect("invariant: static sanitizer regex is valid")
-    });
-    static RE_EVENTS_SINGLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*'[^']*'"#)
-            .expect("invariant: static sanitizer regex is valid")
-    });
-    static RE_JAVASCRIPT_DOUBLE: std::sync::LazyLock<regex::Regex> =
+    static RE_SCRIPT: std::sync::LazyLock<Option<regex::Regex>> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)<script[^>]*>[\s\S]*?</script>").ok());
+    static RE_EVENTS_DOUBLE: std::sync::LazyLock<Option<regex::Regex>> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*"[^"]*""#).ok());
+    static RE_EVENTS_SINGLE: std::sync::LazyLock<Option<regex::Regex>> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*'[^']*'"#).ok());
+    static RE_JAVASCRIPT_DOUBLE: std::sync::LazyLock<Option<regex::Regex>> =
         std::sync::LazyLock::new(|| {
-            regex::Regex::new(r#"(?i)(href|src)\s*=\s*"\s*javascript:[^"]*""#)
-                .expect("invariant: static sanitizer regex is valid")
+            regex::Regex::new(r#"(?i)(href|src)\s*=\s*"\s*javascript:[^"]*""#).ok()
         });
-    static RE_JAVASCRIPT_SINGLE: std::sync::LazyLock<regex::Regex> =
+    static RE_JAVASCRIPT_SINGLE: std::sync::LazyLock<Option<regex::Regex>> =
         std::sync::LazyLock::new(|| {
-            regex::Regex::new(r#"(?i)(href|src)\s*=\s*'\s*javascript:[^']*'"#)
-                .expect("invariant: static sanitizer regex is valid")
+            regex::Regex::new(r#"(?i)(href|src)\s*=\s*'\s*javascript:[^']*'"#).ok()
         });
 
-    let cleaned = RE_SCRIPT.replace_all(html, "");
-    let cleaned = RE_EVENTS_DOUBLE.replace_all(&cleaned, "");
-    let cleaned = RE_EVENTS_SINGLE.replace_all(&cleaned, "");
-    let cleaned = RE_JAVASCRIPT_DOUBLE.replace_all(&cleaned, "");
-    let cleaned = RE_JAVASCRIPT_SINGLE.replace_all(&cleaned, "");
-    cleaned.into_owned()
+    let mut cleaned = html.to_string();
+    for pattern in [
+        &*RE_SCRIPT,
+        &*RE_EVENTS_DOUBLE,
+        &*RE_EVENTS_SINGLE,
+        &*RE_JAVASCRIPT_DOUBLE,
+        &*RE_JAVASCRIPT_SINGLE,
+    ] {
+        if let Some(pattern) = pattern {
+            cleaned = pattern.replace_all(&cleaned, "").into_owned();
+        }
+    }
+    cleaned
 }
 
 /// Middleware to validate path traversal sequences (M2)

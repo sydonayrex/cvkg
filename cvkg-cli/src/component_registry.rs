@@ -53,11 +53,9 @@ impl ComponentRegistry {
         let source = self
             .source(name)
             .ok_or_else(|| format!("unknown component: {name}"))?;
-        let entry = self
-            .entries
-            .iter()
-            .find(|entry| entry.name == name)
-            .expect("source implies entry");
+        let Some(entry) = self.entries.iter().find(|entry| entry.name == name) else {
+            return Err(format!("component entry missing for {name}"));
+        };
         let file_name = Path::new(&entry.path)
             .file_name()
             .ok_or_else(|| format!("invalid source path for {name}"))?;
@@ -87,6 +85,6 @@ impl ComponentRegistry {
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .expect("cvkg-cli sits inside the workspace")
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")))
         .to_path_buf()
 }

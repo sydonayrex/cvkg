@@ -35,7 +35,7 @@ impl AssetPipeline {
                 .template(
                     "{spinner:.green} [{elapsed_precise}] {bar:40.cyan/blue} {pos}/{len} {msg}",
                 )
-                .unwrap()
+                .unwrap_or_else(|_| indicatif::ProgressStyle::default_bar())
                 .progress_chars("#>-"),
         );
 

@@ -24,7 +24,7 @@
 //! );
 //!
 //! // Option B: looked up from registry
-//! let meta = REGISTRY.lock().unwrap().get("ColorStop").copied().unwrap();
+//! let meta = REGISTRY.lock().unwrap_or_else(|e| e.into_inner()).get("ColorStop").copied().unwrap();
 //! let inspector = ReflectedInspector::new("Properties", meta, instance);
 //! ```
 
@@ -73,7 +73,7 @@ impl View for ReflectedInspector {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        let instance = self.instance.lock().unwrap();
+        let instance = self.instance.lock().unwrap_or_else(|e| e.into_inner());
 
         // ── Panel background ─────────────────────────────────────────
         renderer.fill_rect(rect, theme::surface_elevated());

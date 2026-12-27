@@ -367,22 +367,22 @@ mod tests {
 
         let rl = ran_layout.clone();
         fs.submit_for_phase(FramePhase::Layout, move || {
-            *rl.lock().unwrap() = true;
+            *rl.lock().unwrap_or_else(|e| e.into_inner()) = true;
         });
 
         let ra = ran_anim.clone();
         fs.submit_for_phase(FramePhase::Animation, move || {
-            *ra.lock().unwrap() = true;
+            *ra.lock().unwrap_or_else(|e| e.into_inner()) = true;
         });
 
         // Input phase: nothing should run yet.
         fs.flush_current_phase();
         assert!(
-            !*ran_layout.lock().unwrap(),
+            !*ran_layout.lock().unwrap_or_else(|e| e.into_inner()),
             "layout should not run during Input"
         );
         assert!(
-            !*ran_anim.lock().unwrap(),
+            !*ran_anim.lock().unwrap_or_else(|e| e.into_inner()),
             "anim should not run during Input"
         );
 
@@ -390,7 +390,7 @@ mod tests {
         fs.advance_phase();
         fs.flush_current_phase();
         assert!(
-            !*ran_layout.lock().unwrap(),
+            !*ran_layout.lock().unwrap_or_else(|e| e.into_inner()),
             "layout should not run during State"
         );
 
@@ -398,11 +398,11 @@ mod tests {
         fs.advance_phase();
         fs.flush_current_phase();
         assert!(
-            *ran_layout.lock().unwrap(),
+            *ran_layout.lock().unwrap_or_else(|e| e.into_inner()),
             "layout task should have run during Layout phase"
         );
         assert!(
-            !*ran_anim.lock().unwrap(),
+            !*ran_anim.lock().unwrap_or_else(|e| e.into_inner()),
             "anim task should not have run yet"
         );
 
@@ -410,7 +410,7 @@ mod tests {
         fs.advance_phase();
         fs.flush_current_phase();
         assert!(
-            *ran_anim.lock().unwrap(),
+            *ran_anim.lock().unwrap_or_else(|e| e.into_inner()),
             "animation task should have run during Animation phase"
         );
     }
@@ -423,13 +423,16 @@ mod tests {
         let ran = Arc::new(Mutex::new(false));
         let r = ran.clone();
         let handle = fs.submit_for_phase(FramePhase::Input, move || {
-            *r.lock().unwrap() = true;
+            *r.lock().unwrap_or_else(|e| e.into_inner()) = true;
         });
 
         fs.cancel_phase_task(&handle);
         fs.flush_current_phase();
 
-        assert!(!*ran.lock().unwrap(), "cancelled task should not have run");
+        assert!(
+            !*ran.lock().unwrap_or_else(|e| e.into_inner()),
+            "cancelled task should not have run"
+        );
     }
 
     #[test]
@@ -447,13 +450,13 @@ mod tests {
         for _ in 0..5 {
             let c = count.clone();
             fs.submit_for_phase(FramePhase::Input, move || {
-                *c.lock().unwrap() += 1;
+                *c.lock().unwrap_or_else(|e| e.into_inner()) += 1;
             });
         }
 
         fs.flush_current_phase();
         assert_eq!(
-            *count.lock().unwrap(),
+            *count.lock().unwrap_or_else(|e| e.into_inner()),
             5,
             "all 5 Input tasks should have run"
         );
@@ -467,7 +470,7 @@ mod tests {
         let ran = Arc::new(Mutex::new(false));
         let r = ran.clone();
         fs.submit_for_phase(FramePhase::PostFrame, move || {
-            *r.lock().unwrap() = true;
+            *r.lock().unwrap_or_else(|e| e.into_inner()) = true;
         });
 
         // Begin a new frame without flushing PostFrame — task should be dropped.
@@ -482,7 +485,7 @@ mod tests {
         }
 
         assert!(
-            !*ran.lock().unwrap(),
+            !*ran.lock().unwrap_or_else(|e| e.into_inner()),
             "task from previous frame should have been dropped"
         );
     }

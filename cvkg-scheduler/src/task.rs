@@ -270,27 +270,29 @@ mod tests {
 
         let o1 = order.clone();
         s.submit(Priority::Idle, "idle", move || {
-            o1.lock().unwrap().push("idle")
+            o1.lock().unwrap_or_else(|e| e.into_inner()).push("idle")
         });
 
         let o2 = order.clone();
         s.submit(Priority::Critical, "critical", move || {
-            o2.lock().unwrap().push("critical")
+            o2.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push("critical")
         });
 
         let o3 = order.clone();
         s.submit(Priority::Normal, "normal", move || {
-            o3.lock().unwrap().push("normal")
+            o3.lock().unwrap_or_else(|e| e.into_inner()).push("normal")
         });
 
         let o4 = order.clone();
         s.submit(Priority::High, "high", move || {
-            o4.lock().unwrap().push("high")
+            o4.lock().unwrap_or_else(|e| e.into_inner()).push("high")
         });
 
         s.run_all();
 
-        let result = order.lock().unwrap().clone();
+        let result = order.lock().unwrap_or_else(|e| e.into_inner()).clone();
         assert_eq!(result, vec!["critical", "high", "normal", "idle"]);
         assert_eq!(s.pending_count(), 0);
     }
@@ -302,16 +304,20 @@ mod tests {
 
         let r1 = ran.clone();
         s.submit(Priority::Critical, "c", move || {
-            r1.lock().unwrap().push("critical")
+            r1.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push("critical")
         });
 
         let r2 = ran.clone();
-        s.submit(Priority::Idle, "i", move || r2.lock().unwrap().push("idle"));
+        s.submit(Priority::Idle, "i", move || {
+            r2.lock().unwrap_or_else(|e| e.into_inner()).push("idle")
+        });
 
         // Only run Critical and above.
         s.run_priority(Priority::Critical);
 
-        let result = ran.lock().unwrap().clone();
+        let result = ran.lock().unwrap_or_else(|e| e.into_inner()).clone();
         assert_eq!(result, vec!["critical"]);
         // Idle task still pending.
         assert_eq!(s.pending_count(), 1);
@@ -324,7 +330,7 @@ mod tests {
 
         let r = ran.clone();
         let handle = s.submit(Priority::Normal, "cancelme", move || {
-            *r.lock().unwrap() = true;
+            *r.lock().unwrap_or_else(|e| e.into_inner()) = true;
         });
 
         assert_eq!(s.pending_count(), 1);
@@ -332,7 +338,10 @@ mod tests {
         assert_eq!(s.pending_count(), 0);
 
         s.run_all();
-        assert!(!*ran.lock().unwrap(), "cancelled task should not have run");
+        assert!(
+            !*ran.lock().unwrap_or_else(|e| e.into_inner()),
+            "cancelled task should not have run"
+        );
     }
 
     #[test]

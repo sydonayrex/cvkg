@@ -103,8 +103,9 @@ impl View for EmptyState {
             12.0,
             theme::text_dim(),
         );
-        if let Some(ref action) = self.action_label {
-            let btn_rect = self.action_rect(renderer, rect).unwrap();
+        if let Some(ref action) = self.action_label
+            && let Some(btn_rect) = self.action_rect(renderer, rect)
+        {
             let btn_hit = btn_rect.offset(world_origin.x, world_origin.y);
             renderer.register_a11y("button", action);
             if let Some(cb) = &self.on_action {

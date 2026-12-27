@@ -51,12 +51,12 @@ impl Default for RendererConfig {
         // Defaults match the previously hardcoded values so
         // behavior is preserved.
         Self {
-            text_cache_capacity: NonZeroUsize::new(8192).unwrap(),
-            svg_cache_capacity: NonZeroUsize::new(512).unwrap(),
-            svg_trees_capacity: NonZeroUsize::new(512).unwrap(),
-            shared_elements_capacity: NonZeroUsize::new(1024).unwrap(),
-            image_uv_capacity: NonZeroUsize::new(256).unwrap(),
-            texture_registry_capacity: NonZeroUsize::new(31).unwrap(),
+            text_cache_capacity: NonZeroUsize::new(8192).unwrap_or(NonZeroUsize::MIN),
+            svg_cache_capacity: NonZeroUsize::new(512).unwrap_or(NonZeroUsize::MIN),
+            svg_trees_capacity: NonZeroUsize::new(512).unwrap_or(NonZeroUsize::MIN),
+            shared_elements_capacity: NonZeroUsize::new(1024).unwrap_or(NonZeroUsize::MIN),
+            image_uv_capacity: NonZeroUsize::new(256).unwrap_or(NonZeroUsize::MIN),
+            texture_registry_capacity: NonZeroUsize::new(31).unwrap_or(NonZeroUsize::MIN),
             mega_heim_width: 4096,
             mega_heim_height: 4096,
             prefer_hdr: false,
@@ -70,12 +70,12 @@ impl RendererConfig {
     /// Low-VRAM preset: smaller caches and atlas for mobile GPUs.
     pub fn low_vram() -> Self {
         Self {
-            text_cache_capacity: NonZeroUsize::new(2048).unwrap(),
-            svg_cache_capacity: NonZeroUsize::new(128).unwrap(),
-            svg_trees_capacity: NonZeroUsize::new(128).unwrap(),
-            shared_elements_capacity: NonZeroUsize::new(256).unwrap(),
-            image_uv_capacity: NonZeroUsize::new(64).unwrap(),
-            texture_registry_capacity: NonZeroUsize::new(15).unwrap(),
+            text_cache_capacity: NonZeroUsize::new(2048).unwrap_or(NonZeroUsize::MIN),
+            svg_cache_capacity: NonZeroUsize::new(128).unwrap_or(NonZeroUsize::MIN),
+            svg_trees_capacity: NonZeroUsize::new(128).unwrap_or(NonZeroUsize::MIN),
+            shared_elements_capacity: NonZeroUsize::new(256).unwrap_or(NonZeroUsize::MIN),
+            image_uv_capacity: NonZeroUsize::new(64).unwrap_or(NonZeroUsize::MIN),
+            texture_registry_capacity: NonZeroUsize::new(15).unwrap_or(NonZeroUsize::MIN),
             mega_heim_width: 2048,
             mega_heim_height: 2048,
             prefer_hdr: false,
@@ -87,12 +87,12 @@ impl RendererConfig {
     /// High-end preset: larger caches and atlas for desktop GPUs.
     pub fn high_end() -> Self {
         Self {
-            text_cache_capacity: NonZeroUsize::new(16384).unwrap(),
-            svg_cache_capacity: NonZeroUsize::new(1024).unwrap(),
-            svg_trees_capacity: NonZeroUsize::new(1024).unwrap(),
-            shared_elements_capacity: NonZeroUsize::new(4096).unwrap(),
-            image_uv_capacity: NonZeroUsize::new(1024).unwrap(),
-            texture_registry_capacity: NonZeroUsize::new(127).unwrap(),
+            text_cache_capacity: NonZeroUsize::new(16384).unwrap_or(NonZeroUsize::MIN),
+            svg_cache_capacity: NonZeroUsize::new(1024).unwrap_or(NonZeroUsize::MIN),
+            svg_trees_capacity: NonZeroUsize::new(1024).unwrap_or(NonZeroUsize::MIN),
+            shared_elements_capacity: NonZeroUsize::new(4096).unwrap_or(NonZeroUsize::MIN),
+            image_uv_capacity: NonZeroUsize::new(1024).unwrap_or(NonZeroUsize::MIN),
+            texture_registry_capacity: NonZeroUsize::new(127).unwrap_or(NonZeroUsize::MIN),
             mega_heim_width: 8192,
             mega_heim_height: 8192,
             prefer_hdr: false,

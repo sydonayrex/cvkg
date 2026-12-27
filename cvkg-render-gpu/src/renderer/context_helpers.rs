@@ -250,18 +250,18 @@ pub(crate) fn create_surface_context(
         ],
     });
 
-    let blur_view_a = registry
-        .get_texture_view(blur_tex_a)
-        .expect("resize: blur_tex_a view must exist after allocation");
-    let blur_view_b = registry
-        .get_texture_view(blur_tex_b)
-        .expect("resize: blur_tex_b view must exist after allocation");
-    let bloom_view_a = registry
-        .get_texture_view(bloom_tex_a)
-        .expect("resize: bloom_tex_a view must exist after allocation");
-    let bloom_view_b = registry
-        .get_texture_view(bloom_tex_b)
-        .expect("resize: bloom_tex_b view must exist after allocation");
+    let Some(blur_view_a) = registry.get_texture_view(blur_tex_a) else {
+        panic!("resize: blur_tex_a view must exist after allocation");
+    };
+    let Some(blur_view_b) = registry.get_texture_view(blur_tex_b) else {
+        panic!("resize: blur_tex_b view must exist after allocation");
+    };
+    let Some(bloom_view_a) = registry.get_texture_view(bloom_tex_a) else {
+        panic!("resize: bloom_tex_a view must exist after allocation");
+    };
+    let Some(bloom_view_b) = registry.get_texture_view(bloom_tex_b) else {
+        panic!("resize: bloom_tex_b view must exist after allocation");
+    };
 
     let blur_env_bind_group_a = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("Blur A Bind Group"),
@@ -594,18 +594,18 @@ pub(crate) fn create_headless_context(
         ],
     });
 
-    let blur_view_a = registry
-        .get_texture_view(blur_tex_a)
-        .expect("headless: blur_tex_a view must exist after allocation");
-    let blur_view_b = registry
-        .get_texture_view(blur_tex_b)
-        .expect("headless: blur_tex_b view must exist after allocation");
-    let bloom_view_a = registry
-        .get_texture_view(bloom_tex_a)
-        .expect("headless: bloom_tex_a view must exist after allocation");
-    let bloom_view_b = registry
-        .get_texture_view(bloom_tex_b)
-        .expect("headless: bloom_tex_b view must exist after allocation");
+    let Some(blur_view_a) = registry.get_texture_view(blur_tex_a) else {
+        panic!("headless: blur_tex_a view must exist after allocation");
+    };
+    let Some(blur_view_b) = registry.get_texture_view(blur_tex_b) else {
+        panic!("headless: blur_tex_b view must exist after allocation");
+    };
+    let Some(bloom_view_a) = registry.get_texture_view(bloom_tex_a) else {
+        panic!("headless: bloom_tex_a view must exist after allocation");
+    };
+    let Some(bloom_view_b) = registry.get_texture_view(bloom_tex_b) else {
+        panic!("headless: bloom_tex_b view must exist after allocation");
+    };
 
     let blur_env_bind_group_a = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("Headless Blur Env Bind Group A"),

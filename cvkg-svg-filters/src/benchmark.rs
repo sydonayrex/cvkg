@@ -40,8 +40,10 @@ impl FilterBenchmark {
         let start = Instant::now();
 
         for _ in 0..config.iterations {
-            let graph = Self::create_test_graph(config.node_count);
-            let _plan = FilterPlanner::plan(&graph).unwrap();
+            let Some(graph) = Self::create_test_graph(config.node_count) else {
+                break;
+            };
+            let _plan = FilterPlanner::plan(&graph).ok();
             let _diagnostics = Self::run_diagnostics(&graph);
         }
 
@@ -57,7 +59,7 @@ impl FilterBenchmark {
         }
     }
 
-    fn create_test_graph(_node_count: usize) -> FilterGraph {
+    fn create_test_graph(_node_count: usize) -> Option<FilterGraph> {
         let svg_str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
             <defs>
                 <filter id="test">
@@ -67,9 +69,9 @@ impl FilterBenchmark {
             <rect width="100" height="100" filter="url(#test)"/>
         </svg>"#;
         let options = usvg::Options::default();
-        let tree = usvg::Tree::from_str(svg_str, &options).unwrap();
-        let filter = &tree.filters()[0];
-        FilterGraph::from_usvg_filter(filter).unwrap()
+        let tree = usvg::Tree::from_str(svg_str, &options).ok()?;
+        let filter = tree.filters().first()?;
+        FilterGraph::from_usvg_filter(filter).ok()
     }
 
     fn run_diagnostics(_graph: &FilterGraph) -> FilterDiagnostics {

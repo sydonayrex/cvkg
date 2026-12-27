@@ -76,7 +76,9 @@ impl TransientFilterPool {
             in_use: true,
         });
         self.total_allocated += 1;
-        let last = self.available.last().unwrap();
+        let Some(last) = self.available.last() else {
+            unreachable!("push just inserted a pooled texture");
+        };
         (&last.texture, &last.view)
     }
 

@@ -122,7 +122,10 @@ pub fn on_conflict<F>(handler: F)
 where
     F: Fn(ConflictEvent) + Send + Sync + 'static,
 {
-    CONFLICT_HANDLERS.lock().unwrap().push(Box::new(handler));
+    CONFLICT_HANDLERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(Box::new(handler));
 }
 
 /// Notify registered conflict handlers of a conflict event.
@@ -130,7 +133,7 @@ where
 /// are surfaced to UI components (e.g., collaborative editing).
 #[allow(dead_code)]
 pub(crate) fn notify_conflict(event: ConflictEvent) {
-    let handlers = CONFLICT_HANDLERS.lock().unwrap();
+    let handlers = CONFLICT_HANDLERS.lock().unwrap_or_else(|e| e.into_inner());
     for handler in handlers.iter() {
         handler(event.clone());
     }

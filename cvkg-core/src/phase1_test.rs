@@ -8,7 +8,7 @@ static TEST_MUTEX: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLo
 
 #[cfg(test)]
 fn lock_test() -> std::sync::MutexGuard<'static, ()> {
-    TEST_MUTEX.get_or_init(|| std::sync::Mutex::new(())).lock().unwrap()
+    TEST_MUTEX.get_or_init(|| std::sync::Mutex::new(())).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(test)]

@@ -213,7 +213,8 @@ impl<'a> SvgSerializer<'a> {
             .write_event(Event::End(BytesEnd::new("svg")))
             .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
 
-        let svg_string = String::from_utf8(writer.into_inner()).unwrap();
+        let svg_string = String::from_utf8(writer.into_inner())
+            .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
 
         // Enforce output size limit if configured.
         if self.config.max_output_size > 0 && svg_string.len() > self.config.max_output_size {

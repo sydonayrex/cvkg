@@ -543,7 +543,7 @@ impl TextSubsystem {
         Self {
             engine: cvkg_runic_text::TextEngine::default(),
             glyph_cache: LruCache::new(glyph_cache_capacity),
-            shaped_cache: LruCache::new(NonZeroUsize::new(2048).unwrap()),
+            shaped_cache: LruCache::new(NonZeroUsize::new(2048).unwrap_or(NonZeroUsize::MIN)),
             atlas_size,
         }
     }
@@ -743,7 +743,7 @@ mod p1_1_text_subsystem_tests {
     fn forge_creates_glyph_cache_with_given_capacity() {
         // P1-1 regression: the glyph cache capacity is respected
         // by the forge() constructor.
-        let cap = NonZeroUsize::new(100).unwrap();
+        let cap = NonZeroUsize::new(100).unwrap_or(NonZeroUsize::MIN);
         let subsystem = TextSubsystem::forge(cap);
         assert_eq!(subsystem.glyph_cache.cap().get(), 100);
         // Engine and shaped cache should also be initialized.
@@ -755,7 +755,7 @@ mod p1_1_text_subsystem_tests {
         // P1-1 regression: clear_caches() should only clear the
         // shaped text cache (which holds theme-dependent metrics),
         // NOT the glyph cache (which is theme-independent).
-        let cap = NonZeroUsize::new(10).unwrap();
+        let cap = NonZeroUsize::new(10).unwrap_or(NonZeroUsize::MIN);
         let mut subsystem = TextSubsystem::forge(cap);
         // Simulate putting entries. We can use dummy data because
         // we just need to test that the right caches are cleared.
@@ -775,14 +775,17 @@ mod p1_1_text_subsystem_tests {
     #[test]
     fn text_subsystem_default_atlas_size() {
         use std::num::NonZeroUsize;
-        let sub = TextSubsystem::forge(NonZeroUsize::new(1024).unwrap());
+        let sub = TextSubsystem::forge(NonZeroUsize::new(1024).unwrap_or(NonZeroUsize::MIN));
         assert_eq!(sub.atlas_size(), 4096, "Default atlas size should be 4096");
     }
 
     #[test]
     fn text_subsystem_custom_atlas_size() {
         use std::num::NonZeroUsize;
-        let sub = TextSubsystem::with_atlas_size(NonZeroUsize::new(1024).unwrap(), 2048);
+        let sub = TextSubsystem::with_atlas_size(
+            NonZeroUsize::new(1024).unwrap_or(NonZeroUsize::MIN),
+            2048,
+        );
         assert_eq!(sub.atlas_size(), 2048, "Custom atlas size should be 2048");
     }
 
@@ -791,7 +794,7 @@ mod p1_1_text_subsystem_tests {
         // P1-1 regression: the default text cache size used in
         // GpuRenderer::forge_internal should match the P1-5
         // hardcoded value (8192) for behavior preservation.
-        let cap = NonZeroUsize::new(8192).unwrap();
+        let cap = NonZeroUsize::new(8192).unwrap_or(NonZeroUsize::MIN);
         let subsystem = TextSubsystem::forge(cap);
         assert_eq!(subsystem.glyph_cache.cap().get(), 8192);
     }

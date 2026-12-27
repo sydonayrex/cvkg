@@ -88,7 +88,7 @@ impl AssetServer {
     /// * `listener` - The callback target implementing `AssetHotReloadListener`.
     pub fn watch<P: AsRef<Path>>(&self, path: P, listener: Box<dyn AssetHotReloadListener>) {
         let path_buf = path.as_ref().to_path_buf();
-        let mut listeners = self.listeners.lock().unwrap();
+        let mut listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
         listeners.entry(path_buf).or_default().push(listener);
     }
 
@@ -98,7 +98,7 @@ impl AssetServer {
     /// * `path` - The path representing the changed file.
     pub fn trigger_reload<P: AsRef<Path>>(&self, path: P) {
         let path_ref = path.as_ref();
-        let listeners = self.listeners.lock().unwrap();
+        let listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(list) = listeners.get(path_ref) {
             for listener in list {
                 listener.on_asset_changed(path_ref);
@@ -113,7 +113,7 @@ impl AssetServer {
     /// Watched path triggers on_asset_changed within 500ms + debounce.
     pub fn watch_gltf<P: AsRef<Path>>(&self, path: P, listener: Box<dyn AssetHotReloadListener>) {
         let path_buf = path.as_ref().to_path_buf();
-        let mut listeners = self.listeners.lock().unwrap();
+        let mut listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
         listeners.entry(path_buf).or_default().push(listener);
     }
 }
@@ -166,7 +166,7 @@ mod tests {
         );
 
         // Verify path is registered (internal check)
-        let listeners = server.listeners.lock().unwrap();
+        let listeners = server.listeners.lock().unwrap_or_else(|e| e.into_inner());
         assert!(listeners.contains_key(&path));
     }
 } // mod tests

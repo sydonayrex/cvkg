@@ -85,16 +85,17 @@ impl<'a> ExecutionContext<'a> {
         let full_key = (self.renderer.current_window, key.0, key.1, key.2);
         // Use entry API: if key exists, return a clone of the cached bind group.
         // If not, create it, insert it, and return a clone.
-        if let std::collections::hash_map::Entry::Vacant(e) = cache.entry(full_key) {
-            let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label,
-                layout,
-                entries,
-            });
-            e.insert(bg.clone());
-            bg
-        } else {
-            cache.get(&full_key).unwrap().clone()
+        match cache.entry(full_key) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.get().clone(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label,
+                    layout,
+                    entries,
+                });
+                entry.insert(bg.clone());
+                bg
+            }
         }
     }
 }

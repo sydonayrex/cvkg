@@ -40,7 +40,7 @@ impl BuildPipeline {
             ProgressStyle::default_spinner()
                 .tick_chars("⠁⠂⠄⡀⢀⠠⠐⠈ ")
                 .template("{spinner:.green} [{elapsed_precise}] {msg}")
-                .unwrap(),
+                .unwrap_or_else(|_| indicatif::ProgressStyle::default_spinner()),
         );
         pb.set_message("Compiling target...".to_string());
         pb.enable_steady_tick(std::time::Duration::from_millis(100));
@@ -181,7 +181,7 @@ impl BuildPipeline {
                         if pending_build {
                             pending_build = false;
                             let artifact = Self::compile_project(&path, None, false, &[]);
-                            let mut cb = callback.lock().unwrap();
+                            let mut cb = callback.lock().unwrap_or_else(|e| e.into_inner());
                             (cb)(artifact);
                         }
                     }

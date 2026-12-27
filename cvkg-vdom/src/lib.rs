@@ -668,7 +668,10 @@ impl VDom {
                 // Within the menu-bar chrome the backdrop keeps priority (it
                 // dismisses the open menu); below it, controls win.
                 if is_backdrop && y >= MENU_BAR_HEIGHT {
-                    if overlay_fallback.is_none() || hit_prox > overlay_fallback.unwrap().1 {
+                    if overlay_fallback
+                        .as_ref()
+                        .is_none_or(|(_, best_prox)| hit_prox > *best_prox)
+                    {
                         overlay_fallback = Some((hit, hit_prox));
                     }
                     continue;
@@ -676,7 +679,10 @@ impl VDom {
                 if hit_prox >= 1.0 - 1e-6 {
                     return Some((hit, hit_prox));
                 }
-                if best_child_hit.is_none() || hit_prox > best_child_hit.unwrap().1 {
+                if best_child_hit
+                    .as_ref()
+                    .is_none_or(|(_, best_prox)| hit_prox > *best_prox)
+                {
                     best_child_hit = Some((hit, hit_prox));
                 }
             }
@@ -1613,7 +1619,10 @@ impl cvkg_core::Renderer for VNodeRenderer {
     fn fill_rounded_rect(&mut self, rect: cvkg_core::Rect, radius: f32, _color: [f32; 4]) {
         self.begin_decorative(rect);
         let mut props = HashMap::new();
-        props.insert("radius".to_string(), serde_json::to_value(radius).unwrap());
+        props.insert(
+            "radius".to_string(),
+            serde_json::to_value(radius).unwrap_or_default(),
+        );
         self.push_decorative_cmd("fill_rounded_rect", rect, props);
     }
 
@@ -1630,7 +1639,10 @@ impl cvkg_core::Renderer for VNodeRenderer {
     fn stroke_rect(&mut self, rect: cvkg_core::Rect, _color: [f32; 4], width: f32) {
         self.begin_decorative(rect);
         let mut props = HashMap::new();
-        props.insert("width".to_string(), serde_json::to_value(width).unwrap());
+        props.insert(
+            "width".to_string(),
+            serde_json::to_value(width).unwrap_or_default(),
+        );
         self.push_decorative_cmd("stroke_rect", rect, props);
     }
 
@@ -1643,15 +1655,24 @@ impl cvkg_core::Renderer for VNodeRenderer {
     ) {
         self.begin_decorative(rect);
         let mut props = HashMap::new();
-        props.insert("radius".to_string(), serde_json::to_value(radius).unwrap());
-        props.insert("width".to_string(), serde_json::to_value(width).unwrap());
+        props.insert(
+            "radius".to_string(),
+            serde_json::to_value(radius).unwrap_or_default(),
+        );
+        props.insert(
+            "width".to_string(),
+            serde_json::to_value(width).unwrap_or_default(),
+        );
         self.push_decorative_cmd("stroke_rounded_rect", rect, props);
     }
 
     fn stroke_ellipse(&mut self, rect: cvkg_core::Rect, _color: [f32; 4], width: f32) {
         self.begin_decorative(rect);
         let mut props = HashMap::new();
-        props.insert("width".to_string(), serde_json::to_value(width).unwrap());
+        props.insert(
+            "width".to_string(),
+            serde_json::to_value(width).unwrap_or_default(),
+        );
         self.push_decorative_cmd("stroke_ellipse", rect, props);
     }
 
@@ -1672,12 +1693,30 @@ impl cvkg_core::Renderer for VNodeRenderer {
         };
         self.begin_decorative(rect);
         let mut props = HashMap::new();
-        props.insert("x1".to_string(), serde_json::to_value(x1).unwrap());
-        props.insert("y1".to_string(), serde_json::to_value(y1).unwrap());
-        props.insert("x2".to_string(), serde_json::to_value(x2).unwrap());
-        props.insert("y2".to_string(), serde_json::to_value(y2).unwrap());
-        props.insert("color".to_string(), serde_json::to_value(color).unwrap());
-        props.insert("width".to_string(), serde_json::to_value(width).unwrap());
+        props.insert(
+            "x1".to_string(),
+            serde_json::to_value(x1).unwrap_or_default(),
+        );
+        props.insert(
+            "y1".to_string(),
+            serde_json::to_value(y1).unwrap_or_default(),
+        );
+        props.insert(
+            "x2".to_string(),
+            serde_json::to_value(x2).unwrap_or_default(),
+        );
+        props.insert(
+            "y2".to_string(),
+            serde_json::to_value(y2).unwrap_or_default(),
+        );
+        props.insert(
+            "color".to_string(),
+            serde_json::to_value(color).unwrap_or_default(),
+        );
+        props.insert(
+            "width".to_string(),
+            serde_json::to_value(width).unwrap_or_default(),
+        );
         self.push_decorative_cmd("draw_line", rect, props);
     }
 
@@ -1686,7 +1725,10 @@ impl cvkg_core::Renderer for VNodeRenderer {
     fn draw_image(&mut self, name: &str, rect: cvkg_core::Rect) {
         self.begin_decorative(rect);
         let mut props = HashMap::new();
-        props.insert("src".to_string(), serde_json::to_value(name).unwrap());
+        props.insert(
+            "src".to_string(),
+            serde_json::to_value(name).unwrap_or_default(),
+        );
         self.push_decorative_cmd("draw_image", rect, props);
     }
 
@@ -1755,9 +1797,18 @@ impl cvkg_core::Renderer for VNodeRenderer {
     fn mjolnir_shatter(&mut self, rect: cvkg_core::Rect, pieces: u32, force: f32, color: [f32; 4]) {
         self.begin_decorative(rect);
         let mut props = HashMap::new();
-        props.insert("pieces".to_string(), serde_json::to_value(pieces).unwrap());
-        props.insert("force".to_string(), serde_json::to_value(force).unwrap());
-        props.insert("color".to_string(), serde_json::to_value(color).unwrap());
+        props.insert(
+            "pieces".to_string(),
+            serde_json::to_value(pieces).unwrap_or_default(),
+        );
+        props.insert(
+            "force".to_string(),
+            serde_json::to_value(force).unwrap_or_default(),
+        );
+        props.insert(
+            "color".to_string(),
+            serde_json::to_value(color).unwrap_or_default(),
+        );
         self.push_decorative_cmd("mjolnir_shatter", rect, props);
     }
 
@@ -1779,14 +1830,20 @@ impl cvkg_core::Renderer for VNodeRenderer {
         let mut props = HashMap::new();
         props.insert(
             "position".to_string(),
-            serde_json::to_value(position).unwrap(),
+            serde_json::to_value(position).unwrap_or_default(),
         );
         props.insert(
             "rotation".to_string(),
-            serde_json::to_value(rotation).unwrap(),
+            serde_json::to_value(rotation).unwrap_or_default(),
         );
-        props.insert("scale".to_string(), serde_json::to_value(scale).unwrap());
-        props.insert("color".to_string(), serde_json::to_value(color).unwrap());
+        props.insert(
+            "scale".to_string(),
+            serde_json::to_value(scale).unwrap_or_default(),
+        );
+        props.insert(
+            "color".to_string(),
+            serde_json::to_value(color).unwrap_or_default(),
+        );
         self.push_decorative_cmd("render_scene_node_3d", rect, props);
     }
 
@@ -1803,13 +1860,16 @@ impl cvkg_core::Renderer for VNodeRenderer {
         let mut props = HashMap::new();
         props.insert(
             "start_color".to_string(),
-            serde_json::to_value(start_color).unwrap(),
+            serde_json::to_value(start_color).unwrap_or_default(),
         );
         props.insert(
             "end_color".to_string(),
-            serde_json::to_value(end_color).unwrap(),
+            serde_json::to_value(end_color).unwrap_or_default(),
         );
-        props.insert("angle".to_string(), serde_json::to_value(angle).unwrap());
+        props.insert(
+            "angle".to_string(),
+            serde_json::to_value(angle).unwrap_or_default(),
+        );
         self.push_decorative_cmd("draw_linear_gradient", rect, props);
     }
 
@@ -1823,11 +1883,11 @@ impl cvkg_core::Renderer for VNodeRenderer {
         let mut props = HashMap::new();
         props.insert(
             "inner_color".to_string(),
-            serde_json::to_value(inner_color).unwrap(),
+            serde_json::to_value(inner_color).unwrap_or_default(),
         );
         props.insert(
             "outer_color".to_string(),
-            serde_json::to_value(outer_color).unwrap(),
+            serde_json::to_value(outer_color).unwrap_or_default(),
         );
         self.push_decorative_cmd("draw_radial_gradient", rect, props);
     }
@@ -1835,12 +1895,18 @@ impl cvkg_core::Renderer for VNodeRenderer {
     fn gungnir(&mut self, rect: cvkg_core::Rect, color: [f32; 4], radius: f32, intensity: f32) {
         self.begin_decorative(rect);
         let mut props = HashMap::new();
-        props.insert("radius".to_string(), serde_json::to_value(radius).unwrap());
+        props.insert(
+            "radius".to_string(),
+            serde_json::to_value(radius).unwrap_or_default(),
+        );
         props.insert(
             "intensity".to_string(),
-            serde_json::to_value(intensity).unwrap(),
+            serde_json::to_value(intensity).unwrap_or_default(),
         );
-        props.insert("color".to_string(), serde_json::to_value(color).unwrap());
+        props.insert(
+            "color".to_string(),
+            serde_json::to_value(color).unwrap_or_default(),
+        );
         self.push_decorative_cmd("gungnir", rect, props);
     }
 

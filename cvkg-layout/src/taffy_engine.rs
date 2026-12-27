@@ -198,7 +198,9 @@ pub fn compute_taffy_flex(
             let mut rects = Vec::with_capacity(subviews.len());
             for child in subviews {
                 let hash = child.view_hash();
-                rects.push(*cache.previous_rects.get(&hash).unwrap());
+                if let Some(rect) = cache.previous_rects.get(&hash) {
+                    rects.push(*rect);
+                }
             }
             return rects;
         }

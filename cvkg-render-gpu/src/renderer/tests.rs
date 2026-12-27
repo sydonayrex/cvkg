@@ -16,14 +16,14 @@ fn returns_lock_when_not_poisoned() {
 fn clears_cache_when_poisoned() {
     let mutex = Mutex::new(HashMap::<u64, u32>::new());
     {
-        let mut guard = mutex.lock().unwrap();
+        let mut guard = mutex.lock().unwrap_or_else(|e| e.into_inner());
         guard.insert(1, 100);
         guard.insert(2, 200);
     }
     // Poison the mutex by panicking while holding the lock.
     let result = std::panic::catch_unwind(|| {
         let mutex = std::panic::AssertUnwindSafe(&mutex);
-        let _guard = mutex.lock().unwrap();
+        let _guard = mutex.lock().unwrap_or_else(|e| e.into_inner());
         panic!("intentional panic to poison the mutex");
     });
     assert!(result.is_err(), "the inner panic should propagate");
@@ -42,7 +42,7 @@ fn clears_cache_when_poisoned() {
 fn works_with_vec_cache() {
     let mutex = Mutex::new(Vec::<u32>::new());
     {
-        let mut guard = mutex.lock().unwrap();
+        let mut guard = mutex.lock().unwrap_or_else(|e| e.into_inner());
         guard.push(1);
         guard.push(2);
         guard.push(3);
@@ -50,7 +50,7 @@ fn works_with_vec_cache() {
     // Poison
     let _ = std::panic::catch_unwind(|| {
         let mutex = std::panic::AssertUnwindSafe(&mutex);
-        let _guard = mutex.lock().unwrap();
+        let _guard = mutex.lock().unwrap_or_else(|e| e.into_inner());
         panic!("poison");
     });
 
@@ -666,8 +666,9 @@ fn config_is_cloneable_and_debug() {
 fn p1_19_text_subsystem_shaped_cache_clearable() {
     // P1-19: TextSubsystem.shaped_cache must be clearable
     // for the coordinated invalidation to work.
-    let mut subsystem =
-        crate::types::TextSubsystem::forge(std::num::NonZeroUsize::new(100).unwrap());
+    let mut subsystem = crate::types::TextSubsystem::forge(
+        std::num::NonZeroUsize::new(100).unwrap_or(NonZeroUsize::MIN),
+    );
     // Verify the cache starts empty and is clearable.
     assert!(subsystem.shaped_cache.is_empty());
     subsystem.shaped_cache.clear();

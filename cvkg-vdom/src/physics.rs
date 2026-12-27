@@ -50,7 +50,7 @@ impl Spring {
 
         let target = self.target.get();
         let current = self.current.get();
-        let mut vel = self.velocity.write().unwrap();
+        let mut vel = self.velocity.write().unwrap_or_else(|e| e.into_inner());
 
         // At-rest early-out: if we're already on target and barely moving,
         // do nothing (no signal write => no dirty flag => pipeline stays clean).

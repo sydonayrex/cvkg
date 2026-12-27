@@ -859,7 +859,7 @@ impl View for PtyTerminal {
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(parser) = &sess.parser {
                         let (mode, enc) = {
-                            let p = parser.lock().unwrap();
+                            let p = parser.lock().unwrap_or_else(|e| e.into_inner());
                             (
                                 p.screen().mouse_protocol_mode(),
                                 p.screen().mouse_protocol_encoding(),
@@ -1084,7 +1084,7 @@ impl View for PtyTerminal {
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(parser) = &sess.parser {
                         let (mode, enc) = {
-                            let p = parser.lock().unwrap();
+                            let p = parser.lock().unwrap_or_else(|e| e.into_inner());
                             (
                                 p.screen().mouse_protocol_mode(),
                                 p.screen().mouse_protocol_encoding(),
@@ -1141,7 +1141,7 @@ impl View for PtyTerminal {
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(parser) = &sess.parser {
                         let (mode, enc) = {
-                            let p = parser.lock().unwrap();
+                            let p = parser.lock().unwrap_or_else(|e| e.into_inner());
                             (
                                 p.screen().mouse_protocol_mode(),
                                 p.screen().mouse_protocol_encoding(),
@@ -1198,7 +1198,7 @@ impl View for PtyTerminal {
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(parser) = &sess.parser {
                         let (mode, enc) = {
-                            let p = parser.lock().unwrap();
+                            let p = parser.lock().unwrap_or_else(|e| e.into_inner());
                             (
                                 p.screen().mouse_protocol_mode(),
                                 p.screen().mouse_protocol_encoding(),

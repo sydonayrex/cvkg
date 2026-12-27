@@ -69,14 +69,14 @@ impl<T: Clone> Signal<T> {
     /// If an Effect is currently running on this thread, it automatically subscribes to this signal.
     pub fn get(&self) -> T {
         COMPONENT_TRACKING.with(|tracker| {
-            if let Some((_, ref mut reads)) = *tracker.write().unwrap() {
+            if let Some((_, ref mut reads)) = *tracker.write().unwrap_or_else(|e| e.into_inner()) {
                 reads.push(self.id);
             }
         });
 
         CURRENT_EFFECT.with(|current| {
-            if let Some(effect) = current.read().unwrap().as_ref() {
-                let mut subs = self.subscribers.write().unwrap();
+            if let Some(effect) = current.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                let mut subs = self.subscribers.write().unwrap_or_else(|e| e.into_inner());
                 let effect_id = effect.id();
                 // In a production-grade implementation, we would deduplicate subscriptions
                 // and handle dynamic branching cleanup here.
@@ -88,11 +88,11 @@ impl<T: Clone> Signal<T> {
                 }
                 dependency_graph()
                     .write()
-                    .unwrap()
+                    .unwrap_or_else(|e| e.into_inner())
                     .register(effect_id, self.id);
             }
         });
-        self.value.read().unwrap().clone()
+        self.value.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Returns the current version counter. Incremented on every `set()`.
@@ -122,7 +122,7 @@ impl<T: Clone> Signal<T> {
              (downstream-invariant violation would cause stale pipeline layers)"
         );
 
-        *self.value.write().unwrap() = new_value;
+        *self.value.write().unwrap_or_else(|e| e.into_inner()) = new_value;
         self.version.fetch_add(1, Ordering::Relaxed);
 
         // OR into the frame-level accumulator.
@@ -130,12 +130,16 @@ impl<T: Clone> Signal<T> {
 
         let affected: Vec<u64> = dependency_graph()
             .read()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .affected_components(self.id)
             .collect();
 
         // OR onto each subscriber's accumulated mask, then dispatch.
-        let subs = self.subscribers.read().unwrap().clone();
+        let subs = self
+            .subscribers
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         for sub in &subs {
             // Only re-run the subscriber if the DependencyGraph says it's affected.
             // (If the graph is empty or unpopulated, no dispatch will occur, which matches
@@ -171,16 +175,20 @@ impl EffectRunner for ClosureEffect {
 
     fn run(self: Arc<Self>) {
         // Unregister previous dependencies before re-running
-        dependency_graph().write().unwrap().unregister(self.id);
+        dependency_graph()
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .unregister(self.id);
 
         CURRENT_EFFECT.with(|current| {
-            *current.write().unwrap() = Some(self.clone() as Arc<dyn EffectRunner>);
+            *current.write().unwrap_or_else(|e| e.into_inner()) =
+                Some(self.clone() as Arc<dyn EffectRunner>);
         });
 
         (self.func)();
 
         CURRENT_EFFECT.with(|current| {
-            *current.write().unwrap() = None;
+            *current.write().unwrap_or_else(|e| e.into_inner()) = None;
         });
     }
 }
@@ -200,15 +208,18 @@ where
 }
 
 pub fn begin_tracking(node_id: u64) {
-    dependency_graph().write().unwrap().unregister(node_id);
+    dependency_graph()
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .unregister(node_id);
     COMPONENT_TRACKING.with(|tracker| {
-        *tracker.write().unwrap() = Some((node_id, Vec::new()));
+        *tracker.write().unwrap_or_else(|e| e.into_inner()) = Some((node_id, Vec::new()));
     });
 }
 
 pub fn end_tracking() -> Vec<u64> {
     COMPONENT_TRACKING.with(|tracker| {
-        if let Some((_, reads)) = tracker.write().unwrap().take() {
+        if let Some((_, reads)) = tracker.write().unwrap_or_else(|e| e.into_inner()).take() {
             reads
         } else {
             Vec::new()

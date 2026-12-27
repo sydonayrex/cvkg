@@ -1207,7 +1207,9 @@ impl View for Slider {
                         "Home" => val_min,
                         "End" => val_max,
                         _ => {
-                            let multiplier = delta.unwrap();
+                            let Some(multiplier) = delta else {
+                                return;
+                            };
                             let step_size = key_step.unwrap_or(1.0);
                             current_val + multiplier * step_size
                         }

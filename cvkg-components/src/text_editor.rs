@@ -436,11 +436,12 @@ fn syntax_spans(line: &str) -> Vec<(String, SynKind)> {
             continue;
         }
         // number
-        let ch = line[i..].chars().next().unwrap();
+        let Some(ch) = line[i..].chars().next() else {
+            break;
+        };
         if ch.is_ascii_digit() {
             let mut j = i + ch.len_utf8();
-            while j < line.len() {
-                let c = line[j..].chars().next().unwrap();
+            while let Some(c) = line[j..].chars().next() {
                 if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
                     j += c.len_utf8();
                 } else {
@@ -454,8 +455,7 @@ fn syntax_spans(line: &str) -> Vec<(String, SynKind)> {
         // ident/keyword
         if ch.is_alphabetic() || ch == '_' {
             let mut j = i + ch.len_utf8();
-            while j < line.len() {
-                let c = line[j..].chars().next().unwrap();
+            while let Some(c) = line[j..].chars().next() {
                 if c.is_alphanumeric() || c == '_' {
                     j += c.len_utf8();
                 } else {

@@ -316,7 +316,7 @@ pub fn view_component(_attr: TokenStream, item: TokenStream) -> TokenStream {
                     let __reads = cvkg_vdom::signals::end_tracking();
 
                     for __signal_id in __reads {
-                        cvkg_vdom::signals::dependency_graph().write().unwrap().register(__tracking_id, __signal_id);
+                        cvkg_vdom::signals::dependency_graph().write().unwrap_or_else(|e| e.into_inner()).register(__tracking_id, __signal_id);
                     }
 
                     __result

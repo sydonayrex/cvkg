@@ -541,16 +541,19 @@ impl FilterEngine {
                     }
                     ResolvedInput::SourceAlpha => Ok(std::sync::Arc::new(ctx.source_view.clone())),
                     ResolvedInput::BackdropImage | ResolvedInput::BackdropAlpha => {
-                        if cached_backdrop.is_none() {
+                        if let Some(cached) = &cached_backdrop {
+                            Ok(cached.clone())
+                        } else {
                             let bv = ctx.backdrop_view.ok_or_else(|| {
                                 FilterError::UnresolvedInput(
                                     "Backdrop view requested but not provided".to_string(),
                                 )
                             })?;
                             let cropped = self.crop_backdrop(bv, ctx.screen_size, ctx.region)?;
+                            let view = cropped.output_view.clone();
                             cached_backdrop = Some(cropped.output_view);
+                            Ok(view)
                         }
-                        Ok(cached_backdrop.clone().unwrap())
                     }
                     ResolvedInput::NodeIndex(idx) => results.get(&idx).cloned().ok_or_else(|| {
                         FilterError::UnresolvedInput(format!("node {idx} not yet evaluated"))

@@ -275,8 +275,8 @@ pub fn break_lines_config(
     }
 
     // Handle the first line (from position 0 to the first break)
-    if !lines.is_empty() {
-        let first_end = lines.last().unwrap().start;
+    if let Some(last_line) = lines.last() {
+        let first_end = last_line.start;
         if first_end > 0 {
             let natural_width: f32 = widths[0..first_end.min(widths.len())].iter().sum();
             let diff = line_width - natural_width;

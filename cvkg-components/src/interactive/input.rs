@@ -843,7 +843,7 @@ impl View for Input {
 
                             match key.as_str() {
                                 s if s.len() == 1
-                                    && !s.chars().next().expect("unexpected None").is_control() =>
+                                    && s.chars().next().is_some_and(|c| !c.is_control()) =>
                                 {
                                     text_state.insert(s);
                                     changed = true;

@@ -128,7 +128,7 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
     /// Notify all subscribers of a new value.
     fn notify(&self, value: &T) {
         if let Some(graph) = &self.dep_graph {
-            let graph = graph.read().unwrap();
+            let graph = graph.read().unwrap_or_else(|e| e.into_inner());
             if graph.has_dependents(self.state_key) {
                 // narrow fan-out: only affected components
                 let ids: Vec<u64> = graph.affected_components(self.state_key).collect();
@@ -149,7 +149,7 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
     /// Register a dependency on this state for a component.
     pub fn register_dependency(&self, component_id: u64) {
         if let Some(graph) = &self.dep_graph {
-            let mut graph = graph.write().unwrap();
+            let mut graph = graph.write().unwrap_or_else(|e| e.into_inner());
             graph.register(component_id, self.state_key);
         }
     }
@@ -157,7 +157,7 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
     /// Unregister a component's dependency on this state.
     pub fn unregister_dependency(&self, component_id: u64) {
         if let Some(graph) = &self.dep_graph {
-            let mut graph = graph.write().unwrap();
+            let mut graph = graph.write().unwrap_or_else(|e| e.into_inner());
             graph.unregister(component_id);
         }
     }

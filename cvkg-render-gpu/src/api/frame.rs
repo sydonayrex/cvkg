@@ -76,7 +76,10 @@ impl cvkg_core::FrameRenderer<wgpu::CommandEncoder> for GpuRenderer {
                     &mut staging_encoder,
                     &self.geometry_buffers.vertex_buffer,
                     0,
-                    wgpu::BufferSize::new(v_bytes.len() as u64).unwrap(),
+                    match wgpu::BufferSize::new(v_bytes.len() as u64) {
+                        Some(size) => size,
+                        None => return,
+                    },
                 )
                 .copy_from_slice(v_bytes);
             has_writes = true;
@@ -89,7 +92,10 @@ impl cvkg_core::FrameRenderer<wgpu::CommandEncoder> for GpuRenderer {
                     &mut staging_encoder,
                     &self.geometry_buffers.index_buffer,
                     0,
-                    wgpu::BufferSize::new(i_bytes.len() as u64).unwrap(),
+                    match wgpu::BufferSize::new(i_bytes.len() as u64) {
+                        Some(size) => size,
+                        None => return,
+                    },
                 )
                 .copy_from_slice(i_bytes);
             has_writes = true;
@@ -102,7 +108,10 @@ impl cvkg_core::FrameRenderer<wgpu::CommandEncoder> for GpuRenderer {
                     &mut staging_encoder,
                     &self.geometry_buffers.instance_buffer,
                     0,
-                    wgpu::BufferSize::new(inst_bytes.len() as u64).unwrap(),
+                    match wgpu::BufferSize::new(inst_bytes.len() as u64) {
+                        Some(size) => size,
+                        None => return,
+                    },
                 )
                 .copy_from_slice(inst_bytes);
             has_writes = true;
@@ -117,7 +126,10 @@ impl cvkg_core::FrameRenderer<wgpu::CommandEncoder> for GpuRenderer {
                     &mut staging_encoder,
                     buffer_3d,
                     0,
-                    wgpu::BufferSize::new(inst_3d_bytes.len() as u64).unwrap(),
+                    match wgpu::BufferSize::new(inst_3d_bytes.len() as u64) {
+                        Some(size) => size,
+                        None => return,
+                    },
                 )
                 .copy_from_slice(inst_3d_bytes);
             has_writes = true;

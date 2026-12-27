@@ -304,7 +304,9 @@ impl LayerTree {
 
         match parent_id {
             Some(parent_id) => {
-                let parent = self.layers.get_mut(&parent_id).unwrap();
+                let Some(parent) = self.layers.get_mut(&parent_id) else {
+                    return false;
+                };
                 if let Some(pos) = parent.children.iter().position(|&id| id == child_id) {
                     parent.children.remove(pos);
                     parent.children.push(child_id);
@@ -342,7 +344,9 @@ impl LayerTree {
 
         match parent_id {
             Some(parent_id) => {
-                let parent = self.layers.get_mut(&parent_id).unwrap();
+                let Some(parent) = self.layers.get_mut(&parent_id) else {
+                    return false;
+                };
                 if let Some(pos) = parent.children.iter().position(|&id| id == child_id) {
                     parent.children.remove(pos);
                     parent.children.insert(0, child_id);
