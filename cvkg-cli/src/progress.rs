@@ -9,8 +9,9 @@ use std::thread;
 use std::time::Duration;
 
 const RIFLE_LTR: &str = "︻デ═一";
-const TANK_TOP: &str = " ◢▀█▀╕═══";
+const TANK_TOP: &str = "◢▀█▀╕═══";
 const TANK_BOT: &str = "◥◉⠿◉⠿◉◤";
+const ROUND: char = 'ↂ';
 
 /// Render a single left-to-right rifle progress bar frame.
 ///
@@ -57,11 +58,25 @@ pub fn render_progress(label: &str, progress: f32, width: usize, animate: bool) 
     Ok(())
 }
 
+fn burn_char(norm_pos: f32) -> char {
+    // Cool-to-hot gradient as the wake trails/burns behind the advancing round.
+    if norm_pos < 0.25 {
+        '░'
+    } else if norm_pos < 0.50 {
+        '▒'
+    } else if norm_pos < 0.75 {
+        '▓'
+    } else {
+        '█'
+    }
+}
+
 /// Render a 2-line matched-weight tank progress bar frame.
 ///
 /// Returns `(top, bottom)`. `progress` is clamped to `0.0..=1.0`.
-/// When `recoil` is true, the top line shifts right by one space to depict a shot kickback.
-pub fn tank_progress_bar(progress: f32, width: usize, recoil: bool) -> (String, String) {
+/// Includes a left-kick recoil during the firing window (0.5%-5%), a thermal
+/// burn wake behind the `ↂ` round, and a hit marker at 100%.
+pub fn tank_progress_bar(progress: f32, width: usize) -> (String, String) {
     let width = width.max(1);
     let p = if progress.is_finite() {
         progress.clamp(0.0, 1.0)
@@ -72,25 +87,46 @@ pub fn tank_progress_bar(progress: f32, width: usize, recoil: bool) -> (String, 
 
     let mut lane = vec!['·'; width];
     if p >= 1.0 {
-        for slot in &mut lane {
-            *slot = '═';
+        let wake_len = width.saturating_sub(1);
+        for (i, slot) in lane.iter_mut().take(wake_len).enumerate() {
+            let t = if wake_len <= 1 {
+                1.0
+            } else {
+                i as f32 / (wake_len - 1) as f32
+            };
+            *slot = burn_char(t);
+        }
+        if let Some(last) = lane.last_mut() {
+            *last = '✦';
         }
     } else if filled > 0 {
-        for slot in lane.iter_mut().take(filled.saturating_sub(1)) {
-            *slot = '─';
+        let head_idx = filled - 1;
+        for (i, slot) in lane.iter_mut().take(head_idx).enumerate() {
+            let t = if head_idx <= 1 {
+                1.0
+            } else {
+                i as f32 / (head_idx - 1) as f32
+            };
+            *slot = burn_char(t);
         }
-        lane[filled - 1] = '▸';
+        lane[head_idx] = ROUND;
     }
+
+    // Reserve 2 leading spaces at rest so firing can kick left by 1 column.
+    let recoil_pad = if (0.005..=0.05).contains(&p) {
+        " "
+    } else {
+        "  "
+    };
 
     let lane_str: String = lane.into_iter().collect();
     let status = if p >= 1.0 { "✦HIT✦" } else { "[TGT]" };
-    let top_prefix = if recoil {
-        "  ◢▀█▀╕═══"
-    } else {
-        TANK_TOP
-    };
-    let top = format!("{top_prefix} {lane_str}  {status} {:>3.0}%", p * 100.0);
-    let bot = TANK_BOT.to_string();
+
+    let top = format!(
+        "{recoil_pad}{TANK_TOP} {lane_str}  {status} {:>3.0}%",
+        p * 100.0
+    );
+    let bot = format!("       {TANK_BOT}");
     (top, bot)
 }
 
@@ -120,28 +156,26 @@ pub fn animate_step(label: &str, width: usize, steps: usize, frame_ms: u64) -> i
 /// Animate a 2-line tank progress sequence for a CLI step.
 ///
 /// Uses ANSI cursor movement to repaint both lines on TTYs; non-TTY output
-/// emits only the final snapshot. The top line briefly recoils at 1%.
+/// emits only the final snapshot.
 pub fn animate_tank_step(label: &str, width: usize, steps: usize, frame_ms: u64) -> io::Result<()> {
     let mut out = io::stdout();
     let tty = out.is_terminal();
     let steps = steps.max(1);
     if !tty {
-        let (top, bot) = tank_progress_bar(1.0, width, false);
+        let (top, bot) = tank_progress_bar(1.0, width);
         writeln!(out, "{label} {top}")?;
         writeln!(out, "{label} {bot}")?;
         return Ok(());
     }
 
-    let (top, bot) = tank_progress_bar(0.0, width, false);
+    let (top, bot) = tank_progress_bar(0.0, width);
     writeln!(out, "{label} {top}")?;
     write!(out, "{label} {bot}")?;
     out.flush()?;
 
     for i in 1..=steps {
         let p = i as f32 / steps as f32;
-        let pct = (p * 100.0).round() as i32;
-        let recoil = pct == 1;
-        let (top, bot) = tank_progress_bar(p, width, recoil);
+        let (top, bot) = tank_progress_bar(p, width);
         write!(out, "\x1b[1A\r\x1b[2K{label} {top}\n\x1b[2K{label} {bot}")?;
         out.flush()?;
         thread::sleep(Duration::from_millis(frame_ms));
@@ -172,22 +206,35 @@ mod tests {
 
     #[test]
     fn tank_bar_renders_two_lines() {
-        let (top, bot) = tank_progress_bar(0.0, 10, false);
+        let (top, bot) = tank_progress_bar(0.0, 10);
         assert!(top.contains("◢▀█▀╕═══"));
         assert!(top.contains("[TGT]"));
-        assert_eq!(bot, "◥◉⠿◉⠿◉◤");
-        let (done_top, _) = tank_progress_bar(1.0, 10, false);
+        assert_eq!(bot, "       ◥◉⠿◉⠿◉◤");
+        let (done_top, _) = tank_progress_bar(1.0, 10);
         assert!(done_top.contains("✦HIT✦"));
         assert!(done_top.contains("100%"));
+        assert!(done_top.contains('✦'));
     }
 
     #[test]
-    fn tank_bar_recoil_shifts_top_line() {
-        let (normal, bot_n) = tank_progress_bar(0.01, 10, false);
-        let (recoil, bot_r) = tank_progress_bar(0.01, 10, true);
-        assert!(normal.starts_with(" ◢▀█▀╕═══"));
-        assert!(recoil.starts_with("  ◢▀█▀╕═══"));
-        assert_eq!(bot_n, bot_r);
-        assert!(recoil.contains("  1%"));
+    fn tank_bar_recoil_shifts_top_line_left_during_fire_window() {
+        let (rest, bot_r) = tank_progress_bar(0.0, 10);
+        let (recoil, bot_k) = tank_progress_bar(0.01, 10);
+        let (after, _) = tank_progress_bar(0.10, 10);
+        assert!(rest.starts_with("  ◢▀█▀╕═══"));
+        assert!(recoil.starts_with(" ◢▀█▀╕═══")); // left-kick
+        assert!(after.starts_with("  ◢▀█▀╕═══"));
+        assert_eq!(bot_r, bot_k);
+        assert!(recoil.contains("[TGT]"));
+    }
+
+    #[test]
+    fn tank_bar_has_burn_wake() {
+        let (mid, _) = tank_progress_bar(0.50, 20);
+        assert!(mid.contains('░'));
+        assert!(mid.contains('ↂ'));
+        let (done, _) = tank_progress_bar(1.0, 20);
+        assert!(done.contains('█'));
+        assert!(done.contains('✦'));
     }
 }
