@@ -225,18 +225,13 @@ version = "0.4"
 [dependencies.regex]
 version = "1"
 
-[dev-dependencies.cvkg-themes]
-version = ">=0.5.6"
-
-[dev-dependencies.cvkg-vdom]
-version = ">=0.5.6"
 
 [dev-dependencies.cvkg-render-software]
-version = ">=0.5.6"
+version = "0.6.0"
 path = "../cvkg-render-software"
 
 [dev-dependencies.cvkg-export-raster]
-version = ">=0.5.6"
+version = "0.6.0"
 path = "../cvkg-export-raster"
 
 [dev-dependencies.image]
@@ -255,10 +250,8 @@ version = "0.3"
 workspace = true
 
 [dev-dependencies.cvkg-render-native]
-version = ">=0.5.6"
+version = "0.6.0"
 
-[dev-dependencies.cvkg-macros]
-version = ">=0.5.6"
 
 
 [dev-dependencies.winit]

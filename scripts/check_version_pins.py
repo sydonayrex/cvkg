@@ -25,30 +25,17 @@ def main() -> int:
         if "target" in manifest.parts:
             continue
         text = manifest.read_text()
-        section = ""
         for line in text.splitlines():
-            header = re.match(r"\s*\[([^\]]+)\]", line)
-            if header:
-                section = header.group(1).strip()
             if "cvkg" not in line or "path" not in line:
                 continue
             match = re.search(r'version\s*=\s*"([^"]+)"', line)
-            if not match:
-                continue
-            version = match.group(1)
-            if version == expected:
-                continue
-            # Circular dev-dependencies are relaxed (>=previous) to break publish
-            # cycles; normal/build dependencies must pin the workspace version.
-            is_dev = section == "dev-dependencies" or section.endswith(".dev-dependencies")
-            if is_dev and version.startswith(">="):
-                continue
-            bad.append((manifest.relative_to(ROOT), version, line.strip()))
+            if match and match.group(1) != expected:
+                bad.append((manifest.relative_to(ROOT), match.group(1), line.strip()))
     for manifest, version, line in bad:
         print(f"{manifest}: expected {expected}, found {version}: {line}")
     if bad:
         return 1
-    print(f"OK workspace path pins valid (exact {expected}, or relaxed dev-deps)")
+    print(f"OK all workspace path pins equal {expected}")
     return 0
 
 

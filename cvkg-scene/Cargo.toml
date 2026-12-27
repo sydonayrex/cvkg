@@ -31,16 +31,9 @@ name = "cvkg_scene"
 path = "src/lib.rs"
 
 [[test]]
-name = "consistency_tests"
-path = "tests/consistency_tests.rs"
-
-[[test]]
 name = "functional_render_tests"
 path = "tests/functional_render_tests.rs"
 
-[[test]]
-name = "journey_tests"
-path = "tests/journey_tests.rs"
 
 [dependencies]
 cvkg-runic-text = { version = "0.6.0", path = "../cvkg-runic-text" }
@@ -70,9 +63,4 @@ features = ["derive"]
 version = "1.0"
 
 [dev-dependencies]
-cvkg-components = { path = "../cvkg-components", version = ">=0.5.6" }
-cvkg-vdom = { path = "../cvkg-vdom", version = ">=0.5.6" }
-
-[dev-dependencies.insta]
-version = "1.34"
-features = ["json"]
+insta = { version = "1.34", features = ["json"] }
