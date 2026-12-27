@@ -24,6 +24,9 @@
   live entries, sidebar rows, toolbar controls, and JSON commands; added Berserker
   software-session coverage for its menu bar, dropdown items, corner counters, dock,
   and D-pad, and fixed Berserker's custom button/dock local drawing plus DPad bounds.
+- **Adele demo:** normalized array-valued attributes in the bundled `data.json` so all
+  103 design systems load, added VDOM click boxes for header navigation, system cards,
+  and detail actions, and added software-session coverage for those hit boxes.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 

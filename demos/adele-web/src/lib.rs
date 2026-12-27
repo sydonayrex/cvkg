@@ -11,6 +11,7 @@ use cvkg_components::{
 };
 use cvkg_core::{KvasirId, Never, Rect, Renderer, View};
 use cvkg_vdom::{AriaProps, LayoutRect, VDom, VDomPatch, VNode};
+use std::sync::{Arc, Mutex};
 use wasm_bindgen::prelude::*;
 
 /// P1-3 spike: offscreen DOM accessibility / text bridge for the canvas demo.
@@ -309,33 +310,125 @@ pub fn main() -> Result<(), JsValue> {
     Ok(())
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ViewMode {
     Catalog,
     Detail(String), // system data as ID
     Comparison,
 }
 
-pub struct AdeleApp {
-    systems: Vec<DesignSystem>,
+#[derive(Clone)]
+struct AdeleState {
     criteria: FilterCriteria,
     view_mode: ViewMode,
-    selected_systems: Vec<String>, // system data as IDs
+    selected_systems: Vec<String>,
+}
+
+pub struct AdeleApp {
+    systems: Vec<DesignSystem>,
+    state: Arc<Mutex<AdeleState>>,
+}
+
+/// Flatten leaf arrays in the upstream dataset to comma-separated strings.
+/// Several design-system records store multi-valued attributes as JSON arrays
+/// while the typed model represents those attributes as strings.
+fn normalize_string_arrays(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Array(items) => {
+            for item in items.iter_mut() {
+                normalize_string_arrays(item);
+            }
+            if !items.is_empty()
+                && items.iter().all(|item| {
+                    matches!(
+                        item,
+                        serde_json::Value::String(_)
+                            | serde_json::Value::Number(_)
+                            | serde_json::Value::Bool(_)
+                    )
+                })
+            {
+                let joined = items
+                    .iter()
+                    .map(|item| match item {
+                        serde_json::Value::String(s) => s.clone(),
+                        other => other.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                *value = serde_json::Value::String(joined);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            // Do not flatten the top-level list; only arrays nested inside
+            // record objects are attribute values.
+            for (_, item) in map.iter_mut() {
+                normalize_string_arrays(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_systems() -> Result<Vec<DesignSystem>, serde_json::Error> {
+    let mut value: serde_json::Value = serde_json::from_str(DATA_JSON)?;
+    // Flatten arrays inside record objects; the top-level value itself is a
+    // JSON array of records, so walk its elements directly.
+    if let serde_json::Value::Array(records) = &mut value {
+        for record in records.iter_mut() {
+            if let serde_json::Value::Object(map) = record {
+                for (_, field) in map.iter_mut() {
+                    normalize_string_arrays(field);
+                }
+            }
+        }
+    }
+    serde_json::from_value(value)
 }
 
 impl AdeleApp {
     pub fn new() -> Self {
-        let systems: Vec<DesignSystem> = serde_json::from_str(DATA_JSON).unwrap_or_else(|e| {
+        let systems: Vec<DesignSystem> = parse_systems().unwrap_or_else(|e| {
             log::error!("Failed to parse data.json: {}", e);
             Vec::new()
         });
 
         Self {
             systems,
-            criteria: FilterCriteria::default(),
-            view_mode: ViewMode::Catalog,
-            selected_systems: Vec::new(),
+            state: Arc::new(Mutex::new(AdeleState {
+                criteria: FilterCriteria::default(),
+                view_mode: ViewMode::Catalog,
+                selected_systems: Vec::new(),
+            })),
         }
+    }
+
+    fn snapshot(&self) -> AdeleState {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Current top-level view mode.
+    pub fn view_mode(&self) -> ViewMode {
+        self.snapshot().view_mode
+    }
+
+    /// Systems currently added to the comparison view.
+    pub fn selected_systems(&self) -> Vec<String> {
+        self.snapshot().selected_systems
+    }
+
+    /// Number of design systems loaded from the bundled data file.
+    pub fn system_count(&self) -> usize {
+        self.systems.len()
+    }
+}
+
+impl Default for AdeleApp {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -346,9 +439,12 @@ impl View for AdeleApp {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode_with_companions_untranslated(rect, "AdeleRoot", Vec::new());
+
         // App background (glassmorphic dark)
         renderer.fill_rect(rect, [0.01, 0.01, 0.03, 1.0]);
 
+        let snapshot = self.snapshot();
         let header_h = 70.0;
         let sidebar_w = 260.0;
 
@@ -359,9 +455,9 @@ impl View for AdeleApp {
             width: rect.width,
             height: header_h,
         };
-        self.render_header(renderer, header_rect);
+        self.render_header(renderer, header_rect, rect, &snapshot.view_mode);
 
-        match &self.view_mode {
+        match &snapshot.view_mode {
             ViewMode::Catalog => {
                 // 2. Sidebar (Filters)
                 let sidebar_rect = Rect {
@@ -370,7 +466,7 @@ impl View for AdeleApp {
                     width: sidebar_w,
                     height: rect.height - header_h,
                 };
-                self.render_sidebar(renderer, sidebar_rect);
+                self.render_sidebar(renderer, sidebar_rect, &snapshot.criteria);
 
                 // 3. Main Content (Grid)
                 let main_rect = Rect {
@@ -379,7 +475,7 @@ impl View for AdeleApp {
                     width: rect.width - sidebar_w,
                     height: rect.height - header_h,
                 };
-                self.render_grid(renderer, main_rect);
+                self.render_grid(renderer, main_rect, rect, &snapshot.criteria);
             }
             ViewMode::Detail(id) => {
                 let detail_rect = Rect {
@@ -399,9 +495,11 @@ impl View for AdeleApp {
                     width: rect.width - 80.0,
                     height: rect.height - header_h - 80.0,
                 };
-                self.render_comparison_view(renderer, comp_rect);
+                self.render_comparison_view(renderer, comp_rect, &snapshot.selected_systems);
             }
         }
+
+        renderer.pop_vnode();
     }
 }
 
@@ -475,7 +573,13 @@ impl AdeleApp {
             .render(renderer, testimonial_rect);
     }
 
-    fn render_header(&self, renderer: &mut dyn Renderer, rect: Rect) {
+    fn render_header(
+        &self,
+        renderer: &mut dyn Renderer,
+        rect: Rect,
+        root: Rect,
+        view_mode: &ViewMode,
+    ) {
         renderer.bifrost(rect, 20.0, 1.2, 0.8);
         renderer.fill_rect(rect, [0.05, 0.05, 0.12, 0.6]);
         renderer.draw_line(
@@ -510,7 +614,7 @@ impl AdeleApp {
             ("Comparison", ViewMode::Comparison),
         ];
         for (label, mode) in navs {
-            let is_active = self.view_mode == mode;
+            let is_active = view_mode == &mode;
             renderer.draw_text_raw(
                 label,
                 x,
@@ -532,6 +636,31 @@ impl AdeleApp {
                     2.0,
                 );
             }
+            let nav_rect = Rect {
+                x,
+                y: rect.y + 8.0,
+                width: 96.0,
+                height: 44.0,
+            };
+            renderer.push_vnode_with_companions_untranslated(
+                nav_rect.offset(-root.x, -root.y),
+                "AdeleNav",
+                Vec::new(),
+            );
+            renderer.set_aria_role("button");
+            renderer.set_aria_label(label);
+            let state = self.state.clone();
+            let target = mode;
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |_| {
+                    state
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .view_mode = target.clone();
+                }),
+            );
+            renderer.pop_vnode();
             x += 100.0;
         }
 
@@ -539,7 +668,7 @@ impl AdeleApp {
             "{} SYSTEMS",
             self.systems
                 .iter()
-                .filter(|s| self.criteria.matches(s))
+                .filter(|s| self.snapshot().criteria.matches(s))
                 .count()
         );
         let (sw, _) = renderer.measure_text(&stats, 12.0);
@@ -552,7 +681,7 @@ impl AdeleApp {
         );
     }
 
-    fn render_sidebar(&self, renderer: &mut dyn Renderer, rect: Rect) {
+    fn render_sidebar(&self, renderer: &mut dyn Renderer, rect: Rect, criteria: &FilterCriteria) {
         renderer.fill_rect(rect, [0.02, 0.02, 0.05, 0.7]);
         renderer.draw_line(
             rect.x + rect.width,
@@ -581,10 +710,10 @@ impl AdeleApp {
         renderer.fill_rounded_rect(search_rect, 4.0, [0.1, 0.1, 0.15, 1.0]);
         renderer.stroke_rounded_rect(search_rect, 4.0, [0.2, 0.2, 0.3, 1.0], 1.0);
         renderer.draw_text_raw(
-            if self.criteria.search_query.is_empty() {
+            if criteria.search_query.is_empty() {
                 "Search systems..."
             } else {
-                &self.criteria.search_query
+                &criteria.search_query
             },
             search_rect.x + 12.0,
             search_rect.y + 12.0,
@@ -614,11 +743,17 @@ impl AdeleApp {
         }
     }
 
-    fn render_grid(&self, renderer: &mut dyn Renderer, rect: Rect) {
+    fn render_grid(
+        &self,
+        renderer: &mut dyn Renderer,
+        rect: Rect,
+        root: Rect,
+        criteria: &FilterCriteria,
+    ) {
         let filtered: Vec<&DesignSystem> = self
             .systems
             .iter()
-            .filter(|s| self.criteria.matches(s))
+            .filter(|s| criteria.matches(s))
             .collect();
 
         let card_w = 320.0;
@@ -640,6 +775,25 @@ impl AdeleApp {
             };
 
             self.render_system_card(renderer, card_rect, system);
+            renderer.push_vnode_with_companions_untranslated(
+                card_rect.offset(-root.x, -root.y),
+                "SystemCard",
+                Vec::new(),
+            );
+            renderer.set_aria_role("button");
+            renderer.set_aria_label(&system.system.data);
+            let state = self.state.clone();
+            let system_id = system.system.data.clone();
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |_| {
+                    state
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .view_mode = ViewMode::Detail(system_id.clone());
+                }),
+            );
+            renderer.pop_vnode();
         }
     }
 
@@ -777,7 +931,22 @@ impl AdeleApp {
         );
         btn_x += 160.0;
 
-        let compare_btn = Button::new("Add to Comparison", || {});
+        let state = self.state.clone();
+        let system_id = system.system.data.clone();
+        let compare_btn = Button::new("Add to Comparison", move || {
+            let mut guard = state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(index) = guard
+                .selected_systems
+                .iter()
+                .position(|id| id == &system_id)
+            {
+                guard.selected_systems.remove(index);
+            } else {
+                guard.selected_systems.push(system_id.clone());
+            }
+        });
         compare_btn.render(
             renderer,
             Rect {
@@ -789,14 +958,19 @@ impl AdeleApp {
         );
     }
 
-    fn render_comparison_view(&self, renderer: &mut dyn Renderer, rect: Rect) {
+    fn render_comparison_view(
+        &self,
+        renderer: &mut dyn Renderer,
+        rect: Rect,
+        selected_systems: &[String],
+    ) {
         renderer.bifrost(rect, 20.0, 1.2, 0.9);
         renderer.fill_rounded_rect(rect, 8.0, [0.05, 0.05, 0.1, 0.8]);
 
         let systems_to_compare: Vec<&DesignSystem> = self
             .systems
             .iter()
-            .filter(|s| self.selected_systems.contains(&s.system.data))
+            .filter(|s| selected_systems.contains(&s.system.data))
             .collect();
 
         if systems_to_compare.is_empty() {
