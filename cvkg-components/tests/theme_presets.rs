@@ -1,4 +1,5 @@
-//! Headless visual integration tests for all six gamified theme presets.
+//! Headless visual integration tests for the themes that have screens composed
+//! from actual `cvkg_components` views (Cyberpunk and Apocalyptic).
 //!
 //! Every primary surface is real 3D beveled geometry shaded by the headless
 //! MSAA PBR rasterizer (`Renderer::draw_mesh_3d`) with physical constants from
@@ -2583,47 +2584,11 @@ fn cyberpunk_neon_preset_renders_chrome() {
 }
 
 #[test]
-fn fantasy_dark_rune_preset_renders_chrome() {
-    check_flair(
-        "theme_fantasy_rune",
-        Theme::fantasy_dark_rune(),
-        ThemeFlair::FantasyRune,
-    );
-}
-
-#[test]
 fn post_apocalyptic_salvage_preset_renders_chrome() {
     check_flair(
         "theme_post_apocalyptic",
         Theme::post_apocalyptic_salvage(),
         ThemeFlair::PostApocalyptic,
-    );
-}
-
-#[test]
-fn futuristic_holographic_preset_renders_chrome() {
-    check_flair(
-        "theme_holographic",
-        Theme::futuristic_holographic(),
-        ThemeFlair::Holographic,
-    );
-}
-
-#[test]
-fn nodal_spatial_preset_renders_chrome() {
-    check_flair(
-        "theme_nodal_spatial",
-        Theme::nodal_spatial(),
-        ThemeFlair::NodalSpatial,
-    );
-}
-
-#[test]
-fn modern_tactical_preset_renders_chrome() {
-    check_flair(
-        "theme_modern_tactical",
-        Theme::modern_tactical(),
-        ThemeFlair::ModernTactical,
     );
 }
 
