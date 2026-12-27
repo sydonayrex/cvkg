@@ -170,12 +170,7 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        // Zero-origin VNode rect keeps absolute-coordinate draws unshifted.
-        renderer.push_vnode_with_companions(
-            Rect::new(0.0, 0.0, rect.width, rect.height),
-            "Select",
-            self.companions.to_vec(),
-        );
+        renderer.push_vnode_with_companions_untranslated(rect, "Select", self.companions.to_vec());
         renderer.register_a11y("combobox", &self.placeholder);
 
         // 3D world-space: redirect draw calls to offscreen texture when enabled.
@@ -305,10 +300,12 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
             );
         }
 
-        // Toggle on click + popover item commit
-        // Capture the world-space offset so the handler can convert local
-        // rects to window coordinates for bounds checking.
-        let world_offset = renderer.current_translation();
+        // Toggle on click + popover item commit.
+        // World origin includes the component's own rect origin because the
+        // VNode is positioned without shifting absolute draw coordinates.
+        let mut world_offset = renderer.current_translation();
+        world_offset.x += rect.x;
+        world_offset.y += rect.y;
         let id_hash = self.id_hash;
         let on_change = self.on_change.clone();
         let options = self.options.clone();
@@ -451,12 +448,14 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
             // box, outside the trigger VNode's bounds. The event bubbles to the
             // root handler, which performs the option-commit coordinate check.
             renderer.push_vnode(
-                Rect::new(rect.x, rect.y + rect.height + 4.0, rect.width, popover_h),
+                Rect::new(0.0, rect.height + 4.0, rect.width, popover_h),
                 "SelectDropdown",
             );
             renderer.register_handler("pointerclick", Arc::new(|_| {}));
             renderer.pop_vnode();
-            let hover_world = renderer.current_translation();
+            let mut hover_world = renderer.current_translation();
+            hover_world.x += rect.x;
+            hover_world.y += rect.y;
 
             // Pointer hover tracking — convert to world space for hit-testing
             let id_hash_hover = self.id_hash.wrapping_add(1);
@@ -562,8 +561,7 @@ impl View for Dropdown {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        // Zero-origin VNode rect keeps absolute-coordinate draws unshifted.
-        renderer.push_vnode(Rect::new(0.0, 0.0, rect.width, rect.height), "Dropdown");
+        renderer.push_vnode_with_companions_untranslated(rect, "Dropdown", Vec::new());
         renderer.set_aria_role("combobox");
         renderer.set_aria_label("Dropdown selection");
 
@@ -636,9 +634,21 @@ impl View for Dropdown {
             renderer.set_z_index(0.0);
         }
 
+        if is_expanded {
+            let popover_h = (self.options.len() as f32 * 30.0).min(200.0);
+            renderer.push_vnode(
+                Rect::new(0.0, rect.height + 4.0, rect.width, popover_h),
+                "DropdownPopup",
+            );
+            renderer.register_handler("pointerclick", std::sync::Arc::new(|_| {}));
+            renderer.pop_vnode();
+        }
+
         let options_count = self.options.len();
         let on_change = self.on_change.clone();
-        let drop_world = renderer.current_translation();
+        let mut drop_world = renderer.current_translation();
+        drop_world.x += rect.x;
+        drop_world.y += rect.y;
 
         renderer.register_handler(
             "pointerclick",
@@ -757,6 +767,7 @@ impl View for Picker {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode_with_companions_untranslated(rect, "Picker", Vec::new());
         renderer.set_aria_role("combobox");
 
         // Picker background
@@ -785,14 +796,23 @@ impl View for Picker {
         let selection = self.selection;
         let count = self.options.len();
 
+        let origin = renderer.current_translation();
+        let world = rect.offset(origin.x, origin.y);
         renderer.register_handler(
             "pointerclick",
-            std::sync::Arc::new(move |_| {
-                if count > 0 {
+            std::sync::Arc::new(move |event| {
+                if let cvkg_core::Event::PointerClick { x, y, .. } = event
+                    && x >= world.x
+                    && x <= world.x + world.width
+                    && y >= world.y
+                    && y <= world.y + world.height
+                    && count > 0
+                {
                     (on_change)((selection + 1) % count);
                 }
             }),
         );
+        renderer.pop_vnode();
     }
 
     fn intrinsic_size(
@@ -839,6 +859,7 @@ impl View for ColorPicker {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode_with_companions_untranslated(rect, "ColorPicker", Vec::new());
         renderer.set_aria_role("colorwell");
 
         // ColorPicker container
@@ -880,26 +901,24 @@ impl View for ColorPicker {
 
             renderer.fill_rounded_rect(cell_rect, 2.0, col.as_array());
 
-            // Interaction — convert local cell_rect to world space for hit-testing
+            // Interaction — convert the drawn cell rect to world space.
             let on_change = self.on_change.clone();
-            let world_cell = Rect {
-                x: cp_world.x + grid_relative_x + (i as f32 * (cell_w + 5.0)),
-                y: cp_world.y + 5.0,
-                width: cell_w,
-                height: cell_h,
-            };
+            let world_cell = cell_rect.offset(cp_world.x, cp_world.y);
             renderer.register_handler(
                 "pointerclick",
                 std::sync::Arc::new(move |event| {
-                    if let cvkg_core::Event::PointerClick { x, .. } = event
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = event
                         && x >= world_cell.x
                         && x <= world_cell.x + world_cell.width
+                        && y >= world_cell.y
+                        && y <= world_cell.y + world_cell.height
                     {
                         (on_change)(col);
                     }
                 }),
             );
         }
+        renderer.pop_vnode();
     }
 
     fn intrinsic_size(

@@ -1108,6 +1108,10 @@ pub struct VNodeRenderer {
     /// Viewport used for the auto-root node created when a view registers a
     /// handler without pushing its own VNode.
     viewport: cvkg_core::Rect,
+    /// Implicit wrapper created when a view renders multiple sibling
+    /// top-level VNodes. All siblings become children of this node so
+    /// hit-testing/bubbling can reach every branch.
+    implicit_root: Option<NodeId>,
 }
 
 impl Default for VNodeRenderer {
@@ -1140,6 +1144,7 @@ impl VNodeRenderer {
             last_frame: std::cell::Cell::new(std::time::Instant::now()),
             forced_delta: None,
             viewport,
+            implicit_root: None,
         }
     }
 
@@ -1207,12 +1212,54 @@ impl VNodeRenderer {
             node.component_type,
             node.layout
         );
-        if let Some(parent_id) = self.stack.last() {
-            if let Some(parent) = self.nodes.get_mut(parent_id) {
+        if let Some(parent_id) = self.stack.last().copied() {
+            if let Some(parent) = self.nodes.get_mut(&parent_id) {
                 parent.children.push(id);
             }
-        } else if self.root.is_none() {
-            self.root = Some(id);
+        } else {
+            match self.root {
+                None => {
+                    self.root = Some(id);
+                }
+                Some(old_root) => {
+                    if self.implicit_root == Some(old_root) {
+                        if let Some(root) = self.nodes.get_mut(&old_root) {
+                            root.children.push(id);
+                        }
+                    } else {
+                        // A second sibling root appeared. Wrap both under an
+                        // implicit viewport root so neither branch is orphaned
+                        // from hit-testing and event bubbling.
+                        let ir_id = self.next_id();
+                        let snapshot = self.viewport;
+                        let ir = VNode {
+                            id: ir_id,
+                            key: None,
+                            component_type: "Root".to_string(),
+                            props: HashMap::new(),
+                            state: None,
+                            layout: LayoutRect {
+                                x: 0.0,
+                                y: 0.0,
+                                width: snapshot.width,
+                                height: snapshot.height,
+                            },
+                            children: vec![old_root, id],
+                            aria_role: "application".to_string(),
+                            aria_props: AriaProps::default(),
+                            portal_target: None,
+                            world_space: None,
+                            theme_override: None,
+                            color_palette: u16::MAX,
+                            sdf_shape: None,
+                            companions: HashMap::new(),
+                        };
+                        self.nodes.insert(ir_id, ir);
+                        self.root = Some(ir_id);
+                        self.implicit_root = Some(ir_id);
+                    }
+                }
+            }
         }
         self.nodes.insert(id, node);
         id
@@ -1326,6 +1373,45 @@ impl cvkg_core::ElapsedTime for VNodeRenderer {
 }
 
 impl cvkg_core::RendererErrorHandler for VNodeRenderer {}
+
+impl VNodeRenderer {
+    /// Ensure sibling top-level nodes have a shared implicit root. Returns
+    /// the implicit root id when one exists or was just created.
+    fn ensure_implicit_root(&mut self) -> Option<NodeId> {
+        let root = self.root?;
+        if self.implicit_root == Some(root) {
+            return Some(root);
+        }
+        let ir_id = self.next_id();
+        let snapshot = self.viewport;
+        let ir = VNode {
+            id: ir_id,
+            key: None,
+            component_type: "Root".to_string(),
+            props: HashMap::new(),
+            state: None,
+            layout: LayoutRect {
+                x: 0.0,
+                y: 0.0,
+                width: snapshot.width,
+                height: snapshot.height,
+            },
+            children: vec![root],
+            aria_role: "application".to_string(),
+            aria_props: AriaProps::default(),
+            portal_target: None,
+            world_space: None,
+            theme_override: None,
+            color_palette: u16::MAX,
+            sdf_shape: None,
+            companions: HashMap::new(),
+        };
+        self.nodes.insert(ir_id, ir);
+        self.root = Some(ir_id);
+        self.implicit_root = Some(ir_id);
+        Some(ir_id)
+    }
+}
 
 impl cvkg_core::Renderer for VNodeRenderer {
     fn fill_rect(&mut self, rect: cvkg_core::Rect, _color: [f32; 4]) {
@@ -1874,6 +1960,15 @@ impl cvkg_core::Renderer for VNodeRenderer {
                 self.root = Some(stable_id);
             }
         }
+        // Also cover implicit-root/sibling trees whose parent is not on the
+        // active stack during set_key().
+        for node in self.nodes.values_mut() {
+            for child_ref in &mut node.children {
+                if *child_ref == old_id {
+                    *child_ref = stable_id;
+                }
+            }
+        }
 
         // 6. Children's parent pointers are built by into_vdom(), not here,
         //    so no action needed for the renderer's build phase.
@@ -1888,11 +1983,11 @@ impl cvkg_core::Renderer for VNodeRenderer {
         let node_id = if let Some(id) = self.stack.last().copied() {
             id
         } else if let Some(root) = self.root {
-            // A view registered handlers at the root without calling
-            // push_vnode itself (for example a composed view that draws
-            // multiple children with absolute rects). Attach them to the
-            // implicit root node instead of dropping them.
-            root
+            if self.implicit_root == Some(root) {
+                root
+            } else {
+                self.ensure_implicit_root().unwrap_or(root)
+            }
         } else {
             let id = self.next_id();
             let vp = self.viewport;

@@ -373,8 +373,7 @@ impl<V: View> View for Tabs<V> {
         unreachable!()
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        // Zero-origin VNode rect keeps absolute-coordinate tab draws unshifted.
-        renderer.push_vnode(Rect::new(0.0, 0.0, rect.width, rect.height), "Tabs");
+        renderer.push_vnode_with_companions_untranslated(rect, "Tabs", Vec::new());
         renderer.set_aria_role("tablist");
         renderer.set_aria_label("Tab navigation");
         let tab_height = 36.0;

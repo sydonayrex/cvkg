@@ -482,4 +482,199 @@ mod vdom_migration_tests {
         assert_eq!(vdom.dispatch_event(click(x, y)), EventResponse::Handled);
         assert_eq!(*dismissed.lock().unwrap(), vec![0]);
     }
+
+    use cvkg_components::interactive::select::{
+        ColorPicker as SelectColorPicker, Dropdown, Picker, Select,
+    };
+    use cvkg_components::{Button, Checkbox, Color, Toggle};
+
+    struct DirectAt<T> {
+        rect: Rect,
+        child: T,
+    }
+
+    impl<T: View> View for DirectAt<T> {
+        type Body = Never;
+        fn body(self) -> Self::Body {
+            unreachable!()
+        }
+        fn render(&self, renderer: &mut dyn Renderer, _rect: Rect) {
+            self.child.render(renderer, self.rect);
+        }
+    }
+
+    struct TwoButtons {
+        a: Arc<Mutex<usize>>,
+        b: Arc<Mutex<usize>>,
+    }
+
+    impl View for TwoButtons {
+        type Body = Never;
+        fn body(self) -> Self::Body {
+            unreachable!()
+        }
+        fn render(&self, renderer: &mut dyn Renderer, _rect: Rect) {
+            let a = self.a.clone();
+            Button::new("A", move || *a.lock().unwrap() += 1)
+                .render(renderer, Rect::new(40.0, 50.0, 100.0, 30.0));
+            let b = self.b.clone();
+            Button::new("B", move || *b.lock().unwrap() += 1)
+                .render(renderer, Rect::new(180.0, 50.0, 100.0, 30.0));
+        }
+    }
+
+    #[test]
+    fn sibling_top_level_vnodes_are_both_hit_testable() {
+        let a = Arc::new(Mutex::new(0usize));
+        let b = Arc::new(Mutex::new(0usize));
+        let view = TwoButtons {
+            a: a.clone(),
+            b: b.clone(),
+        };
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 400.0, 200.0));
+        assert_eq!(
+            vdom.dispatch_event(click(90.0, 65.0)),
+            EventResponse::Handled
+        );
+        assert_eq!(
+            vdom.dispatch_event(click(230.0, 65.0)),
+            EventResponse::Handled
+        );
+        assert_eq!(*a.lock().unwrap(), 1);
+        assert_eq!(*b.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn button_toggle_checkbox_own_hit_bounds_at_nonzero_rect() {
+        let clicks = Arc::new(Mutex::new(0usize));
+        let c = clicks.clone();
+        let view = DirectAt {
+            rect: Rect::new(50.0, 80.0, 120.0, 36.0),
+            child: Button::new("Direct", move || *c.lock().unwrap() += 1),
+        };
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 400.0, 300.0));
+        assert_eq!(
+            vdom.dispatch_event(click(110.0, 98.0)),
+            EventResponse::Handled
+        );
+        assert_eq!(*clicks.lock().unwrap(), 1);
+
+        let toggles = Arc::new(Mutex::new(Vec::<bool>::new()));
+        let log = toggles.clone();
+        let view = DirectAt {
+            rect: Rect::new(50.0, 80.0, 200.0, 30.0),
+            child: Toggle::new("Direct toggle", false, move |v| log.lock().unwrap().push(v)),
+        };
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 400.0, 300.0));
+        assert_eq!(
+            vdom.dispatch_event(click(60.0, 95.0)),
+            EventResponse::Handled
+        );
+        assert_eq!(*toggles.lock().unwrap(), vec![true]);
+
+        let checks = Arc::new(Mutex::new(Vec::<bool>::new()));
+        let log = checks.clone();
+        let view = DirectAt {
+            rect: Rect::new(50.0, 80.0, 22.0, 22.0),
+            child: Checkbox::new(false, move |v| log.lock().unwrap().push(v)),
+        };
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 400.0, 300.0));
+        assert_eq!(
+            vdom.dispatch_event(click(61.0, 91.0)),
+            EventResponse::Handled
+        );
+        assert_eq!(*checks.lock().unwrap(), vec![true]);
+    }
+
+    #[test]
+    fn select_dropdown_and_only_its_own_popup_are_clickable_at_nonzero_rect() {
+        let selected = Arc::new(Mutex::new(Vec::<u32>::new()));
+        let make = |selected: Arc<Mutex<Vec<u32>>>| {
+            Select::new("direct-select-hit-test-unique")
+                .option("One", 1u32)
+                .option("Two", 2u32)
+                .selected(0)
+                .on_change(move |v| selected.lock().unwrap().push(v))
+        };
+        let view = DirectAt {
+            rect: Rect::new(50.0, 80.0, 200.0, 38.0),
+            child: make(selected.clone()),
+        };
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 500.0, 400.0));
+        assert_eq!(
+            vdom.dispatch_event(click(150.0, 99.0)),
+            EventResponse::Handled
+        );
+
+        let view = DirectAt {
+            rect: Rect::new(50.0, 80.0, 200.0, 38.0),
+            child: make(selected.clone()),
+        };
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 500.0, 400.0));
+        // Popup starts at y = 80 + 38 + 4; second option occupies +32..+64.
+        assert_eq!(
+            vdom.dispatch_event(click(150.0, 80.0 + 38.0 + 4.0 + 48.0)),
+            EventResponse::Handled
+        );
+        assert_eq!(*selected.lock().unwrap(), vec![2]);
+    }
+
+    #[test]
+    fn dropdown_picker_and_color_picker_hit_bounds_are_world_aligned() {
+        let chosen = Arc::new(Mutex::new(Vec::<usize>::new()));
+        let log = chosen.clone();
+        let view = DirectAt {
+            rect: Rect::new(60.0, 90.0, 180.0, 32.0),
+            child: Dropdown::new(
+                0,
+                vec!["Alpha".to_string(), "Beta".to_string()],
+                move |idx| log.lock().unwrap().push(idx),
+            ),
+        };
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 500.0, 400.0));
+        assert_eq!(
+            vdom.dispatch_event(click(150.0, 106.0)),
+            EventResponse::Handled
+        );
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 500.0, 400.0));
+        assert_eq!(
+            vdom.dispatch_event(click(100.0, 90.0 + 32.0 + 4.0 + 15.0)),
+            EventResponse::Handled
+        );
+        assert_eq!(*chosen.lock().unwrap(), vec![0]);
+
+        let picks = Arc::new(Mutex::new(Vec::<usize>::new()));
+        let log = picks.clone();
+        let view = DirectAt {
+            rect: Rect::new(70.0, 100.0, 120.0, 32.0),
+            child: Picker::new(0, vec!["A".to_string(), "B".to_string()], move |idx| {
+                log.lock().unwrap().push(idx)
+            }),
+        };
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 500.0, 400.0));
+        assert_eq!(
+            vdom.dispatch_event(click(130.0, 116.0)),
+            EventResponse::Handled
+        );
+        // Clicking outside the picker must not trigger it.
+        let _ = vdom.dispatch_event(click(5.0, 5.0));
+        assert_eq!(*picks.lock().unwrap(), vec![1]);
+
+        let colors = Arc::new(Mutex::new(Vec::<[f32; 4]>::new()));
+        let log = colors.clone();
+        let view = DirectAt {
+            rect: Rect::new(80.0, 120.0, 200.0, 32.0),
+            child: SelectColorPicker::new(Color::new(0.2, 0.4, 0.8, 1.0), move |c| {
+                log.lock().unwrap().push(c.as_array())
+            }),
+        };
+        let vdom = VDom::build(&view, Rect::new(0.0, 0.0, 500.0, 400.0));
+        // Swatch index 2 (red): x = 80 + 60 + 2*(32.5+5) + 16, y = 120+5+11.
+        let swatch_x = 80.0 + 60.0 + 2.0 * (32.5 + 5.0) + 16.0;
+        assert_eq!(
+            vdom.dispatch_event(click(swatch_x, 136.0)),
+            EventResponse::Handled
+        );
+        assert_eq!(*colors.lock().unwrap(), vec![[0.9, 0.2, 0.2, 1.0]]);
+    }
 }

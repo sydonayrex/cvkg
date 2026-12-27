@@ -144,13 +144,7 @@ impl View for SearchResultsPanel {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        // Zero-origin VNode rects keep subsequent absolute-coordinate draws
-        // unshifted: `SoftwareRenderer::push_vnode` accumulates the pushed
-        // rect's origin into the active translation stack.
-        renderer.push_vnode(
-            Rect::new(0.0, 0.0, rect.width, rect.height),
-            "SearchResultsPanel",
-        );
+        renderer.push_vnode_with_companions_untranslated(rect, "SearchResultsPanel", Vec::new());
         renderer.push_clip_rect(rect);
         renderer.fill_rect(rect, theme::surface());
 
@@ -227,9 +221,15 @@ impl View for SearchResultsPanel {
             let row_rect = Rect::new(body.x, y, body.width, row_height);
             match &rows[row_idx] {
                 Row::FileHeader { path, count } => {
-                    renderer.push_vnode(
-                        Rect::new(0.0, 0.0, row_rect.width, row_rect.height),
+                    renderer.push_vnode_with_companions_untranslated(
+                        Rect::new(
+                            row_rect.x - rect.x,
+                            row_rect.y - rect.y,
+                            row_rect.width,
+                            row_rect.height,
+                        ),
                         "SearchFileHeader",
+                        Vec::new(),
                     );
                     renderer.fill_rect(row_rect, theme::with_alpha(theme::accent(), 0.16));
                     renderer.fill_rect(
@@ -265,9 +265,15 @@ impl View for SearchResultsPanel {
                     text,
                     selected,
                 } => {
-                    renderer.push_vnode(
-                        Rect::new(0.0, 0.0, row_rect.width, row_rect.height),
+                    renderer.push_vnode_with_companions_untranslated(
+                        Rect::new(
+                            row_rect.x - rect.x,
+                            row_rect.y - rect.y,
+                            row_rect.width,
+                            row_rect.height,
+                        ),
                         "SearchResultRow",
+                        Vec::new(),
                     );
                     if *selected {
                         renderer.fill_rect(row_rect, theme::with_alpha(theme::accent(), 0.12));
