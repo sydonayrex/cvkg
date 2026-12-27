@@ -551,8 +551,8 @@ fn apply_grade(mut rgb: [f32; 3], panel: &SdfPanel) -> [f32; 3] {
     // crushing), then constrained hue rotation around the luminance axis.
     let contrast = panel.contrast.clamp(0.5, 2.0);
     let brightness = panel.brightness.clamp(0.25, 2.0);
-    for c in 0..3 {
-        rgb[c] = ((rgb[c] - 0.18) * contrast + 0.18).max(0.0) * brightness;
+    for c in &mut rgb {
+        *c = ((*c - 0.18) * contrast + 0.18).max(0.0) * brightness;
     }
     let angle = panel.hue_shift;
     if angle.abs() > 1e-5 {
@@ -734,8 +734,8 @@ pub(crate) fn rasterize_sdf_panel(
                 graded[1] * (1.0 - border_mask) + rim[1] * border_mask,
                 graded[2] * (1.0 - border_mask) + rim[2] * border_mask,
             ];
-            for ch in 0..3 {
-                final_rgb[ch] = (final_rgb[ch] * 1.15).min(1.0);
+            for c in &mut final_rgb {
+                *c = (*c * 1.15).min(1.0);
             }
             fb.blend_pixel(
                 px,
@@ -760,6 +760,7 @@ fn normalize3(v: [f32; 3]) -> [f32; 3] {
 /// Raymarched volumetric energy core: integrates emission through a spherical
 /// density field with dual-tone (cyan core / magenta rim) scattering and soft
 /// radial light shafts, matching the reference live-shader viewport.
+#[allow(clippy::too_many_arguments)] // Shader-like uniform inputs; grouping would churn call sites without behavior change.
 pub(crate) fn rasterize_volumetric_core(
     fb: &mut super::Framebuffer,
     center: [f32; 2],
@@ -847,6 +848,7 @@ pub(crate) fn rasterize_volumetric_core(
 /// translucent body around a sinusoidal centreline, a moving bright crest
 /// thread, and a faint inner refraction edge — all evaluated per pixel with
 /// analytic gaussian falloff (no stroke segments; clipped to `rect`).
+#[allow(clippy::too_many_arguments)] // Shader-like uniform inputs; grouping would churn call sites without behavior change.
 pub(crate) fn rasterize_volumetric_ribbon(
     fb: &mut super::Framebuffer,
     rect: [f32; 4], // x, y, w, h in screen pixels

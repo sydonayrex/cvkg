@@ -1,4 +1,3 @@
-#[allow(dead_code)]
 #[path = "common/ide_visual.rs"]
 mod ide_visual;
 

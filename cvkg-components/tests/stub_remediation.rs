@@ -609,10 +609,10 @@ fn outline_view_renders_real_node_labels() {
     r.assert_text_rendered("Cargo.toml");
     let mut saw_placeholder = false;
     for call in &r.calls {
-        if let cvkg_core::testing::DrawCall::DrawText { text, .. } = call {
-            if text.starts_with("Item ") {
-                saw_placeholder = true;
-            }
+        if let cvkg_core::testing::DrawCall::DrawText { text, .. } = call
+            && text.starts_with("Item ")
+        {
+            saw_placeholder = true;
         }
     }
     assert!(
@@ -2252,7 +2252,7 @@ fn wave8_audio_playback_and_pcm_waveform_via_media_backend() {
             self.state.lock().unwrap().position = ratio.clamp(0.0, 1.0);
         }
         fn transport(&self, _source: &str) -> MediaTransport {
-            self.state.lock().unwrap().clone()
+            *self.state.lock().unwrap()
         }
         fn waveform(&self, _source: &str, buckets: usize) -> Vec<f32> {
             // Derived from an interpreter-supplied PCM buffer envelope.

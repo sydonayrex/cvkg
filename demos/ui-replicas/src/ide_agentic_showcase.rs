@@ -237,6 +237,7 @@ fn truncate_label(r: &mut dyn Renderer, text: &str, max_width: f32, size: f32) -
 }
 
 /// Draw a single measured line at `(x, top)` using the baseline rule.
+#[allow(clippy::too_many_arguments)] // Internal text helper; params mirror draw-text call shape.
 fn draw_label(
     r: &mut dyn Renderer,
     text: &str,
@@ -706,7 +707,6 @@ impl ThemedProblems {
                 info: p.accent,
                 hint: p.dim,
                 selected_bg: p.accent_soft,
-                ..Default::default()
             },
         }
     }

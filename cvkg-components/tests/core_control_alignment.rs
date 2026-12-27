@@ -206,7 +206,8 @@ fn checkbox_label_and_tabs_align_to_box_and_tab_backings() {
 #[test]
 fn select_dropdown_and_picker_share_label_and_chevron_rails() {
     let chevron_size = 14.0;
-    for rect in [Rect::new(20.0, 20.0, 220.0, 36.0)] {
+    {
+        let rect = Rect::new(20.0, 20.0, 220.0, 36.0);
         let mut r = MockRenderer::new();
         Select::new("Choose")
             .option("First", 1u32)

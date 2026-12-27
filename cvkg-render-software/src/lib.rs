@@ -28,8 +28,8 @@
 mod pbr3d;
 
 use cvkg_core::{
-    Camera3D, CornerRadii, DirtyRegionManager, ElapsedTime, Material3D, Mesh, Rect, Renderer,
-    SdfMaterial, SdfPanel, Transform3D,
+    Camera3D, DirtyRegionManager, ElapsedTime, Material3D, Mesh, Rect, Renderer, SdfPanel,
+    Transform3D,
 };
 use glam::{Mat4, Vec3};
 use pbr3d::{PbrSurface, ScreenVertex, edge, shade_fragment, to_screen};

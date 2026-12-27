@@ -174,20 +174,34 @@ impl BuildOrchestrator {
 
 /// HTML Sanitizer to prevent XSS (H1)
 fn sanitize_html(html: &str) -> String {
-    let re_script = regex::Regex::new(r"(?i)<script[^>]*>[\s\S]*?</script>").unwrap();
-    let cleaned = re_script.replace_all(html, "");
+    static RE_SCRIPT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)<script[^>]*>[\s\S]*?</script>")
+            .expect("invariant: static sanitizer regex is valid")
+    });
+    static RE_EVENTS_DOUBLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*"[^"]*""#)
+            .expect("invariant: static sanitizer regex is valid")
+    });
+    static RE_EVENTS_SINGLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*'[^']*'"#)
+            .expect("invariant: static sanitizer regex is valid")
+    });
+    static RE_JAVASCRIPT_DOUBLE: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| {
+            regex::Regex::new(r#"(?i)(href|src)\s*=\s*"\s*javascript:[^"]*""#)
+                .expect("invariant: static sanitizer regex is valid")
+        });
+    static RE_JAVASCRIPT_SINGLE: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| {
+            regex::Regex::new(r#"(?i)(href|src)\s*=\s*'\s*javascript:[^']*'"#)
+                .expect("invariant: static sanitizer regex is valid")
+        });
 
-    let re_events = regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*"[^"]*""#).unwrap();
-    let cleaned = re_events.replace_all(&cleaned, "");
-    let re_events_single = regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*'[^']*'"#).unwrap();
-    let cleaned = re_events_single.replace_all(&cleaned, "");
-
-    let re_javascript = regex::Regex::new(r#"(?i)(href|src)\s*=\s*"\s*javascript:[^"]*""#).unwrap();
-    let cleaned = re_javascript.replace_all(&cleaned, "");
-    let re_javascript_single =
-        regex::Regex::new(r#"(?i)(href|src)\s*=\s*'\s*javascript:[^']*'"#).unwrap();
-    let cleaned = re_javascript_single.replace_all(&cleaned, "");
-
+    let cleaned = RE_SCRIPT.replace_all(html, "");
+    let cleaned = RE_EVENTS_DOUBLE.replace_all(&cleaned, "");
+    let cleaned = RE_EVENTS_SINGLE.replace_all(&cleaned, "");
+    let cleaned = RE_JAVASCRIPT_DOUBLE.replace_all(&cleaned, "");
+    let cleaned = RE_JAVASCRIPT_SINGLE.replace_all(&cleaned, "");
     cleaned.into_owned()
 }
 
@@ -620,13 +634,13 @@ pub async fn shutdown_signal() {
     let ctrl_c = async {
         tokio::signal::ctrl_c()
             .await
-            .expect("failed to install Ctrl+C handler");
+            .expect("invariant: Ctrl+C signal handler must install");
     };
 
     #[cfg(unix)]
     let terminate = async {
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .expect("failed to install signal handler")
+            .expect("invariant: SIGTERM signal handler must install")
             .recv()
             .await;
     };

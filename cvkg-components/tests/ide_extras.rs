@@ -519,7 +519,7 @@ fn task_ledger_status_glyphs_callbacks_and_render() {
         .map(|(i, status)| TaskStep {
             id: format!("step-{i}"),
             title: format!("Work item {i}"),
-            status: status.clone(),
+            status: *status,
             elapsed_ms: (i as u64 + 1) * 340,
             output: (i == 2).then(|| "Compiled 12 targets cleanly".into()),
             error: (i == 4).then(|| "dependency unavailable".into()),

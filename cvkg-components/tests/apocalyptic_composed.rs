@@ -368,6 +368,7 @@ impl View for TerminalView {
         let lh = 14.9_f32;
         let x0 = area.x + 12.0;
         let mut y = area.y + 35.0;
+        #[allow(clippy::type_complexity)] // Test-only rich-text line fixture.
         let lines: Vec<(Vec<(&str, [f32; 4])>, f32)> = vec![
             (
                 vec![
@@ -557,6 +558,7 @@ impl View for SchemaGraphView {
             r.draw_line(x, y - 4.0, x, y + 4.0, line, 1.1);
         }
 
+        #[allow(clippy::type_complexity)] // Test-only card fixture.
         let cards: [(&str, Rect, &[(&str, [f32; 4])]); 4] = [
             (
                 "Node",

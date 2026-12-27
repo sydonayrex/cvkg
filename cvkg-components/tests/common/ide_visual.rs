@@ -6,6 +6,7 @@
 //! and region-level decorations. Keeping this helper in `tests/common/` lets each
 //! test crate include it with `#[path = "common/ide_visual.rs"] mod ide_visual;`
 //! without publishing test utilities as library API.
+#![allow(dead_code)] // Shared by multiple test binaries; each uses a subset of helpers.
 
 use cvkg_core::{Rect, View};
 use cvkg_export_raster::{CapturedFrame, encode_png};

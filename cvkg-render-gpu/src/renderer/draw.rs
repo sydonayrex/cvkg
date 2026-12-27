@@ -5,6 +5,11 @@ use crate::vertex::{InstanceData, InstanceData3D, Vertex, Vertex3D};
 use cvkg_core::{Rect, Renderer};
 use std::sync::Arc;
 
+fn non_empty_buffer_size(bytes_len: u64, kind: &str) -> wgpu::BufferSize {
+    wgpu::BufferSize::new(bytes_len)
+        .unwrap_or_else(|| panic!("invariant: non-empty {kind} upload has non-zero byte length"))
+}
+
 impl GpuRenderer {
     /// begin_frame_headless -- Strike the flaming sword to begin a new GPU frame for headless rendering.
     pub fn begin_frame_headless(&mut self) -> wgpu::CommandEncoder {
@@ -923,7 +928,7 @@ impl GpuRenderer {
                         &mut staging_encoder,
                         &self.geometry_buffers.vertex_buffer,
                         0,
-                        wgpu::BufferSize::new(v_bytes.len() as u64).unwrap(),
+                        non_empty_buffer_size(v_bytes.len() as u64, "vertex"),
                     )
                     .copy_from_slice(v_bytes);
             }
@@ -934,7 +939,7 @@ impl GpuRenderer {
                         &mut staging_encoder,
                         &self.geometry_buffers.index_buffer,
                         0,
-                        wgpu::BufferSize::new(i_bytes.len() as u64).unwrap(),
+                        non_empty_buffer_size(i_bytes.len() as u64, "index"),
                     )
                     .copy_from_slice(i_bytes);
             }
@@ -945,7 +950,7 @@ impl GpuRenderer {
                         &mut staging_encoder,
                         &self.geometry_buffers.instance_buffer,
                         0,
-                        wgpu::BufferSize::new(inst_bytes.len() as u64).unwrap(),
+                        non_empty_buffer_size(inst_bytes.len() as u64, "instance"),
                     )
                     .copy_from_slice(inst_bytes);
             }
@@ -973,10 +978,16 @@ impl GpuRenderer {
         // guaranteed by inserting the render encoders after the existing staging entries (see submit block).
 
         let (blur_id, bloom_id) = if let Some(window_id) = self.current_window {
-            let ctx = self.surfaces.get(&window_id).unwrap();
+            let ctx = self
+                .surfaces
+                .get(&window_id)
+                .expect("invariant: current window is registered before frame graph build");
             (ctx.blur_tex_a, ctx.bloom_tex_a)
         } else {
-            let ctx = self.headless_context.as_ref().unwrap();
+            let ctx = self
+                .headless_context
+                .as_ref()
+                .expect("invariant: headless context exists for headless frame graph build");
             (ctx.blur_tex_a, ctx.bloom_tex_a)
         };
         self.registry
@@ -993,7 +1004,10 @@ impl GpuRenderer {
         // G-Buffer and SSAO resource aliases for deferred rendering
         let (gbuffer_albedo, gbuffer_normal, gbuffer_motion, ssao_tex) =
             if let Some(window_id) = self.current_window {
-                let ctx = self.surfaces.get(&window_id).unwrap();
+                let ctx = self
+                    .surfaces
+                    .get(&window_id)
+                    .expect("invariant: current window is registered before frame graph build");
                 (
                     ctx.gbuffer_albedo,
                     ctx.gbuffer_normal,
@@ -1001,7 +1015,10 @@ impl GpuRenderer {
                     ctx.ssao_tex,
                 )
             } else {
-                let ctx = self.headless_context.as_ref().unwrap();
+                let ctx = self
+                    .headless_context
+                    .as_ref()
+                    .expect("invariant: headless context exists for headless frame graph build");
                 (
                     ctx.gbuffer_albedo,
                     ctx.gbuffer_normal,
@@ -1149,7 +1166,10 @@ impl GpuRenderer {
             });
         }
 
-        let cached = self.cached_graph_plan.as_ref().unwrap();
+        let cached = self
+            .cached_graph_plan
+            .as_ref()
+            .expect("invariant: frame graph plan was initialized above");
         let frame_start = self.last_frame_start;
         let budget_ms = self.frame_budget.target_ms;
         let allow_degradation = self.frame_budget.allow_degradation;

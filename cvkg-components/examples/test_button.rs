@@ -1,14 +1,14 @@
 use cvkg_core::{Never, Rect, Renderer};
-use cvkg_macros::cvkg_component;
 
-#[cvkg_component]
 pub struct TestButton {
     pub label: String,
 }
 
 impl TestButton {
     pub fn new(label: impl Into<String>, _on_click: impl Fn() + Send + Sync + 'static) -> Self {
-        Self::builder().label(label.into()).build()
+        Self {
+            label: label.into(),
+        }
     }
 }
 
