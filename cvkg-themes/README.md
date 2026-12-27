@@ -163,3 +163,13 @@ This crate has no Cargo features, no conditional compilation flags, and no envir
 ```bash
 cargo test -p cvkg-themes
 ```
+
+## Quick example
+
+```rust,no_run
+use cvkg_themes::Theme;
+
+let theme = Theme::dark();
+let bg = theme.tokens.colors.background;
+let _ = bg;
+```

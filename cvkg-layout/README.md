@@ -130,3 +130,13 @@ No environment variables are read at build time or runtime.
 ```bash
 cargo test -p cvkg-layout
 ```
+
+## Quick example
+
+```rust,ignore
+use cvkg_layout::HStack;
+
+// Stack/layout types wrap Taffy layout and CVKG layout primitives.
+// See src/lib.rs and src/taffy_engine.rs for constructors and usage.
+let _stack = std::any::type_name::<HStack>();
+```

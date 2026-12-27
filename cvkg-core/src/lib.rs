@@ -1,3 +1,8 @@
+//! Core CVKG types and traits.
+//!
+//! Defines the `View`/`Renderer` contracts, reactive state primitives, IDs,
+//! layout/geometry types, and shared modifiers used across the workspace.
+//!
 //! # CVKG Agentic Development Guidelines (v1.2)
 //!
 //! All AI agents contributing to this crate MUST follow ALL seven rules:

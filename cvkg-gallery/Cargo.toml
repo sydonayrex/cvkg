@@ -3,7 +3,7 @@ rust-version.workspace = true
 name = "cvkg-gallery"
 version.workspace = true
 edition.workspace = true
-description.workspace = true
+description = "Component gallery and showcase app for CVKG."
 license.workspace = true
 repository.workspace = true
 

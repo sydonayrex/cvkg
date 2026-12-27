@@ -338,3 +338,20 @@ Platform-specific dependencies are handled via standard Cargo target filters:
 ```bash
 cargo test -p cvkg-core
 ```
+
+## Quick example
+
+```rust,ignore
+use cvkg_core::{Rect, Renderer, View};
+
+struct Hello;
+
+impl View for Hello {
+    type Body = Self;
+    fn body(self) -> Self::Body { self }
+
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.draw_text_raw("Hello, CVKG", rect.x, rect.y + 16.0, 16.0, [0.9, 0.94, 0.98, 1.0]);
+    }
+}
+```

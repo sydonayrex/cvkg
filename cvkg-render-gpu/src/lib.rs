@@ -1,4 +1,9 @@
 #![recursion_limit = "256"]
+//! wgpu renderer for CVKG.
+//!
+//! Owns GPU pipelines/resources and renders CVKG scene/SVG/material output across
+//! native and WebGPU backends.
+//!
 //! # CVKG Agentic Development Guidelines (v1.2)
 //!
 //! All AI agents contributing to this crate MUST follow ALL seven rules:

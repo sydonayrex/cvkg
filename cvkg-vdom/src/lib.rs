@@ -1,3 +1,7 @@
+//! Virtual DOM diffing and reconciliation for CVKG.
+//!
+//! Computes minimal mutation sequences between view trees for efficient scene updates.
+//!
 //! # CVKG Agentic Development Guidelines (v1.2)
 //!
 //! All AI agents contributing to this crate MUST follow ALL seven rules:

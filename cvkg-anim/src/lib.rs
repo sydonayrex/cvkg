@@ -1,3 +1,8 @@
+//! Spring-physics animation engine for CVKG.
+//!
+//! Provides RK4 spring solvers, easing, keyframe/spring hybrids, momentum,
+//! timelines, and scroll-linked progress drivers for UI motion.
+//!
 //! # CVKG Agentic Development Guidelines (v1.2)
 //!
 //! All AI agents contributing to this crate MUST follow ALL seven rules:

@@ -5,7 +5,7 @@ version = "0.6.0"
 edition = "2024"
 license = "MPL-2.0"
 repository = "https://github.com/sydonayrex/cvkg"
-description = "CVKG internal crate"
+description = "CPU software renderer fallback for CVKG."
 
 [features]
 default = ["text"]

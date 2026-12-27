@@ -1,3 +1,8 @@
+//! Retained scene graph for CVKG.
+//!
+//! Stores nodes, propagates transforms, performs culling/layering/dirty-rect
+//! tracking, and applies patch-based updates for rendering.
+//!
 //! # CVKG Agentic Development Guidelines (v1.2)
 //!
 //! All AI agents contributing to this crate MUST follow ALL seven rules:

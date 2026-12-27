@@ -3,7 +3,7 @@ rust-version.workspace = true
 name = "cvkg-game-hud"
 version.workspace = true
 edition.workspace = true
-description.workspace = true
+description = "Game HUD widgets for CVKG (health/mana bars, cooldowns, damage numbers, minimap)."
 license.workspace = true
 repository.workspace = true
 

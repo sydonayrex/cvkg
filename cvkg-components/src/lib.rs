@@ -1,3 +1,8 @@
+//! Composable UI component library for CVKG.
+//!
+//! Provides reusable views for layout, forms, data display, navigation/overlays,
+//! agentic workflow UI, game HUD pieces, and theme harness building blocks.
+//!
 //! # CVKG Agentic Development Guidelines (v1.2)
 //!
 //! ── Karpathy Guidelines (1–4) ────────────────────────────────────────────

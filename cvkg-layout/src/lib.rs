@@ -1,3 +1,8 @@
+//! Layout primitives and Taffy-backed flexbox/grid integration for CVKG.
+//!
+//! Provides stacks, grid helpers, spatial/focus utilities, progressive layout,
+//! and animation/modality-aware layout support.
+//!
 //! # CVKG Agentic Development Guidelines (v1.2)
 //!
 //! All AI agents contributing to this crate MUST follow ALL seven rules:
