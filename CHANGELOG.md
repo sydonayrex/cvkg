@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.6.1 - 2026-12-26
+
+- **GPU text rendering fixes:** route `GpuRenderer` shaping through the shared
+  `cvkg-runic-text` engine, use `effective_default_family()` in measure/layout/draw,
+  and collapse 4-byte Swash subpixel masks to single white coverage texels. Fixes
+  wrong-glyph fallback, coloured fringing, and text rendering mismatches vs software.
+- **GPU batching/instancing fix:** each draw call now owns one shared transform instance;
+  batches split when `InstanceData` changes and batched quads are emitted once. Eliminates
+  repeated/doubled text from conflicting vnode transforms and removes N-squared overdraw
+  that amplified transparent/additive brightness.
+- **Bloom restraint:** bloom extraction now uses a soft luminance threshold (`0.8`) instead
+  of passing every non-black pixel, and composite strength is reduced (`0.6` -> `0.30`).
+  Regenerated the wasm bloom shader; fixes excessive light bloom/haze in Berserker and
+  downstream apps.
+- **Berserker demo:** title-bar menu labels now use local coordinates inside their
+  `push_vnode` item rects so they stay aligned with their menu boxes.
+- **Docs and crates.io metadata:** improved crate descriptions, crate-level purpose docs,
+  `cvkg-components` / `cvkg-skills` READMEs, quick examples for core/layout/themes, and
+  regenerated `COMPONENTS.md`.
+- **Hygiene:** made workspace clippy green, cleaned test/helper lints, hardened the WebKit
+  auth-token and HTML sanitizer paths, added the `check_no_new_unwraps.py` CI ratchet, and
+  increased `Map` sonar/grid contrast for `stub_remediation` legibility.
+
 ## v0.6.0 - 2026-12-26
 
 - **Reusable IDE harness components:** added `cvkg_components::harness` with themeable

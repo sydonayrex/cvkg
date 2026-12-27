@@ -13,14 +13,18 @@ fn fs_copy(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 
 // Extract bright regions of the scene for bloom post-processing.
-// Uses a relative luminance gate to isolate high-energy light sources.
-// For volumetric effects, we need a lower threshold to captured the cyan glow.
+// Uses a luminance gate and soft threshold so ordinary UI surfaces do not
+// bloom; only high-energy light/emissive pixels contribute above the gate.
+const BLOOM_THRESHOLD: f32 = 0.8;
+
 @fragment
 fn fs_bloom_extract(in: VertexOutput) -> @location(0) vec4<f32> {
     let color = textureSample(t_diffuse, s_diffuse, in.uv);
     let brightness = dot(color.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    // Lower threshold to capture volumetric glow
-    if brightness > 0.0 { return color; }
+    let excess = max(brightness - BLOOM_THRESHOLD, 0.0);
+    if excess > 0.0 {
+        return vec4<f32>(color.rgb * (excess / max(brightness, 1.0e-4)), 1.0);
+    }
     return vec4<f32>(0.0, 0.0, 0.0, 1.0);
 }
 
@@ -42,8 +46,8 @@ fn fs_composite(in: VertexOutput) -> @location(0) vec4<f32> {
     let scene_color = textureSample(t_diffuse, s_diffuse, in.uv);
     let bloom_color = textureSample(t_env, s_env, in.uv);
 
-    // HDR Bloom Fusion
-    let hdr_color = scene_color.rgb + (bloom_color.rgb * 0.6);
+    // Restrained HDR bloom fusion: subtle glow instead of a full-screen haze.
+    let hdr_color = scene_color.rgb + (bloom_color.rgb * 0.30);
 
     // ACES Filmic Tonemapping to map HDR to LDR
     let ldr_color = aces_tonemap(hdr_color);

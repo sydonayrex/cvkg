@@ -15,7 +15,8 @@ impl GpuRenderer {
         if let Some(shaped) = self.text.shaped_cache.get(&cache_key) {
             return (shaped.width, shaped.height);
         }
-        let style = cvkg_runic_text::TextStyle::new("Inter", size);
+        let style =
+            cvkg_runic_text::TextStyle::new(&cvkg_runic_text::effective_default_family(), size);
         let spans = [cvkg_runic_text::TextSpan::new(text, style)];
         if let Some(shaped) = self.shape_rich_text_impl(
             &spans,
@@ -41,7 +42,8 @@ impl GpuRenderer {
     /// estimates. Falls back to prefix measurement when the engine fails,
     /// matching the core default's behaviour.
     pub(crate) fn layout_text_impl(&mut self, text: &str, size: f32) -> cvkg_core::TextLayout {
-        let style = cvkg_runic_text::TextStyle::new("Inter", size);
+        let style =
+            cvkg_runic_text::TextStyle::new(&cvkg_runic_text::effective_default_family(), size);
         let spans = [cvkg_runic_text::TextSpan::new(text, style)];
         if let Some(shaped) = self.shape_rich_text_impl(
             &spans,
@@ -106,10 +108,11 @@ impl GpuRenderer {
             }
         }
         let scaled_max_width = max_width.map(|w| w * sf);
-        self.text
-            .engine
-            .shape_layout(&scaled_spans, scaled_max_width, align, overflow)
-            .ok()
+        cvkg_runic_text::with_shared_engine(|engine| {
+            engine
+                .shape_layout(&scaled_spans, scaled_max_width, align, overflow)
+                .ok()
+        })
     }
 
     /// Draw shaped text to the renderer buffers.
@@ -292,7 +295,8 @@ impl GpuRenderer {
             self.draw_shaped_text_aligned(&shaped, rect, size, h_align, v_align);
             return;
         }
-        let mut style = cvkg_runic_text::TextStyle::new("Inter", size);
+        let mut style =
+            cvkg_runic_text::TextStyle::new(&cvkg_runic_text::effective_default_family(), size);
         style.color = [r, g, b, a];
         let spans = [cvkg_runic_text::TextSpan::new(text, style)];
         let h_text_align = match h_align {
@@ -390,8 +394,17 @@ fn glyph_image_to_rgba(image: cvkg_runic_text::GlyphImage) -> (Vec<u8>, u32, u32
         4 => {
             let mut data = image.data;
             for chunk in data.as_chunks_mut::<4>().0 {
+                // Swash's LCD subpixel mask stores three horizontally-shifted
+                // coverage values in RGB with alpha = 0. Collapse them into a
+                // single white coverage texel, matching the software renderer;
+                // keeping the RGB mask makes material 6 tint each channel with
+                // a shifted copy of the glyph (visible colour fringing/doubling).
                 if chunk[3] == 0 && (chunk[0] > 0 || chunk[1] > 0 || chunk[2] > 0) {
-                    chunk[3] = chunk[0].max(chunk[1]).max(chunk[2]);
+                    let coverage = chunk[0].max(chunk[1]).max(chunk[2]);
+                    chunk[0] = 255;
+                    chunk[1] = 255;
+                    chunk[2] = 255;
+                    chunk[3] = coverage;
                 }
             }
             data
@@ -452,6 +465,25 @@ mod tests {
                 3,
                 1
             )
+        );
+    }
+
+    #[test]
+    fn glyph_image_to_rgba_collapses_4byte_subpixel_mask_to_white_coverage() {
+        let image = cvkg_runic_text::GlyphImage {
+            glyph_id: 1,
+            width: 2,
+            height: 1,
+            // Swash SubpixelMask layout: RGB = shifted coverages, A = 0.
+            data: vec![10, 20, 30, 0, 40, 50, 60, 0],
+            x_offset: 0.0,
+            y_offset: 0.0,
+            cache_key: 42,
+        };
+
+        assert_eq!(
+            glyph_image_to_rgba(image),
+            (vec![255, 255, 255, 30, 255, 255, 255, 60], 2, 1)
         );
     }
 

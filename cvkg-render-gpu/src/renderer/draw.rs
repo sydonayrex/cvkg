@@ -481,7 +481,11 @@ impl GpuRenderer {
                              cvkg_core::DrawMaterial::Glass { blur_radius: d, ior_override: e, glass_intensity: f })
                             if a != d || b != e || c != f)
                     }
-            });
+            })
+            || self
+                .instance_data
+                .last()
+                .is_some_and(|prev| *prev != current_instance_data);
 
         if needs_new_call {
             self.current_texture_id = texture_id;
@@ -498,13 +502,10 @@ impl GpuRenderer {
                 instance_start: (self.instance_data.len() - 1) as u32,
                 draw_order: 0,
             });
-        } else {
-            // Same batch - add instance data and increment instance count
-            self.instance_data.push(current_instance_data);
-            if let Some(call) = self.draw_calls.last_mut() {
-                call.instance_count += 1;
-            }
         }
+        // Same batch: transforms are identical (split above), and the call
+        // already owns one instance for the shared transform. Do not add more
+        // instances here; doing so replays every quad once per primitive.
 
         let uvs = [
             [uv_rect.x, uv_rect.y],
@@ -688,9 +689,10 @@ impl GpuRenderer {
         // Batching: check if we need to start a new DrawCall
         // With Texture Array, we no longer need to break batches when the texture changes,
         // as long as they are all part of the same array bind group (Group 0).
-        // CRITICAL FIX: Only break batch on material/scissor/blur/glass state changes.
-        // Transform (translation/scale/rotation) is per-instance data and should NOT
-        // break the batch - multiple instances with different transforms can share a draw call.
+        // Each batch shares one instance transform because the draw call
+        // replays the whole index range for every instance in the range. A
+        // transform change must start a new batch, otherwise every quad in the
+        // batch is redrawn under each transform (visible text/shape doubling).
         let last_call = self.draw_calls.last();
         // P0-1: see the sibling batching check above for the invariant.
         let needs_new_call = self.draw_calls.is_empty()
@@ -707,7 +709,11 @@ impl GpuRenderer {
                              cvkg_core::DrawMaterial::Glass { blur_radius: d, ior_override: e, glass_intensity: f })
                             if a != d || b != e || c != f)
                     }
-            });
+            })
+            || self
+                .instance_data
+                .last()
+                .is_some_and(|prev| *prev != current_instance_data);
 
         if needs_new_call {
             self.current_texture_id = Some(0); // All textures are now in the binding array at Group 0
@@ -724,13 +730,9 @@ impl GpuRenderer {
                 instance_start: (self.instance_data.len() - 1) as u32,
                 draw_order: 0,
             });
-        } else {
-            // Same batch - add instance data and increment instance count
-            self.instance_data.push(current_instance_data);
-            if let Some(call) = self.draw_calls.last_mut() {
-                call.instance_count += 1;
-            }
         }
+        // Same batch shares the call's single transform instance; each quad
+        // already owns its vertices and indices and is drawn exactly once.
 
         let scale = self.current_scale_factor();
         let snap = |v: f32| (v * scale).round() / scale;
@@ -1727,8 +1729,8 @@ impl GpuRenderer {
             ior_override: 0.0,
             glass_intensity: 1.0,
         };
-        // CRITICAL FIX: Only break batch on material/scissor/texture state changes.
-        // Transform (translation/scale/rotation) is per-instance data.
+        // A batch shares one instance transform; changing transform must split
+        // the batch or every quad is replayed under each transform.
         let last_call = renderer.draw_calls.last();
         // P0-1: see the sibling batching check above for the invariant.
         let needs_new_call = renderer.draw_calls.is_empty()
@@ -1744,7 +1746,11 @@ impl GpuRenderer {
                              cvkg_core::DrawMaterial::Glass { blur_radius: d, ior_override: e, glass_intensity: f })
                             if a != d || b != e || c != f)
                     }
-            });
+            })
+            || renderer
+                .instance_data
+                .last()
+                .is_some_and(|prev| *prev != current_instance_data);
 
         if needs_new_call {
             renderer.current_texture_id = texture_id;
@@ -1761,12 +1767,10 @@ impl GpuRenderer {
                 instance_start: (renderer.instance_data.len() - 1) as u32,
                 draw_order: 0,
             });
-        } else {
-            // Same batch - add instance data and increment instance count
-            renderer.instance_data.push(current_instance_data);
-            if let Some(call) = renderer.draw_calls.last_mut() {
-                call.instance_count += 1;
-            }
+        } else if let Some(call) = renderer.draw_calls.last_mut() {
+            // Same batch shares the call's single transform instance and the
+            // newly appended indices are part of the same index range.
+            call.index_count += index_count;
         }
     }
 

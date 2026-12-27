@@ -869,7 +869,8 @@ fn draw_nornir_bar(
         };
         r.push_vnode(item_rect, "NornirBarItem");
         let (lw, lh) = r.measure_text(label, 13.0);
-        let tx = x + (*width - lw) / 2.0;
+        // Coordinates are local to the pushed item_rect; the renderer adds its x offset.
+        let tx = (*width - lw) / 2.0;
         let ty = (28.0 - lh) * 0.5;
         r.draw_text_raw(label, tx + 1.0, ty + 1.0, 13.0, [0.0, 0.0, 0.0, 0.35]);
         r.draw_text_raw(label, tx, ty, 13.0, [0.95, 0.95, 0.98, 1.0]);
