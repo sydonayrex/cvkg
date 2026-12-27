@@ -2,9 +2,13 @@
 //! recording renderer, so the view tree and its draw calls are exercised
 //! without a window or GPU.
 
+#[cfg(not(target_os = "wasi"))]
 use cvkg_components::niflheim_demo;
+use cvkg_core::Rect;
+#[cfg(not(target_os = "wasi"))]
+use cvkg_core::View;
+#[cfg(not(target_os = "wasi"))]
 use cvkg_core::testing::MockRenderer;
-use cvkg_core::{Rect, View};
 
 /// The demo viewport.
 pub const VIEWPORT: Rect = Rect {
@@ -15,11 +19,19 @@ pub const VIEWPORT: Rect = Rect {
 };
 
 /// Render the demo into a fresh recording renderer and return its draw calls.
+#[cfg(not(target_os = "wasi"))]
 pub fn render_demo() -> Vec<cvkg_core::testing::DrawCall> {
     let demo = niflheim_demo();
     let mut renderer = MockRenderer::new();
     demo.render(&mut renderer, VIEWPORT);
     renderer.calls
+}
+
+/// Minimal WASI guest shell: winit-backed cvkg-components are not available
+/// on wasm32-wasip1, so the module still loads and ticks without a window.
+#[cfg(target_os = "wasi")]
+pub fn render_demo() -> Vec<cvkg_core::testing::DrawCall> {
+    Vec::new()
 }
 
 #[unsafe(no_mangle)]

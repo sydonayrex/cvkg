@@ -1,5 +1,6 @@
 use crate::theme;
-use cvkg_core::{Event, Never, Rect, Renderer, View};
+use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
+use cvkg_core::{Event, Never, Rect, Renderer, Size, View};
 
 /// Internal scroll state stored in the system state map.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -755,10 +756,73 @@ impl<V: View> View for ScrollView<V> {
             );
         }
     }
+    fn intrinsic_size(&self, renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        let child = self.content.intrinsic_size(renderer, proposal);
+        let width = if self.content_size[0] > 0.0 {
+            self.content_size[0]
+        } else {
+            child.width
+        };
+        let height = if self.content_size[1] > 0.0 {
+            self.content_size[1]
+        } else {
+            child.height
+        };
+        Size {
+            width: proposal.width.map_or(width, |limit| width.min(limit)),
+            height: proposal.height.map_or(height, |limit| height.min(limit)),
+        }
+    }
+
+    fn layout(&self) -> Option<&dyn LayoutView> {
+        Some(self)
+    }
+
     fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
         Some(cvkg_core::AriaProperties::new(
             cvkg_core::AriaRole::Region,
             "Scrollable content",
         ))
+    }
+}
+
+impl<V: View> LayoutView for ScrollView<V> {
+    fn size_that_fits(
+        &self,
+        proposal: SizeProposal,
+        _subviews: &[&dyn LayoutView],
+        cache: &mut LayoutCache,
+    ) -> Size {
+        let child = self
+            .content
+            .layout()
+            .map(|layout| layout.size_that_fits(proposal, &[], cache))
+            .unwrap_or(Size::ZERO);
+        let desired_w = if self.content_size[0] > 0.0 {
+            self.content_size[0]
+        } else {
+            child.width
+        };
+        let desired_h = if self.content_size[1] > 0.0 {
+            self.content_size[1]
+        } else {
+            child.height
+        };
+        // A scroll viewport fills bounded parent space; otherwise it wraps its content.
+        Size {
+            width: proposal.width.unwrap_or(desired_w),
+            height: proposal.height.unwrap_or(desired_h),
+        }
+    }
+
+    fn place_subviews(
+        &self,
+        bounds: Rect,
+        _subviews: &mut [&mut dyn LayoutView],
+        cache: &mut LayoutCache,
+    ) {
+        if let Some(layout) = self.content.layout() {
+            layout.place_subviews(bounds, &mut [], cache);
+        }
     }
 }

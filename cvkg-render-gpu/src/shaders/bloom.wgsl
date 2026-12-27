@@ -23,29 +23,33 @@ fn fs_bloom_extract(in: VertexOutput) -> @location(0) vec4<f32> {
     return vec4<f32>(0.0, 0.0, 0.0, 1.0);
 }
 
-// ACES Filmic Tonemapping function.
-// Maps high dynamic range scene colors to low dynamic range display output.
-fn aces_tonemap(x: vec3<f32>) -> vec3<f32> {
-    let a = 2.51;
-    let b = 0.03;
-    let c = 2.43;
-    let d = 0.59;
-    let e = 0.14;
-    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
-}
+// The scene buffer stores display-referred colors (matching the software
+// renderer), not linear light, so the composite pass must not apply ACES or a
+// second gamma encode to ordinary UI colors.
+//
+// When the output format is an sRGB format the hardware applies linear->sRGB
+// encoding on write. The composite pipeline overrides this constant to 1.0 so
+// the shader pre-decodes its display-referred color and the hardware encode
+// cancels it out, preserving the exact display value.
+override OUTPUT_SRGB: f32 = 0.0;
 
 // Composite fragment shader combining the base scene and the blurred bloom texture.
-// Applies ACES tonemapping to target the final display output color space.
 @fragment
 fn fs_composite(in: VertexOutput) -> @location(0) vec4<f32> {
     let scene_color = textureSample(t_diffuse[0], s_diffuse, in.uv);
     let bloom_color = textureSample(t_env, s_env, in.uv);
 
-    // Restrained HDR bloom fusion: subtle glow instead of a full-screen haze.
-    let hdr_color = scene_color.rgb + (bloom_color.rgb * 0.30);
+    // Restrained bloom fusion: subtle glow instead of a full-screen haze.
+    // SDR colors pass through unchanged so GPU gamma matches the software reference.
+    var display_color = clamp(
+        scene_color.rgb + (bloom_color.rgb * 0.30),
+        vec3<f32>(0.0),
+        vec3<f32>(1.0),
+    );
 
-    // ACES Filmic Tonemapping to map HDR to LDR
-    let ldr_color = aces_tonemap(hdr_color);
+    if (OUTPUT_SRGB > 0.5) {
+        display_color = srgb_to_linear_vec3(display_color);
+    }
 
-    return vec4<f32>(ldr_color, 1.0);
+    return vec4<f32>(display_color, 1.0);
 }

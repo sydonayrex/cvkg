@@ -323,83 +323,88 @@ pub fn entries() -> Vec<ComponentMeta> {
             "A virtualized data grid with advanced features including sorting, filtering, and column management.",
             docs_only,
         ),
-        ComponentMeta::docs_only("BarChart", "Data Display", "Bar chart component", docs_only),
+        ComponentMeta::docs_only(
+            "BarChart",
+            "Data Display",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
+            docs_only,
+        ),
         ComponentMeta::docs_only(
             "CandlestickChart",
             "Data Display",
-            "Financial Candlestick chart displaying stock/market price trends.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "FunnelChart",
             "Data Display",
-            "Part of the CVKG component library.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "GaugeChart",
             "Data Display",
-            "Part of the CVKG component library.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "HeatmapChart",
             "Data Display",
-            "Part of the CVKG component library.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "Histogram",
             "Data Display",
-            "Histogram component",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "LineChart",
             "Data Display",
-            "Line chart component ``` use cvkg_components::gpu_charts::LineChart; let chart = LineChart::new() .data(vec![0.1, 0.5, 0.3, 0.8, 0.6]) .col...",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "PieChart",
             "Data Display",
-            "Part of the CVKG component library.",
+            "Pie chart with filled wedges, a right-hand legend, and pointer hit-testing.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "RadarChart",
             "Data Display",
-            "Part of the CVKG component library.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "RangeChart",
             "Data Display",
-            "Part of the CVKG component library.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "SankeyChart",
             "Data Display",
-            "Part of the CVKG component library.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "ScatterPlot",
             "Data Display",
-            "Part of the CVKG component library.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "SparkLineChart",
             "Data Display",
-            "Micro inline line chart.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "TreemapChart",
             "Data Display",
-            "Treemap chart — hierarchical data visualization using nested rectangles.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -459,7 +464,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "NornirBar",
             "Navigation",
-            "The application menu bar.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -633,7 +638,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "ThemeConfig",
             "Advanced",
-            "Njord Theme Engine for dynamic theming",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -657,31 +662,31 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "A11yInspector",
             "Advanced",
-            "Accessibility Inspector -- live a11y tree viewer.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "AccessibilityTree",
             "Advanced",
-            "Hlin Accessibility Infrastructure for inclusive design Also available as `AccessibilityTree` via `cvkg::prelude::*` or directly via `use Hl...",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "ConstraintOverlay",
             "Advanced",
-            "A visual overlay showing layout constraints and boundaries.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "TelemetryOverlay",
             "Advanced",
-            "A HUD-style overlay for performance telemetry.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "VdomInspector",
             "Advanced",
-            "A HUD-style inspector for the Virtual DOM.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -693,7 +698,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "AIExecutionDebugger",
             "Advanced",
-            "AI execution debugger for step-by-step debugging",
+            "AI execution debugger for step-by-step debugging.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -765,7 +770,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "MemoryGraphViewer",
             "Advanced",
-            "Memory graph viewer for visualizing memory relationships",
+            "Memory graph viewer for visualizing memory relationships.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -789,7 +794,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "MultiAgentPanel",
             "Advanced",
-            "Multi-agent orchestration panel for managing agent workflows Displays agent tasks with status visualization and progress tracking",
+            "Multi-agent orchestration panel for managing agent workflows.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -801,7 +806,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "PromptChainVisualizer",
             "Advanced",
-            "Prompt chain visualizer for displaying prompt sequences",
+            "Prompt chain visualizer for displaying prompt sequences.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -819,7 +824,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "ReasoningTraceInspector",
             "Advanced",
-            "Reasoning trace inspector for debugging AI decision paths",
+            "Reasoning trace inspector for debugging AI decision paths.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -843,7 +848,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "TokenStreamViewer",
             "Advanced",
-            "Token streaming viewer for real-time token visualization",
+            "Token streaming viewer for real-time token visualization.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -867,11 +872,71 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "CollaborationEngine",
             "Advanced",
-            "Collaboration engine for real-time multi-user editing",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "AbilitySlot",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ChargeCounter",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ChoiceList",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "CompareTooltip",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "CompassStrip",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "CooldownScrim",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "DamageTrailMeter",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "DialogueBox",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "DiegeticTag",
+            "Advanced",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "DPadControl",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "GameRadialWheel",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -883,7 +948,115 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "HoldPrompt",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "Hotbar",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "InventoryGrid",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "InventoryScreen",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ItemTile",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "JournalOverview",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "Meter",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "MiniMap",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "OffscreenIndicator",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "QuestTracker",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ReticleHitmarker",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SegmentedMeter",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SkillCard",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SpatialMiniMap",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "StyledCompass",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "StyledHotbar",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "StyledMiniMap",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SubtitleStrip",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "WaypointMarker",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -891,7 +1064,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "FeatureGrid",
             "Advanced",
-            "FeatureGrid for displaying features in a grid layout.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -903,13 +1076,13 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "PricingTable",
             "Advanced",
-            "PricingTable for displaying multiple pricing options.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "TestimonialCard",
             "Advanced",
-            "TestimonialCard for displaying customer testimonials.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -919,7 +1092,31 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "ActivityCenter",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "AnomalyCalloutLayer",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ApprovalCard",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "ArrowNav",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ArtifactPane",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -927,19 +1124,25 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "AssetBrowser",
             "Advanced",
-            "Asset browser component",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "AssumptionParameterChip",
+            "Advanced",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "AsyncImage",
             "Advanced",
-            "Asynchronous image view that loads from a URL or slow source",
+            "Asynchronous image view that loads from a URL or slow source, rendering a placeholder while loading and a themed error panel on failure.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "Audio",
             "Advanced",
-            "Audio waveform visualizer component.",
+            "Audio waveform visualizer with playback transport and PCM-derived peaks.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -979,6 +1182,24 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "BoundGridFormulaCell",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "BrandGuardrailBar",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "CallStackPanel",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "CardHoverEffect",
             "Advanced",
             "Part of the CVKG component library.",
@@ -997,15 +1218,39 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "ChartSpecCard",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "CheckpointBranchBar",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "CitationChip",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "ClippedCornerNode",
             "Advanced",
             "ClippedCornerNode - A tactical, editorial-grade UI node with clipped corners and neon borders.",
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "CodeBlockView",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "CodeEditor",
             "Advanced",
-            "A code editor with runic syntax highlighting.",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1033,7 +1278,19 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "ContextTokenMeter",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "CreativeTools",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "CrossFilterBar",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1045,7 +1302,19 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "DebugConsole",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "Decoder",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "DesignTokenPreview",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1053,7 +1322,13 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "DevToolsInspector",
             "Advanced",
-            "Gullveig Inspector for deep component analysis",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "DiffView",
+            "Advanced",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1087,7 +1362,19 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "EvidenceLineageDrawer",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "ExpandableCard",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ExportRenditionInspector",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1114,6 +1401,12 @@ pub fn entries() -> Vec<ComponentMeta> {
             "FafnirOTP",
             "Advanced",
             "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "FindBarView",
+            "Advanced",
+            "[`View`] adapter for [`render_find_bar`].",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1149,11 +1442,17 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "Frame",
             "Advanced",
-            "MjolnirFrame - A geometric, non-rectangular UI frame with chromatic aberration.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "FrekiBottomNav",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "FreshnessBadge",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1195,6 +1494,72 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "HarnessActivityRail",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessAgentPopover",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessAgentsPanel",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessAiChatDock",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessCodeEditor",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessCopilotPanel",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessMenuBar",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessProblemsPanel",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessStatusBar",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessTabStrip",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "HarnessTreePanel",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "HatiSwipe",
             "Advanced",
             "Part of the CVKG component library.",
@@ -1225,12 +1590,23 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "HumanSignoffLockToggle",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "Icon",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
-        ComponentMeta::docs_only("Image", "Advanced", "Static image view", docs_only),
+        ComponentMeta::docs_only(
+            "Image",
+            "Advanced",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
+            docs_only,
+        ),
         ComponentMeta::docs_only(
             "Indicator",
             "Advanced",
@@ -1258,11 +1634,17 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "Inspector",
             "Advanced",
-            "Freyr Inspector for property editing",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "Item",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "JsonInspector",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1282,7 +1664,19 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "LayerSystem",
             "Advanced",
-            "Layer system for managing canvas layers",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "LinterPalette",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "LiquidGlassHeader",
+            "Advanced",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1310,9 +1704,15 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "LogViewer",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "Map",
             "Advanced",
-            "Coordinate grid Map component with tactical sonar radar sweeps.",
+            "Coordinate grid Map with time-driven sonar sweep and GeoJSON point binding.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1322,9 +1722,15 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "MaterialSurface",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "MemoryView",
             "Advanced",
-            "MemoryView provides a tactical interface for inspecting an agent's AppState.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1438,13 +1844,13 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "OnHover",
             "Advanced",
-            "Wrapper view that drives a spring from hover state.",
+            "Wrapper view that drives a spring from pointer hover state.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "OnScroll",
             "Advanced",
-            "Wrapper view that drives a spring from scroll position.",
+            "Wrapper view that drives a spring based on scroll position.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1462,13 +1868,13 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "PerfOverlay",
             "Advanced",
-            "Performance profiling overlay showing real-time frame statistics.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "Persistence",
             "Advanced",
-            "Idunn Persistence for workspace state management",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1490,13 +1896,31 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "ProblemsPanel",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "PtyTerminal",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "PublishSyncActionCard",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "QRCode",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "QueryProvenanceDrawer",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1520,9 +1944,27 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "RationalePill",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ReasoningAccordion",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "RedlineDiffPill",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "ReflectedInspector",
             "Advanced",
-            "A runtime inspector panel for a single reflected value.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1534,7 +1976,13 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "RichText",
             "Advanced",
-            "A component for displaying mixed content (text, code, images) with alignment, word wrapping, per-segment styling, and inline images.",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "RichTextEditor",
+            "Advanced",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1556,13 +2004,31 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "SchemaTypeGuardCard",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "Scripting",
             "Advanced",
-            "Skadi Visual Scripting System",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
             "ScrollArea",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SearchResultsPanel",
+            "Advanced",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SectionedBriefBlock",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1577,6 +2043,12 @@ pub fn entries() -> Vec<ComponentMeta> {
             "SemanticMemoryExplorer",
             "Advanced",
             "Semantic memory explorer for visualizing concept relationships",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SessionList",
+            "Advanced",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1610,7 +2082,25 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "SlideDeckFrameStrip",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SplitButton",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "StatefulButton",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "StreamingMessageBubble",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1630,7 +2120,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "SyncEditor",
             "Advanced",
-            "The collaborative text editor component.",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1640,9 +2130,15 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "TaskLedger",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "Telemetry",
             "Advanced",
-            "Gerd Telemetry Dashboard for reactive monitoring",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1658,9 +2154,21 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "ThreadSwitcher",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "TimelineEditor",
             "Advanced",
-            "Animation timeline component",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "TocClaimMap",
+            "Advanced",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1671,6 +2179,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "TokenStream",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ToolCallCard",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1702,7 +2216,13 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "TyrSecurity",
             "Advanced",
-            "Tyr Security system for enterprise protection",
+            "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "VariablesPanel",
+            "Advanced",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1720,7 +2240,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "Video",
             "Advanced",
-            "Video player component with scanning lines.",
+            "Video player with transport buttons, scrub bar, and status glyphs.",
             docs_only,
         ),
         ComponentMeta::docs_only(
@@ -1732,7 +2252,7 @@ pub fn entries() -> Vec<ComponentMeta> {
         ComponentMeta::docs_only(
             "VTree",
             "Advanced",
-            "A virtualized tree view with expand/collapse support.",
+            "Part of the CVKG component library.",
             docs_only,
         ),
         ComponentMeta::docs_only(

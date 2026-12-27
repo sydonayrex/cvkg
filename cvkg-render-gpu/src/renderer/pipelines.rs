@@ -565,6 +565,10 @@ pub(crate) fn compile_render_pipelines(
         cache: pipeline_cache,
     });
 
+    let composite_constants = [(
+        "OUTPUT_SRGB",
+        if format.is_srgb() { 1.0_f64 } else { 0.0_f64 },
+    )];
     let composite_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("Muspelheim Composite"),
         layout: Some(&composite_layout),
@@ -579,10 +583,13 @@ pub(crate) fn compile_render_pipelines(
             entry_point: Some("fs_composite"),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
-                blend: None, // No blend - just tonemap and output
+                blend: None, // No blend - just composite and output
                 write_mask: wgpu::ColorWrites::ALL,
             })],
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &composite_constants,
+                ..Default::default()
+            },
         }),
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: None,

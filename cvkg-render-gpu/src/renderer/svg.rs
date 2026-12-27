@@ -529,10 +529,16 @@ impl GpuRenderer {
             return;
         }
 
-        let model = if let Some(m) = self.svg.model_cache.get(name) {
-            m.clone()
-        } else {
-            return;
+        // The `Renderer` trait takes raw SVG markup in `name` (the software
+        // renderer parses it directly on every draw) while `load_svg` exists
+        // for named preloaded assets. Lazily parse and cache markup strings so
+        // icons and inline SVGs render on the GPU path too.
+        if self.svg.model_cache.get(name).is_none() {
+            self.load_svg(name, name.as_bytes());
+        }
+        let model = match self.svg.model_cache.get(name) {
+            Some(m) => m.clone(),
+            None => return,
         };
 
         let base_idx = self.vertices.len() as u32;

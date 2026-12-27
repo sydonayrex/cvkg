@@ -158,10 +158,14 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Diagonal chamfer / geometric slice (Mjolnir Slice): analytic coverage
     // instead of a binary discard that would break MSAA edge resolve.
+    // Derivatives are evaluated unconditionally; only cut when the slice is active.
     let slice_angle_rad = in.slice.x * 0.01745329251;
     let slice_normal_dir = vec2<f32>(cos(slice_angle_rad), sin(slice_angle_rad));
     let slice_d = dot(in.world_pos, slice_normal_dir) - in.slice.y;
-    color.a *= aa_sdf_coverage(slice_d, aa_field_width(slice_d));
+    let slice_w = aa_field_width(slice_d);
+    if (in.slice.z > 0.5) {
+        color.a *= aa_sdf_coverage(slice_d, slice_w);
+    }
 
     // ─── Section 1: Geometry and Clipping ────────────────────────────────────
 

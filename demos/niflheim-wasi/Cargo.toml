@@ -10,5 +10,10 @@ crate-type = ["cdylib"]
 
 [dependencies]
 cvkg-core.workspace = true
-cvkg-components.workspace = true
 log = "0.4"
+
+# cvkg-components pulls winit-backed GPU/native crates that do not support
+# wasm32-wasip1 (no windowing platform); keep the full showcase for host tests
+# and other targets, and use the minimal WASI shell in the guest.
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+cvkg-components.workspace = true

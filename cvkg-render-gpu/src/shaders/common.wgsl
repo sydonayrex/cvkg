@@ -358,7 +358,9 @@ fn aa_field_width(field: f32) -> f32 {
 /// Replaces hard `step()`/`if (sdf > 0.0) { discard; }` edges.
 fn aa_sdf_coverage(field: f32, w: f32) -> f32 {
     let aa = max(w, 0.5);
-    return smoothstep(-aa, aa, field);
+    // Signed distance is negative inside the shape; invert the smoothstep so
+    // interiors receive full coverage and only the boundary transitions.
+    return 1.0 - smoothstep(-aa, aa, field);
 }
 
 /// Analytic coverage of a finite-width stroke / lead-came line / chamfer ridge
