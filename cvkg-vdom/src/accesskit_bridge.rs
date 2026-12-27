@@ -21,6 +21,75 @@ pub struct A11yNodeEntry {
     pub depth: u32,
 }
 
+fn accesskit_role_for_aria(role: &str) -> accesskit::Role {
+    match role {
+        // All 53 AriaRole variants mapped to AccessKit Role equivalents
+        "alert" => accesskit::Role::Alert,
+        "alertdialog" => accesskit::Role::AlertDialog,
+        "article" => accesskit::Role::Article,
+        "banner" => accesskit::Role::Banner,
+        "button" => accesskit::Role::Button,
+        "checkbox" => accesskit::Role::CheckBox,
+        "columnheader" => accesskit::Role::ColumnHeader,
+        "combobox" => accesskit::Role::ComboBox,
+        "complementary" => accesskit::Role::Complementary,
+        "contentinfo" => accesskit::Role::ContentInfo,
+        "dialog" => accesskit::Role::Dialog,
+        "form" => accesskit::Role::Form,
+        "grid" => accesskit::Role::Grid,
+        "gridcell" => accesskit::Role::GridCell,
+        "heading" => accesskit::Role::Heading,
+        "img" => accesskit::Role::Image,
+        "link" => accesskit::Role::Link,
+        "list" => accesskit::Role::List,
+        "listbox" => accesskit::Role::ListBox,
+        "listitem" => accesskit::Role::ListItem,
+        "main" => accesskit::Role::Main,
+        "menu" => accesskit::Role::Menu,
+        "menubar" => accesskit::Role::MenuBar,
+        "menuitem" => accesskit::Role::MenuItem,
+        "menuitemcheckbox" => accesskit::Role::MenuItemCheckBox,
+        "menuitemradio" => accesskit::Role::MenuItemRadio,
+        "navigation" => accesskit::Role::Navigation,
+        "none" => accesskit::Role::GenericContainer,
+        "note" => accesskit::Role::Note,
+        "option" => accesskit::Role::ListBoxOption,
+        "presentation" => accesskit::Role::GenericContainer,
+        "progressbar" => accesskit::Role::ProgressIndicator,
+        "radio" => accesskit::Role::RadioButton,
+        "radiogroup" => accesskit::Role::RadioGroup,
+        "region" => accesskit::Role::Region,
+        "row" => accesskit::Role::Row,
+        "rowgroup" => accesskit::Role::RowGroup,
+        "rowheader" => accesskit::Role::RowHeader,
+        "search" => accesskit::Role::Search,
+        "separator" => accesskit::Role::Splitter,
+        "slider" => accesskit::Role::Slider,
+        "spinbutton" => accesskit::Role::SpinButton,
+        "status" => accesskit::Role::Status,
+        "switch" => accesskit::Role::Switch,
+        "tab" => accesskit::Role::Tab,
+        "table" => accesskit::Role::Table,
+        "tablist" => accesskit::Role::TabList,
+        "tabpanel" => accesskit::Role::TabPanel,
+        "textbox" => accesskit::Role::TextInput,
+        "toolbar" => accesskit::Role::Toolbar,
+        "tooltip" => accesskit::Role::Tooltip,
+        "tree" => accesskit::Role::Tree,
+        "treeitem" => accesskit::Role::TreeItem,
+
+        // Non-ARIA utility roles used by the codebase
+        "text" => accesskit::Role::Label,
+        "group" => accesskit::Role::Group,
+        "window" => accesskit::Role::Window,
+        "password" => accesskit::Role::TextInput,
+        "application" => accesskit::Role::Application,
+        "colorwell" => accesskit::Role::ColorWell,
+
+        _ => accesskit::Role::Unknown,
+    }
+}
+
 impl VNode {
     /// Convert this VNode to an AccessKit node for accessibility tree generation.
     ///
@@ -31,72 +100,7 @@ impl VNode {
     /// Uses `vdom.resolved_position()` to compute absolute bounds for AccessKit,
     /// handling both 2D screen-space and 3D WorldSpacePanel subtrees.
     pub fn to_accesskit_node(&self, vdom: &VDom) -> accesskit::Node {
-        let mut node = accesskit::Node::new(match self.aria_role.as_str() {
-            // All 53 AriaRole variants mapped to AccessKit Role equivalents
-            "alert" => accesskit::Role::Alert,
-            "alertdialog" => accesskit::Role::AlertDialog,
-            "article" => accesskit::Role::Article,
-            "banner" => accesskit::Role::Banner,
-            "button" => accesskit::Role::Button,
-            "checkbox" => accesskit::Role::CheckBox,
-            "columnheader" => accesskit::Role::ColumnHeader,
-            "combobox" => accesskit::Role::ComboBox,
-            "complementary" => accesskit::Role::Complementary,
-            "contentinfo" => accesskit::Role::ContentInfo,
-            "dialog" => accesskit::Role::Dialog,
-            "form" => accesskit::Role::Form,
-            "grid" => accesskit::Role::Grid,
-            "gridcell" => accesskit::Role::GridCell,
-            "heading" => accesskit::Role::Heading,
-            "img" => accesskit::Role::Image,
-            "link" => accesskit::Role::Link,
-            "list" => accesskit::Role::List,
-            "listbox" => accesskit::Role::ListBox,
-            "listitem" => accesskit::Role::ListItem,
-            "main" => accesskit::Role::Main,
-            "menu" => accesskit::Role::Menu,
-            "menubar" => accesskit::Role::MenuBar,
-            "menuitem" => accesskit::Role::MenuItem,
-            "menuitemcheckbox" => accesskit::Role::MenuItemCheckBox,
-            "menuitemradio" => accesskit::Role::MenuItemRadio,
-            "navigation" => accesskit::Role::Navigation,
-            "none" => accesskit::Role::GenericContainer,
-            "note" => accesskit::Role::Note,
-            "option" => accesskit::Role::ListBoxOption,
-            "presentation" => accesskit::Role::GenericContainer,
-            "progressbar" => accesskit::Role::ProgressIndicator,
-            "radio" => accesskit::Role::RadioButton,
-            "radiogroup" => accesskit::Role::RadioGroup,
-            "region" => accesskit::Role::Region,
-            "row" => accesskit::Role::Row,
-            "rowgroup" => accesskit::Role::RowGroup,
-            "rowheader" => accesskit::Role::RowHeader,
-            "search" => accesskit::Role::Search,
-            "separator" => accesskit::Role::Splitter,
-            "slider" => accesskit::Role::Slider,
-            "spinbutton" => accesskit::Role::SpinButton,
-            "status" => accesskit::Role::Status,
-            "switch" => accesskit::Role::Switch,
-            "tab" => accesskit::Role::Tab,
-            "table" => accesskit::Role::Table,
-            "tablist" => accesskit::Role::TabList,
-            "tabpanel" => accesskit::Role::TabPanel,
-            "textbox" => accesskit::Role::TextInput,
-            "toolbar" => accesskit::Role::Toolbar,
-            "tooltip" => accesskit::Role::Tooltip,
-            "tree" => accesskit::Role::Tree,
-            "treeitem" => accesskit::Role::TreeItem,
-
-            // Non-ARIA utility roles used by the codebase
-            "text" => accesskit::Role::Label,
-            "group" => accesskit::Role::Group,
-            "window" => accesskit::Role::Window,
-            "password" => accesskit::Role::TextInput,
-            "application" => accesskit::Role::Application,
-            "colorwell" => accesskit::Role::ColorWell,
-
-            _ => accesskit::Role::Unknown,
-        });
+        let mut node = accesskit::Node::new(accesskit_role_for_aria(self.aria_role.as_str()));
 
         if let Some(label) = &self.aria_props.label {
             node.set_label(label.clone());
@@ -181,8 +185,12 @@ impl VDom {
     fn collect_a11y_nodes(&self, id: NodeId, depth: u32, result: &mut Vec<A11yNodeEntry>) {
         if let Some(node) = self.nodes.get(&id) {
             // Only include nodes that have meaningful ARIA roles
-            // (skip "presentation" and "none" which are structural only)
-            if node.aria_role != "presentation" && node.aria_role != "none" {
+            // (skip "presentation" and "none" which are structural only,
+            // and skip nodes explicitly hidden from screen readers).
+            if node.aria_role != "presentation"
+                && node.aria_role != "none"
+                && !node.aria_props.hidden
+            {
                 let label = node.aria_props.label.clone().unwrap_or_default();
                 let value = node.aria_props.aria_valuenow.map(|v| {
                     let min = node.aria_props.aria_valuemin.unwrap_or(0.0);
@@ -246,72 +254,8 @@ impl VDom {
         output: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
     ) {
         if let Some(node) = self.nodes.get(&node_id) {
-            let mut ak_node = accesskit::Node::new(match node.aria_role.as_str() {
-                // All 53 AriaRole variants mapped to AccessKit Role equivalents
-                "alert" => accesskit::Role::Alert,
-                "alertdialog" => accesskit::Role::AlertDialog,
-                "article" => accesskit::Role::Article,
-                "banner" => accesskit::Role::Banner,
-                "button" => accesskit::Role::Button,
-                "checkbox" => accesskit::Role::CheckBox,
-                "columnheader" => accesskit::Role::ColumnHeader,
-                "combobox" => accesskit::Role::ComboBox,
-                "complementary" => accesskit::Role::Complementary,
-                "contentinfo" => accesskit::Role::ContentInfo,
-                "dialog" => accesskit::Role::Dialog,
-                "form" => accesskit::Role::Form,
-                "grid" => accesskit::Role::Grid,
-                "gridcell" => accesskit::Role::GridCell,
-                "heading" => accesskit::Role::Heading,
-                "img" => accesskit::Role::Image,
-                "link" => accesskit::Role::Link,
-                "list" => accesskit::Role::List,
-                "listbox" => accesskit::Role::ListBox,
-                "listitem" => accesskit::Role::ListItem,
-                "main" => accesskit::Role::Main,
-                "menu" => accesskit::Role::Menu,
-                "menubar" => accesskit::Role::MenuBar,
-                "menuitem" => accesskit::Role::MenuItem,
-                "menuitemcheckbox" => accesskit::Role::MenuItemCheckBox,
-                "menuitemradio" => accesskit::Role::MenuItemRadio,
-                "navigation" => accesskit::Role::Navigation,
-                "none" => accesskit::Role::GenericContainer,
-                "note" => accesskit::Role::Note,
-                "option" => accesskit::Role::ListBoxOption,
-                "presentation" => accesskit::Role::GenericContainer,
-                "progressbar" => accesskit::Role::ProgressIndicator,
-                "radio" => accesskit::Role::RadioButton,
-                "radiogroup" => accesskit::Role::RadioGroup,
-                "region" => accesskit::Role::Region,
-                "row" => accesskit::Role::Row,
-                "rowgroup" => accesskit::Role::RowGroup,
-                "rowheader" => accesskit::Role::RowHeader,
-                "search" => accesskit::Role::Search,
-                "separator" => accesskit::Role::Splitter,
-                "slider" => accesskit::Role::Slider,
-                "spinbutton" => accesskit::Role::SpinButton,
-                "status" => accesskit::Role::Status,
-                "switch" => accesskit::Role::Switch,
-                "tab" => accesskit::Role::Tab,
-                "table" => accesskit::Role::Table,
-                "tablist" => accesskit::Role::TabList,
-                "tabpanel" => accesskit::Role::TabPanel,
-                "textbox" => accesskit::Role::TextInput,
-                "toolbar" => accesskit::Role::Toolbar,
-                "tooltip" => accesskit::Role::Tooltip,
-                "tree" => accesskit::Role::Tree,
-                "treeitem" => accesskit::Role::TreeItem,
-
-                // Non-ARIA utility roles used by the codebase
-                "text" => accesskit::Role::Label,
-                "group" => accesskit::Role::Group,
-                "window" => accesskit::Role::Window,
-                "password" => accesskit::Role::TextInput,
-                "application" => accesskit::Role::Application,
-                "colorwell" => accesskit::Role::ColorWell,
-
-                _ => accesskit::Role::Unknown,
-            });
+            let mut ak_node =
+                accesskit::Node::new(accesskit_role_for_aria(node.aria_role.as_str()));
 
             if let Some(label) = &node.aria_props.label {
                 ak_node.set_label(label.clone());

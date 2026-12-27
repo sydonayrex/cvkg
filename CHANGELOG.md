@@ -80,6 +80,12 @@
   (`tank_progress_bar`, `animate_tank_step`) with thermal burn wake (`░▒▓█`), `ↂ`
   round projectile, left-kick recoil firing window (0.5%-5%), hit marker at 100%,
   non-TTY fallback, and compile-stage wiring in `cvkg build`.
+- **VDOM audit (hygiene/accuracy):** `resolved_position()` avoids redundant
+  world-space lookup; `VDomPatch::ClearHandlers` round-trips through serde; patch
+  `Remove` recursively clears detached subtree nodes/handlers and stale
+  focus/capture; `Replace` clears stale handlers for the replaced node id;
+  AccessKit role mapping is centralized to prevent drift, and accessibility-tree
+  inspection skips nodes explicitly hidden from screen readers.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 

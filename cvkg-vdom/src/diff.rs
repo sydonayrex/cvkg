@@ -209,6 +209,7 @@ impl<'de> serde::Deserialize<'de> for VDomPatch {
                 new_index: usize,
             },
             SetRoot(Option<NodeId>),
+            ClearHandlers(NodeId),
         }
 
         let internal = VDomPatchInternal::deserialize(deserializer)?;
@@ -257,6 +258,7 @@ impl<'de> serde::Deserialize<'de> for VDomPatch {
             VDomPatchInternal::Replace { id, node } => VDomPatch::Replace { id, node },
             VDomPatchInternal::Move { id, new_index } => VDomPatch::Move { id, new_index },
             VDomPatchInternal::SetRoot(id) => VDomPatch::SetRoot(id),
+            VDomPatchInternal::ClearHandlers(id) => VDomPatch::ClearHandlers { id },
         })
     }
 }
@@ -552,5 +554,29 @@ impl VDom {
             k = p[k as usize];
         }
         res
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clear_handlers_patch_round_trips_through_serde() {
+        let patch = VDomPatch::ClearHandlers {
+            id: NodeId::from(42),
+        };
+        let json = match serde_json::to_string(&patch) {
+            Ok(v) => v,
+            Err(e) => panic!("serialize: {e}"),
+        };
+        let back: VDomPatch = match serde_json::from_str(&json) {
+            Ok(v) => v,
+            Err(e) => panic!("deserialize: {e}"),
+        };
+        match back {
+            VDomPatch::ClearHandlers { id } => assert_eq!(id, NodeId::from(42)),
+            other => panic!("expected ClearHandlers, got {other:?}"),
+        }
     }
 }

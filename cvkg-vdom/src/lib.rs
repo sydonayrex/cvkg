@@ -220,9 +220,8 @@ impl VDom {
     /// scene graph sync) should call instead of re-implementing the
     /// WorldSpacePanel check themselves.
     pub fn resolved_position(&self, id: NodeId) -> Option<ResolvedPosition> {
-        if self.world_space_position(id).is_some() {
-            self.world_space_position(id)
-                .map(ResolvedPosition::WorldSpace)
+        if let Some(wsp) = self.world_space_position(id) {
+            Some(ResolvedPosition::WorldSpace(wsp))
         } else {
             self.world_rect(id).map(ResolvedPosition::ScreenSpace)
         }
@@ -269,6 +268,43 @@ impl VDom {
                 self.collect_subtree_nodes(*child_id, collected);
             }
         }
+    }
+
+    /// Remove a node and its descendants from node/parent/handler maps.
+    ///
+    /// Used by patch application to avoid leaking detached subtrees and stale
+    /// event handlers after structural removals.
+    fn remove_subtree(&mut self, node_id: NodeId) {
+        let mut stack = vec![node_id];
+        while let Some(id) = stack.pop() {
+            if let Some(node) = self.nodes.remove(&id) {
+                for child_id in node.children {
+                    self.parents.remove(&child_id);
+                    stack.push(child_id);
+                }
+            }
+            self.parents.remove(&id);
+            self.event_handlers.remove(&id);
+        }
+    }
+
+    /// Returns true when `needle` is `root` or any descendant of `root`.
+    fn collect_subtree_nodes_contains(&self, root: NodeId, needle: NodeId) -> bool {
+        if root == needle {
+            return true;
+        }
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            if let Some(node) = self.nodes.get(&id) {
+                for child in &node.children {
+                    if *child == needle {
+                        return true;
+                    }
+                    stack.push(*child);
+                }
+            }
+        }
+        false
     }
 
     /// Apply a set of patches to the host's DOM environment.
@@ -435,12 +471,22 @@ impl VDom {
                     }
                 }
                 VDomPatch::Remove(id) => {
-                    if let Some(node) = self.nodes.remove(&id) {
-                        for child_id in &node.children {
-                            self.parents.remove(child_id);
-                        }
+                    // Clear focus/capture if they point at the removed subtree.
+                    if let Ok(mut capture) = self.captured_node.lock()
+                        && capture.as_ref().is_some_and(|c| {
+                            *c == id || self.collect_subtree_nodes_contains(id, *c)
+                        })
+                    {
+                        *capture = None;
                     }
-                    self.parents.remove(&id);
+                    if let Ok(mut focus) = self.focused_node.lock()
+                        && focus.as_ref().is_some_and(|f| {
+                            *f == id || self.collect_subtree_nodes_contains(id, *f)
+                        })
+                    {
+                        *focus = None;
+                    }
+                    self.remove_subtree(id);
                 }
                 VDomPatch::Replace { id, node } => {
                     let is_root = self.root == Some(id);
@@ -458,6 +504,7 @@ impl VDom {
 
                     // Update nodes map. We use the new_id as the key to keep it consistent.
                     self.nodes.remove(&id);
+                    self.event_handlers.remove(&id);
                     self.nodes.insert(new_id, node);
 
                     if is_root {
@@ -2215,4 +2262,113 @@ const MENU_BAR_HEIGHT: f32 = 28.0;
 fn is_backdrop_overlay(component_type: &str) -> bool {
     let name = component_type.to_ascii_lowercase();
     name.ends_with("overlay") || name.ends_with("backdrop")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vnode::{AriaProps, LayoutRect, NodeId, VNode};
+    use std::collections::HashMap;
+
+    fn node(id: u64, children: Vec<NodeId>) -> VNode {
+        VNode {
+            id: NodeId::from(id),
+            key: None,
+            component_type: "group".to_string(),
+            props: HashMap::new(),
+            state: None,
+            layout: LayoutRect {
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                height: 10.0,
+            },
+            children,
+            aria_role: "group".to_string(),
+            aria_props: AriaProps::default(),
+            portal_target: None,
+            world_space: None,
+            theme_override: None,
+            color_palette: u16::MAX,
+            sdf_shape: None,
+            companions: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn remove_patch_clears_subtree_handlers_and_focus() {
+        let mut vdom = VDom::new();
+        let root = NodeId::from(1);
+        let child = NodeId::from(2);
+        let grand = NodeId::from(3);
+        vdom.root = Some(root);
+        vdom.nodes.insert(root, node(1, vec![child]));
+        vdom.nodes.insert(child, node(2, vec![grand]));
+        vdom.nodes.insert(grand, node(3, vec![]));
+        vdom.parents.insert(child, root);
+        vdom.parents.insert(grand, child);
+        vdom.event_handlers.insert(
+            child,
+            HashMap::from([(
+                "click".to_string(),
+                std::sync::Arc::new(|_| {})
+                    as std::sync::Arc<dyn Fn(cvkg_core::Event) + Send + Sync>,
+            )]),
+        );
+        vdom.event_handlers.insert(
+            grand,
+            HashMap::from([(
+                "click".to_string(),
+                std::sync::Arc::new(|_| {})
+                    as std::sync::Arc<dyn Fn(cvkg_core::Event) + Send + Sync>,
+            )]),
+        );
+        if let Ok(mut focus) = vdom.focused_node.lock() {
+            *focus = Some(grand);
+        }
+        if let Ok(mut capture) = vdom.captured_node.lock() {
+            *capture = Some(child);
+        }
+
+        vdom.apply_patches(vec![VDomPatch::Remove(child)]);
+
+        assert!(vdom.nodes.contains_key(&root));
+        assert!(!vdom.nodes.contains_key(&child));
+        assert!(!vdom.nodes.contains_key(&grand));
+        assert!(!vdom.event_handlers.contains_key(&child));
+        assert!(!vdom.event_handlers.contains_key(&grand));
+        assert_eq!(vdom.focused_node.lock().ok().and_then(|f| *f), None);
+        assert_eq!(vdom.captured_node.lock().ok().and_then(|c| *c), None);
+    }
+
+    #[test]
+    fn resolved_position_prefers_world_space_panel() {
+        let mut vdom = VDom::new();
+        let panel_id = NodeId::from(10);
+        let child_id = NodeId::from(11);
+        let mut panel = node(10, vec![child_id]);
+        panel.world_space = Some(crate::vnode::WorldSpacePanel::default());
+        let mut child = node(11, vec![]);
+        child.layout = LayoutRect {
+            x: 5.0,
+            y: 7.0,
+            width: 20.0,
+            height: 30.0,
+        };
+        vdom.nodes.insert(panel_id, panel);
+        vdom.nodes.insert(child_id, child);
+        vdom.parents.insert(child_id, panel_id);
+        vdom.root = Some(panel_id);
+
+        let Some(pos) = vdom.resolved_position(child_id) else {
+            panic!("resolved position missing");
+        };
+        match pos {
+            crate::vnode::ResolvedPosition::WorldSpace(wsp) => {
+                assert_eq!(wsp.panel_id, panel_id);
+                assert_eq!(wsp.local_offset, (5.0, 7.0));
+            }
+            other => panic!("expected world-space, got {other:?}"),
+        }
+    }
 }
