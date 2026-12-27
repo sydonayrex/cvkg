@@ -132,7 +132,7 @@ impl View for DPadControl {
             && self.enabled
         {
             let pointer_cb = cb.clone();
-            let hit_rect = rect;
+            let hit_rect = crate::to_world(renderer, rect);
             let button_size = s;
             renderer.register_handler(
                 "pointerclick",

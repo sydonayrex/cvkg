@@ -159,6 +159,7 @@ impl View for Scheduler {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         // Draw container border
         renderer.fill_rounded_rect(rect, 8.0, theme::surface());
         renderer.stroke_rounded_rect(rect, 8.0, theme::border(), 1.0);
@@ -257,7 +258,10 @@ impl View for Scheduler {
         if self.on_select.is_some() {
             let sid = self.state_id;
             let cb = self.on_select.clone();
-            let rects = event_rects.clone();
+            let rects: Vec<(String, Rect)> = event_rects
+                .iter()
+                .map(|(t, r)| (t.clone(), r.offset(world_origin.x, world_origin.y)))
+                .collect();
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {
@@ -407,6 +411,7 @@ impl View for Gantt {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         // Container background
         renderer.fill_rounded_rect(rect, 8.0, theme::surface());
         renderer.stroke_rounded_rect(rect, 8.0, theme::border(), 1.0);
@@ -518,7 +523,7 @@ impl View for Gantt {
             let cb = self.on_select.clone();
             let rows = task_rects
                 .iter()
-                .map(|(name, row, _)| (name.clone(), *row))
+                .map(|(name, row, _)| (name.clone(), row.offset(world_origin.x, world_origin.y)))
                 .collect::<Vec<_>>();
             renderer.register_handler(
                 "pointerclick",

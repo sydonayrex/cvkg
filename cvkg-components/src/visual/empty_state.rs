@@ -74,6 +74,8 @@ impl View for EmptyState {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "EmptyState");
+        let world_origin = renderer.current_translation();
         let cx = rect.x + rect.width / 2.0;
         let mut cy = rect.y + rect.height / 2.0 - 20.0;
 
@@ -103,6 +105,7 @@ impl View for EmptyState {
         );
         if let Some(ref action) = self.action_label {
             let btn_rect = self.action_rect(renderer, rect).unwrap();
+            let btn_hit = btn_rect.offset(world_origin.x, world_origin.y);
             renderer.register_a11y("button", action);
             if let Some(cb) = &self.on_action {
                 let pointer_cb = cb.clone();
@@ -110,10 +113,10 @@ impl View for EmptyState {
                     "pointerclick",
                     Arc::new(move |event: Event| {
                         if let Event::PointerClick { x, y, .. } = event
-                            && x >= btn_rect.x
-                            && x <= btn_rect.x + btn_rect.width
-                            && y >= btn_rect.y
-                            && y <= btn_rect.y + btn_rect.height
+                            && x >= btn_hit.x
+                            && x <= btn_hit.x + btn_hit.width
+                            && y >= btn_hit.y
+                            && y <= btn_hit.y + btn_hit.height
                         {
                             (pointer_cb)();
                         }
@@ -138,5 +141,7 @@ impl View for EmptyState {
                 theme::bg(),
             );
         }
+
+        renderer.pop_vnode();
     }
 }

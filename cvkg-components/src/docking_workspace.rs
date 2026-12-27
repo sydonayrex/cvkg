@@ -216,6 +216,8 @@ impl View for DockingWorkspace {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "DockingWorkspace");
+        let world_origin = renderer.current_translation();
         if let Some(handler) = &self.file_drop_handler {
             let handler = handler.clone();
             renderer.register_handler(
@@ -228,6 +230,7 @@ impl View for DockingWorkspace {
             );
         }
         if self.panels.is_empty() && self.layout.is_none() {
+            renderer.pop_vnode();
             return;
         }
 
@@ -324,7 +327,11 @@ impl View for DockingWorkspace {
         let state = load_dock_state(self.workspace_id);
         if let Some(layout) = &self.layout {
             self.render_layout(renderer, &layout.root, center_rect, &state);
-            self.register_dock_handlers(renderer, layout, center_rect);
+            self.register_dock_handlers(
+                renderer,
+                layout,
+                center_rect.offset(world_origin.x, world_origin.y),
+            );
         } else if let Some(active_idx) = self.active_panel {
             if let Some(panel) = self.panels.get(active_idx) {
                 panel.content.render(renderer, center_rect);
@@ -371,6 +378,7 @@ impl View for DockingWorkspace {
                 render_floating_panel(renderer, panel, floating, rect, self.workspace_id);
             }
         }
+        renderer.pop_vnode();
     }
 }
 
@@ -400,6 +408,7 @@ fn render_floating_panel(
     frame: Rect,
     workspace_id: u64,
 ) {
+    let world_origin = renderer.current_translation();
     renderer.fill_rect(rect, theme::surface_elevated());
     renderer.stroke_rect(rect, theme::border_strong(), 1.0);
     let titlebar = Rect::new(rect.x, rect.y, rect.width, DOCK_TITLEBAR_HEIGHT);
@@ -421,7 +430,7 @@ fn render_floating_panel(
 
     let id = panel.id.clone();
     let down_id = id.clone();
-    let tb = titlebar;
+    let tb = titlebar.offset(world_origin.x, world_origin.y);
     renderer.register_handler(
         "pointerdown",
         Arc::new(move |event: Event| {

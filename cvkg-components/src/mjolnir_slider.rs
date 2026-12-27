@@ -79,7 +79,8 @@ impl View for MjolnirSlider {
         // a captured pointer state to track when the press began.
         let on_change = self.on_change.clone();
         let range = self.range.clone();
-        let rect_x = rect.x;
+        let world_rect = crate::to_world(renderer, rect);
+        let rect_x = world_rect.x;
         let rect_w = rect.width;
 
         renderer.register_handler(

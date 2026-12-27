@@ -810,6 +810,7 @@ impl View for InventoryGrid {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         renderer.register_a11y("grid", "Inventory grid");
         let p = &self.palette;
         // Layered panel frame with chamfer brackets and header band.
@@ -906,7 +907,7 @@ impl View for InventoryGrid {
             let cb = cb.clone();
             let source = self.drag_source.clone();
             let grid_view = self.clone();
-            let hit = rect;
+            let hit = rect.offset(world_origin.x, world_origin.y);
             renderer.register_handler(
                 "dragstart",
                 Arc::new(move |event: Event| {
@@ -923,7 +924,7 @@ impl View for InventoryGrid {
             let cb = cb.clone();
             let source = self.drag_source.clone();
             let grid_view = self.clone();
-            let hit = rect;
+            let hit = rect.offset(world_origin.x, world_origin.y);
             renderer.register_handler(
                 "dragend",
                 Arc::new(move |event: Event| {

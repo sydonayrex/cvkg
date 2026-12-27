@@ -176,6 +176,7 @@ impl View for SemanticMemoryExplorer {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let st = self.load_state();
         let area = Self::graph_area(rect);
         let layout = self.graph_layout(area, &st);
@@ -271,8 +272,8 @@ impl View for SemanticMemoryExplorer {
             .collect::<Vec<_>>();
         let edges = self.edge_tuples();
         let on_select = self.on_select.clone();
-        let ox = area.x;
-        let oy = area.y;
+        let ox = area.x + world_origin.x;
+        let oy = area.y + world_origin.y;
         let ow = area.width;
         let oh = area.height;
 

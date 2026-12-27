@@ -152,6 +152,7 @@ impl View for HringrPagination {
         ));
 
         let targets = self.targets(rect);
+        let world_targets = self.targets(crate::to_world(renderer, rect));
         let text_color = theme::text();
         let bg = theme::surface();
         let selected_bg = theme::with_alpha(theme::accent(), 0.4);
@@ -189,7 +190,7 @@ impl View for HringrPagination {
 
         // Pointer interaction: locate the hit target and emit the clamped page.
         let on_change = self.on_change.clone();
-        let click_targets = targets.clone();
+        let click_targets = world_targets;
         renderer.register_handler(
             "pointerclick",
             Arc::new(move |event: Event| {

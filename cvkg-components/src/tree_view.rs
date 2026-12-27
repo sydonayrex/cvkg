@@ -101,6 +101,7 @@ impl View for RichTreeView {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "RichTreeView");
         renderer.fill_rounded_rect(rect, 6.0, theme::surface());
         renderer.stroke_rounded_rect(rect, 6.0, theme::border(), 1.0);
 
@@ -204,6 +205,7 @@ impl View for RichTreeView {
                 }
             }),
         );
+        renderer.pop_vnode();
     }
 }
 

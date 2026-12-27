@@ -68,6 +68,8 @@ where
         if data_len == 0 {
             return;
         }
+        renderer.push_vnode(rect, "VirtualList");
+        let world_origin = renderer.current_translation();
 
         // Read system state for hover + selection
         let hover_state: Option<usize> = cvkg_core::load_system_state()
@@ -121,7 +123,7 @@ where
                 view.render(renderer, item_rect);
 
                 // ── Pointer move handler (per item rect) ──
-                let ir = item_rect;
+                let ir = item_rect.offset(world_origin.x, world_origin.y);
                 renderer.register_handler(
                     "pointermove",
                     Arc::new(move |event| {
@@ -138,7 +140,7 @@ where
                 );
 
                 // ── Click-to-select (per item) ──
-                let ir2 = item_rect;
+                let ir2 = item_rect.offset(world_origin.x, world_origin.y);
                 let on_select = self.on_select.clone();
                 renderer.register_handler(
                     "pointerclick",
@@ -209,6 +211,7 @@ where
                 }
             }),
         );
+        renderer.pop_vnode();
     }
     fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
         Some(cvkg_core::AriaProperties::new(

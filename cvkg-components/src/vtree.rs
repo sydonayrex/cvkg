@@ -108,6 +108,8 @@ impl View for VTree {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "VTree");
+        let world_origin = renderer.current_translation();
         let nodes = self.flatten();
         let scroll = self.scroll_offset.lock().map(|s| *s).unwrap_or(0.0);
         let item_h = self.item_height;
@@ -161,7 +163,11 @@ impl View for VTree {
         }
 
         let tree = self.clone();
-        let bounds = rect;
+        let bounds = rect.offset(world_origin.x, world_origin.y);
+        let hit_rects: Vec<(Rect, String, usize)> = hit_rects
+            .into_iter()
+            .map(|(r, id, depth)| (r.offset(world_origin.x, world_origin.y), id, depth))
+            .collect();
         let max_scroll = (nodes.len() as f32 * item_h - rect.height).max(0.0);
         renderer.register_handler(
             "pointerdown",
@@ -187,5 +193,6 @@ impl View for VTree {
                 }
             }),
         );
+        renderer.pop_vnode();
     }
 }

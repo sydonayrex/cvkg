@@ -70,6 +70,7 @@ impl View for SplitButton {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let btn = Rect::new(
             rect.x,
             rect.y,
@@ -84,6 +85,8 @@ impl View for SplitButton {
             btn.height,
         );
         let chevron = Rect::new(btn.x + btn.width - chevron_w, btn.y, chevron_w, btn.height);
+        let primary_world = primary.offset(world_origin.x, world_origin.y);
+        let chevron_world = chevron.offset(world_origin.x, world_origin.y);
         let text = theme::text();
         let border = theme::border_strong();
 
@@ -108,14 +111,14 @@ impl View for SplitButton {
                 "pointerdown",
                 Arc::new(move |event: Event| {
                     if let Event::PointerDown { x, y, .. } = event
-                        && primary.contains(x, y)
+                        && primary_world.contains(x, y)
                     {
                         cb();
                     }
                 }),
             );
         }
-        let cr = chevron;
+        let cr = chevron_world;
         let toggle = self.clone();
         renderer.register_handler(
             "pointerdown",

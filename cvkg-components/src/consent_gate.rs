@@ -80,6 +80,8 @@ impl View for ConsentGate {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "ConsentGate");
+        let world_origin = renderer.current_translation();
         // Semi-transparent backdrop
         renderer.fill_rect(rect, theme::with_alpha(theme::bg(), 0.5));
 
@@ -158,6 +160,8 @@ impl View for ConsentGate {
             [1.0, 1.0, 1.0, 1.0],
         );
 
+        let reject_hit = reject_rect.offset(world_origin.x, world_origin.y);
+        let accept_hit = accept_rect.offset(world_origin.x, world_origin.y);
         // Wire equal-prominence consent actions; no implicit consent on render.
         if self.on_decision.is_some() {
             let on_decision = self.on_decision.clone();
@@ -165,11 +169,11 @@ impl View for ConsentGate {
                 "pointerclick",
                 Arc::new(move |ev| {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
-                        if hit(x, y, reject_rect) {
+                        if hit(x, y, reject_hit) {
                             if let Some(cb) = &on_decision {
                                 cb(false);
                             }
-                        } else if hit(x, y, accept_rect)
+                        } else if hit(x, y, accept_hit)
                             && let Some(cb) = &on_decision
                         {
                             cb(true);
@@ -178,6 +182,8 @@ impl View for ConsentGate {
                 }),
             );
         }
+
+        renderer.pop_vnode();
     }
 }
 
@@ -261,6 +267,8 @@ impl View for DataTrail {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "DataTrail");
+        let world_origin = renderer.current_translation();
         let mut y = rect.y;
         let data_used_text = lingua_tong::t("consentgate.data_used");
         renderer.draw_text_raw(&data_used_text, rect.x, y, 11.0, theme::text_muted());
@@ -315,7 +323,11 @@ impl View for DataTrail {
             renderer.fill_rounded_rect(row, 3.0, theme::surface_elevated());
             renderer.stroke_rounded_rect(row, 3.0, theme::border(), 1.0);
             renderer.draw_text_raw(&text, row.x + 6.0, row.y + 4.0, 11.0, theme::text());
-            rows.push((source.kind, source.name.clone(), row));
+            rows.push((
+                source.kind,
+                source.name.clone(),
+                row.offset(world_origin.x, world_origin.y),
+            ));
             y += 20.0;
         }
 
@@ -337,5 +349,7 @@ impl View for DataTrail {
                 }),
             );
         }
+
+        renderer.pop_vnode();
     }
 }

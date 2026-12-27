@@ -181,6 +181,7 @@ impl View for TimelineEditor {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "TimelineEditor");
+        let world_rect = crate::to_world(renderer, rect);
         let p = self.palette.clone().unwrap_or_default();
         let header_h = 32.0;
         let ruler_y = rect.y + header_h;
@@ -193,7 +194,7 @@ impl View for TimelineEditor {
             renderer.pop_vnode();
             return;
         }
-        *self.bounds.lock().unwrap_or_else(|e| e.into_inner()) = rect;
+        *self.bounds.lock().unwrap_or_else(|e| e.into_inner()) = world_rect;
         let state = self.state.clone();
         let (current_time, zoom) = state
             .lock()
@@ -293,8 +294,13 @@ impl View for TimelineEditor {
         }
 
         let bounds = *self.bounds.lock().unwrap_or_else(|e| e.into_inner());
-        let ruler = Rect::new(rect.x, ruler_y, rect.width, ruler_h);
-        let first_track_y = ruler_y + ruler_h + 4.0;
+        let ruler = Rect::new(
+            world_rect.x,
+            world_rect.y + header_h,
+            world_rect.width,
+            ruler_h,
+        );
+        let first_track_y = world_rect.y + header_h + ruler_h + 4.0;
         let tracks_len = self.tracks.len();
         renderer.register_handler(
             "pointerdown",

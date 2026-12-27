@@ -279,12 +279,17 @@ impl View for DateTimePicker {
         } else {
             state
         };
+        let field_world = crate::to_world(renderer, rect);
+        renderer.push_vnode_with_companions(rect, "DateTimePicker", self.companions.to_vec());
+        renderer.register_a11y("textbox", "Date and time picker");
         let set_toggle = set_state.clone();
         renderer.register_handler(
             "pointerclick",
             Arc::new(move |event: Event| {
-                if matches!(event, Event::PointerClick { x, y, .. } if x >= rect.x
-                    && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height)
+                if matches!(event, Event::PointerClick { x, y, .. } if x >= field_world.x
+                    && x <= field_world.x + field_world.width
+                    && y >= field_world.y
+                    && y <= field_world.y + field_world.height)
                 {
                     set_toggle(DateTimeState {
                         open: !state.open,
@@ -305,9 +310,6 @@ impl View for DateTimePicker {
                 }
             }),
         );
-
-        renderer.push_vnode_with_companions(rect, "DateTimePicker", self.companions.to_vec());
-        renderer.register_a11y("textbox", "Date and time picker");
         let world_id = widget_hash(self.instance_id, "datetime_world");
         self.world.begin(renderer, world_id);
         renderer.fill_rounded_rect(rect, 8.0, theme::input_bg());
@@ -332,12 +334,15 @@ impl View for DateTimePicker {
         if state.open {
             // Popover composes the themed calendar date picker from
             // `calendar.rs` and the analog time picker from `m3_components.rs`.
-            let pop_rect = Rect {
+            let pop_node_rect = Rect {
                 x: rect.x,
                 y: rect.y + 36.0 + 6.0,
                 width: 420.0,
                 height: 270.0,
             };
+            renderer.push_vnode(pop_node_rect, "DateTimePickerPopup");
+            let pop_rect = Rect::new(0.0, 0.0, pop_node_rect.width, pop_node_rect.height);
+            let popup_world = crate::to_world(renderer, pop_rect);
             renderer.register_a11y("dialog", "Date & Time");
             renderer.fill_rounded_rect(pop_rect, 8.0, theme::surface_elevated());
             renderer.stroke_rounded_rect(pop_rect, 8.0, theme::accent(), 1.0);
@@ -470,26 +475,30 @@ impl View for DateTimePicker {
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event: Event| {
-                    if let Event::PointerClick { x, y, .. } = event {
+                    if let Event::PointerClick { x, y, .. } = event
+                        && popup_world.contains(x, y)
+                    {
+                        let local_x = x - popup_world.x;
+                        let local_y = y - popup_world.y;
                         let mut next = pick_state;
-                        let col = ((x - grid_x) / col_w).floor();
-                        let row = ((y - grid_y) / row_h).floor();
+                        let col = ((local_x - grid_x) / col_w).floor();
+                        let row = ((local_y - grid_y) / row_h).floor();
                         if (0.0..7.0).contains(&col) && row >= 0.0 {
                             let day = (row as u32) * 7 + (col as u32) + 1;
                             if day >= 1 && day <= month_days {
                                 next.day = day as u8;
                             }
                         }
-                        let dx = x - clock_cx;
-                        let dy = y - clock_cy;
+                        let dx = local_x - clock_cx;
+                        let dy = local_y - clock_cy;
                         if dx * dx + dy * dy <= clock_r * clock_r {
                             let (h, m) = crate::m3_components::time_at_point(
                                 clock_rect,
                                 clock_rect.width,
                                 true,
                                 next.hour,
-                                x,
-                                y,
+                                local_x,
+                                local_y,
                             );
                             next.hour = h;
                             let _ = m;
@@ -503,6 +512,7 @@ impl View for DateTimePicker {
                     }
                 }),
             );
+            renderer.pop_vnode();
         }
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
@@ -727,6 +737,8 @@ impl View for SearchField {
             text
         };
 
+        renderer.push_vnode_with_companions(rect, "SearchField", self.companions.to_vec());
+        renderer.register_a11y("searchbox", &self.placeholder);
         let set_down = set_focused.clone();
         renderer.register_handler("pointerdown", Arc::new(move |_| set_down(true)));
         let set_in = set_focused.clone();
@@ -766,8 +778,6 @@ impl View for SearchField {
             }),
         );
 
-        renderer.push_vnode_with_companions(rect, "SearchField", self.companions.to_vec());
-        renderer.register_a11y("searchbox", &self.placeholder);
         let world_id = widget_hash(self.instance_id, "search_field_world");
         self.world.begin(renderer, world_id);
         renderer.fill_rounded_rect(rect, 8.0, theme::input_bg());
@@ -944,18 +954,21 @@ impl View for SearchSuggestions {
             })
         };
         let width = self.width;
+        let world_rect = crate::to_world(renderer, rect);
+        renderer.push_vnode_with_companions(rect, "SearchSuggestions", self.companions.to_vec());
+        renderer.register_a11y("listbox", "Search suggestions");
         let click_activate = activate.clone();
         let click_items = items.clone();
         renderer.register_handler(
             "pointerclick",
             Arc::new(move |event: Event| {
                 if let Event::PointerClick { x, y, .. } = event {
-                    let idx = ((y - rect.y) / 32.0).floor();
+                    let idx = ((y - world_rect.y) / 32.0).floor();
                     if idx >= 0.0
-                        && x >= rect.x
-                        && x <= rect.x + width
-                        && y >= rect.y
-                        && y <= rect.y + click_items.len() as f32 * 32.0
+                        && x >= world_rect.x
+                        && x <= world_rect.x + width
+                        && y >= world_rect.y
+                        && y <= world_rect.y + click_items.len() as f32 * 32.0
                     {
                         click_activate(idx as usize);
                     }
@@ -987,8 +1000,6 @@ impl View for SearchSuggestions {
             }),
         );
 
-        renderer.push_vnode_with_companions(rect, "SearchSuggestions", self.companions.to_vec());
-        renderer.register_a11y("listbox", "Search suggestions");
         let world_id = {
             use std::collections::hash_map::DefaultHasher as H;
             use std::hash::{Hash, Hasher};
@@ -1120,6 +1131,9 @@ impl View for Tag {
         let pad_y = 4.0;
         let tag_w = tw + pad_x * 2.0 + if self.dismissible { 16.0 } else { 0.0 };
         let tag_h = th + pad_y * 2.0;
+        let world_rect = crate::to_world(renderer, rect);
+        renderer.push_vnode_with_companions(rect, "Tag", self.companions.to_vec());
+        renderer.register_a11y("button", &format!("{} tag", self.text));
         if self.dismissible
             && let Some(cb) = &self.on_dismiss
         {
@@ -1128,10 +1142,10 @@ impl View for Tag {
                 "pointerclick",
                 Arc::new(move |event: Event| {
                     if let Event::PointerClick { x, y, .. } = event
-                        && x >= rect.x + tag_w - 20.0
-                        && x <= rect.x + tag_w
-                        && y >= rect.y
-                        && y <= rect.y + tag_h
+                        && x >= world_rect.x + tag_w - 20.0
+                        && x <= world_rect.x + tag_w
+                        && y >= world_rect.y
+                        && y <= world_rect.y + tag_h
                     {
                         (pointer_cb)();
                     }
@@ -1147,8 +1161,6 @@ impl View for Tag {
                     }),
                 );
         }
-        renderer.push_vnode_with_companions(rect, "Tag", self.companions.to_vec());
-        renderer.register_a11y("button", &format!("{} tag", self.text));
         let world_id = widget_hash(self.instance_id, "tag_world");
         self.world.begin(renderer, world_id);
         let tag_rect = Rect {

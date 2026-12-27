@@ -31,7 +31,7 @@ default = []
 gpu = ["dep:cvkg-render-gpu"]
 native = ["dep:cvkg-render-native"]
 web = ["dep:cvkg-render-gpu"]
-headless = []
+headless = ["dep:cvkg-render-software", "dep:cvkg-export-raster"]
 render-3d = ["dep:cvkg-render-gpu", "dep:cvkg-render-3d"]
 physics = ["dep:cvkg-physics"]
 flow = ["dep:cvkg-flow"]
@@ -119,6 +119,16 @@ path = "../cvkg-physics"
 version = "0.6.2"
 optional = true
 path = "../cvkg-flow"
+
+[dependencies.cvkg-render-software]
+version = "0.6.2"
+optional = true
+path = "../cvkg-render-software"
+
+[dependencies.cvkg-export-raster]
+version = "0.6.2"
+optional = true
+path = "../cvkg-export-raster"
 
 [dev-dependencies.pollster]
 version = "0.4.0"

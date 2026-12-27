@@ -321,6 +321,11 @@ impl View for RavenMessenger {
 
         if let Some(cb) = &self.on_message_click {
             let cb = cb.clone();
+            let world_origin = renderer.current_translation();
+            let hit_rects: Vec<(usize, Rect)> = hit_rects
+                .into_iter()
+                .map(|(idx, r)| (idx, r.offset(world_origin.x, world_origin.y)))
+                .collect();
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event: Event| {

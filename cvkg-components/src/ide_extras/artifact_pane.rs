@@ -190,6 +190,7 @@ impl View for ArtifactPane {
         let border = theme::border_strong();
         let accent = theme::accent();
 
+        let world_origin = renderer.current_translation();
         renderer.push_clip_rect(rect);
         renderer.fill_rect(
             Rect::new(rect.x, rect.y, rect.width, header_h),
@@ -338,7 +339,8 @@ impl View for ArtifactPane {
         let drag_key = drag_state_key(&self.title, rect);
         let focus_key = focus_state_key(&self.title, rect);
         let initial_ratio = ratio;
-        let bounds = rect;
+        let bounds = rect.offset(world_origin.x, world_origin.y);
+        let divider_world = divider_rect.offset(world_origin.x, world_origin.y);
         register_focus_gate(renderer, focus_key, rect);
         renderer.register_handler(
             "keydown",
@@ -364,7 +366,7 @@ impl View for ArtifactPane {
             "pointerdown",
             Arc::new(move |event: Event| {
                 if let Event::PointerDown { x, y, .. } = event
-                    && divider_rect.contains(x, y)
+                    && divider_world.contains(x, y)
                 {
                     write_bool(drag_key, true);
                 }

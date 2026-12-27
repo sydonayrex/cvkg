@@ -226,6 +226,7 @@ impl View for MimirSpotlight {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "MimirSpotlight");
         renderer.set_key("mimir_spotlight");
+        let world_offset = renderer.current_translation();
 
         // ── Sync builder-API state into system state on first render ──
         // Rule: .open() only seeds initial state on first render.
@@ -486,8 +487,11 @@ impl View for MimirSpotlight {
         // ── Single pointerdown handler on the root MimirSpotlight VNode ──
         // Borrowing the DropdownMenu pattern: pointerdown fires immediately on press,
         // no capture/release cycle. Hit-testing is done by coordinate math here.
-        let pr = palette_rect;
-        let irs = item_rects.clone();
+        let pr = palette_rect.offset(world_offset.x, world_offset.y);
+        let irs: Vec<Rect> = item_rects
+            .iter()
+            .map(|r| r.offset(world_offset.x, world_offset.y))
+            .collect();
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event| {
@@ -599,6 +603,7 @@ impl View for MimirSpotlight {
                 );
             }
         }
+        renderer.pop_vnode();
     }
     fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
         Some(

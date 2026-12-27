@@ -106,7 +106,7 @@ impl View for DvalinMedia {
 
         if let Some(cb) = &self.on_remove {
             let cb = cb.clone();
-            let hit = self.close_hit(rect);
+            let hit = self.close_hit(crate::to_world(renderer, rect));
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {
@@ -225,8 +225,9 @@ impl View for GullinSnip {
         if self.on_expand.is_some() || self.on_remove.is_some() {
             let on_expand = self.on_expand.clone();
             let on_remove = self.on_remove.clone();
-            let exp_hit = Rect::new(rect.x + rect.width - 90.0, rect.y, 62.0, rect.height);
-            let rem_hit = Rect::new(rect.x + rect.width - 28.0, rect.y, 28.0, rect.height);
+            let world = crate::to_world(renderer, rect);
+            let exp_hit = Rect::new(world.x + world.width - 90.0, world.y, 62.0, world.height);
+            let rem_hit = Rect::new(world.x + world.width - 28.0, world.y, 28.0, world.height);
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {
@@ -329,6 +330,7 @@ impl View for GraniRate {
         renderer.push_vnode(rect, "GraniRate");
 
         let cells = Self::action_rects(rect);
+        let world_cells = Self::action_rects(crate::to_world(renderer, rect));
         let actions: [(&str, [f32; 4]); 4] = [
             (
                 "Up",
@@ -362,7 +364,7 @@ impl View for GraniRate {
                 "pointerclick",
                 Arc::new(move |ev| {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
-                        for (i, cell) in cells.iter().enumerate() {
+                        for (i, cell) in world_cells.iter().enumerate() {
                             if hit_rect(x, y, *cell) {
                                 match i {
                                     0 => {
@@ -543,6 +545,7 @@ impl View for DainnSkill {
 
         // Toggle Switch
         let toggle_rect = Rect::new(rect.x + rect.width - 50.0, rect.y + 16.0, 36.0, 20.0);
+        let toggle_hit_rect = crate::to_world(renderer, toggle_rect);
         let toggle_color = if self.enabled {
             theme::success()
         } else {
@@ -566,7 +569,7 @@ impl View for DainnSkill {
                 "pointerclick",
                 Arc::new(move |ev| {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = ev
-                        && hit_rect(x, y, toggle_rect)
+                        && hit_rect(x, y, toggle_hit_rect)
                     {
                         cb(next);
                     }
@@ -632,6 +635,7 @@ impl View for HeidruMask {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "HeidruMask");
+        let world_origin = renderer.current_translation();
         let open = Self::dropdown_open();
         renderer.fill_rounded_rect(rect, 24.0, theme::surface_elevated());
         renderer.stroke_rounded_rect(
@@ -690,43 +694,72 @@ impl View for HeidruMask {
         }
 
         if self.on_select.is_some() {
-            let cb = self.on_select.clone();
-            let options = option_rects.clone();
-            renderer.register_handler(
-                "pointerclick",
+            let trigger_world = rect.offset(world_origin.x, world_origin.y);
+            let trigger_handler: Arc<dyn Fn(cvkg_core::Event) + Send + Sync> =
                 Arc::new(move |ev| {
-                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
-                        for (name, r) in &options {
-                            if hit_rect(x, y, *r) {
-                                cvkg_core::update_system_state(|s| {
-                                    let mut s = s.clone();
-                                    s.set_component_state(
-                                        component_state_id(0x4845_0000, "open"),
-                                        false,
-                                    );
-                                    s
-                                });
-                                if let Some(cb) = &cb {
-                                    cb(name.clone());
-                                }
-                                return;
-                            }
-                        }
-                        if hit_rect(x, y, rect) {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = ev
+                        && hit_rect(x, y, trigger_world)
+                    {
+                        cvkg_core::update_system_state(|s| {
+                            let mut s = s.clone();
+                            let key = component_state_id(0x4845_0000, "open");
+                            let next = s
+                                .get_component_state::<bool>(key)
+                                .and_then(|g| g.read().ok().map(|b| !*b))
+                                .unwrap_or(true);
+                            s.set_component_state(key, next);
+                            s
+                        });
+                    }
+                });
+            renderer.register_handler("pointerclick", trigger_handler);
+
+            let cb = self.on_select.clone();
+            let options: Vec<(String, Rect)> = option_rects
+                .iter()
+                .map(|(name, r)| (name.clone(), r.offset(world_origin.x, world_origin.y)))
+                .collect();
+            let option_handler: Arc<dyn Fn(cvkg_core::Event) + Send + Sync> = Arc::new(move |ev| {
+                if let cvkg_core::Event::PointerClick { x, y, .. } = ev
+                    && HeidruMask::dropdown_open()
+                {
+                    for (name, r) in &options {
+                        if hit_rect(x, y, *r) {
                             cvkg_core::update_system_state(|s| {
                                 let mut s = s.clone();
-                                let key = component_state_id(0x4845_0000, "open");
-                                let next = s
-                                    .get_component_state::<bool>(key)
-                                    .and_then(|g| g.read().ok().map(|b| !*b))
-                                    .unwrap_or(true);
-                                s.set_component_state(key, next);
+                                s.set_component_state(
+                                    component_state_id(0x4845_0000, "open"),
+                                    false,
+                                );
                                 s
                             });
+                            if let Some(cb) = &cb {
+                                cb(name.clone());
+                            }
+                            return;
                         }
                     }
-                }),
-            );
+                }
+            });
+            // Root registration preserves direct/MockRenderer dispatch; the
+            // dropdown child node lets VDOM hit-testing reach options rendered
+            // below the trigger's own bounds. The open-state guard prevents
+            // double activation when the child event bubbles to the root.
+            renderer.register_handler("pointerclick", option_handler.clone());
+            if open
+                && let (Some((_, first)), Some((_, last))) =
+                    (option_rects.first(), option_rects.last())
+            {
+                let rel = Rect::new(
+                    first.x - rect.x,
+                    first.y - rect.y,
+                    last.width,
+                    (last.y + last.height) - first.y,
+                );
+                renderer.push_vnode(rel, "HeidruMaskDropdown");
+                renderer.register_handler("pointerclick", option_handler);
+                renderer.pop_vnode();
+            }
         }
 
         renderer.pop_vnode();
@@ -785,11 +818,15 @@ impl<V: View> View for SleipnFlow<V> {
         let node_w = rect.width.min(400.0);
         let center_x = rect.x + node_w / 2.0;
         let mut step_rects = Vec::new();
+        let world_rect = crate::to_world(renderer, rect);
 
         for (i, node) in self.nodes.iter().enumerate() {
             let size = node.intrinsic_size(renderer, SizeProposal::width(node_w));
             let node_rect = Rect::new(rect.x, rect.y + y_offset, size.width, size.height);
-            step_rects.push((i, Rect::new(rect.x, rect.y + y_offset, node_w, size.height)));
+            step_rects.push((
+                i,
+                Rect::new(world_rect.x, world_rect.y + y_offset, node_w, size.height),
+            ));
 
             // Draw connecting line to next node
             if i < self.nodes.len() - 1 {
@@ -950,11 +987,12 @@ impl View for FenrirNode {
 
         if let Some(cb) = &self.on_click {
             let cb = cb.clone();
+            let hit = crate::to_world(renderer, rect);
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = ev
-                        && hit_rect(x, y, rect)
+                        && hit_rect(x, y, hit)
                     {
                         cb();
                     }
@@ -1156,7 +1194,8 @@ impl<V: View> View for FrekiDrawer<V> {
 
         if let Some(cb) = &self.on_close {
             let cb = cb.clone();
-            let hit = Rect::new(rect.x + rect.width - 40.0, rect.y, 40.0, 48.0);
+            let world = crate::to_world(renderer, rect);
+            let hit = Rect::new(world.x + world.width - 40.0, world.y, 40.0, 48.0);
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {

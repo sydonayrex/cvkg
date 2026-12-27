@@ -53,8 +53,11 @@ impl View for Vegvísir {
 
         renderer.push_vnode(rect, "Vegvísir");
 
+        let world_rect = crate::to_world(renderer, rect);
         let center_x = rect.x + rect.width / 2.0;
         let center_y = rect.y + rect.height / 2.0;
+        let world_center_x = world_rect.x + rect.width / 2.0;
+        let world_center_y = world_rect.y + rect.height / 2.0;
         let radius = (rect.width / 2.0).min(rect.height / 2.0) * 0.6;
 
         let segment_angle = 2.0 * std::f32::consts::PI / self.items.len() as f32;
@@ -85,8 +88,8 @@ impl View for Vegvísir {
             "pointerclick",
             Arc::new(move |event| {
                 if let cvkg_core::Event::PointerClick { x, y, .. } = event {
-                    let dx = x - center_x;
-                    let dy = y - center_y;
+                    let dx = x - world_center_x;
+                    let dy = y - world_center_y;
                     let dist = (dx * dx + dy * dy).sqrt();
 
                     if dist >= radius - 40.0 && dist <= radius + 40.0 {

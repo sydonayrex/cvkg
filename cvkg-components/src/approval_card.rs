@@ -239,7 +239,7 @@ impl View for ApprovalCard {
             );
             if let Some(on_decision) = &self.on_decision {
                 let on_decision = on_decision.clone();
-                let hit = button_rect;
+                let hit = crate::to_world(renderer, button_rect);
                 let decision = *decision;
                 renderer.register_handler(
                     "pointerclick",

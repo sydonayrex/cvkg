@@ -117,12 +117,12 @@ impl View for FAB {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let id = widget_hash(self.instance_id, "fab_pressed");
         let (pressed, set_pressed) = cvkg_vdom::use_state(id, self.pressed);
+        renderer.push_vnode(rect, "FAB");
         renderer.register_a11y("button", &self.icon);
         register_click(renderer, self.on_click.clone());
         let set_down = set_pressed.clone();
         renderer.register_handler("pointerdown", Arc::new(move |_| set_down(true)));
         renderer.register_handler("pointerup", Arc::new(move |_| set_pressed(false)));
-        renderer.push_vnode(rect, "FAB");
         let scale = if pressed || self.pressed { 0.9 } else { 1.0 };
         let r = self.size / 2.0 * scale;
         let cx = rect.x + self.size / 2.0;
@@ -246,12 +246,12 @@ impl View for ExtendedFAB {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let id = widget_hash(self.instance_id, "ext_fab_pressed");
         let (pressed, set_pressed) = cvkg_vdom::use_state(id, self.pressed);
+        renderer.push_vnode(rect, "ExtendedFAB");
         renderer.register_a11y("button", &self.label);
         register_click(renderer, self.on_click.clone());
         let set_down = set_pressed.clone();
         renderer.register_handler("pointerdown", Arc::new(move |_| set_down(true)));
         renderer.register_handler("pointerup", Arc::new(move |_| set_pressed(false)));
-        renderer.push_vnode(rect, "ExtendedFAB");
         let scale = if pressed || self.pressed { 0.95 } else { 1.0 };
         let w = self.width * scale;
         let h = self.height * scale;
@@ -418,6 +418,8 @@ impl View for TimePicker {
         } else {
             state
         };
+        let world_rect = crate::to_world(renderer, rect);
+        renderer.push_vnode(rect, "TimePicker");
         renderer.register_a11y("slider", "Time picker");
         renderer.set_aria_label(&format!("{:02}:{:02}", updated.hour, updated.minute));
         let set_pointer = set_state.clone();
@@ -426,8 +428,11 @@ impl View for TimePicker {
         renderer.register_handler(
             "pointerclick",
             Arc::new(move |event: Event| {
-                if let Event::PointerClick { x, y, .. } = event {
-                    let (h, m) = time_at_point(rect, size, updated.show_hours, updated.hour, x, y);
+                if let Event::PointerClick { x, y, .. } = event
+                    && world_rect.contains(x, y)
+                {
+                    let (h, m) =
+                        time_at_point(world_rect, size, updated.show_hours, updated.hour, x, y);
                     let next = ClockState {
                         hour: if updated.show_hours { h } else { updated.hour },
                         minute: if updated.show_hours {
@@ -483,7 +488,6 @@ impl View for TimePicker {
                 }
             }),
         );
-        renderer.push_vnode(rect, "TimePicker");
         let hour = updated.hour;
         let minute = updated.minute;
         let show_hours = updated.show_hours;
@@ -871,6 +875,7 @@ impl View for LogoCarousel {
         marquee.last_time = now;
         set_marquee(marquee);
 
+        renderer.push_vnode(rect, "LogoCarousel");
         let set_enter = set_marquee.clone();
         renderer.register_handler(
             "pointerenter",
@@ -890,7 +895,6 @@ impl View for LogoCarousel {
             }),
         );
 
-        renderer.push_vnode(rect, "LogoCarousel");
         renderer.register_a11y("marquee", "Logo carousel");
         renderer.fill_rect(rect, theme::bg());
         let total_w = self.logos.len() as f32 * (self.logo_width + 20.0);

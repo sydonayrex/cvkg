@@ -97,6 +97,7 @@ impl View for StatusBar {
             height: self.height,
         };
         renderer.push_vnode(bar_rect, "StatusBar");
+        let world_origin = renderer.current_translation();
         renderer.register_a11y("status", "Status bar");
         renderer.fill_rect(bar_rect, theme::surface());
         renderer.stroke_rect(bar_rect, theme::border(), 1.0);
@@ -106,9 +107,9 @@ impl View for StatusBar {
         let font = 11.0;
         for (i, seg) in self.segments.iter().enumerate() {
             let w = widths.get(i).copied().unwrap_or(0.0);
-            let seg_rect = Rect {
-                x,
-                y: rect.y,
+            let world_seg_rect = Rect {
+                x: x + world_origin.x,
+                y: rect.y + world_origin.y,
                 width: w,
                 height: self.height,
             };
@@ -136,10 +137,10 @@ impl View for StatusBar {
                     "pointerclick",
                     Arc::new(move |event: Event| {
                         if let Event::PointerClick { x: px, y: py, .. } = event
-                            && px >= seg_rect.x
-                            && px <= seg_rect.x + seg_rect.width
-                            && py >= seg_rect.y
-                            && py <= seg_rect.y + seg_rect.height
+                            && px >= world_seg_rect.x
+                            && px <= world_seg_rect.x + world_seg_rect.width
+                            && py >= world_seg_rect.y
+                            && py <= world_seg_rect.y + world_seg_rect.height
                         {
                             (cb)(i);
                         }

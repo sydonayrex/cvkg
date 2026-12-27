@@ -255,6 +255,7 @@ impl View for MultiAgentPanel {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         // Header
         renderer.fill_rect(
             Rect {
@@ -380,8 +381,8 @@ impl View for MultiAgentPanel {
                 .collect::<Vec<_>>();
             let on_select = self.on_select.clone();
             let on_cancel = self.on_cancel.clone();
-            let ox = rect.x;
-            let oy = rect.y;
+            let ox = rect.x + world_origin.x;
+            let oy = rect.y + world_origin.y;
             let ow = rect.width;
             renderer.register_handler(
                 "pointerclick",
@@ -587,6 +588,7 @@ impl View for PromptChainVisualizer {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         renderer.fill_rect(
             Rect::new(rect.x, rect.y, rect.width, 24.0),
             theme::surface_elevated(),
@@ -657,8 +659,8 @@ impl View for PromptChainVisualizer {
                 .map(|s| s.id.clone())
                 .collect::<Vec<_>>();
             let sid = self.state_id;
-            let ox = rect.x;
-            let oy = rect.y;
+            let ox = rect.x + world_origin.x;
+            let oy = rect.y + world_origin.y;
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {
@@ -1022,6 +1024,7 @@ impl View for MemoryGraphViewer {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let interaction = load_graph_interaction(self.state_id);
         let vp = interaction.viewport;
         let graph_rect = Rect::new(rect.x, rect.y, rect.width, (rect.height - 40.0).max(40.0));
@@ -1122,8 +1125,8 @@ impl View for MemoryGraphViewer {
             .collect::<Vec<_>>();
         let edges_v = edge_tuples.clone();
         let on_select = self.on_select.clone();
-        let ox = graph_rect.x;
-        let oy = graph_rect.y;
+        let ox = graph_rect.x + world_origin.x;
+        let oy = graph_rect.y + world_origin.y;
         let ow = graph_rect.width;
         let oh = graph_rect.height;
         renderer.register_handler(
@@ -1376,6 +1379,7 @@ impl View for TokenStreamViewer {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         renderer.fill_rect(
             Rect::new(rect.x, rect.y, rect.width, 20.0),
             theme::surface_elevated(),
@@ -1448,8 +1452,8 @@ impl View for TokenStreamViewer {
                 .map(|t| (t.text.len() as f32 * 7.0).max(8.0))
                 .collect::<Vec<_>>();
             let sid = self.state_id;
-            let ox = rect.x;
-            let oy = rect.y;
+            let ox = rect.x + world_origin.x;
+            let oy = rect.y + world_origin.y;
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {
@@ -1566,6 +1570,7 @@ impl View for ReasoningTraceInspector {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         renderer.fill_rect(
             Rect::new(rect.x, rect.y, rect.width, 22.0),
             theme::surface_elevated(),
@@ -1622,8 +1627,8 @@ impl View for ReasoningTraceInspector {
         let sid = self.state_id;
         let ids = self.steps.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
         let cb = self.on_select.clone();
-        let ox = rect.x;
-        let oy = rect.y;
+        let ox = rect.x + world_origin.x;
+        let oy = rect.y + world_origin.y;
         let ow = rect.width;
         renderer.register_handler(
             "pointerclick",
@@ -1837,6 +1842,7 @@ impl View for AIExecutionDebugger {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         renderer.fill_rect(rect, theme::surface());
         renderer.draw_text_raw(
             "AI Execution Debugger",
@@ -1852,6 +1858,7 @@ impl View for AIExecutionDebugger {
         ];
         for (i, (label, cb)) in controls.iter().enumerate() {
             let r = Self::control_rect(rect, i);
+            let r_world = r.offset(world_origin.x, world_origin.y);
             renderer.fill_rounded_rect(r, 4.0, theme::surface_elevated());
             renderer.stroke_rounded_rect(r, 4.0, theme::border(), 1.0);
             renderer.draw_text_raw(label, r.x + 8.0, r.y + 6.0, 10.0, theme::text());
@@ -1861,10 +1868,10 @@ impl View for AIExecutionDebugger {
                     "pointerclick",
                     Arc::new(move |ev| {
                         if let cvkg_core::Event::PointerClick { x, y, .. } = ev
-                            && x >= r.x
-                            && x <= r.x + r.width
-                            && y >= r.y
-                            && y <= r.y + r.height
+                            && x >= r_world.x
+                            && x <= r_world.x + r_world.width
+                            && y >= r_world.y
+                            && y <= r_world.y + r_world.height
                         {
                             cb();
                         }
@@ -1885,6 +1892,7 @@ impl View for AIExecutionDebugger {
 
         for (i, bp) in self.breakpoints.iter().enumerate() {
             let row = Rect::new(rect.x + 10.0, y, rect.width - 20.0, 22.0);
+            let row_world = row.offset(world_origin.x, world_origin.y);
             let enabled = bool_in(self.state_id, "bp", i);
             renderer.fill_rect(row, theme::surface_elevated());
             renderer.draw_text_raw(
@@ -1902,10 +1910,10 @@ impl View for AIExecutionDebugger {
                     "pointerclick",
                     Arc::new(move |ev| {
                         if let cvkg_core::Event::PointerClick { x, y, .. } = ev
-                            && x >= row.x
-                            && x <= row.x + row.width
-                            && y >= row.y
-                            && y <= row.y + row.height
+                            && x >= row_world.x
+                            && x <= row_world.x + row_world.width
+                            && y >= row_world.y
+                            && y <= row_world.y + row_world.height
                         {
                             toggle_in(sid, "bp", i);
                             cb(bp.clone());

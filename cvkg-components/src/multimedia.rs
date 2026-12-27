@@ -246,6 +246,7 @@ impl View for Audio {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let p = self.palette;
         let transport = self.effective_transport();
         let peaks = self.waveform_buckets();
@@ -314,8 +315,8 @@ impl View for Audio {
 
         if self.on_transport.is_some() {
             let cb = self.on_transport.clone();
-            let play_rect = play;
-            let scrub_rect = scrub;
+            let play_rect = play.offset(world_origin.x, world_origin.y);
+            let scrub_rect = scrub.offset(world_origin.x, world_origin.y);
             let playing = transport.playing;
             let pos = transport.position;
             renderer.register_handler(
@@ -467,6 +468,7 @@ impl View for Video {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let p = self.palette;
         let bar_y = rect.y + rect.height - 44.0;
         let stage = Rect::new(rect.x, rect.y, rect.width, (bar_y - rect.y).max(1.0));
@@ -566,8 +568,8 @@ impl View for Video {
         if self.on_toggle.is_some() || self.on_seek.is_some() {
             let toggle = self.on_toggle.clone();
             let seek = self.on_seek.clone();
-            let play_rect = play;
-            let scrub_rect = scrub;
+            let play_rect = play.offset(world_origin.x, world_origin.y);
+            let scrub_rect = scrub.offset(world_origin.x, world_origin.y);
             let playing = self.is_playing;
             renderer.register_handler(
                 "pointerclick",
@@ -750,6 +752,7 @@ impl View for Map {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let p = self.palette;
         renderer.fill_rect(rect, p.background);
         renderer.stroke_rect(rect, p.border, 1.0);
@@ -876,11 +879,15 @@ impl View for Map {
 
         if self.on_select.is_some() && !geo_positions.is_empty() {
             let cb = self.on_select.clone();
+            let geo_world: Vec<(String, [f32; 2])> = geo_positions
+                .iter()
+                .map(|(id, [px, py])| (id.clone(), [px + world_origin.x, py + world_origin.y]))
+                .collect();
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |ev| {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = ev {
-                        for (id, [px, py]) in &geo_positions {
+                        for (id, [px, py]) in &geo_world {
                             if (x - px).abs() <= 12.0 && (y - py).abs() <= 12.0 {
                                 if let Some(cb) = &cb {
                                     cb(id.clone());

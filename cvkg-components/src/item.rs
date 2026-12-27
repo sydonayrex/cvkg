@@ -110,7 +110,8 @@ impl View for Item {
         // Hover highlight (subtle)
         if !self.disabled {
             let [px, py] = renderer.get_pointer_position();
-            if rect.contains(px, py) {
+            let world_rect = crate::to_world(renderer, rect);
+            if world_rect.contains(px, py) {
                 renderer.fill_rounded_rect(rect, RADIUS_MD, theme::hover());
             }
         }

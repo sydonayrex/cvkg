@@ -256,12 +256,15 @@ impl View for PieChart {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "PieChart");
+        let world_origin = renderer.current_translation();
         let p = self.palette;
         renderer.fill_rounded_rect(rect, 4.0, p.background);
         renderer.stroke_rounded_rect(rect, 4.0, p.border, 1.0);
 
         let slices = self.slice_geometry(rect);
         if slices.is_empty() {
+            renderer.pop_vnode();
             return;
         }
         let [cx, cy] = slices[0].center;
@@ -326,7 +329,8 @@ impl View for PieChart {
                 "pointerclick",
                 Arc::new(move |ev| {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = ev
-                        && let Some(idx) = hit_test_geometry(&hit_slices, x, y)
+                        && let Some(idx) =
+                            hit_test_geometry(&hit_slices, x - world_origin.x, y - world_origin.y)
                         && let Some(cb) = &cb
                     {
                         cb(hit_slices[idx].label.clone());
@@ -334,6 +338,7 @@ impl View for PieChart {
                 }),
             );
         }
+        renderer.pop_vnode();
     }
 }
 

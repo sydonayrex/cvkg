@@ -212,6 +212,8 @@ impl View for FontAxisPanel {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "FontAxisPanel");
+        let world_origin = renderer.current_translation();
         // Panel background
         renderer.fill_rounded_rect(rect, RADIUS_LG, color_panel_bg());
         renderer.stroke_rounded_rect(rect, RADIUS_LG, color_panel_border(), 1.0);
@@ -262,7 +264,7 @@ impl View for FontAxisPanel {
 
             if let Some(cb) = &self.on_axis_change {
                 let cb = cb.clone();
-                let track = row.track;
+                let track = row.track.offset(world_origin.x, world_origin.y);
                 let min = row.min;
                 let max = row.max;
                 let tag = row.tag;
@@ -325,20 +327,23 @@ impl View for FontAxisPanel {
         if let Some(cb) = &self.on_colr_toggle {
             let cb = cb.clone();
             let next = !self.colr_enabled;
+            let toggle_hit = toggle_rect.offset(world_origin.x, world_origin.y);
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event: Event| {
                     if let Event::PointerClick { x, y, .. } = event
-                        && x >= toggle_rect.x
-                        && x <= toggle_rect.x + toggle_rect.width
-                        && y >= toggle_rect.y
-                        && y <= toggle_rect.y + toggle_rect.height
+                        && x >= toggle_hit.x
+                        && x <= toggle_hit.x + toggle_hit.width
+                        && y >= toggle_hit.y
+                        && y <= toggle_hit.y + toggle_hit.height
                     {
                         (cb)(next);
                     }
                 }),
             );
         }
+
+        renderer.pop_vnode();
     }
 }
 

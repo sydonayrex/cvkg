@@ -62,6 +62,8 @@ impl View for TimePicker {
             cvkg_vdom::use_state(id ^ 0x5A5A, self.selected_time.unwrap_or((9, 0)));
         let current = self.selected_time.unwrap_or(time);
 
+        let world_rect = crate::to_world(renderer, rect);
+        renderer.push_vnode(rect, "TimePicker");
         renderer.register_a11y("slider", "Time");
         renderer.set_aria_label(&format!("{:02}:{:02}", current.0, current.1));
 
@@ -70,9 +72,11 @@ impl View for TimePicker {
         renderer.register_handler(
             "pointerclick",
             Arc::new(move |event: Event| {
-                if let Event::PointerClick { x, y, .. } = event {
-                    let cx = rect.x + rect.width * 0.5;
-                    let cy = rect.y + rect.height * 0.5;
+                if let Event::PointerClick { x, y, .. } = event
+                    && world_rect.contains(x, y)
+                {
+                    let cx = world_rect.x + world_rect.width * 0.5;
+                    let cy = world_rect.y + world_rect.height * 0.5;
                     let mut angle = (y - cy).atan2(x - cx) + std::f32::consts::FRAC_PI_2;
                     while angle < 0.0 {
                         angle += std::f32::consts::TAU;
@@ -149,6 +153,7 @@ impl View for TimePicker {
         );
 
         renderer.draw_text_raw("clock", rect.x + 8.0, rect.y + 10.0, 11.0, theme::info());
+        renderer.pop_vnode();
     }
 }
 

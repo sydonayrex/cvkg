@@ -509,6 +509,7 @@ impl View for AbilitySlot {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let key = self.key_glyph();
         let label = format!("{} ({}): {}", self.name, key, self.state.cue_glyph());
         renderer.register_a11y("button", &label);
@@ -520,7 +521,7 @@ impl View for AbilitySlot {
             && self.state.activatable()
         {
             let cb = callback.clone();
-            let hit = rect;
+            let hit = rect.offset(world_origin.x, world_origin.y);
             let mode = self.input_mode;
             let bound = key;
             let index = self.slot_index;
@@ -766,6 +767,7 @@ impl View for Hotbar {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         renderer.register_a11y("toolbar", "Ability hotbar");
         let p = &self.palette;
         // Layered hotbar chassis: recessed base, header legend and chamfered frame.
@@ -848,7 +850,10 @@ impl View for Hotbar {
             let cb2 = cb.clone();
             let mode = self.input_mode;
             let count = self.slots.len();
-            let cells2 = cells.clone();
+            let cells2: Vec<(Rect, bool)> = cells
+                .iter()
+                .map(|(c, a)| (c.offset(world_origin.x, world_origin.y), *a))
+                .collect();
             renderer.register_handler(
                 "keydown",
                 Arc::new(move |event: Event| {
@@ -989,13 +994,14 @@ impl View for SkillCard {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let key = self.input_mode.slot_glyph(self.slot_index);
         renderer.register_a11y("group", &format!("{} ({})", self.name, key));
         if let Some(cb) = &self.on_activate
             && self.state.activatable()
         {
             let cb = cb.clone();
-            let hit = rect;
+            let hit = rect.offset(world_origin.x, world_origin.y);
             let index = self.slot_index;
             renderer.register_handler(
                 "pointerclick",

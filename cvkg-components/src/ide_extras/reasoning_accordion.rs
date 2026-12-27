@@ -126,9 +126,11 @@ impl View for ReasoningAccordion {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let expanded = self.is_expanded();
         let header_h: f32 = 38.0;
         let header = Rect::new(rect.x, rect.y, rect.width, header_h.min(rect.height));
+        let header_world = header.offset(world_origin.x, world_origin.y);
         let text = theme::text();
         let muted = theme::text_muted();
         let border = theme::border_strong();
@@ -203,7 +205,7 @@ impl View for ReasoningAccordion {
             "pointerclick",
             Arc::new(move |event: Event| {
                 if let Event::PointerClick { x, y, .. } = event
-                    && header.contains(x, y)
+                    && header_world.contains(x, y)
                 {
                     flip_reasoning_state(key);
                 }

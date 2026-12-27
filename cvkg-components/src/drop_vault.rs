@@ -209,6 +209,8 @@ impl View for DropVault {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "DropVault");
+        let world_rect = crate::to_world(renderer, rect);
         let is_drag = self.is_drag_over.lock().map(|g| *g).unwrap_or(false);
 
         // Drop zone background
@@ -242,7 +244,7 @@ impl View for DropVault {
         );
 
         // ── Interaction Handlers ──
-        let prompt_rect = rect;
+        let prompt_rect = world_rect;
         let on_select = self.on_files_selected.clone();
 
         renderer.register_handler(
@@ -319,7 +321,10 @@ impl View for DropVault {
         // Render upload entries
         let uploads = match self.uploads.lock() {
             Ok(g) => g.clone(),
-            Err(_) => return,
+            Err(_) => {
+                renderer.pop_vnode();
+                return;
+            }
         };
 
         let mut y = rect.y + 50.0;
@@ -328,6 +333,7 @@ impl View for DropVault {
             render_upload_entry(renderer, entry, entry_rect);
             y += 58.0;
         }
+        renderer.pop_vnode();
     }
 }
 

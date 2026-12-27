@@ -516,7 +516,7 @@ impl View for Textarea {
         );
 
         // pointer down: focus + caret placement + start drag selection
-        let rect_copy = rect;
+        let rect_copy = crate::to_world(renderer, rect);
         let drag_id = state_id ^ 0xD4A6_u64;
         renderer.register_handler(
             "pointerdown",
@@ -576,7 +576,7 @@ impl View for Textarea {
         );
 
         // pointer move: drag selection
-        let rect_copy_move = rect;
+        let rect_copy_move = crate::to_world(renderer, rect);
         let drag_id_move = drag_id;
         renderer.register_handler(
             "pointermove",

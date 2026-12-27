@@ -36,6 +36,8 @@ impl View for ScribingStone {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "ScribingStone");
+        let world_origin = renderer.current_translation();
         // 1. Basalt Surface
         renderer.fill_rect(rect, theme::surface_elevated());
 
@@ -56,7 +58,7 @@ impl View for ScribingStone {
             Arc::new(move |ev| {
                 if let Event::PointerDown { x, y, .. } = ev {
                     let mut s = strokes_clone.lock().unwrap_or_else(|e| e.into_inner());
-                    s.push(vec![[x, y]]);
+                    s.push(vec![[x - world_origin.x, y - world_origin.y]]);
                 }
             }),
         );
@@ -68,7 +70,7 @@ impl View for ScribingStone {
                 if let Event::PointerMove { x, y, .. } = ev {
                     let mut s = strokes_clone2.lock().unwrap_or_else(|e| e.into_inner());
                     if let Some(last_stroke) = s.last_mut() {
-                        last_stroke.push([x, y]);
+                        last_stroke.push([x - world_origin.x, y - world_origin.y]);
                     }
                 }
             }),

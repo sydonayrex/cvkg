@@ -101,6 +101,8 @@ impl<V: View> View for GraniSheet<V> {
         if !self.is_open {
             return;
         }
+        renderer.push_vnode(rect, "GraniSheet");
+        let world_origin = renderer.current_translation();
 
         renderer.fill_rect(rect, theme::with_alpha(theme::bg(), 0.65));
 
@@ -217,12 +219,13 @@ impl<V: View> View for GraniSheet<V> {
             theme::text_muted(),
         );
 
+        let close_hit = close_rect.offset(world_origin.x, world_origin.y);
         let close_cb = self.on_dismiss.clone();
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event| {
                 if let Event::PointerDown { x, y, .. } = event
-                    && close_rect.contains(x, y)
+                    && close_hit.contains(x, y)
                 {
                     if let Some(ref cb) = close_cb {
                         (cb)();
@@ -236,7 +239,7 @@ impl<V: View> View for GraniSheet<V> {
             }),
         );
 
-        let sheet_rect_capture = sheet_rect;
+        let sheet_rect_capture = sheet_rect.offset(world_origin.x, world_origin.y);
         let dismiss_cb = self.on_dismiss.clone();
         renderer.register_handler(
             "pointerdown",
@@ -255,6 +258,8 @@ impl<V: View> View for GraniSheet<V> {
                 }
             }),
         );
+
+        renderer.pop_vnode();
     }
 }
 

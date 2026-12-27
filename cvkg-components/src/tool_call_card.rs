@@ -222,7 +222,7 @@ impl View for ToolCallCard {
         if let Some(on_toggle) = &self.on_toggle {
             let on_toggle = on_toggle.clone();
             let next = !self.collapsed;
-            let hit = rect;
+            let hit = crate::to_world(renderer, rect);
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event| {

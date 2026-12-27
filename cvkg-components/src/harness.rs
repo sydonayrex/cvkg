@@ -1605,6 +1605,8 @@ impl View for LiquidGlassHeader {
     }
 
     fn render(&self, r: &mut dyn Renderer, rect: Rect) {
+        r.push_vnode(rect, "LiquidGlassHeader");
+        let world_origin = r.current_translation();
         let p = &self.palette;
         let win = frame_for(rect, self.rect);
         let h = win.height;
@@ -1713,7 +1715,8 @@ impl View for LiquidGlassHeader {
         draw_window_controls(r, win.x + win.width - 29.0, win.y + 32.0, p);
         if self.on_window_close.is_some() {
             let cb = self.on_window_close.clone();
-            let close = Rect::new(win.x + win.width - 44.0, win.y + 20.0, 30.0, 24.0);
+            let close = Rect::new(win.x + win.width - 44.0, win.y + 20.0, 30.0, 24.0)
+                .offset(world_origin.x, world_origin.y);
             r.register_handler(
                 "pointerclick",
                 Arc::new(move |event| {
@@ -1726,6 +1729,7 @@ impl View for LiquidGlassHeader {
                 }),
             );
         }
+        r.pop_vnode();
     }
 }
 

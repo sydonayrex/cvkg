@@ -204,6 +204,8 @@ impl View for NiflheimSidebar {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "NiflheimSidebar");
+        let world_origin = renderer.current_translation();
         renderer.register_a11y("tree", "Sidebar");
         // Glass background
         self.render_background(renderer, rect);
@@ -216,7 +218,11 @@ impl View for NiflheimSidebar {
             self.layout_rows(renderer, rect, item, &mut y, item_height, 0, &mut rows);
         }
 
-        let hovered = rows.iter().find(|(r, _, _)| {
+        let rows_world: Vec<(Rect, String, usize)> = rows
+            .iter()
+            .map(|(r, id, depth)| (r.offset(world_origin.x, world_origin.y), id.clone(), *depth))
+            .collect();
+        let hovered = rows_world.iter().find(|(r, _, _)| {
             pointer[0] >= r.x
                 && pointer[0] <= r.x + r.width
                 && pointer[1] >= r.y
@@ -235,8 +241,10 @@ impl View for NiflheimSidebar {
         // fired regardless of the pointer position.
         if let Some(cb) = &self.on_select {
             let cb = cb.clone();
-            let hit_rows: Vec<(Rect, String)> =
-                rows.iter().map(|(r, id, _)| (*r, id.clone())).collect();
+            let hit_rows: Vec<(Rect, String)> = rows_world
+                .iter()
+                .map(|(r, id, _)| (*r, id.clone()))
+                .collect();
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event: Event| {
@@ -251,6 +259,7 @@ impl View for NiflheimSidebar {
                 }),
             );
         }
+        renderer.pop_vnode();
     }
 }
 

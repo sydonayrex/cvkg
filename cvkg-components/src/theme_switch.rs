@@ -250,15 +250,21 @@ impl View for ThemeSwitch {
                 renderer.draw_text_raw(label, label_rect.x, label_rect.y, 9.0, theme::text_muted());
             }
 
-            // Click handler
+            // Click handler (guarded by this button's world-space bounds;
+            // all three handlers share the ThemeSwitch node).
             let mode_copy = *mode;
             let on_change_cb = self.on_change.clone();
+            let btn_world = crate::to_world(renderer, btn_rect);
             renderer.register_handler(
                 "pointerclick",
-                StdArc::new(move |_event| {
-                    set_mode(mode_copy);
-                    if let Some(cb) = &on_change_cb {
-                        cb(mode_copy);
+                StdArc::new(move |event| {
+                    if let Event::PointerClick { x, y, .. } = event
+                        && btn_world.contains(x, y)
+                    {
+                        set_mode(mode_copy);
+                        if let Some(cb) = &on_change_cb {
+                            cb(mode_copy);
+                        }
                     }
                 }),
             );

@@ -133,8 +133,11 @@ impl<V: View> View for OnHover<V> {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let [px, py] = renderer.get_pointer_position();
-        let hovered =
-            px >= rect.x && px <= rect.x + rect.width && py >= rect.y && py <= rect.y + rect.height;
+        let world_rect = crate::to_world(renderer, rect);
+        let hovered = px >= world_rect.x
+            && px <= world_rect.x + world_rect.width
+            && py >= world_rect.y
+            && py <= world_rect.y + world_rect.height;
         let target = if hovered {
             self.spring.target_on_trigger
         } else {
@@ -166,9 +169,12 @@ impl<V: View> View for OnScroll<V> {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let [px, py] = renderer.get_pointer_position();
+        let world_rect = crate::to_world(renderer, rect);
         // Pointer Y acts as a lightweight scroll proxy for view-level fade,
         // avoiding a hard dependency on the native scroll-state channel.
-        let visible = py >= rect.y - rect.height && py <= rect.y + 2.0 * rect.height && px >= 0.0;
+        let visible = py >= world_rect.y - world_rect.height
+            && py <= world_rect.y + 2.0 * world_rect.height
+            && px >= world_rect.x;
         let target = if visible {
             self.spring.target_on_trigger
         } else {

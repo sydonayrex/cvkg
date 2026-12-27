@@ -104,7 +104,8 @@ impl View for HoverCard {
 
         // Check hover state via pointer position
         let [px, py] = renderer.get_pointer_position();
-        let is_hovering = trigger_rect.contains(px, py);
+        let trigger_world = crate::to_world(renderer, trigger_rect);
+        let is_hovering = trigger_world.contains(px, py);
         // Update hover_start timer
         let hover_start = if is_hovering {
             if self.hover_start.get().is_none() {

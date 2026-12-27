@@ -121,7 +121,7 @@ impl<V: View + Clone + 'static> View for Surface<V> {
         }
         if let Some(on_click) = &self.on_click {
             let on_click = on_click.clone();
-            let hit = rect;
+            let hit = crate::to_world(renderer, rect);
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event| {

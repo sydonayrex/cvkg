@@ -405,6 +405,8 @@ impl View for MultiAgentOrchestrator {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "MultiAgentOrchestrator");
+        let _world_origin = renderer.current_translation();
         // ── Background ──────────────────────────────────────────────────
         renderer.fill_rect(rect, theme::surface());
 
@@ -527,6 +529,8 @@ impl View for MultiAgentOrchestrator {
 
         // ── Event handlers ──────────────────────────────────────────────
         self.register_event_handlers(renderer, rect);
+
+        renderer.pop_vnode();
     }
     fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
         Some(cvkg_core::AriaProperties::new(
@@ -543,6 +547,7 @@ impl View for MultiAgentOrchestrator {
 impl MultiAgentOrchestrator {
     fn register_event_handlers(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let instance_id = self.instance_id;
+        let world_origin = renderer.current_translation();
 
         // ── Run/Stop button ─────────────────────────────────────────────
         let btn_x = rect.x + rect.width - 100.0;
@@ -633,7 +638,10 @@ impl MultiAgentOrchestrator {
         let nodes = self.state.nodes.clone();
         let edges = self.state.edges.clone();
         let initial_state = self.state.clone();
-        let viewport_offset = self.state.viewport_offset;
+        let viewport_offset = (
+            self.state.viewport_offset.0 + world_origin.x,
+            self.state.viewport_offset.1 + world_origin.y,
+        );
         let iid = self.instance_id;
         let state_key = self.interaction_key();
         let orchestrator_state_key = iid ^ 0x4F52_534E;

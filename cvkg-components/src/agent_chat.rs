@@ -538,6 +538,7 @@ impl View for InputBar {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "InputBar");
+        let world_offset = renderer.current_translation();
         // Input background
         renderer.fill_rounded_rect(rect, 12.0, theme::input_bg());
         renderer.stroke_rounded_rect(rect, 12.0, theme::border(), 1.0);
@@ -636,7 +637,7 @@ impl View for InputBar {
             }),
         );
 
-        let btn_rect_click = btn_rect;
+        let btn_rect_click = btn_rect.offset(world_offset.x, world_offset.y);
         let on_submit2 = self.on_submit.clone();
         let on_stop2 = self.on_stop.clone();
         let text2 = self.text.clone();
@@ -728,6 +729,7 @@ impl View for SuggestionChips {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "SuggestionChips");
+        let world_offset = renderer.current_translation();
         let mut x = rect.x;
         let chip_h = 28.0;
         let chip_gap = 8.0;
@@ -768,7 +770,7 @@ impl View for SuggestionChips {
                 std::sync::Arc::new(move |event| {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = event {
                         for (i, (r, label)) in chip_rects.iter().enumerate() {
-                            if r.contains(x, y) {
+                            if r.offset(world_offset.x, world_offset.y).contains(x, y) {
                                 on_select(i, label.clone());
                                 return;
                             }
@@ -861,6 +863,7 @@ impl View for ModelPicker {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ModelPicker");
+        let world_offset = renderer.current_translation();
         // Trigger button
         renderer.fill_rounded_rect(rect, 8.0, theme::surface_elevated());
         renderer.stroke_rounded_rect(rect, 8.0, theme::border(), 1.0);
@@ -884,7 +887,7 @@ impl View for ModelPicker {
         if let Some(on_select) = self.on_select.clone() {
             let models_len = self.models.len();
             let selected = self.selected;
-            let r = rect;
+            let r = rect.offset(world_offset.x, world_offset.y);
             renderer.register_handler(
                 "pointerclick",
                 std::sync::Arc::new(move |event| {

@@ -441,6 +441,7 @@ impl View for HoldPrompt {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         renderer.register_a11y(
             "button",
             &format!("{} {} {}", self.key_glyph(), self.label, self.state.tag()),
@@ -585,7 +586,7 @@ impl View for HoldPrompt {
                 }),
             );
             let cb2 = cb.clone();
-            let bounds = rect;
+            let bounds = rect.offset(world_origin.x, world_origin.y);
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event: Event| {
@@ -1016,6 +1017,7 @@ impl View for GameRadialWheel {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, _rect: Rect) {
+        let _world_origin = renderer.current_translation();
         if self.items.is_empty() {
             return;
         }

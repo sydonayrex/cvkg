@@ -324,6 +324,7 @@ impl<V: View> View for ScrollView<V> {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_origin = renderer.current_translation();
         let content_w = self.content_size[0];
         let content_h = self.content_size[1];
         let dt = renderer.delta_time();
@@ -365,6 +366,7 @@ impl<V: View> View for ScrollView<V> {
 
         self.write_state(state);
 
+        let rect_hit = rect.offset(world_origin.x, world_origin.y);
         if self.scroll_id != 0 {
             let scroll_id = self.scroll_id;
             let speed = self.scroll_speed;
@@ -385,8 +387,8 @@ impl<V: View> View for ScrollView<V> {
                                 .and_then(|g| g.read().ok().map(|v| *v))
                                 .unwrap_or_default();
 
-                            let max_scroll_x = (content_w - rect.width).max(0.0);
-                            let max_scroll_y = (content_h - rect.height).max(0.0);
+                            let max_scroll_x = (content_w - rect_hit.width).max(0.0);
+                            let max_scroll_y = (content_h - rect_hit.height).max(0.0);
 
                             let mut dx = delta_x * speed;
                             let mut dy = delta_y * speed;
@@ -427,14 +429,14 @@ impl<V: View> View for ScrollView<V> {
                                 .and_then(|g| g.read().ok().map(|v| *v))
                                 .unwrap_or_default();
 
-                            let max_scroll_x = (content_w - rect.width).max(0.0);
-                            let max_scroll_y = (content_h - rect.height).max(0.0);
+                            let max_scroll_x = (content_w - rect_hit.width).max(0.0);
+                            let max_scroll_y = (content_h - rect_hit.height).max(0.0);
 
                             let track_rect_v = Rect {
-                                x: rect.x + rect.width - sb_w - 2.0,
-                                y: rect.y + 2.0,
+                                x: rect_hit.x + rect_hit.width - sb_w - 2.0,
+                                y: rect_hit.y + 2.0,
                                 width: sb_w,
-                                height: rect.height - 4.0,
+                                height: rect_hit.height - 4.0,
                             };
                             let is_on_v = x >= track_rect_v.x
                                 && x <= track_rect_v.x + track_rect_v.width
@@ -442,9 +444,9 @@ impl<V: View> View for ScrollView<V> {
                                 && y <= track_rect_v.y + track_rect_v.height;
 
                             let track_rect_h = Rect {
-                                x: rect.x + 2.0,
-                                y: rect.y + rect.height - sb_w - 2.0,
-                                width: rect.width - 4.0,
+                                x: rect_hit.x + 2.0,
+                                y: rect_hit.y + rect_hit.height - sb_w - 2.0,
+                                width: rect_hit.width - 4.0,
                                 height: sb_w,
                             };
                             let is_on_h = x >= track_rect_h.x
@@ -453,12 +455,12 @@ impl<V: View> View for ScrollView<V> {
                                 && y <= track_rect_h.y + track_rect_h.height;
 
                             if is_on_v {
-                                let thumb_ratio = rect.height / content_h;
-                                let thumb_h = (rect.height * thumb_ratio).max(24.0);
+                                let thumb_ratio = rect_hit.height / content_h;
+                                let thumb_h = (rect_hit.height * thumb_ratio).max(24.0);
                                 let thumb_pos_y = ((st.scroll_offset[1] / max_scroll_y)
-                                    * (rect.height - thumb_h))
+                                    * (rect_hit.height - thumb_h))
                                     .round();
-                                let thumb_start_y = rect.y + 2.0 + thumb_pos_y;
+                                let thumb_start_y = rect_hit.y + 2.0 + thumb_pos_y;
                                 let inside_thumb =
                                     y >= thumb_start_y && y <= thumb_start_y + thumb_h;
 
@@ -473,12 +475,12 @@ impl<V: View> View for ScrollView<V> {
                                 }
                                 st.last_pointer_pos = [x, y];
                             } else if is_on_h {
-                                let thumb_ratio = rect.width / content_w;
-                                let thumb_w = (rect.width * thumb_ratio).max(24.0);
+                                let thumb_ratio = rect_hit.width / content_w;
+                                let thumb_w = (rect_hit.width * thumb_ratio).max(24.0);
                                 let thumb_pos_x = ((st.scroll_offset[0] / max_scroll_x)
-                                    * (rect.width - thumb_w))
+                                    * (rect_hit.width - thumb_w))
                                     .round();
-                                let thumb_start_x = rect.x + 2.0 + thumb_pos_x;
+                                let thumb_start_x = rect_hit.x + 2.0 + thumb_pos_x;
                                 let inside_thumb =
                                     x >= thumb_start_x && x <= thumb_start_x + thumb_w;
 
@@ -518,8 +520,8 @@ impl<V: View> View for ScrollView<V> {
                                 .and_then(|g| g.read().ok().map(|v| *v))
                                 .unwrap_or_default();
 
-                            let max_scroll_x = (content_w - rect.width).max(0.0);
-                            let max_scroll_y = (content_h - rect.height).max(0.0);
+                            let max_scroll_x = (content_w - rect_hit.width).max(0.0);
+                            let max_scroll_y = (content_h - rect_hit.height).max(0.0);
 
                             if st.is_dragging {
                                 let mut dx = st.last_pointer_pos[0] - x;
@@ -543,9 +545,9 @@ impl<V: View> View for ScrollView<V> {
                                 st.momentum_velocity[1] = dy * 0.5;
                                 st.last_pointer_pos = [x, y];
                             } else if st.is_scrollbar_dragging_v {
-                                let track_h = rect.height - 4.0;
-                                let thumb_ratio = rect.height / content_h;
-                                let thumb_h = (rect.height * thumb_ratio).max(24.0);
+                                let track_h = rect_hit.height - 4.0;
+                                let thumb_ratio = rect_hit.height / content_h;
+                                let thumb_h = (rect_hit.height * thumb_ratio).max(24.0);
                                 let max_travel = track_h - thumb_h;
                                 if max_travel > 0.0 {
                                     let delta_y = y - st.last_pointer_pos[1];
@@ -555,9 +557,9 @@ impl<V: View> View for ScrollView<V> {
                                     st.last_pointer_pos = [x, y];
                                 }
                             } else if st.is_scrollbar_dragging_h {
-                                let track_w = rect.width - 4.0;
-                                let thumb_ratio = rect.width / content_w;
-                                let thumb_w = (rect.width * thumb_ratio).max(24.0);
+                                let track_w = rect_hit.width - 4.0;
+                                let thumb_ratio = rect_hit.width / content_w;
+                                let thumb_w = (rect_hit.width * thumb_ratio).max(24.0);
                                 let max_travel = track_w - thumb_w;
                                 if max_travel > 0.0 {
                                     let delta_x = x - st.last_pointer_pos[0];
@@ -667,8 +669,8 @@ impl<V: View> View for ScrollView<V> {
                                 .get_component_state::<ScrollState>(scroll_id)
                                 .and_then(|g| g.read().ok().map(|v| *v))
                                 .unwrap_or_default();
-                            let max_y = (content_h - rect.height).max(0.0);
-                            let max_x = (content_w - rect.width).max(0.0);
+                            let max_y = (content_h - rect_hit.height).max(0.0);
+                            let max_x = (content_w - rect_hit.width).max(0.0);
                             if scroll_amount == f32::MAX {
                                 st.scroll_offset[1] = max_y;
                             } else if scroll_amount == f32::MIN {

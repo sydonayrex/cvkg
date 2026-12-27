@@ -209,7 +209,8 @@ impl View for EvidenceLineageDrawer {
             1.0,
         );
         if let Some(cb) = &self.on_toggle {
-            let header_rect = Rect::new(rect.x, rect.y, rect.width, 22.0);
+            let header_rect =
+                crate::to_world(renderer, Rect::new(rect.x, rect.y, rect.width, 22.0));
             let cb = cb.clone();
             renderer.register_handler(
                 "pointerdown",

@@ -128,6 +128,8 @@ impl View for MaterialSurface {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "MaterialSurface");
+        let world_origin = renderer.current_translation();
         let reduce = reduce_motion();
         let (get_state, set_state) = cvkg_core::use_state(self.state_id, LiquidRippleState::new());
         let mut ripples = get_state();
@@ -139,7 +141,7 @@ impl View for MaterialSurface {
         let state_id = self.state_id;
         let enabled = self.preset.spec.viscosity_enabled && self.preset.spec.is_liquid();
         let force = self.preset.spec.pointer_force.unwrap_or(0.0);
-        let surface = rect;
+        let surface = rect.offset(world_origin.x, world_origin.y);
 
         renderer.register_handler(
             "pointermove",
@@ -189,6 +191,8 @@ impl View for MaterialSurface {
                 }
             }),
         );
+
+        renderer.pop_vnode();
     }
 }
 

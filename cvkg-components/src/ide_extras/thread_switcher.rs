@@ -174,6 +174,7 @@ impl View for ThreadSwitcher {
         let rows = ThreadRow::from_groups(&groups);
         let prefix = thread_row_prefix_heights(&groups, header_h, row_h);
 
+        let _world_origin = renderer.current_translation();
         renderer.push_clip_rect(rect);
         renderer.set_aria_role("listbox");
         // Variable-height prefix sums with absolute `viewport_y` keep the virtual

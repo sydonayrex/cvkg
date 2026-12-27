@@ -126,6 +126,8 @@ impl View for InputGroup {
             value
         };
 
+        let world_rect = crate::to_world(renderer, rect);
+        renderer.push_vnode(rect, "InputGroup");
         renderer.register_a11y("textbox", &self.placeholder);
         if !self.disabled {
             let set_down = set_focused.clone();
@@ -171,14 +173,19 @@ impl View for InputGroup {
             if let (Some(trail), Some(cb)) = (&self.trailing, &self.on_commit) {
                 let (tw, _) = renderer.measure_text(trail, FONT_BASE);
                 let trail_w = tw + SPACE_SM * 2.0;
-                let commit_x = rect.x + rect.width - trail_w;
+                let commit_x = world_rect.x + rect.width - trail_w;
+                let commit_y = world_rect.y;
+                let commit_h = rect.height;
                 let commit_cb = cb.clone();
                 let commit_value = value.clone();
                 renderer.register_handler(
                     "pointerclick",
                     Arc::new(move |event: Event| {
-                        if let Event::PointerClick { x, .. } = event
+                        if let Event::PointerClick { x, y, .. } = event
                             && x >= commit_x
+                            && x <= commit_x + trail_w
+                            && y >= commit_y
+                            && y <= commit_y + commit_h
                         {
                             (commit_cb)(commit_value.clone());
                         }
@@ -186,8 +193,6 @@ impl View for InputGroup {
                 );
             }
         }
-
-        renderer.push_vnode(rect, "InputGroup");
 
         let bg_color = if self.disabled {
             theme::disabled()

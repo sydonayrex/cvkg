@@ -125,6 +125,7 @@ impl View for LogViewer {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let header_h = 24.0;
         let header = Rect::new(rect.x, rect.y, rect.width, header_h);
+        let world_origin = renderer.current_translation();
         renderer.push_clip_rect(rect);
         renderer.fill_rect(header, theme::surface_elevated());
         renderer.draw_line(
@@ -159,7 +160,8 @@ impl View for LogViewer {
         );
         if !self.tailing {
             if let Some(cb) = &self.on_jump_to_latest {
-                let pill = Rect::new(rect.x + rect.width - 112.0, rect.y + 3.0, 106.0, 18.0);
+                let pill = Rect::new(rect.x + rect.width - 112.0, rect.y + 3.0, 106.0, 18.0)
+                    .offset(world_origin.x, world_origin.y);
                 renderer.fill_rect(pill, theme::with_alpha(theme::accent(), 0.18));
                 renderer.draw_text_raw(
                     "Jump to latest",

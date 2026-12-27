@@ -133,6 +133,8 @@ impl<S: View, D: View> View for NavigationSplitView<S, D> {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "NavigationSplitView");
+        let world_origin = renderer.current_translation();
         let nav_collapse_hash: u64 = 0xA00_0001;
         let is_collapsed: bool = cvkg_core::load_system_state()
             .get_component_state::<bool>(nav_collapse_hash)
@@ -197,7 +199,7 @@ impl<S: View, D: View> View for NavigationSplitView<S, D> {
             if is_hover_handle {
                 renderer.fill_rect(handle_rect, theme::with_alpha(theme::accent(), 0.3));
             }
-            let h_rect = handle_rect;
+            let h_rect = handle_rect.offset(world_origin.x, world_origin.y);
             renderer.register_handler(
                 "pointermove",
                 Arc::new(move |event| {
@@ -229,7 +231,7 @@ impl<S: View, D: View> View for NavigationSplitView<S, D> {
                 theme::text_muted(),
             );
 
-            let tglm = toggle_rect;
+            let tglm = toggle_rect.offset(world_origin.x, world_origin.y);
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event| {
@@ -252,5 +254,6 @@ impl<S: View, D: View> View for NavigationSplitView<S, D> {
         }
 
         self.detail.render(renderer, detail_rect);
+        renderer.pop_vnode();
     }
 }

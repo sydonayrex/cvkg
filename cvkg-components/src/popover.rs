@@ -262,6 +262,7 @@ impl<V: View + Clone + 'static, C: View + Clone + 'static> View for Popover<V, C
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "Popover");
+        let popover_world = renderer.current_translation();
 
         let id = self.id_hash;
         let is_open = self.is_open_state() || self.is_open;
@@ -278,12 +279,13 @@ impl<V: View + Clone + 'static, C: View + Clone + 'static> View for Popover<V, C
         };
 
         // 1. Render the trigger element.
+        let trigger_world = crate::to_world(renderer, trigger_rect);
         renderer.push_vnode(trigger_rect, "PopoverTrigger");
         self.trigger.render(renderer, trigger_rect);
         renderer.pop_vnode();
 
         // 2. Register trigger click handler to toggle the popover.
-        let tr = trigger_rect;
+        let tr = trigger_world;
         renderer.register_handler(
             "pointerclick",
             Arc::new(move |event: Event| {
@@ -312,6 +314,33 @@ impl<V: View + Clone + 'static, C: View + Clone + 'static> View for Popover<V, C
 
             let position = self.resolve_position(trigger_rect, rect);
             let pop_rect = clamp_into(self.popover_rect(trigger_rect, position), rect, 8.0);
+            let pop_world = crate::to_world(renderer, pop_rect);
+
+            // Full-viewport backdrop node: clicks outside both the floating card
+            // and trigger dismiss the popover even when the slot is smaller than
+            // the viewport.
+            let pr = pop_world;
+            let tr2 = trigger_world;
+            let backdrop = renderer
+                .viewport_size()
+                .offset(-popover_world.x, -popover_world.y);
+            renderer.push_vnode(backdrop, "PopoverBackdrop");
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event: Event| {
+                    if let Event::PointerClick { x, y, .. } = event
+                        && !pr.contains(x, y)
+                        && !tr2.contains(x, y)
+                    {
+                        update_system_state(move |s| {
+                            let mut s = s.clone();
+                            s.set_component_state(id, false);
+                            s
+                        });
+                    }
+                }),
+            );
+            renderer.pop_vnode();
 
             // Raise the popover above the backdrop.
             renderer.set_z_index(500.0);
@@ -348,25 +377,6 @@ impl<V: View + Clone + 'static, C: View + Clone + 'static> View for Popover<V, C
             renderer.push_vnode(content_rect, "PopoverContent");
             self.content.render(renderer, content_rect);
             renderer.pop_vnode();
-
-            // Register backdrop click handler (click outside popover and trigger closes it).
-            let pr = pop_rect;
-            let tr2 = trigger_rect;
-            renderer.register_handler(
-                "pointerclick",
-                Arc::new(move |event: Event| {
-                    if let Event::PointerClick { x, y, .. } = event
-                        && !pr.contains(x, y)
-                        && !tr2.contains(x, y)
-                    {
-                        update_system_state(move |s| {
-                            let mut s = s.clone();
-                            s.set_component_state(id, false);
-                            s
-                        });
-                    }
-                }),
-            );
 
             renderer.set_z_index(0.0);
         }

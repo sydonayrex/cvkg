@@ -197,6 +197,7 @@ impl View for YggdrasilTree {
     /// Renders the tree hierarchy, context menus, and handles click-outside closing events.
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "YggdrasilTree");
+        let world_origin = renderer.current_translation();
 
         // Close context menu if clicked outside
         let tree_id = 77777;
@@ -243,12 +244,13 @@ impl View for YggdrasilTree {
         if let (Some(menu_id), Some(pos)) = (&state.context_menu_item_id, &state.context_menu_pos) {
             let menu_width = 120.0;
             let menu_height = 96.0;
-            let menu_rect = Rect {
+            let menu_world = Rect {
                 x: pos[0],
                 y: pos[1],
                 width: menu_width,
                 height: menu_height,
             };
+            let menu_rect = menu_world.offset(-world_origin.x, -world_origin.y);
 
             renderer.push_vnode(menu_rect, "ContextMenu");
             if crate::theme::glassmorphism_enabled() {
@@ -277,6 +279,7 @@ impl View for YggdrasilTree {
                     11.0,
                     theme::text(),
                 );
+                let opt_world = opt_rect.offset(world_origin.x, world_origin.y);
 
                 let opt_str = opt.to_string();
                 let item_id = menu_id.clone();
@@ -288,7 +291,13 @@ impl View for YggdrasilTree {
 
                 renderer.register_handler(
                     "pointerclick",
-                    Arc::new(move |_| {
+                    Arc::new(move |event| {
+                        if !matches!(
+                            event,
+                            Event::PointerClick { x, y, .. } if opt_world.contains(x, y)
+                        ) {
+                            return;
+                        }
                         match opt_str.as_str() {
                             "Open" => {
                                 if let Some(cb) = &on_open {

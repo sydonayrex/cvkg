@@ -13,8 +13,14 @@
 //! ```
 
 use cvkg_core::{FramePhase, Rect, View};
+
+#[cfg(feature = "headless")]
+pub mod software;
+
 use cvkg_layout::AnimationEngine;
 use cvkg_vdom::{VDom, VNodeRenderer};
+#[cfg(feature = "headless")]
+pub use software::{InteractiveNode, SoftwareSession};
 use std::collections::HashMap;
 
 /// Output of one headless frame. SVG-ready when full css/svg pipeline is wired.
@@ -73,7 +79,7 @@ impl CvkgHeadless {
         options: HeadlessOptions,
     ) -> Self {
         let vdom = {
-            let mut r = VNodeRenderer::new();
+            let mut r = VNodeRenderer::with_viewport(viewport);
             view.render(&mut r, viewport);
             r.into_vdom()
         };

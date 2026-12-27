@@ -1323,6 +1323,7 @@ impl View for RippleButton {
         );
 
         renderer.push_vnode(rect, "RippleButton");
+        let hit_rect = crate::to_world(renderer, rect);
         renderer.register_a11y("button", &self.label);
         if !self.disabled {
             register_button_keyboard(renderer, self.on_click.clone());
@@ -1334,8 +1335,8 @@ impl View for RippleButton {
                 "pointerdown",
                 Arc::new(move |event: Event| {
                     if let Event::PointerDown { x, y, .. } = event {
-                        let cx = ((x - rect.x) / w.max(1.0)).clamp(0.0, 1.0);
-                        let cy = ((y - rect.y) / h.max(1.0)).clamp(0.0, 1.0);
+                        let cx = ((x - hit_rect.x) / w.max(1.0)).clamp(0.0, 1.0);
+                        let cy = ((y - hit_rect.y) / h.max(1.0)).clamp(0.0, 1.0);
                         set_start(RippleState {
                             progress: if motion_reduced() { 1.0 } else { 0.08 },
                             cx,

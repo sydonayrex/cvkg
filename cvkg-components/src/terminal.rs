@@ -607,6 +607,7 @@ impl View for PtyTerminal {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "PtyTerminal");
+        let world_origin = renderer.current_translation();
         renderer.register_a11y("terminal", &self.title);
 
         let char_w = 7.2_f32;
@@ -841,7 +842,7 @@ impl View for PtyTerminal {
 
         // Selection / scrollback interactions
         let state_id = self.state_id;
-        let content_rect = content;
+        let content_rect = content.offset(world_origin.x, world_origin.y);
         let char_w_c = char_w;
         let line_h_c = line_h;
         renderer.register_handler(
@@ -1066,7 +1067,7 @@ impl View for PtyTerminal {
 
         // Mouse reporting (SGR/default) when terminal app enables mouse mode; otherwise selection is handled above.
         let state_id_mouse = self.state_id;
-        let content_rect_mouse = content;
+        let content_rect_mouse = content.offset(world_origin.x, world_origin.y);
         let char_w_m = char_w;
         let line_h_m = line_h;
         renderer.register_handler(

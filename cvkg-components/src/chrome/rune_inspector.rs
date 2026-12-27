@@ -107,6 +107,8 @@ impl View for RuneInspector {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "RuneInspector");
+        let world_origin = renderer.current_translation();
         renderer.register_a11y("panel", &self.title);
         let close_rect = Rect {
             x: rect.x + rect.width - 28.0,
@@ -126,6 +128,9 @@ impl View for RuneInspector {
             width: 14.0,
             height: 14.0,
         };
+        let close_world = close_rect.offset(world_origin.x, world_origin.y);
+        let detach_world = detach_rect.offset(world_origin.x, world_origin.y);
+        let resize_world = resize_rect.offset(world_origin.x, world_origin.y);
 
         if let Some(cb) = &self.on_close {
             let cb = cb.clone();
@@ -133,8 +138,8 @@ impl View for RuneInspector {
                 "pointerclick",
                 Arc::new(move |event: Event| {
                     if matches!(event, Event::PointerClick { x, y, .. }
-                        if x >= close_rect.x && x <= close_rect.x + close_rect.width
-                            && y >= close_rect.y && y <= close_rect.y + close_rect.height)
+                        if x >= close_world.x && x <= close_world.x + close_world.width
+                            && y >= close_world.y && y <= close_world.y + close_world.height)
                     {
                         (cb)();
                     }
@@ -147,8 +152,8 @@ impl View for RuneInspector {
                 "pointerclick",
                 Arc::new(move |event: Event| {
                     if matches!(event, Event::PointerClick { x, y, .. }
-                        if x >= detach_rect.x && x <= detach_rect.x + detach_rect.width
-                            && y >= detach_rect.y && y <= detach_rect.y + detach_rect.height)
+                        if x >= detach_world.x && x <= detach_world.x + detach_world.width
+                            && y >= detach_world.y && y <= detach_world.y + detach_world.height)
                     {
                         (cb)();
                     }
@@ -162,7 +167,8 @@ impl View for RuneInspector {
             y: rect.y,
             width: rect.width,
             height: 36.0,
-        };
+        }
+        .offset(world_origin.x, world_origin.y);
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event: Event| {
@@ -175,7 +181,7 @@ impl View for RuneInspector {
                         && x <= title_rect.x + title_rect.width - 60.0
                         && y >= title_rect.y
                         && y <= title_rect.y + title_rect.height;
-                    d.resizing = x >= resize_rect.x && y >= resize_rect.y;
+                    d.resizing = x >= resize_world.x && y >= resize_world.y;
                 }
             }),
         );
@@ -319,6 +325,7 @@ impl View for RuneInspector {
             theme::text_muted(),
             1.5,
         );
+        renderer.pop_vnode();
     }
 }
 

@@ -721,6 +721,7 @@ impl View for ChoiceList {
         if self.choices.is_empty() {
             return;
         }
+        let world_origin = renderer.current_translation();
         renderer.register_a11y("listbox", "Dialogue choices");
         let p = &self.palette;
         renderer.fill_rounded_rect(rect, 8.0, p.surface_elevated);
@@ -861,7 +862,8 @@ impl View for ChoiceList {
             );
             let cb2 = cb.clone();
             let pointer_focus = focus;
-            let bounds = rect;
+            let bounds = rect.offset(world_origin.x, world_origin.y);
+            let body_y_world = body_y + world_origin.y;
             let len = self.choices.len();
             renderer.register_handler(
                 "pointerclick",
@@ -869,10 +871,10 @@ impl View for ChoiceList {
                     if let Event::PointerClick { x, y, .. } = event
                         && x >= bounds.x
                         && x <= bounds.x + bounds.width
-                        && y >= body_y
+                        && y >= body_y_world
                         && y <= bounds.y + bounds.height
                     {
-                        let idx = ((y - body_y) / row_h) as usize;
+                        let idx = ((y - body_y_world) / row_h) as usize;
                         if idx < len {
                             *pointer_focus.lock().unwrap_or_else(|e| e.into_inner()) = idx;
                             (cb2)(idx);

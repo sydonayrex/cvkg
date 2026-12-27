@@ -225,14 +225,26 @@ impl View for ContextMenu {
         let menu_w = self.max_item_width(renderer).max(160.0);
         let menu_h = self.total_height();
 
-        let menu_rect = Rect {
+        // Full-viewport backdrop node owns outside-click hit-testing so clicks
+        // outside the menu are still received when the parent slot is small.
+        let viewport = renderer.viewport_size();
+        renderer.push_vnode(viewport, "ContextMenuBackdrop");
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |_event: Event| {
+                // Hosts drive open/close state through ContextMenu::is_open.
+            }),
+        );
+        renderer.pop_vnode();
+
+        let menu_node_rect = Rect {
             x: self.pos_x,
             y: self.pos_y,
             width: menu_w,
             height: menu_h,
         };
-
-        renderer.push_vnode(menu_rect, "ContextMenu");
+        let menu_rect = Rect::new(0.0, 0.0, menu_w, menu_h);
+        renderer.push_vnode(menu_node_rect, "ContextMenu");
 
         // Glass background
         if crate::theme::glassmorphism_enabled() {
@@ -388,18 +400,6 @@ impl View for ContextMenu {
                 }),
             );
         }
-
-        // Click-outside handler to close
-        renderer.register_handler(
-            "pointerdown",
-            Arc::new(move |event: Event| {
-                if let Event::PointerDown { x, y, .. } = event
-                    && !menu_rect.contains(x, y)
-                {
-                    // Close the menu -- in a real app this would toggle state
-                }
-            }),
-        );
 
         renderer.pop_vnode();
     }

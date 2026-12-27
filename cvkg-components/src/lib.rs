@@ -122,6 +122,22 @@ pub const FOCUS_RING_OFFSET: f32 = 2.0;
 #[deprecated(since = "0.2.0", note = "use `theme::focus_ring()` instead")]
 pub const FOCUS_RING_COLOR: [f32; 4] = [0.0, 0.8, 1.0, 0.8];
 
+/// Convert a component-local rect into screen/world coordinates using the
+/// renderer's active translation stack.
+///
+/// Pointer events dispatched by `cvkg-vdom` carry world coordinates, while a
+/// component rendered inside `AnyView`/layout slots receives a zero-origin
+/// local rect and relies on `push_vnode` translation for positioning. Handlers
+/// that manually bounds-check a click must therefore compare against this
+/// world-space rect, not the local `rect`.
+pub(crate) fn to_world(
+    renderer: &dyn cvkg_core::Renderer,
+    local: cvkg_core::Rect,
+) -> cvkg_core::Rect {
+    let t = renderer.current_translation();
+    local.offset(t.x, t.y)
+}
+
 /// Draws a focus ring around the given rectangle.
 /// This function should be called by every interactive component when it has focus.
 ///

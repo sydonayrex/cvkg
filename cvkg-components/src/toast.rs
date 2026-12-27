@@ -481,6 +481,7 @@ impl ToastManager {
         let slide_offset = (1.0 - t_val) * 50.0;
         renderer.push_transform([slide_offset, 0.0], [1.0, 1.0], 0.0);
 
+        let world_origin = renderer.current_translation();
         renderer.push_vnode(rect, "Toast");
 
         // 1. Bifrost glass background (frosted glass effect)
@@ -554,6 +555,8 @@ impl ToastManager {
         let close_y = rect.y + PADDING_Y;
         let close_center_x = close_x + CLOSE_BUTTON_SIZE / 2.0;
         let close_center_y = close_y + CLOSE_BUTTON_SIZE / 2.0;
+        let close_hit_center_x = close_center_x + world_origin.x;
+        let close_hit_center_y = close_center_y + world_origin.y;
 
         // Draw X as two crossed lines
         let half = CLOSE_BUTTON_SIZE / 2.0 - 2.0;
@@ -582,8 +585,8 @@ impl ToastManager {
             "pointerclick",
             Arc::new(move |event| {
                 if let cvkg_core::Event::PointerClick { x, y, .. } = event {
-                    let dx = x - close_center_x;
-                    let dy = y - close_center_y;
+                    let dx = x - close_hit_center_x;
+                    let dy = y - close_hit_center_y;
                     if dx * dx + dy * dy <= (CLOSE_BUTTON_SIZE * 0.75) * (CLOSE_BUTTON_SIZE * 0.75)
                     {
                         on_dismiss();

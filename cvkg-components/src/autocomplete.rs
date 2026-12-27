@@ -129,6 +129,7 @@ impl View for AutoComplete {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "AutoComplete");
+        let world_rect = crate::to_world(renderer, rect);
         renderer.set_aria_role("combobox");
         renderer.set_aria_label(&self.placeholder);
 
@@ -369,77 +370,94 @@ impl View for AutoComplete {
         let on_select_click = on_select;
         let options_click = options;
         let placeholder_click = self.placeholder.clone();
-        let field_rect = rect; // world-coordinate input field rect
+        let placeholder_field = self.placeholder.clone();
+        let options_field = self.options.clone();
+        let field_rect = world_rect; // world-coordinate input field rect
         let dropdown_height_for_click = dropdown_height;
-        renderer.register_handler(
-            "pointerclick",
-            Arc::new(move |event| {
-                if let Event::PointerClick { x, y, .. } = event {
-                    let id = AutoComplete::id_hash(&placeholder_click);
-
-                    // Check if click is inside the input field
-                    if x >= field_rect.x
-                        && x <= field_rect.x + field_rect.width
-                        && y >= field_rect.y
-                        && y <= field_rect.y + field_rect.height
-                    {
-                        let sys = cvkg_core::load_system_state();
-                        if let Some(st) = sys
-                            .get_component_state::<AutoCompleteState>(id)
-                            .and_then(|lock| lock.read().ok().map(|g| (*g).clone()))
-                            && !st.is_open
-                        {
-                            let mut new_st = st.clone();
-                            new_st.is_open = true;
-                            if new_st.filtered_indices.is_empty() {
-                                new_st.filtered_indices = (0..options_click.len()).collect();
-                            }
-                            new_st.selection = if new_st.filtered_indices.is_empty() {
-                                None
-                            } else {
-                                Some(0)
-                            };
-                            let saved = new_st.clone();
-                            cvkg_core::update_system_state(move |sys| {
-                                let mut next = sys.clone();
-                                next.set_component_state(id, saved.clone());
-                                next
-                            });
-                        }
-                        return;
+        let field_handler: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(move |event| {
+            if let Event::PointerClick { x, y, .. } = event
+                && x >= field_rect.x
+                && x <= field_rect.x + field_rect.width
+                && y >= field_rect.y
+                && y <= field_rect.y + field_rect.height
+            {
+                let id = AutoComplete::id_hash(&placeholder_field);
+                let sys = cvkg_core::load_system_state();
+                let st = sys
+                    .get_component_state::<AutoCompleteState>(id)
+                    .and_then(|lock| lock.read().ok().map(|g| (*g).clone()))
+                    .unwrap_or_else(|| AutoCompleteState::new(&options_field));
+                if !st.is_open {
+                    let mut new_st = st;
+                    new_st.is_open = true;
+                    if new_st.filtered_indices.is_empty() {
+                        new_st.filtered_indices = (0..options_field.len()).collect();
                     }
+                    new_st.selection = if new_st.filtered_indices.is_empty() {
+                        None
+                    } else {
+                        Some(0)
+                    };
+                    let saved = new_st.clone();
+                    cvkg_core::update_system_state(move |sys| {
+                        let mut next = sys.clone();
+                        next.set_component_state(id, saved.clone());
+                        next
+                    });
+                }
+            }
+        });
+        renderer.register_handler("pointerclick", field_handler);
 
-                    // Click on a dropdown item — anchored below the field
-                    let rel_y = y - (field_rect.y + field_rect.height + 4.0);
-                    if rel_y >= 0.0 && rel_y < dropdown_height_for_click {
-                        let vis_idx = (rel_y / item_height) as usize;
+        let dropdown_handler: Arc<dyn Fn(Event) + Send + Sync> = Arc::new(move |event| {
+            if let Event::PointerClick { x, y, .. } = event {
+                let _ = x;
+                let id = AutoComplete::id_hash(&placeholder_click);
+                // Click on a dropdown item — anchored below the field
+                let rel_y = y - (field_rect.y + field_rect.height + 4.0);
+                if rel_y >= 0.0 && rel_y < dropdown_height_for_click {
+                    let vis_idx = (rel_y / item_height) as usize;
 
-                        let sys = cvkg_core::load_system_state();
-                        if let Some(st) = sys
-                            .get_component_state::<AutoCompleteState>(id)
-                            .and_then(|lock| lock.read().ok().map(|g| (*g).clone()))
-                            && let Some(&opt_idx) = st.filtered_indices.get(vis_idx)
-                        {
-                            let selected = options_click[opt_idx].clone();
-                            if let Ok(mut guard) = text_click.lock() {
-                                *guard = selected.clone();
-                            }
-                            (on_select_click)(selected);
-
-                            let mut new_st = st.clone();
-                            new_st.is_open = false;
-                            new_st.selection = None;
-                            let saved = new_st.clone();
-                            cvkg_core::update_system_state(move |sys| {
-                                let mut next = sys.clone();
-                                next.set_component_state(id, saved.clone());
-                                next
-                            });
+                    let sys = cvkg_core::load_system_state();
+                    if let Some(st) = sys
+                        .get_component_state::<AutoCompleteState>(id)
+                        .and_then(|lock| lock.read().ok().map(|g| (*g).clone()))
+                        && st.is_open
+                        && let Some(&opt_idx) = st.filtered_indices.get(vis_idx)
+                    {
+                        let selected = options_click[opt_idx].clone();
+                        if let Ok(mut guard) = text_click.lock() {
+                            *guard = selected.clone();
                         }
+                        (on_select_click)(selected);
+
+                        let mut new_st = st.clone();
+                        new_st.is_open = false;
+                        new_st.selection = None;
+                        let saved = new_st.clone();
+                        cvkg_core::update_system_state(move |sys| {
+                            let mut next = sys.clone();
+                            next.set_component_state(id, saved.clone());
+                            next
+                        });
                     }
                 }
-            }),
-        );
+            }
+        });
+        // Root registration preserves direct/MockRenderer dispatch; the child
+        // node lets VDOM hit-testing reach the dropdown below field bounds.
+        renderer.register_handler("pointerclick", dropdown_handler.clone());
+        if dropdown_visible {
+            let rel = Rect::new(
+                dropdown_rect.x - rect.x,
+                dropdown_rect.y - rect.y,
+                dropdown_rect.width,
+                dropdown_rect.height,
+            );
+            renderer.push_vnode(rel, "AutoCompleteDropdown");
+            renderer.register_handler("pointerclick", dropdown_handler);
+            renderer.pop_vnode();
+        }
 
         renderer.pop_vnode();
     }

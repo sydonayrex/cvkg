@@ -1076,11 +1076,12 @@ impl View for ExportRenditionInspector {
             if let Some(cb) = &self.on_export {
                 let cb = cb.clone();
                 let fmt = *target;
+                let pill_hit = crate::to_world(renderer, pill);
                 renderer.register_handler(
                     "pointerdown",
                     Arc::new(move |event: Event| {
                         if let Event::PointerDown { x: px, y: py, .. } = event
-                            && pill.contains(px, py)
+                            && pill_hit.contains(px, py)
                         {
                             cb(fmt);
                         }

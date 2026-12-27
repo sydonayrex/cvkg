@@ -1022,7 +1022,7 @@ impl<V: View> View for RatatoKey<V> {
 
         if let Some(cb) = self.on_decision.clone() {
             let pointer_cb = cb.clone();
-            let rect_copy = rect;
+            let rect_copy = crate::to_world(renderer, rect);
             renderer.register_handler(
                 "pointerdown",
                 Arc::new(move |e| {
@@ -1716,7 +1716,10 @@ impl<V: View> View for SkollTime<V> {
         );
 
         let state = self.state.clone();
-        let (zb, fb) = (zone_btn, fmt_btn);
+        let (zb, fb) = (
+            crate::to_world(renderer, zone_btn),
+            crate::to_world(renderer, fmt_btn),
+        );
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |e| {
@@ -1977,7 +1980,7 @@ impl<V: View> View for HatiSwipe<V> {
         let axis = self.axis;
         let threshold = self.threshold;
         let cb = self.on_swipe.clone();
-        let bounds = rect;
+        let bounds = crate::to_world(renderer, rect);
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |e| {

@@ -469,13 +469,16 @@ impl View for Input {
             // Pointer handlers: pixel-precise caret placement + drag selection.
             {
                 let state_id = self.state_id;
-                let rect_copy = rect;
-                let text_rect_copy = Rect {
-                    x: rect.x + 8.0,
-                    y: rect.y,
-                    width: rect.width - 16.0,
-                    height: rect.height,
-                };
+                let rect_copy = crate::to_world(renderer, rect);
+                let text_rect_copy = crate::to_world(
+                    renderer,
+                    Rect {
+                        x: rect.x + 8.0,
+                        y: rect.y,
+                        width: rect.width - 16.0,
+                        height: rect.height,
+                    },
+                );
                 renderer.register_handler(
                     "pointerdown",
                     Arc::new(move |event| {
@@ -539,12 +542,15 @@ impl View for Input {
                 );
 
                 let state_id2 = self.state_id;
-                let text_rect_copy2 = Rect {
-                    x: rect.x + 8.0,
-                    y: rect.y,
-                    width: rect.width - 16.0,
-                    height: rect.height,
-                };
+                let text_rect_copy2 = crate::to_world(
+                    renderer,
+                    Rect {
+                        x: rect.x + 8.0,
+                        y: rect.y,
+                        width: rect.width - 16.0,
+                        height: rect.height,
+                    },
+                );
                 renderer.register_handler(
                     "pointermove",
                     Arc::new(move |event| {

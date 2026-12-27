@@ -93,6 +93,7 @@ impl View for NotificationCenterPanel {
 
         renderer.push_opacity(t_val);
         renderer.push_transform([slide_offset, 0.0], [1.0, 1.0], 0.0);
+        let world_origin = renderer.current_translation();
         renderer.push_vnode(panel_rect, "NotificationCenterPanel");
 
         // 1. Bifrost glass background
@@ -141,16 +142,18 @@ impl View for NotificationCenterPanel {
             let clear_text = "Clear All";
             let clear_x = panel_rect.x + panel_rect.width - MARGIN - 60.0;
             let clear_y = panel_rect.y + MARGIN + 4.0;
+            let clear_hit_x = clear_x + world_origin.x;
+            let clear_hit_y = clear_y + world_origin.y;
             renderer.draw_text_raw(clear_text, clear_x, clear_y, 12.0, theme::text_muted());
 
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event| {
                     if let cvkg_core::Event::PointerClick { x, y, .. } = event
-                        && x >= clear_x
-                        && x <= clear_x + 60.0
-                        && y >= clear_y
-                        && y <= clear_y + 16.0
+                        && x >= clear_hit_x
+                        && x <= clear_hit_x + 60.0
+                        && y >= clear_hit_y
+                        && y <= clear_hit_y + 16.0
                     {
                         cvkg_core::update_system_state(|st| {
                             let mut new_st = st.clone();
@@ -225,6 +228,8 @@ impl View for NotificationCenterPanel {
                     let close_size = 14.0;
                     let close_x = card_rect.x + card_rect.width - 18.0;
                     let close_y = card_rect.y + 8.0;
+                    let close_hit_x = close_x + world_origin.x;
+                    let close_hit_y = close_y + world_origin.y;
                     renderer.draw_line(
                         close_x,
                         close_y,
@@ -247,10 +252,10 @@ impl View for NotificationCenterPanel {
                         "pointerclick",
                         Arc::new(move |event| {
                             if let cvkg_core::Event::PointerClick { x, y, .. } = event
-                                && x >= close_x - 4.0
-                                && x <= close_x + close_size
-                                && y >= close_y - 4.0
-                                && y <= close_y + close_size
+                                && x >= close_hit_x - 4.0
+                                && x <= close_hit_x + close_size
+                                && y >= close_hit_y - 4.0
+                                && y <= close_hit_y + close_size
                             {
                                 let _ = cvkg_core::get_notification_handler()
                                     .dismiss(&notif_id_dismiss);
@@ -297,14 +302,15 @@ impl View for NotificationCenterPanel {
 
                             let notif_id_act = notif.id.clone();
                             let action_id = action.id.clone();
+                            let btn_hit_rect = btn_rect.offset(world_origin.x, world_origin.y);
                             renderer.register_handler(
                                 "pointerclick",
                                 Arc::new(move |event| {
                                     if let cvkg_core::Event::PointerClick { x, y, .. } = event
-                                        && x >= btn_rect.x
-                                        && x <= btn_rect.x + btn_rect.width
-                                        && y >= btn_rect.y
-                                        && y <= btn_rect.y + btn_rect.height
+                                        && x >= btn_hit_rect.x
+                                        && x <= btn_hit_rect.x + btn_hit_rect.width
+                                        && y >= btn_hit_rect.y
+                                        && y <= btn_hit_rect.y + btn_hit_rect.height
                                     {
                                         tracing::info!(
                                             "Notification action triggered: ID={}, Action={}",

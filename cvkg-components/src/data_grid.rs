@@ -200,6 +200,7 @@ where
         }
 
         renderer.push_vnode(rect, "RunesTable");
+        let world_origin = renderer.current_translation();
 
         let header_h = 36.0;
         let mut current_x = rect.x;
@@ -257,7 +258,7 @@ where
                 let col_name = col.header.clone();
                 let on_sort = self.on_sort.clone();
                 let current_order = self.sort_order.clone();
-                let cr = col_rect;
+                let cr = col_rect.offset(world_origin.x, world_origin.y);
                 renderer.register_handler(
                     "pointerclick",
                     Arc::new(move |event| {
@@ -384,7 +385,7 @@ where
                 let on_select = self.on_select.clone();
                 let on_toggle = self.on_toggle.clone();
                 let has_tree = self.get_depth.is_some();
-                let rr = row_rect;
+                let rr = row_rect.offset(world_origin.x, world_origin.y);
                 renderer.register_handler(
                     "pointerclick",
                     Arc::new(move |event| {

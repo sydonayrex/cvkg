@@ -114,6 +114,7 @@ impl View for StreamingMessageBubble {
         let body_h = (rect.height - 26.0).max(32.0);
         let body = Rect::new(rect.x, rect.y, rect.width, body_h);
 
+        let world_origin = renderer.current_translation();
         renderer.push_clip_rect(rect);
         renderer.fill_rect(body, theme::surface_elevated());
         renderer.draw_line(
@@ -199,7 +200,8 @@ impl View for StreamingMessageBubble {
             ];
             let plain_text = self.text.clone();
             for button in buttons {
-                let b_rect = Rect::new(rect.x + button.dx, bar_y + 4.0, button.width, 18.0);
+                let b_rect = Rect::new(rect.x + button.dx, bar_y + 4.0, button.width, 18.0)
+                    .offset(world_origin.x, world_origin.y);
                 renderer.fill_rect(b_rect, theme::with_alpha(theme::accent(), 0.10));
                 renderer.draw_text_raw(
                     button.label,

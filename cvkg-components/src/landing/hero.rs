@@ -52,6 +52,8 @@ impl View for Hero {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "Hero");
+        let world_origin = renderer.current_translation();
         // Background
         renderer.fill_rect(rect, theme::surface());
 
@@ -99,14 +101,15 @@ impl View for Hero {
         );
 
         if let Some(on_cta) = self.on_cta.as_ref().map(Arc::clone) {
+            let btn_hit = btn.offset(world_origin.x, world_origin.y);
             renderer.register_handler(
                 "pointerdown",
                 Arc::new(move |e| {
                     if let Event::PointerDown { x, y, .. } = e
-                        && x >= btn.x
-                        && x <= btn.x + btn.width
-                        && y >= btn.y
-                        && y <= btn.y + btn.height
+                        && x >= btn_hit.x
+                        && x <= btn_hit.x + btn_hit.width
+                        && y >= btn_hit.y
+                        && y <= btn_hit.y + btn_hit.height
                     {
                         on_cta();
                     }
@@ -123,6 +126,8 @@ impl View for Hero {
                 }),
             );
         }
+
+        renderer.pop_vnode();
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {

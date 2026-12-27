@@ -60,6 +60,7 @@ impl<V: View> View for Collapsible<V> {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "Collapsible");
+        let world_origin = renderer.current_translation();
 
         let header_h: f32 = 40.0;
         let header_rect = Rect {
@@ -87,7 +88,7 @@ impl<V: View> View for Collapsible<V> {
             theme::text(),
         );
 
-        let hdr = header_rect;
+        let hdr = header_rect.offset(world_origin.x, world_origin.y);
         renderer.register_handler(
             "pointerclick",
             Arc::new(move |event| {
@@ -200,6 +201,7 @@ impl<V1: View, V2: View> View for GjallarSplitter<V1, V2> {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "GjallarSplitter");
+        let world_origin = renderer.current_translation();
 
         let live_ratio: f32 = cvkg_core::load_system_state()
             .get_component_state::<f32>(SPLITTER_RATIO_HASH)
@@ -287,7 +289,7 @@ impl<V1: View, V2: View> View for GjallarSplitter<V1, V2> {
             theme::with_alpha(theme::accent(), 0.8),
         );
 
-        let h_rect = handle_rect;
+        let h_rect = handle_rect.offset(world_origin.x, world_origin.y);
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event| {
@@ -303,7 +305,7 @@ impl<V1: View, V2: View> View for GjallarSplitter<V1, V2> {
             }),
         );
 
-        let full_rect2 = rect;
+        let full_rect2 = rect.offset(world_origin.x, world_origin.y);
         let orient2 = self.orientation;
         renderer.register_handler(
             "pointermove",
@@ -408,6 +410,7 @@ impl<V: View> View for SagaAccordion<V> {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "SagaAccordion");
+        let world_origin = renderer.current_translation();
 
         let t = renderer.elapsed_time();
         let mut current_y = rect.y;
@@ -480,8 +483,8 @@ impl<V: View> View for SagaAccordion<V> {
                 theme::text(),
             );
 
-            let hdr_x = header_rect.x;
-            let hdr_y = header_rect.y;
+            let hdr_x = header_rect.x + world_origin.x;
+            let hdr_y = header_rect.y + world_origin.y;
             let hdr_w = header_rect.width;
             let hdr_h = header_rect.height;
             let idx = i;

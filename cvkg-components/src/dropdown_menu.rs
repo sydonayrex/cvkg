@@ -114,11 +114,16 @@ impl<T: View> View for DropdownMenu<T> {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        // Own the hit-test node for both the trigger and the floating panel.
+        let base_world = renderer.current_translation();
+        renderer.push_vnode(rect, "DropdownMenu");
+        let root_world = renderer.current_translation();
+
         // Render the trigger inline at the given rect
         self.trigger.render(renderer, rect);
 
         // Toggle open/close on trigger click
-        let trigger_rect = rect;
+        let trigger_rect = rect.offset(base_world.x, base_world.y);
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event| {
@@ -145,6 +150,7 @@ impl<T: View> View for DropdownMenu<T> {
             .unwrap_or(self.is_open);
 
         if !open {
+            renderer.pop_vnode();
             return;
         }
 
@@ -165,12 +171,55 @@ impl<T: View> View for DropdownMenu<T> {
             .sum::<f32>()
             + 16.0; // padding
 
-        let panel_rect = Rect {
-            x: rect.x,
-            y: rect.y + rect.height + 4.0,
+        // Panel node layout is relative to the DropdownMenu node, while its
+        // drawing coordinates below are local to the panel's own origin.
+        let panel_node_rect = Rect {
+            x: 0.0,
+            y: rect.height + 4.0,
             width: panel_width,
             height: panel_height,
         };
+        renderer.push_vnode(panel_node_rect, "DropdownMenuPanel");
+        // Compute the panel's world rect from the trigger's world position so
+        // both VDOM/software translation and direct MockRenderer-style tests
+        // (where push_vnode is a no-op) agree.
+        let panel_world = Rect {
+            x: trigger_rect.x,
+            y: trigger_rect.y + rect.height + 4.0,
+            width: panel_width,
+            height: panel_height,
+        };
+        let panel_rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: panel_width,
+            height: panel_height,
+        };
+
+        // Full-viewport backdrop child (inserted before the panel so the panel
+        // stays on top in hit-testing).
+        let backdrop = renderer
+            .viewport_size()
+            .offset(-root_world.x, -root_world.y);
+        renderer.push_vnode(backdrop, "DropdownMenuBackdrop");
+        let panel_guard = panel_world;
+        let trigger_guard = trigger_rect;
+        renderer.register_handler(
+            "pointerdown",
+            Arc::new(move |event: Event| {
+                if let Event::PointerDown { x, y, .. } = event
+                    && !panel_guard.contains(x, y)
+                    && !trigger_guard.contains(x, y)
+                {
+                    cvkg_core::update_system_state(move |s| {
+                        let mut s = s.clone();
+                        s.set_component_state(DROPDOWN_OPEN_HASH, false);
+                        s
+                    });
+                }
+            }),
+        );
+        renderer.pop_vnode();
 
         // Panel background
         if crate::theme::glassmorphism_enabled() {
@@ -220,6 +269,7 @@ impl<T: View> View for DropdownMenu<T> {
                 width: panel_rect.width - 8.0,
                 height: item_height,
             };
+            let item_world = item_rect.offset(panel_world.x, panel_world.y);
 
             // Read hover state
             let hovered: bool = cvkg_core::load_system_state()
@@ -277,7 +327,7 @@ impl<T: View> View for DropdownMenu<T> {
             }
 
             // Hover detection
-            let item_rect_capture = item_rect;
+            let item_rect_capture = item_world;
             let item_idx = idx;
             renderer.register_handler(
                 "pointermove",
@@ -296,7 +346,7 @@ impl<T: View> View for DropdownMenu<T> {
 
             // Click handler: fires on_click and closes dropdown
             let on_click = item.on_click.clone();
-            let item_rect_click = item_rect;
+            let item_rect_click = item_world;
             renderer.register_handler(
                 "pointerdown",
                 Arc::new(move |event| {
@@ -371,24 +421,8 @@ impl<T: View> View for DropdownMenu<T> {
             );
         }
 
-        // Click outside closes the dropdown
-        let panel = panel_rect;
-        let trigger = rect;
-        renderer.register_handler(
-            "pointerdown",
-            Arc::new(move |event| {
-                if let Event::PointerDown { x, y, .. } = event
-                    && !panel.contains(x, y)
-                    && !trigger.contains(x, y)
-                {
-                    cvkg_core::update_system_state(move |s| {
-                        let mut s = s.clone();
-                        s.set_component_state(DROPDOWN_OPEN_HASH, false);
-                        s
-                    });
-                }
-            }),
-        );
+        renderer.pop_vnode(); // DropdownMenuPanel
+        renderer.pop_vnode(); // DropdownMenu
     }
     fn aria_properties(&self) -> Option<cvkg_core::AriaProperties> {
         Some(

@@ -159,6 +159,7 @@ impl View for TaskLedger {
         let text = theme::text();
         let muted = theme::text_muted();
 
+        let world_origin = renderer.current_translation();
         renderer.push_clip_rect(rect);
         renderer.fill_rect(
             Rect::new(rect.x, rect.y, rect.width, header_h),
@@ -238,7 +239,8 @@ impl View for TaskLedger {
             // Only draw an affordance when the host supplied a callback, so a
             // visible button never pretends to be interactive.
             if let Some((label, Some(cb))) = action {
-                let btn = Rect::new(rect.x + rect.width - 172.0, row_y + 4.0, 48.0, 18.0);
+                let btn = Rect::new(rect.x + rect.width - 172.0, row_y + 4.0, 48.0, 18.0)
+                    .offset(world_origin.x, world_origin.y);
                 renderer.fill_rect(btn, theme::with_alpha(color, 0.14));
                 renderer.draw_text_raw(label, btn.x + 5.0, btn.y + 13.0, 10.0, color);
                 let id = step.id.clone();

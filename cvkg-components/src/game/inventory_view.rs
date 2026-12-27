@@ -161,7 +161,8 @@ fn draw_tile(
         );
     }
     if let Some(cb) = &screen.on_select {
-        renderer.register_handler("pointerdown", slot_handler(cb.clone(), rect, item.slot));
+        let hit = crate::to_world(renderer, rect);
+        renderer.register_handler("pointerdown", slot_handler(cb.clone(), hit, item.slot));
     }
 }
 
@@ -191,6 +192,7 @@ impl View for InventoryScreen {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let _world_origin = renderer.current_translation();
         renderer.register_a11y("region", &self.title);
         draw_frame(renderer, rect, self.palette.border, 12.0);
         renderer.draw_text_raw(

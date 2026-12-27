@@ -96,6 +96,8 @@ impl<V: View> View for YggdrasilWindow<V> {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let base_world = renderer.current_translation();
+        renderer.push_vnode(rect, "YggdrasilWindow");
         let header_height = 28.0;
         let minimize_rect = Rect {
             x: rect.x + rect.width - 24.0,
@@ -109,6 +111,8 @@ impl<V: View> View for YggdrasilWindow<V> {
             width: 14.0,
             height: 14.0,
         };
+        let minimize_world = minimize_rect.offset(base_world.x, base_world.y);
+        let resize_world = resize_rect.offset(base_world.x, base_world.y);
         renderer.register_a11y("window", &self.title);
         if let Some(cb) = &self.on_minimize_toggle {
             let cb = cb.clone();
@@ -116,8 +120,7 @@ impl<V: View> View for YggdrasilWindow<V> {
                 "pointerclick",
                 Arc::new(move |event: Event| {
                     if matches!(event, Event::PointerClick { x, y, .. }
-                        if x >= minimize_rect.x && x <= minimize_rect.x + minimize_rect.width
-                            && y >= minimize_rect.y && y <= minimize_rect.y + minimize_rect.height)
+                        if minimize_world.contains(x, y))
                     {
                         (cb)();
                     }
@@ -131,6 +134,7 @@ impl<V: View> View for YggdrasilWindow<V> {
             width: rect.width - 30.0,
             height: header_height,
         };
+        let title_world = title_rect.offset(base_world.x, base_world.y);
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |event: Event| {
@@ -139,11 +143,8 @@ impl<V: View> View for YggdrasilWindow<V> {
                 {
                     d.last_x = x;
                     d.last_y = y;
-                    d.dragging = x >= title_rect.x
-                        && x <= title_rect.x + title_rect.width
-                        && y >= title_rect.y
-                        && y <= title_rect.y + title_rect.height;
-                    d.resizing = x >= resize_rect.x && y >= resize_rect.y;
+                    d.dragging = title_world.contains(x, y);
+                    d.resizing = x >= resize_world.x && y >= resize_world.y;
                 }
             }),
         );
@@ -298,6 +299,7 @@ impl<V: View> View for YggdrasilWindow<V> {
             };
             self.content.render(renderer, content_rect);
         }
+        renderer.pop_vnode();
     }
 }
 

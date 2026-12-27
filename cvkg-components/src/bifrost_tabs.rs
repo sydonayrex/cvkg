@@ -132,6 +132,7 @@ impl View for BifrostTabs {
 
         // Push a dedicated VNode so companions + 3D world-space attach to the Tabs node.
         renderer.push_vnode_with_companions(rect, "Tabs", self.companions.to_vec());
+        let world_origin = renderer.current_translation();
 
         // 3D world-space: redirect draw calls to offscreen texture when enabled.
         self.world.begin(renderer, world_id);
@@ -197,6 +198,8 @@ impl View for BifrostTabs {
                 let close_size = 24.0_f32;
                 let close_x = x + tab_width - close_size - 4.0;
                 let close_y = rect.y + (rect.height - close_size) / 2.0;
+                let close_hit_x = close_x + world_origin.x;
+                let close_hit_y = close_y + world_origin.y;
 
                 renderer.draw_text_raw(
                     "×",
@@ -215,10 +218,10 @@ impl View for BifrostTabs {
                         &format!("pointerdown_close_{}", i),
                         Arc::new(move |ev| {
                             if let Event::PointerDown { x, y, .. } = ev
-                                && x >= close_x
-                                && x <= close_x + close_sz
-                                && y >= close_y
-                                && y <= close_y + close_sz
+                                && x >= close_hit_x
+                                && x <= close_hit_x + close_sz
+                                && y >= close_hit_y
+                                && y <= close_hit_y + close_sz
                             {
                                 on_close(idx);
                             }
@@ -236,9 +239,9 @@ impl View for BifrostTabs {
         // Single Interaction Handler for all tabs
         let on_select = self.on_select.clone();
         let tab_w = tab_width;
-        let start_x = rect.x;
+        let start_x = rect.x + world_origin.x;
         let num_tabs = self.options.len();
-        let rect_y = rect.y;
+        let rect_y = rect.y + world_origin.y;
         let rect_h = rect.height;
         renderer.register_handler(
             "pointerdown",

@@ -153,6 +153,7 @@ impl View for Breadcrumb {
         let (focused_index, set_focused_index) = cvkg_vdom::use_state(focused_index_hash, 0usize);
 
         renderer.push_vnode(rect, "Breadcrumb");
+        let world_origin = renderer.current_translation();
         renderer.set_aria_role("navigation");
         renderer.set_aria_label("Breadcrumb");
 
@@ -248,19 +249,20 @@ impl View for Breadcrumb {
         );
 
         // ── Pointer click handlers per item ──
-        let rect_clone = rect;
+        let world_rect = rect.offset(world_origin.x, world_origin.y);
         for (i, &(item_x, item_w)) in item_rects.iter().enumerate() {
             let on_select_click = self.on_select.clone();
             let target_idx = i;
             let set_idx_click = set_focused_index.clone();
+            let item_x = world_rect.x + item_x;
             renderer.register_handler(
                 "pointerclick",
                 Arc::new(move |event| {
                     if let Event::PointerClick { x, y, .. } = event
                         && x >= item_x
                         && x <= item_x + item_w
-                        && y >= rect_clone.y
-                        && y <= rect_clone.y + rect_clone.height
+                        && y >= world_rect.y
+                        && y <= world_rect.y + world_rect.height
                     {
                         set_idx_click(target_idx);
                         if let Some(ref cb) = on_select_click {

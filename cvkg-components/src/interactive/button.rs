@@ -1300,6 +1300,8 @@ impl View for Stepper {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let world_rect = crate::to_world(renderer, rect);
+        renderer.push_vnode(rect, "Stepper");
         renderer.set_aria_role("spinbutton");
         renderer.set_aria_label(&self.label);
 
@@ -1365,15 +1367,21 @@ impl View for Stepper {
         renderer.register_handler(
             "pointerclick",
             std::sync::Arc::new(move |event| {
-                if let Event::PointerClick { x, .. } = event {
-                    if x >= minus_rect.x && x <= minus_rect.x + minus_rect.width {
+                if let Event::PointerClick { x, y, .. } = event {
+                    if !world_rect.contains(x, y) {
+                        return;
+                    }
+                    let minus_x = world_rect.x + (minus_rect.x - rect.x);
+                    let plus_x = world_rect.x + (plus_rect.x - rect.x);
+                    if x >= minus_x && x <= minus_x + minus_rect.width {
                         (on_change)(value - 1);
-                    } else if x >= plus_rect.x && x <= plus_rect.x + plus_rect.width {
+                    } else if x >= plus_x && x <= plus_x + plus_rect.width {
                         (on_change)(value + 1);
                     }
                 }
             }),
         );
+        renderer.pop_vnode();
     }
 
     fn intrinsic_size(
@@ -1418,6 +1426,7 @@ impl View for SecureField {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "SecureField");
         renderer.set_aria_role("password");
 
         // Input background
@@ -1476,6 +1485,7 @@ impl View for SecureField {
                 }
             }),
         );
+        renderer.pop_vnode();
     }
 
     fn intrinsic_size(

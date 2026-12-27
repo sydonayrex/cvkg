@@ -188,6 +188,7 @@ impl View for TyrCalendar {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "TyrCalendar");
+        let world_origin = renderer.current_translation();
 
         // Background
         renderer.fill_rounded_rect(rect, RADIUS_LG, theme::surface_elevated());
@@ -315,9 +316,9 @@ impl View for TyrCalendar {
             "pointerclick",
             Arc::new(move |event| {
                 if let cvkg_core::Event::PointerClick { x, y, .. } = event {
-                    // Convert screen coords to local grid coordinates
-                    let local_x = x - rect.x;
-                    let local_y = y - (rect.y + header_h + 25.0);
+                    // Convert screen coords to local grid coordinates.
+                    let local_x = x - (world_origin.x + rect.x);
+                    let local_y = y - (world_origin.y + rect.y + header_h + 25.0);
 
                     if (0.0..180.0).contains(&local_y) {
                         let col = (local_x / day_w) as i32;

@@ -247,10 +247,13 @@ impl View for SyncEditor {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "SyncEditor");
+        let _world_origin = renderer.current_translation();
         let buffer = match self.buffer.lock() {
             Ok(b) => b.clone(),
             Err(_) => {
                 renderer.draw_text_raw("[sync error]", rect.x, rect.y, 14.0, [1.0, 0.0, 0.0, 1.0]);
+                renderer.pop_vnode();
                 return;
             }
         };

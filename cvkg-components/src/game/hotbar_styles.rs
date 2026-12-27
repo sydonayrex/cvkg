@@ -170,7 +170,8 @@ fn draw_slot(
         hotbar.palette.text,
     );
     if let Some(cb) = &hotbar.on_activate {
-        renderer.register_handler("pointerdown", slot_handler(cb.clone(), rect, index));
+        let hit = crate::to_world(renderer, rect);
+        renderer.register_handler("pointerdown", slot_handler(cb.clone(), hit, index));
     }
 }
 
@@ -182,6 +183,7 @@ impl View for StyledHotbar {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let _world_origin = renderer.current_translation();
         renderer.register_a11y("toolbar", "Ability hotbar");
         let frame_color = match self.style {
             HudVisualStyle::Holographic

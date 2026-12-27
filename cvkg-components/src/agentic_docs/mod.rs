@@ -231,11 +231,12 @@ pub(crate) fn draw_button(
     renderer.draw_text_raw(label, rect.x + 6.0, rect.y + rect.height * 0.7, 9.0, color);
     if let Some(cb) = on_press {
         let cb = cb.clone();
+        let hit = crate::to_world(renderer, rect);
         renderer.register_handler(
             "pointerdown",
             std::sync::Arc::new(move |event: cvkg_core::Event| {
                 if let cvkg_core::Event::PointerDown { x, y, .. } = event
-                    && rect.contains(x, y)
+                    && hit.contains(x, y)
                 {
                     cb();
                 }

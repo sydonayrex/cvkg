@@ -803,7 +803,10 @@ impl View for QueryProvenanceDrawer {
             p.text,
         );
         if let Some(cb) = &self.on_toggle {
-            let header_rect = Rect::new(rect.x, rect.y, rect.width, p.row_height);
+            let header_rect = crate::to_world(
+                renderer,
+                Rect::new(rect.x, rect.y, rect.width, p.row_height),
+            );
             let cb = cb.clone();
             renderer.register_handler(
                 "pointerdown",

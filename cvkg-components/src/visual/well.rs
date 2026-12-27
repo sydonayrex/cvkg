@@ -174,6 +174,8 @@ impl View for MimirsWell {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "MimirsWell");
+        let world_origin = renderer.current_translation();
         let st = self.load_state();
         let area = self.graph_area(rect);
         let layout = self.graph_layout(area, &st);
@@ -260,8 +262,8 @@ impl View for MimirsWell {
             .collect::<Vec<_>>();
         let seeds = self.nodes.iter().map(|n| (n.x, n.y)).collect::<Vec<_>>();
         let on_select = self.on_select.clone();
-        let ox = area.x;
-        let oy = area.y;
+        let ox = area.x + world_origin.x;
+        let oy = area.y + world_origin.y;
         let ow = area.width;
         let oh = area.height;
 
@@ -372,5 +374,7 @@ impl View for MimirsWell {
                 }
             }),
         );
+
+        renderer.pop_vnode();
     }
 }

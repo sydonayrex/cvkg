@@ -152,6 +152,7 @@ impl View for CitationChip {
             theme::border_strong()
         };
 
+        let world_origin = renderer.current_translation();
         renderer.push_clip_rect(rect);
         renderer.fill_rect(chip_rect, chip_bg);
         renderer.draw_line(
@@ -181,7 +182,7 @@ impl View for CitationChip {
         let key = self.state_key();
         let hover_key = self.hover_state_key();
         let focus_key = self.focus_state_key();
-        let tr = chip_rect;
+        let tr = chip_rect.offset(world_origin.x, world_origin.y);
         register_focus_gate(renderer, focus_key, rect);
         renderer.register_handler(
             "pointerenter",

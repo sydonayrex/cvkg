@@ -55,6 +55,7 @@ impl<V: View> View for Popconfirm<V> {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "Popconfirm");
+        let world_rect = crate::to_world(renderer, rect);
 
         // Render the anchor trigger view
         self.content.render(renderer, rect);
@@ -66,12 +67,15 @@ impl<V: View> View for Popconfirm<V> {
             .unwrap_or(false);
 
         if is_open {
-            let overlay_rect = Rect {
+            let overlay_node_rect = Rect {
                 x: rect.x - 20.0,
                 y: rect.y + rect.height + 6.0,
                 width: 180.0,
                 height: 92.0,
             };
+            renderer.push_vnode(overlay_node_rect, "PopconfirmOverlay");
+            let overlay_rect =
+                Rect::new(0.0, 0.0, overlay_node_rect.width, overlay_node_rect.height);
 
             renderer.set_z_index(200.0);
             renderer.fill_rounded_rect(overlay_rect, RADIUS_MD, theme::surface_elevated());
@@ -103,7 +107,12 @@ impl<V: View> View for Popconfirm<V> {
                     s
                 });
             });
-            yes_btn.render(renderer, yes_rect);
+            renderer.push_vnode(yes_rect, "PopconfirmYesSlot");
+            yes_btn.render(
+                renderer,
+                Rect::new(0.0, 0.0, yes_rect.width, yes_rect.height),
+            );
+            renderer.pop_vnode();
 
             // Draw "No" Button
             let no_rect = Rect {
@@ -119,9 +128,12 @@ impl<V: View> View for Popconfirm<V> {
                     s
                 });
             });
-            no_btn.render(renderer, no_rect);
+            renderer.push_vnode(no_rect, "PopconfirmNoSlot");
+            no_btn.render(renderer, Rect::new(0.0, 0.0, no_rect.width, no_rect.height));
+            renderer.pop_vnode();
 
             renderer.set_z_index(0.0);
+            renderer.pop_vnode();
         }
 
         // Click on trigger to toggle popover
@@ -130,7 +142,7 @@ impl<V: View> View for Popconfirm<V> {
             "pointerclick",
             Arc::new(move |event| {
                 if let cvkg_core::Event::PointerClick { x, y, .. } = event
-                    && rect.contains(x, y)
+                    && world_rect.contains(x, y)
                 {
                     cvkg_core::update_system_state(move |s| {
                         let mut s = s.clone();

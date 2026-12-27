@@ -1239,6 +1239,8 @@ impl View for TextEditor {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "TextEditor");
+        let world_origin = renderer.current_translation();
+        let world_rect = rect.offset(world_origin.x, world_origin.y);
 
         let state_id = self.effective_state_id(rect);
         let tab_width = self.tab_width;
@@ -2406,20 +2408,21 @@ impl View for TextEditor {
                 y: body_y + 8.0,
                 width: (rect.width - 16.0 - gutter_w - 8.0).max(0.0),
                 height: editor_h - 16.0 - 8.0 - find_bar_h,
-            };
+            }
+            .offset(world_origin.x, world_origin.y);
             renderer.register_handler(
                 "pointerdown",
                 Arc::new(move |event| {
                     if let cvkg_core::Event::PointerDown { x, y, .. } = event {
                         let sb_rect = Rect {
-                            x: rect.x + rect.width - 12.0,
+                            x: world_rect.x + world_rect.width - 12.0,
                             y: content_rect_for_mouse.y,
                             width: 12.0,
                             height: content_rect_for_mouse.height,
                         };
                         let hsb_rect = Rect {
                             x: content_rect_for_mouse.x,
-                            y: rect.y + editor_h - 12.0,
+                            y: world_rect.y + editor_h - 12.0,
                             width: content_rect_for_mouse.width,
                             height: 12.0,
                         };

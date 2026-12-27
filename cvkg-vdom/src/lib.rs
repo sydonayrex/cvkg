@@ -90,7 +90,7 @@ impl VDom {
 
     /// Build a VDom tree from a view by performing a virtual render pass.
     pub fn build<V: cvkg_core::View>(view: &V, rect: cvkg_core::Rect) -> Self {
-        let mut renderer = VNodeRenderer::new();
+        let mut renderer = VNodeRenderer::with_viewport(rect);
         view.render(&mut renderer, rect);
         renderer.into_vdom()
     }
@@ -1105,6 +1105,9 @@ pub struct VNodeRenderer {
     last_frame: std::cell::Cell<std::time::Instant>,
     /// Manually controlled frame delta for deterministic tests (`None` = wall clock).
     forced_delta: Option<f32>,
+    /// Viewport used for the auto-root node created when a view registers a
+    /// handler without pushing its own VNode.
+    viewport: cvkg_core::Rect,
 }
 
 impl Default for VNodeRenderer {
@@ -1116,6 +1119,11 @@ impl Default for VNodeRenderer {
 impl VNodeRenderer {
     /// Create a new VNodeRenderer.
     pub fn new() -> Self {
+        Self::with_viewport(cvkg_core::Rect::new(0.0, 0.0, 1920.0, 1080.0))
+    }
+
+    /// Create a VNodeRenderer whose implicit root covers `viewport`.
+    pub fn with_viewport(viewport: cvkg_core::Rect) -> Self {
         Self {
             nodes: HashMap::new(),
             event_handlers: HashMap::new(),
@@ -1131,6 +1139,7 @@ impl VNodeRenderer {
             start_time: std::time::Instant::now(),
             last_frame: std::cell::Cell::new(std::time::Instant::now()),
             forced_delta: None,
+            viewport,
         }
     }
 
@@ -1863,16 +1872,66 @@ impl cvkg_core::Renderer for VNodeRenderer {
         handler: std::sync::Arc<dyn Fn(cvkg_core::Event) + Send + Sync>,
     ) {
         self.flush_decorative_batch();
-        if let Some(node_id) = self.stack.last() {
-            tracing::trace!(
-                "[VDOM] Registering handler '{}' on node {:?}",
-                event_type,
-                node_id
+        let node_id = if let Some(id) = self.stack.last().copied() {
+            id
+        } else if let Some(root) = self.root {
+            // A view registered handlers at the root without calling
+            // push_vnode itself (for example a composed view that draws
+            // multiple children with absolute rects). Attach them to the
+            // implicit root node instead of dropping them.
+            root
+        } else {
+            let id = self.next_id();
+            let vp = self.viewport;
+            self.nodes.insert(
+                id,
+                VNode {
+                    id,
+                    key: None,
+                    component_type: "Root".to_string(),
+                    props: HashMap::new(),
+                    state: None,
+                    layout: LayoutRect {
+                        x: vp.x,
+                        y: vp.y,
+                        width: vp.width,
+                        height: vp.height,
+                    },
+                    children: Vec::new(),
+                    aria_role: "group".to_string(),
+                    aria_props: AriaProps::default(),
+                    portal_target: None,
+                    world_space: None,
+                    theme_override: None,
+                    color_palette: u16::MAX,
+                    sdf_shape: None,
+                    companions: HashMap::new(),
+                },
             );
-            self.event_handlers
-                .entry(*node_id)
-                .or_default()
-                .insert(event_type.to_string(), handler);
+            self.root = Some(id);
+            self.stack.push(id);
+            id
+        };
+        tracing::trace!(
+            "[VDOM] Registering handler '{}' on node {:?}",
+            event_type,
+            node_id
+        );
+        let handlers = self.event_handlers.entry(node_id).or_default();
+        if let Some(existing) = handlers.get(event_type).cloned() {
+            // A node can register several handlers for the same event
+            // (e.g. one click target per breadcrumb item, or popover
+            // trigger + backdrop). Chain them instead of silently
+            // dropping every handler except the most recent one.
+            handlers.insert(
+                event_type.to_string(),
+                std::sync::Arc::new(move |event| {
+                    existing(event.clone());
+                    handler(event);
+                }),
+            );
+        } else {
+            handlers.insert(event_type.to_string(), handler);
         }
     }
 

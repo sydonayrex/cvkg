@@ -332,7 +332,7 @@ impl View for PromptForge {
         let vars = self.variables.clone();
         let selected_var = self.selected_var.clone();
         let names_for_handler = names.clone();
-        let rows_rect = panel_rect;
+        let rows_rect = crate::to_world(renderer, panel_rect);
         renderer.register_handler(
             "pointerdown",
             Arc::new(move |e| {

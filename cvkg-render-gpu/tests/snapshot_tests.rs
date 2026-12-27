@@ -9,10 +9,18 @@ use cvkg_core::{Rect, Renderer};
 use cvkg_render_gpu::renderer::GpuRenderer;
 
 /// Render a solid color rect to a headless texture and read back pixels.
-fn render_solid_rect(width: u32, height: u32, color: [f32; 4]) -> Vec<u8> {
+///
+/// Returns `None` when no hardware adapter is available (for example on CPU
+/// rasterizers in CI), matching the other GPU integration tests' guard.
+fn render_solid_rect(width: u32, height: u32, color: [f32; 4]) -> Option<Vec<u8>> {
+    let _gpu_lock = crate::common::gpu_lock();
+    if !crate::common::gpu_available() {
+        eprintln!("[gpu-guard] skipping snapshot test: no adapter within 5s");
+        return None;
+    }
     let mut renderer =
         pollster::block_on(GpuRenderer::forge_headless(width, height)).expect("headless renderer");
-    renderer.render_headless_frame(|r| {
+    Some(renderer.render_headless_frame(|r| {
         r.fill_rect(
             Rect {
                 x: 0.0,
@@ -22,14 +30,16 @@ fn render_solid_rect(width: u32, height: u32, color: [f32; 4]) -> Vec<u8> {
             },
             color,
         )
-    })
+    }))
 }
 
 #[test]
 fn test_snapshot_solid_red() {
     let width = 32;
     let height = 32;
-    let pixels = render_solid_rect(width, height, [1.0, 0.0, 0.0, 1.0]);
+    let Some(pixels) = render_solid_rect(width, height, [1.0, 0.0, 0.0, 1.0]) else {
+        return;
+    };
 
     assert_eq!(
         pixels.len(),
@@ -56,7 +66,9 @@ fn test_snapshot_solid_red() {
 fn test_snapshot_solid_green() {
     let width = 16;
     let height = 16;
-    let pixels = render_solid_rect(width, height, [0.0, 1.0, 0.0, 1.0]);
+    let Some(pixels) = render_solid_rect(width, height, [0.0, 1.0, 0.0, 1.0]) else {
+        return;
+    };
 
     assert_eq!(pixels.len(), (width * height * 4) as usize);
 
@@ -71,7 +83,9 @@ fn test_snapshot_solid_green() {
 fn test_snapshot_solid_blue() {
     let width = 16;
     let height = 16;
-    let pixels = render_solid_rect(width, height, [0.0, 0.0, 1.0, 1.0]);
+    let Some(pixels) = render_solid_rect(width, height, [0.0, 0.0, 1.0, 1.0]) else {
+        return;
+    };
 
     assert_eq!(pixels.len(), (width * height * 4) as usize);
 
