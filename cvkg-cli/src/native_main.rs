@@ -36,8 +36,8 @@ use std::path::PathBuf;
 
 // Use the library's public API instead of re-declaring modules
 use cvkg_cli::{
-    CliConfig, asset_pipeline, build_pipeline, devtools_dashboard, raster_export, scaffold,
-    token_export, webkit_server, ws_server,
+    CliConfig, asset_pipeline, build_pipeline, devtools_dashboard, progress, raster_export,
+    scaffold, token_export, webkit_server, ws_server,
 };
 
 /// CVKG Command Line Interface
@@ -288,16 +288,21 @@ pub fn run() {
             release,
             features,
         } => {
+            let _ = progress::animate_step("Assets ", 18, 12, 25);
             if let Err(e) = asset_pipeline::AssetPipeline::run("assets") {
                 eprintln!("Asset Pipeline failed: {}", e);
             }
+            let _ = progress::render_progress("Target ", 0.35, 18, true);
+            println!();
             println!("Building for target: {}", target);
+            let _ = progress::animate_step("Compile", 18, 18, 20);
             let artifact = build_pipeline::BuildPipeline::compile_project(
                 ".",
                 Some(&target),
                 release,
                 &features,
             );
+            let _ = progress::render_progress("Build  ", 1.0, 18, false);
             println!("Build complete. Root ID: {}", artifact.root_id);
         }
         Commands::Serve {

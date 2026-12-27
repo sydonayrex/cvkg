@@ -13,6 +13,7 @@ pub mod mcp;
 pub mod native_shell;
 pub mod patch_engine;
 pub mod plugin;
+pub mod progress;
 pub mod raster_export;
 pub mod runtime_connection;
 pub mod scaffold;

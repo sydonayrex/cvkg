@@ -71,6 +71,10 @@
   subtrees (preventing orphaned nodes after parent removal) and spatial queries dedupe
   multi-cell hits; glTF import keeps node identity in glTF index space (parent/child/
   animation/skin targets) and animation player sizes transform arrays by max node index.
+
+- **CLI animated progress bars:** added `cvkg-cli::progress` (`rifle_progress_bar`,
+  `render_progress`, `animate_step`) with TTY in-place animation and non-TTY fallback;
+  wired into `cvkg build` for asset/compile/build progress feedback.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 
