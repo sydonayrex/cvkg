@@ -112,17 +112,19 @@ impl AppState {
         };
 
         let js_entrypoint = if let Ok(entries) = std::fs::read_dir(&config.pkg_dir) {
-            let mut found = None;
-            for entry in entries.flatten() {
-                if let Some(name) = entry.file_name().to_str()
-                    && name.ends_with(".js")
-                    && !name.contains("bg")
-                {
-                    found = Some(name.to_string());
-                    break;
-                }
-            }
-            found.unwrap_or_else(|| "berserker_fire_web_demo.js".to_string())
+            let mut names: Vec<String> = entries
+                .flatten()
+                .filter_map(|entry| {
+                    entry.file_name().to_str().and_then(|name| {
+                        (name.ends_with(".js") && !name.contains("bg")).then(|| name.to_string())
+                    })
+                })
+                .collect();
+            names.sort();
+            names
+                .into_iter()
+                .find(|name| is_safe_pkg_entrypoint(name))
+                .unwrap_or_else(|| "berserker_fire_web_demo.js".to_string())
         } else {
             "berserker_fire_web_demo.js".to_string()
         };
@@ -168,8 +170,20 @@ impl BuildOrchestrator {
     }
 
     async fn perform_build() -> anyhow::Result<()> {
-        Ok(())
+        anyhow::bail!("universal build pipeline is not configured")
     }
+}
+
+/// Validate a package JS entrypoint filename before embedding in HTML.
+fn is_safe_pkg_entrypoint(name: &str) -> bool {
+    !name.is_empty()
+        && name.ends_with(".js")
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
 /// HTML Sanitizer to prevent XSS (H1)
@@ -417,7 +431,12 @@ pub async fn serve_loading_screen(State(state): State<Arc<AppState>>) -> impl In
     </script>
 </body>
 </html>"#,
-        snapshot, state.js_entrypoint
+        snapshot,
+        if is_safe_pkg_entrypoint(&state.js_entrypoint) {
+            state.js_entrypoint.as_str()
+        } else {
+            "berserker_fire_web_demo.js"
+        }
     ))
 }
 
@@ -622,8 +641,19 @@ pub async fn metrics_middleware(req: Request, next: Next) -> Response {
     let latency = start.elapsed().as_secs_f64();
     let status = response.status().as_u16().to_string();
 
-    metrics::counter!("http_requests_total", "method" => method, "path" => path.clone(), "status" => status).increment(1);
-    metrics::histogram!("http_request_duration_seconds", "method" => path).record(latency);
+    metrics::counter!(
+        "http_requests_total",
+        "method" => method.clone(),
+        "path" => path.clone(),
+        "status" => status
+    )
+    .increment(1);
+    metrics::histogram!(
+        "http_request_duration_seconds",
+        "method" => method,
+        "path" => path
+    )
+    .record(latency);
 
     response
 }
