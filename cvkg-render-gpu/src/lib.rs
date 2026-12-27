@@ -222,11 +222,33 @@ pub fn gpu_adapter_available(timeout: std::time::Duration) -> bool {
         });
         let adapter =
             futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::LowPower,
+                power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: None,
-                force_fallback_adapter: true,
-            }));
-        let _ = tx.send(adapter.ok().is_some());
+                force_fallback_adapter: false,
+            }))
+            .ok()
+            .or_else(|| {
+                futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::LowPower,
+                    compatible_surface: None,
+                    force_fallback_adapter: false,
+                }))
+                .ok()
+            });
+        let ok = adapter
+            .map(|a| {
+                let info = a.get_info();
+                // Software/CPU adapters (lavapipe, llvmpipe, SwiftShader) may report
+                // "available" but are too limited/unstable for the advanced GPU
+                // integration tests on CI runners.
+                !matches!(info.device_type, wgpu::DeviceType::Cpu)
+                    && !info.name.to_lowercase().contains("llvmpipe")
+                    && !info.name.to_lowercase().contains("lavapipe")
+                    && !info.name.to_lowercase().contains("swiftshader")
+                    && !info.name.to_lowercase().contains("software")
+            })
+            .unwrap_or(false);
+        let _ = tx.send(ok);
     });
     rx.recv_timeout(timeout).unwrap_or(false)
 }
