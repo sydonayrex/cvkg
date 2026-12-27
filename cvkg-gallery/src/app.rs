@@ -156,6 +156,8 @@ impl View for GalleryApp {
         };
         cvkg_core::set_theme_context(theme_ctx);
 
+        renderer.push_vnode(rect, "GalleryApp");
+
         // Get sidebar width from the frame snapshot.
         let sidebar_width = frame_state.sidebar_width.max(240.0);
 
@@ -245,6 +247,8 @@ impl View for GalleryApp {
         if spotlight_open {
             self.spotlight.render(renderer, rect);
         }
+
+        renderer.pop_vnode();
     }
 
     fn intrinsic_size(

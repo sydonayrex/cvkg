@@ -1495,6 +1495,19 @@ impl cvkg_core::Renderer for VNodeRenderer {
 
     /// Pop the current VNode from the stack, also restoring the translation
     /// stack so `current_translation()` reflects the parent's world offset.
+    fn push_vnode_with_companions_untranslated(
+        &mut self,
+        rect: cvkg_core::Rect,
+        name: &'static str,
+        companions: Vec<Box<dyn cvkg_core::Companion>>,
+    ) {
+        let parent = self.translation_stack.last().copied();
+        self.push_vnode_with_companions(rect, name, companions);
+        if let Some(top) = self.translation_stack.last_mut() {
+            *top = parent.unwrap_or([0.0, 0.0]);
+        }
+    }
+
     fn pop_vnode(&mut self) {
         self.stack.pop();
         // Mirror-pop translation to match push_vnode. GpuRenderer owns the
@@ -1986,6 +1999,10 @@ impl cvkg_core::Renderer for VNodeRenderer {
             .copied()
             .map(|[x, y]| glam::Vec2::new(x, y))
             .unwrap_or(glam::Vec2::ZERO)
+    }
+
+    fn viewport_size(&self) -> cvkg_core::Rect {
+        self.viewport
     }
 }
 

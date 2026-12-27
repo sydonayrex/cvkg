@@ -796,6 +796,19 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
         self.push_vnode(rect, name);
     }
 
+    /// Push a VNode whose layout bounds are `rect` for hit-testing/DOM
+    /// hierarchy, without adding `rect`'s origin to the draw translation
+    /// stack. Components that keep absolute drawing coordinates use this so
+    /// their hit boxes match their pixels without shifting legacy draws.
+    fn push_vnode_with_companions_untranslated(
+        &mut self,
+        rect: Rect,
+        name: &'static str,
+        companions: Vec<Box<dyn Companion>>,
+    ) {
+        self.push_vnode_with_companions(rect, name, companions);
+    }
+
     /// Pop the current Virtual DOM node from the stack.
     fn pop_vnode(&mut self) {}
 

@@ -440,6 +440,10 @@ impl View for Button {
         )
         .value;
 
+        // Own the button's actual bounds while keeping absolute-coordinate
+        // draws unshifted (the visual contract used by legacy callers).
+        renderer.push_vnode_with_companions_untranslated(rect, "Button", self.companions.to_vec());
+
         // Pointer-based proximity and magnetic warping calculation.
         let [px, py] = renderer.get_pointer_position();
         let center_x = rect.x + rect.width / 2.0;
@@ -486,14 +490,6 @@ impl View for Button {
             height: scaled_h,
         };
 
-        // Zero-origin VNode rect keeps subsequent absolute-coordinate draws
-        // unshifted: `SoftwareRenderer::push_vnode` accumulates the pushed
-        // rect's origin into the active translation stack.
-        renderer.push_vnode_with_companions(
-            Rect::new(0.0, 0.0, final_rect.width, final_rect.height),
-            "Button",
-            self.companions.to_vec(),
-        );
         renderer.set_key(&self.label);
         renderer.register_a11y("button", &self.label);
 
@@ -713,6 +709,19 @@ impl View for Button {
         }
     }
 
+    fn intrinsic_size(
+        &self,
+        _renderer: &mut dyn Renderer,
+        proposal: cvkg_core::layout::SizeProposal,
+    ) -> cvkg_core::Size {
+        let width = (self.label.len() as f32 * self.font_size() * 0.55 + self.h_padding() * 2.0)
+            .max(self.height());
+        cvkg_core::Size {
+            width: proposal.width.map_or(width, |limit| width.min(limit)),
+            height: self.height(),
+        }
+    }
+
     fn aria_properties(&self) -> Option<AriaProperties> {
         let mut props = AriaProperties::new(AriaRole::Button, &self.label)
             .disabled(self.disabled || self.loading);
@@ -868,12 +877,7 @@ impl View for Toggle {
             }
         }
 
-        // Zero-origin VNode rect keeps absolute-coordinate draws unshifted.
-        renderer.push_vnode_with_companions(
-            Rect::new(0.0, 0.0, rect.width, rect.height),
-            "Toggle",
-            self.companions.to_vec(),
-        );
+        renderer.push_vnode_with_companions_untranslated(rect, "Toggle", self.companions.to_vec());
         renderer.set_aria_role("switch");
         renderer.set_aria_label(&self.label);
 

@@ -24,6 +24,7 @@ chrono = "0.4"
 urlencoding = "2.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+cvkg = { workspace = true, features = ["headless"] }
 cvkg-render-software = { workspace = true }
 cvkg-runic-text = { workspace = true }
 cvkg-vdom = { workspace = true }

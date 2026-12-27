@@ -1045,6 +1045,16 @@ impl Renderer for SoftwareRenderer {
         self.vnode_stack.push((dx + rect.x, dy + rect.y));
     }
 
+    fn push_vnode_with_companions_untranslated(
+        &mut self,
+        _rect: Rect,
+        _name: &'static str,
+        _companions: Vec<Box<dyn cvkg_core::Companion>>,
+    ) {
+        let (dx, dy) = self.translation();
+        self.vnode_stack.push((dx, dy));
+    }
+
     fn pop_vnode(&mut self) {
         self.vnode_stack.pop();
     }

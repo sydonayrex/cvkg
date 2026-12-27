@@ -143,9 +143,8 @@ impl View for Checkbox {
         };
         let (is_focused, set_focused) = cvkg_vdom::use_state(focus_hash, false);
 
-        // Zero-origin VNode rect keeps absolute-coordinate draws unshifted.
-        renderer.push_vnode_with_companions(
-            Rect::new(0.0, 0.0, rect.width, rect.height),
+        renderer.push_vnode_with_companions_untranslated(
+            rect,
             "Checkbox",
             self.companions.to_vec(),
         );

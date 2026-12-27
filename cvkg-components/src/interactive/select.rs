@@ -74,7 +74,10 @@ impl<V: Clone> Select<V> {
     /// ```
     pub fn new(placeholder: impl Into<String>) -> Self {
         let placeholder_str = placeholder.into();
-        let id_hash = NEXT_SELECT_ID.fetch_add(2, Ordering::Relaxed);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hash::hash("cvkg_select", &mut hasher);
+        std::hash::Hash::hash(&placeholder_str, &mut hasher);
+        let id_hash = std::hash::Hasher::finish(&hasher);
         Self {
             placeholder: placeholder_str.clone(),
             options: Vec::new(),
@@ -444,6 +447,15 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
         if is_open {
             let item_height = 32.0;
             let popover_h = (self.options.len() as f32 * item_height).min(200.0);
+            // Give the popup its own hit node: it renders below the select
+            // box, outside the trigger VNode's bounds. The event bubbles to the
+            // root handler, which performs the option-commit coordinate check.
+            renderer.push_vnode(
+                Rect::new(rect.x, rect.y + rect.height + 4.0, rect.width, popover_h),
+                "SelectDropdown",
+            );
+            renderer.register_handler("pointerclick", Arc::new(|_| {}));
+            renderer.pop_vnode();
             let hover_world = renderer.current_translation();
 
             // Pointer hover tracking — convert to world space for hit-testing

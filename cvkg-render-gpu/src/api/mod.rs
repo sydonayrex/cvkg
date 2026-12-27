@@ -1454,6 +1454,21 @@ impl cvkg_core::Renderer for GpuRenderer {
         cvkg_core::set_renderer_translation(top);
     }
 
+    fn push_vnode_with_companions_untranslated(
+        &mut self,
+        _rect: Rect,
+        _name: &'static str,
+        _companions: Vec<Box<dyn cvkg_core::Companion>>,
+    ) {
+        let top = self
+            .translation_stack
+            .last()
+            .copied()
+            .unwrap_or(glam::Vec2::ZERO);
+        self.translation_stack.push(top);
+        cvkg_core::set_renderer_translation(top);
+    }
+
     fn pop_vnode(&mut self) {
         self.translation_stack.pop();
         let top = self

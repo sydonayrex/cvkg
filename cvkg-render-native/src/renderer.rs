@@ -527,6 +527,16 @@ impl cvkg_core::Renderer for NativeRenderer {
         self.gpu_ref().push_vnode(rect, name);
     }
 
+    fn push_vnode_with_companions_untranslated(
+        &mut self,
+        rect: Rect,
+        name: &'static str,
+        companions: Vec<Box<dyn cvkg_core::Companion>>,
+    ) {
+        self.gpu_ref()
+            .push_vnode_with_companions_untranslated(rect, name, companions);
+    }
+
     fn pop_vnode(&mut self) {
         self.gpu_ref().pop_vnode();
     }

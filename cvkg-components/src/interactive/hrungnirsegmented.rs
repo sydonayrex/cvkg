@@ -115,18 +115,30 @@ impl View for HrungnirSegmented {
             let text_x = hud_layout::center_x(renderer, cell, label, 12.0);
             let text_y = hud_layout::center_y(cell, 12.0);
             renderer.draw_text_raw(label, text_x, text_y, 12.0, color);
+        }
 
-            // Register click handler for this segment
-            if let Some(ref callback) = self.on_select {
-                let callback = callback.clone();
-                let idx = i;
-                renderer.register_handler(
-                    "pointerclick",
-                    std::sync::Arc::new(move |_| {
+        // One coordinate-gated handler for the whole control. Registering a
+        // handler per segment on the same VNode would chain them and fire every
+        // segment callback for a single click.
+        if let Some(callback) = self.on_select.clone()
+            && !self.segments.is_empty()
+        {
+            let origin = renderer.current_translation();
+            let count = self.segments.len();
+            renderer.register_handler(
+                "pointerclick",
+                Arc::new(move |event| {
+                    if let cvkg_core::Event::PointerClick { x, y, .. } = event
+                        && x >= origin.x
+                        && x <= origin.x + w
+                        && y >= origin.y
+                        && y <= origin.y + h
+                    {
+                        let idx = (((x - origin.x) / item_width) as usize).min(count - 1);
                         callback(idx);
-                    }),
-                );
-            }
+                    }
+                }),
+            );
         }
 
         // MUST match every push_vnode — without this the translation stack leaks,
