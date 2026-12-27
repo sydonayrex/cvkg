@@ -139,6 +139,8 @@ pub mod render_tier;
 pub use render_tier::*;
 pub mod mesh;
 pub use mesh::*;
+pub mod sdf_panel;
+pub use sdf_panel::*;
 
 impl Default for Camera3D {
     fn default() -> Self {

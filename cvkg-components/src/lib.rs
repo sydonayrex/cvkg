@@ -273,6 +273,8 @@ pub mod material_presets;
 pub mod njord_theme;
 pub mod skadi_scripting;
 pub mod theme;
+pub mod harness;
+pub use harness::*;
 pub mod theme_presets;
 pub mod theme_switch;
 pub mod timeline_editor;

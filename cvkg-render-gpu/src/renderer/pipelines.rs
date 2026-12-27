@@ -7,6 +7,9 @@ pub(crate) struct CompiledPipelines {
     pub(crate) pipeline: wgpu::RenderPipeline,
     pub(crate) opaque_pipeline: wgpu::RenderPipeline,
     pub(crate) ui_pipeline: wgpu::RenderPipeline,
+    pub(crate) ui_panel_pipeline: wgpu::RenderPipeline,
+    pub(crate) ui_panel_globals_bgl: wgpu::BindGroupLayout,
+    pub(crate) ui_panel_globals_buffer: wgpu::Buffer,
     pub(crate) glass_pipeline: wgpu::RenderPipeline,
     pub(crate) background_pipeline: wgpu::RenderPipeline,
     pub(crate) bloom_extract_pipeline: wgpu::RenderPipeline,
@@ -1357,10 +1360,72 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         cache: pipeline_cache,
     });
 
+    // Instanced SDF UI panel pipeline (liquid ceramic / smoked glass / matte).
+    let ui_panel_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("CVKG UI Panel SDF Shader"),
+        source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(crate::WGSL_UI_PANEL)),
+    });
+    let ui_panel_globals_bgl =
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("CVKG UI Panel Globals Layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+    let ui_panel_globals_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("CVKG UI Panel Globals"),
+        size: std::mem::size_of::<crate::UiPanelGlobals>() as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let ui_panel_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("CVKG UI Panel Layout"),
+        bind_group_layouts: &[Some(&ui_panel_globals_bgl)],
+        immediate_size: 0,
+    });
+    let ui_panel_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("CVKG UI Panel SDF Pipeline"),
+        layout: Some(&ui_panel_layout),
+        vertex: wgpu::VertexState {
+            module: &ui_panel_module,
+            entry_point: Some("vs_main"),
+            buffers: &[crate::SdfPanelInstance::desc()],
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &ui_panel_module,
+            entry_point: Some("fs_main"),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: wgpu::TextureFormat::Rgba16Float,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState {
+            count: 4,
+            ..Default::default()
+        },
+        multiview_mask: None,
+        cache: pipeline_cache,
+    });
+
     CompiledPipelines {
         pipeline,
         opaque_pipeline,
         ui_pipeline,
+        ui_panel_pipeline,
+        ui_panel_globals_bgl,
+        ui_panel_globals_buffer,
         glass_pipeline,
         background_pipeline,
         bloom_extract_pipeline,

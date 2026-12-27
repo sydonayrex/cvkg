@@ -258,6 +258,83 @@ pub struct ParticleUniforms {
     pub _pad: [f32; 7],
 }
 
+/// Per-frame uniforms for `ui_panel.wgsl` (64 bytes).
+#[repr(C)]
+#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct UiPanelGlobals {
+    pub screen_size: [f32; 2],
+    pub pointer_pos: [f32; 2],
+    pub pointer_vel: [f32; 2],
+    pub exposure: f32,
+    pub ceramic_viscosity: f32,
+    pub color_grade: [f32; 4],
+}
+
+/// One instanced SDF UI panel matching `PanelInput` in `ui_panel.wgsl`
+/// (6 vec4 attributes = 96 bytes per instance).
+#[repr(C)]
+#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct SdfPanelInstance {
+    pub rect: [f32; 4],
+    pub radii: [f32; 4],
+    pub fill_color: [f32; 4],
+    pub border_color: [f32; 4],
+    pub params: [f32; 4],
+    pub glaze: [f32; 4],
+}
+
+impl SdfPanelInstance {
+    const ATTRIBUTES: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
+        0 => Float32x4,
+        1 => Float32x4,
+        2 => Float32x4,
+        3 => Float32x4,
+        4 => Float32x4,
+        5 => Float32x4,
+    ];
+
+    /// Vertex buffer layout: 6 vec4 attributes, one instance per panel.
+    pub fn desc() -> wgpu::VertexBufferLayout<'static> {
+        wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<Self>() as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &Self::ATTRIBUTES,
+        }
+    }
+
+    /// Convert a `cvkg_core::SdfPanel` into its GPU instance representation.
+    pub fn from_core(panel: &cvkg_core::SdfPanel) -> Self {
+        let material_id = match panel.material {
+            cvkg_core::SdfMaterial::Flat => 0.0,
+            cvkg_core::SdfMaterial::SmokedGlass => 1.0,
+            cvkg_core::SdfMaterial::LiquidCeramic => 2.0,
+        };
+        Self {
+            rect: [panel.rect.x, panel.rect.y, panel.rect.width, panel.rect.height],
+            radii: [
+                panel.radii.tl,
+                panel.radii.tr,
+                panel.radii.br,
+                panel.radii.bl,
+            ],
+            fill_color: panel.fill_color,
+            border_color: panel.border_color,
+            params: [
+                panel.border_width,
+                panel.shadow_blur,
+                material_id,
+                panel.opacity,
+            ],
+            glaze: [
+                panel.wave_amplitude,
+                panel.wave_frequency,
+                panel.specular_power,
+                0.0,
+            ],
+        }
+    }
+}
+
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct EffectUniforms {

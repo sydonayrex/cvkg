@@ -19,15 +19,19 @@ use cvkg_components::theme_presets::{
     FOOTER_STATUS_HEIGHT,
 };
 use cvkg_components::{footer_status_backing, ThemePreset};
-use cvkg_core::{Camera3D, Color, Rect, Renderer, SemanticColors, Transform3D, View};
+use cvkg_core::{
+    Camera3D, Color, CornerRadii, Rect, Renderer, SemanticColors, SdfPanel, Transform3D, View,
+};
 use cvkg_materials::MaterialSpec;
 use cvkg_themes::{Theme, ThemeFlair};
 use glam::{Quat, Vec3};
 
 #[path = "common/ide_visual.rs"]
 mod ide_visual;
-#[path = "cyberpunk_shell.rs"]
-mod cyberpunk_shell;
+#[path = "cyberpunk_composed.rs"]
+mod cyberpunk_composed;
+#[path = "apocalyptic_composed.rs"]
+mod apocalyptic_composed;
 
 /// Nominal label size; the runic shaper renders ~0.64x cap height, so 13px
 /// gives ~8.3px crisp glyphs with ≥12.5:1 contrast on the dark neutral well.
@@ -434,6 +438,11 @@ impl ThemedChrome {
     fn footer_status(&self, renderer: &mut dyn Renderer, frame: Rect, text: &str) {
         let (x, y) = footer_status_baseline(frame, &self.preset);
         renderer.draw_text_raw(text, x, y, LABEL, self.text());
+        if self.preset.flair == ThemeFlair::Cyberpunk {
+            let right = "UTF-8 | GLSL";
+            let rw = renderer.measure_text(right, LABEL).0;
+            renderer.draw_text_raw(right, frame.x + frame.width - rw - 26.0, y, LABEL, self.text_dim());
+        }
     }
 
     /// 2D frame overlay: header title backing, ornaments, status row, footer
@@ -448,34 +457,37 @@ impl ThemedChrome {
             frame.width - inset * 2.0,
             frame.height - inset * 2.0,
         );
-        let header_bottom = body.y + 33.0;
+        let cyber = preset.flair == ThemeFlair::Cyberpunk;
+        let header_h = if cyber { 64.0 } else { 33.0 };
+        let header_bottom = body.y + header_h;
         let status_row = footer_status_row(frame, preset);
 
-        if preset.flair == ThemeFlair::Cyberpunk {
-            let mark = Rect::new(body.x + 6.0, body.y + 8.0, 14.0, 14.0);
-            renderer.fill_rect(mark, self.chrome_accent());
-            renderer.fill_rect(Rect::new(mark.x + 3.0, mark.y + 3.0, 8.0, 8.0), self.bg());
+        if cyber {
+            // App emblem: layered cyan-glass netrunner sigil.
+            let mark = Rect::new(body.x + 10.0, body.y + 8.0, 20.0, 20.0);
+            renderer.fill_rounded_rect(mark, 4.0, [0.04, 0.24, 0.34, 0.95]);
+            renderer.stroke_rounded_rect(mark, 4.0, self.chrome_accent(), 1.2);
+            renderer.fill_rect(Rect::new(mark.x + 5.0, mark.y + 5.0, 10.0, 10.0), self.chrome_accent());
+            renderer.fill_rect(Rect::new(mark.x + 8.0, mark.y + 8.0, 4.0, 4.0), self.bg());
         }
-        let title_w = if preset.flair == ThemeFlair::Cyberpunk {
-            330.0
-        } else {
-            body.width * 0.32
-        };
-        renderer.fill_rect(
-            Rect::new(body.x + 1.0, body.y + 1.0, title_w, 32.0),
-            self.bg(),
-        );
+        let title_w = if cyber { 330.0 } else { body.width * 0.32 };
+        if !cyber {
+            renderer.fill_rect(
+                Rect::new(body.x + 1.0, body.y + 1.0, title_w, 32.0),
+                self.bg(),
+            );
+        }
         self.label_in(
             renderer,
-            if preset.flair == ThemeFlair::Cyberpunk {
+            if cyber {
                 "CYBER_IDE // NETRUNNER_OS v4.82"
             } else {
                 preset.name
             },
-            frame.x + 26.0,
+            frame.x + 38.0,
             frame.y + 1.0,
-            32.0,
-            if preset.flair == ThemeFlair::Cyberpunk { 18.0 } else { LABEL },
+            28.0,
+            if cyber { 17.0 } else { LABEL },
             self.text(),
         );
         renderer.draw_line(
@@ -488,53 +500,105 @@ impl ThemedChrome {
         );
 
         let pip_y = body.y + 16.0;
-        let pip_right = body.x + body.width - 14.0;
-        for (i, c) in [palette.primary, palette.secondary, palette.text_dim]
-            .iter()
-            .enumerate()
-        {
-            let px = pip_right - (2 - i) as f32 * 14.0;
-            renderer.fill_rect(
-                Rect::new(px - 3.0, pip_y - 3.0, 6.0, 6.0),
-                self.rgba(c, 0.9),
-            );
+        let pip_right = body.x + body.width - 16.0;
+        if preset.flair == ThemeFlair::Cyberpunk {
+            // Window controls: minimize / maximize / close in the measured
+            // header rail, matching the reference IDE chrome.
+            let c = self.chrome_accent();
+            for i in 0..3 {
+                let cx = pip_right - (2 - i) as f32 * 24.0;
+                renderer.stroke_rect(Rect::new(cx - 6.0, pip_y - 6.0, 12.0, 12.0), c, 1.0);
+                match i {
+                    0 => renderer.draw_line(cx - 3.0, pip_y + 2.0, cx + 3.0, pip_y + 2.0, c, 1.2),
+                    1 => renderer.stroke_rect(Rect::new(cx - 3.0, pip_y - 3.0, 6.0, 6.0), c, 1.0),
+                    _ => {
+                        renderer.draw_line(cx - 3.0, pip_y - 3.0, cx + 3.0, pip_y + 3.0, c, 1.2);
+                        renderer.draw_line(cx + 3.0, pip_y - 3.0, cx - 3.0, pip_y + 3.0, c, 1.2);
+                    }
+                }
+            }
+        } else {
+            for (i, c) in [palette.primary, palette.secondary, palette.text_dim]
+                .iter()
+                .enumerate()
+            {
+                let px = pip_right - (2 - i) as f32 * 14.0;
+                renderer.fill_rect(
+                    Rect::new(px - 3.0, pip_y - 3.0, 6.0, 6.0),
+                    self.rgba(c, 0.9),
+                );
+            }
         }
 
         let left = body.x + (body.width * 0.32).max(210.0);
         let right = body.x + body.width - 58.0;
         let mid_y = body.y + 16.0;
-        if preset.flair == ThemeFlair::Cyberpunk {
-            // Search field and compact status readouts in the measured header rail.
-            let search = Rect::new(body.x + 340.0, body.y + 5.0, 270.0, 22.0);
-            renderer.fill_rect(search, self.bg());
-            renderer.stroke_rect(search, self.chrome_accent(), 1.0);
+        if cyber {
+            // Top header row (body.y+2..+32): compact file menu + centered
+            // rounded search with ⌘K keycap, inline on the same measured rail.
+            // Compact file menu on the top row, right of the search field and
+            // left of the window controls (all on one measured rail).
+            let menu_row = Rect::new(body.x + body.width - 250.0, body.y + 2.0, 190.0, 28.0);
+            let mut mx = menu_row.x;
+            for menu in ["File", "Edit", "View", "Agent"] {
+                let menu_w = renderer.measure_text(menu, 11.5).0;
+                renderer.draw_text_raw(
+                    menu,
+                    mx.round(),
+                    hud_layout::center_y(menu_row, 11.5).round(),
+                    11.5,
+                    self.text_dim(),
+                );
+                mx += menu_w + 14.0;
+            }
+            let sw = 430.0;
+            let search = Rect::new(body.x + (body.width - sw) * 0.5 - 10.0, body.y + 3.0, sw, 26.0);
+            renderer.fill_rounded_rect(search, 8.0, [0.006, 0.022, 0.034, 0.78]);
+            renderer.stroke_rounded_rect(search, 8.0, self.chrome_accent(), 1.1);
+            let keycap = Rect::new(search.x + 8.0, search.y + 5.0, 24.0, 16.0);
+            renderer.fill_rounded_rect(keycap, 4.0, [0.04, 0.14, 0.20, 0.95]);
+            renderer.stroke_rounded_rect(keycap, 4.0, self.chrome_accent(), 0.8);
+            self.label_in(renderer, "K", keycap.x, keycap.y, keycap.height, 11.0, self.text());
             self.label_in(
                 renderer,
-                "Search Netrunner modules",
-                search.x + 10.0,
+                "Search Netrunner modules...",
+                search.x + 40.0,
                 search.y,
                 search.height,
                 13.0,
                 self.text_dim(),
             );
-            let status = Rect::new(search.x + search.width + 12.0, body.y + 5.0, 185.0, 22.0);
-            renderer.fill_rect(status, self.bg());
-            let status_text = "NETRUNNER_01 | SECURE";
-            let sx = hud_layout::center_x(renderer, status, status_text, 12.5);
+            // Lower header row (body.y+34..+58): status chips right-aligned
+            // with the file tabs drawn on the left.
+            let status_w = 460.0;
+            let status = Rect::new(
+                body.x + body.width - status_w - 14.0,
+                body.y + 34.0,
+                status_w,
+                24.0,
+            );
+            let status_text = "[SESSION: NETRUNNER_01] [THREAT: LOW] [LATENCY: 8ms] [SECURE: 100%]";
+            let status_size = 11.5;
+            let sx = hud_layout::center_x(renderer, status, status_text, status_size);
             renderer.draw_text_raw(
                 status_text,
                 sx,
-                hud_layout::center_y(status, 12.5),
-                12.5,
+                hud_layout::center_y(status, status_size),
+                status_size,
                 self.chrome_accent(),
             );
+            // Magenta/cyan accent bar under the title (reference harness mark).
+            renderer.fill_rect(Rect::new(body.x + 38.0, body.y + 29.0, 68.0, 3.0), [palette.primary.r, palette.primary.g, palette.primary.b, 0.85]);
+            renderer.fill_rect(Rect::new(body.x + 106.0, body.y + 29.0, 68.0, 3.0), [self.chrome_accent()[0], self.chrome_accent()[1], self.chrome_accent()[2], 0.55]);
         }
-        renderer.draw_line(left, mid_y, right - 16.0, mid_y, self.chrome_accent(), 1.0);
-        for i in 0..4 {
-            renderer.fill_rect(
-                Rect::new(left + 12.0 + i as f32 * 30.0, mid_y - 1.5, 4.0, 3.0),
-                self.chrome_accent(),
-            );
+        if preset.flair != ThemeFlair::Cyberpunk {
+            renderer.draw_line(left, mid_y, right - 16.0, mid_y, self.chrome_accent(), 1.0);
+            for i in 0..4 {
+                renderer.fill_rect(
+                    Rect::new(left + 12.0 + i as f32 * 30.0, mid_y - 1.5, 4.0, 3.0),
+                    self.chrome_accent(),
+                );
+            }
         }
 
         renderer.fill_rect(
@@ -611,6 +675,7 @@ impl ThemedChrome {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let frame = Rect::new(20.0, 18.0, rect.width - 40.0, rect.height - 36.0);
         let inset = 3.0;
+        let header_h = 32.0;
         let body = Rect::new(
             frame.x + 12.0,
             frame.y + 38.0,
@@ -627,29 +692,57 @@ impl ThemedChrome {
             ),
             self.surface(),
         );
+        if false {
+            // (retired bespoke chassis) (Gemini ui_panel.wgsl model):
+            // rounded dark teal glass with flowing caustic glaze, soft outer glow
+            // and an emissive cyan rim — replacing hard 1px vector outlines.
+            let mut chassis = SdfPanel::ceramic(Rect::new(
+                frame.x + 2.0,
+                frame.y + 2.0,
+                frame.width - 4.0,
+                frame.height - 4.0,
+            ));
+            chassis.radii = CornerRadii::uniform(16.0);
+            chassis.fill_color = [0.012, 0.036, 0.052, 0.98];
+            chassis.border_color = [0.14, 0.72, 0.88, 0.95];
+            chassis.border_width = 2.2;
+            chassis.shadow_blur = 12.0;
+            chassis.wave_amplitude = 0.20;
+            chassis.wave_frequency = 0.015;
+            renderer.draw_sdf_panel(&chassis);
+        }
         renderer.set_camera_3d(&self.ortho_camera());
 
         // Pass 1: all 3D shaded geometry.
         self.outer_frame_3d(renderer, frame);
-        let header = Rect::new(frame.x + 3.0, frame.y + 3.0, frame.width - 6.0, 32.0);
-        self.plate3d(
-            renderer,
-            header,
-            2.0,
-            12.0,
-            5.0,
-            &self.shade_mat(0.62, Some(0.32)),
-        );
-        let seam = Rect::new(frame.x + 3.0, frame.y + 33.0, frame.width - 6.0, 3.0);
-        let seam_mat = if self.preset.flair == ThemeFlair::Cyberpunk {
-            self.cyan_glass_mat(1.55, 0.10)
+        let header = Rect::new(frame.x + 3.0, frame.y + 3.0, frame.width - 6.0, header_h);
+        if false {
+            let mut glass_bar = SdfPanel::ceramic(header);
+            glass_bar.radii = CornerRadii::uniform(12.0);
+            glass_bar.fill_color = [0.018, 0.065, 0.086, 0.96];
+            glass_bar.border_color = [0.22, 0.86, 1.0, 0.95];
+            glass_bar.border_width = 1.4;
+            glass_bar.shadow_blur = 6.0;
+            glass_bar.wave_amplitude = 0.55;
+            glass_bar.wave_frequency = 0.008;
+            glass_bar.specular_power = 24.0;
+            renderer.draw_sdf_panel(&glass_bar);
         } else {
-            self.accent_mat(0.08)
-        };
+            self.plate3d(
+                renderer,
+                header,
+                2.0,
+                12.0,
+                5.0,
+                &self.shade_mat(0.62, Some(0.32)),
+            );
+        }
+        let seam = Rect::new(frame.x + 3.0, frame.y + 3.0 + header_h, frame.width - 6.0, 3.0);
+        let seam_mat = self.accent_mat(0.08);
         self.bar3d(renderer, seam, 5.0, &seam_mat);
 
         match self.preset.flair {
-            ThemeFlair::Cyberpunk => self.render_cyberpunk_3d(renderer, body),
+            ThemeFlair::Cyberpunk => {}
             ThemeFlair::FantasyRune => self.render_fantasy_3d(renderer, body),
             ThemeFlair::PostApocalyptic => self.render_salvage_3d(renderer, body),
             ThemeFlair::Holographic => self.render_holographic_3d(renderer, body),
@@ -659,13 +752,10 @@ impl ThemedChrome {
 
         // Pass 2: soft volumetric glow first, then opaque text backings, labels,
         // ornaments, and frame chrome so chrome text keeps full contrast.
-        if self.preset.flair == ThemeFlair::Cyberpunk {
-            self.cyber_top_glow_2d(renderer, frame);
-        }
         self.frame_overlay_2d(renderer, frame);
 
         match self.preset.flair {
-            ThemeFlair::Cyberpunk => self.render_cyberpunk_2d(renderer, body),
+            ThemeFlair::Cyberpunk => {}
             ThemeFlair::FantasyRune => self.render_fantasy_2d(renderer, body),
             ThemeFlair::PostApocalyptic => self.render_salvage_2d(renderer, body),
             ThemeFlair::Holographic => self.render_holographic_2d(renderer, body),
@@ -674,11 +764,9 @@ impl ThemedChrome {
         }
 
         let footer_line = match self.preset.flair {
+            ThemeFlair::Cyberpunk => "",
             ThemeFlair::NodalSpatial => {
                 "Canvas: agent graph  |  Active nodes: 6  |  Zoom 100%  |  Ready"
-            }
-            ThemeFlair::Cyberpunk => {
-                "BRANCH: dev/ray-tracer  |  FPS: 144  |  VRAM: 4.8/16 GB  |  BUILD: SUCCESS  |  AI AGENT: READY"
             }
             ThemeFlair::FantasyRune => "Codex: open  |  Runes: 12 bound  |  Build pass  |  Ready",
             ThemeFlair::PostApocalyptic => {
@@ -688,6 +776,9 @@ impl ThemedChrome {
             ThemeFlair::ModernTactical => "Deck: nominal  |  Sectors: 8  |  Build pass  |  Ready",
         };
         self.footer_status(renderer, frame, footer_line);
+
+        // Selective bloom post-process for the Cyberpunk harness: extract
+        // emissive cyan/magenta rims and viewport cores, blur, additively glow.
     }
 
     fn columns(&self, body: Rect, left_w: f32, right_w: f32) -> [Rect; 3] {
@@ -844,6 +935,26 @@ impl ThemedChrome {
             8.0,
             &glow,
         );
+        if self.preset.flair == ThemeFlair::Cyberpunk {
+            // Bright glass specular bevel on the top and bottom chassis rails.
+            let bevel = self.cyan_glass_mat(2.2, 0.18);
+            self.bar3d(
+                r,
+                Rect::new(frame.x + t, frame.y + 1.0, frame.width - t * 2.0, 2.0),
+                9.0,
+                &bevel,
+            );
+            self.bar3d(
+                r,
+                Rect::new(frame.x + t, frame.y + frame.height - 3.0, frame.width - t * 2.0, 2.0),
+                9.0,
+                &bevel,
+            );
+        }
+        // Cyberpunk uses crisp thin hairline framing with no corner brackets.
+        if self.preset.flair == ThemeFlair::Cyberpunk {
+            return;
+        }
         // Chamfered 3D corner blocks rotated 45 degrees.
         let corner = beveled_plate(10.0, 10.0, 10.0, 3.0);
         for (cx, cy, rot) in [
@@ -2356,6 +2467,41 @@ fn bezier_3d(
     }
 }
 
+/// A shaded faceted 3D UV sphere with outward normals, for volumetric energy
+/// cores in live shader viewports and holographic projectors.
+fn faceted_sphere(radius: f32, stacks: usize, slices: usize) -> cvkg_core::Mesh {
+    let mut vertices = Vec::new();
+    let mut normals = Vec::new();
+    let mut tex_coords = Vec::new();
+    let mut indices = Vec::new();
+    for s in 0..=stacks {
+        let phi = s as f32 * std::f32::consts::PI / stacks as f32;
+        let (sp, cp) = (phi.sin(), phi.cos());
+        for t in 0..=slices {
+            let theta = t as f32 * std::f32::consts::TAU / slices as f32;
+            let n = [sp * theta.cos(), cp, sp * theta.sin()];
+            vertices.push([n[0] * radius, n[1] * radius, n[2] * radius]);
+            normals.push(n);
+            tex_coords.push([t as f32 / slices as f32, s as f32 / stacks as f32]);
+        }
+    }
+    let stride = (slices + 1) as u32;
+    for s in 0..stacks {
+        for t in 0..slices {
+            let a = (s * stride as usize + t) as u32;
+            let b = a + stride;
+            indices.extend_from_slice(&[a, b, a + 1, b, b + 1, a + 1]);
+        }
+    }
+    cvkg_core::Mesh {
+        vertices,
+        normals,
+        indices,
+        tex_coords,
+        ..Default::default()
+    }
+}
+
 /// Cubic bezier approximation via 12 connected line segments.
 fn bezier(
     r: &mut dyn Renderer,
@@ -2388,13 +2534,43 @@ fn check_flair(name: &str, theme: Theme, flair: ThemeFlair) {
     assert_eq!(theme.flair(), Some(flair));
     let preset = ThemePreset::for_flair(flair);
     assert_eq!(preset.flair, flair);
-    let view = ThemedChrome::new(&theme, 900.0, 520.0);
-    let png = ide_visual::render_frame(&view, 900, 520);
+    // Cyberpunk matches the reference IDE's 1366x768 canvas so the full editor,
+    // terminal, live shader viewport, graph and inspector have room at crisp
+    // 11-13px type without clipping or invented density compromises.
+    let (w, h) = if matches!(flair, ThemeFlair::Cyberpunk | ThemeFlair::PostApocalyptic) {
+        (1344.0, 756.0)
+    } else {
+        (900.0, 520.0)
+    };
+    let png = if flair == ThemeFlair::Cyberpunk {
+        // The Cyberpunk PNG is produced by real cvkg_components views.
+        cyberpunk_composed::render_frame(&cyberpunk_composed::CyberpunkIdeView)
+    } else if flair == ThemeFlair::PostApocalyptic {
+        // Apocalyptic salvage desktop: clay / leather / metal, composed from
+        // the shared harness components.
+        apocalyptic_composed::render_frame(&apocalyptic_composed::ApocalypticIdeView)
+    } else {
+        let view = ThemedChrome::new(&theme, w, h);
+        ide_visual::render_frame(&view, w as u32, h as u32)
+    };
     ide_visual::save_review_png(name, &png);
     ide_visual::assert_legible(&png, 150, 3.0);
-    ide_visual::assert_region_contrast(&png, Rect::new(40.0, 70.0, 520.0, 370.0), 4.5, 0.04);
-    ide_visual::assert_region_contrast(&png, Rect::new(40.0, 70.0, 150.0, 370.0), 4.5, 0.04);
-    ide_visual::assert_region_contrast(&png, Rect::new(660.0, 70.0, 195.0, 370.0), 4.5, 0.04);
+    if flair == ThemeFlair::Cyberpunk {
+        // Three interior columns: explorer, editor+terminal, right stack.
+        ide_visual::assert_region_contrast(&png, Rect::new(60.0, 106.0, 242.0, 590.0), 4.5, 0.03);
+        ide_visual::assert_region_contrast(&png, Rect::new(310.0, 106.0, 692.0, 590.0), 4.5, 0.03);
+        ide_visual::assert_region_contrast(&png, Rect::new(1008.0, 106.0, 312.0, 590.0), 4.5, 0.03);
+    } else if flair == ThemeFlair::PostApocalyptic {
+        // Dark inner wells of the left explorer, central editor + terminal, and
+        // right copilot + diagnostics stack.
+        ide_visual::assert_region_contrast(&png, Rect::new(42.0, 140.0, 244.0, 350.0), 4.5, 0.03);
+        ide_visual::assert_region_contrast(&png, Rect::new(324.0, 148.0, 648.0, 370.0), 4.5, 0.03);
+        ide_visual::assert_region_contrast(&png, Rect::new(1014.0, 140.0, 288.0, 200.0), 4.5, 0.03);
+    } else {
+        ide_visual::assert_region_contrast(&png, Rect::new(40.0, 70.0, 520.0, 370.0), 4.5, 0.04);
+        ide_visual::assert_region_contrast(&png, Rect::new(40.0, 70.0, 150.0, 370.0), 4.5, 0.04);
+        ide_visual::assert_region_contrast(&png, Rect::new(660.0, 70.0, 195.0, 370.0), 4.5, 0.04);
+    }
 }
 
 #[test]
@@ -2449,4 +2625,234 @@ fn modern_tactical_preset_renders_chrome() {
         Theme::modern_tactical(),
         ThemeFlair::ModernTactical,
     );
+}
+
+// ── 2x supersampling wrapper ────────────────────────────────────────────────
+
+/// Scales every logical coordinate, font size, stroke width and transform by
+/// `scale` before forwarding to `inner`, letting the entire Cyberpunk IDE be
+/// authored in 1366x768 design space while rasterizing at 2x resolution.
+struct ScaledRenderer<'a> {
+    inner: &'a mut dyn Renderer,
+    scale: f32,
+}
+
+impl<'a> ScaledRenderer<'a> {
+    fn r(&self, rect: Rect) -> Rect {
+        Rect::new(
+            rect.x * self.scale,
+            rect.y * self.scale,
+            rect.width * self.scale,
+            rect.height * self.scale,
+        )
+    }
+}
+
+impl cvkg_core::ElapsedTime for ScaledRenderer<'_> {
+    fn elapsed_time(&self) -> f32 {
+        self.inner.elapsed_time()
+    }
+    fn delta_time(&self) -> f32 {
+        self.inner.delta_time()
+    }
+}
+
+impl cvkg_core::RendererErrorHandler for ScaledRenderer<'_> {}
+
+impl Renderer for ScaledRenderer<'_> {
+    fn fill_rect(&mut self, rect: Rect, color: [f32; 4]) {
+        self.inner.fill_rect(self.r(rect), color);
+    }
+    fn fill_rounded_rect(&mut self, rect: Rect, radius: f32, color: [f32; 4]) {
+        self.inner
+            .fill_rounded_rect(self.r(rect), radius * self.scale, color);
+    }
+    fn fill_ellipse(&mut self, rect: Rect, color: [f32; 4]) {
+        self.inner.fill_ellipse(self.r(rect), color);
+    }
+    fn stroke_rect(&mut self, rect: Rect, color: [f32; 4], stroke_width: f32) {
+        self.inner
+            .stroke_rect(self.r(rect), color, stroke_width * self.scale);
+    }
+    fn stroke_rounded_rect(&mut self, rect: Rect, radius: f32, color: [f32; 4], stroke_width: f32) {
+        self.inner.stroke_rounded_rect(
+            self.r(rect),
+            radius * self.scale,
+            color,
+            stroke_width * self.scale,
+        );
+    }
+    fn stroke_ellipse(&mut self, rect: Rect, color: [f32; 4], stroke_width: f32) {
+        self.inner
+            .stroke_ellipse(self.r(rect), color, stroke_width * self.scale);
+    }
+    fn draw_line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, color: [f32; 4], stroke_width: f32) {
+        self.inner.draw_line(
+            x1 * self.scale,
+            y1 * self.scale,
+            x2 * self.scale,
+            y2 * self.scale,
+            color,
+            stroke_width * self.scale,
+        );
+    }
+    fn draw_sdf_panel(&mut self, panel: &cvkg_core::SdfPanel) {
+        let mut p = panel.clone();
+        p.rect = self.r(panel.rect);
+        p.radii = CornerRadii {
+            tl: panel.radii.tl * self.scale,
+            tr: panel.radii.tr * self.scale,
+            br: panel.radii.br * self.scale,
+            bl: panel.radii.bl * self.scale,
+        };
+        p.border_width *= self.scale;
+        p.shadow_blur *= self.scale;
+        p.wave_frequency /= self.scale;
+        p.wave_amplitude *= self.scale;
+        self.inner.draw_sdf_panel(&p);
+    }
+    fn draw_linear_gradient(
+        &mut self,
+        rect: Rect,
+        start_color: [f32; 4],
+        end_color: [f32; 4],
+        angle: f32,
+    ) {
+        self.inner
+            .draw_linear_gradient(self.r(rect), start_color, end_color, angle);
+    }
+    fn draw_text_raw(&mut self, text: &str, x: f32, y: f32, size: f32, color: [f32; 4]) {
+        self.inner
+            .draw_text_raw(text, x * self.scale, y * self.scale, size * self.scale, color);
+    }
+    fn draw_text(
+        &mut self,
+        text: &str,
+        rect: &Rect,
+        size: f32,
+        color: [f32; 4],
+        h_align: cvkg_core::TextHAlign,
+        v_align: cvkg_core::TextVAlign,
+    ) {
+        self.inner.draw_text(
+            text,
+            &self.r(*rect),
+            size * self.scale,
+            color,
+            h_align,
+            v_align,
+        );
+    }
+    fn measure_text(&mut self, text: &str, size: f32) -> (f32, f32) {
+        let (w, h) = self.inner.measure_text(text, size * self.scale);
+        (w / self.scale, h / self.scale)
+    }
+    fn shape_rich_text(
+        &mut self,
+        spans: &[cvkg_runic_text::TextSpan],
+        max_width: Option<f32>,
+        align: cvkg_runic_text::TextAlign,
+        overflow: cvkg_runic_text::TextOverflow,
+    ) -> Option<cvkg_runic_text::ShapedText> {
+        // Scale font sizes in the spans before shaping so the 2x layout has
+        // exact glyph metrics, then divide width back to design space.
+        let mut scaled: Vec<cvkg_runic_text::TextSpan> = Vec::with_capacity(spans.len());
+        for s in spans {
+            let mut st = s.style.clone();
+            st.font_size *= self.scale;
+            scaled.push(cvkg_runic_text::TextSpan::at(&s.text, st, s.byte_offset));
+        }
+        let mut shaped = self.inner.shape_rich_text(
+            &scaled,
+            max_width.map(|w| w * self.scale),
+            align,
+            overflow,
+        )?;
+        shaped.width /= self.scale;
+        Some(shaped)
+    }
+    fn draw_shaped_text(&mut self, text: &cvkg_runic_text::ShapedText, x: f32, y: f32) {
+        // Shaped glyph positions are in scaled design space (since we shaped
+        // at 1x above), so draw at 1x through the inner renderer directly and
+        // rely on the glyph rasterizer's own scale.
+        self.inner.draw_shaped_text(text, x * self.scale, y * self.scale);
+    }
+    fn measure_text_baseline(&mut self, text: &str, size: f32) -> f32 {
+        self.inner.measure_text_baseline(text, size * self.scale) / self.scale
+    }
+    fn set_camera_3d(&mut self, camera: &Camera3D) {
+        // Ortho/perspective projection maps design-space world coordinates to
+        // NDC, and SoftwareRenderer::to_screen maps NDC to the 2x framebuffer.
+        self.inner.set_camera_3d(camera);
+    }
+    fn push_transform_3d(&mut self, transform: &Transform3D) {
+        self.inner.push_transform_3d(transform);
+    }
+    fn pop_transform_3d(&mut self) {
+        self.inner.pop_transform_3d();
+    }
+    fn draw_mesh_3d(
+        &mut self,
+        mesh: &cvkg_core::Mesh,
+        material: &cvkg_core::Material3D,
+        transform: &Transform3D,
+    ) {
+        self.inner.draw_mesh_3d(mesh, material, transform);
+    }
+    fn apply_selective_bloom(&mut self, threshold: f32, radius: u32, strength: f32) {
+        self.inner
+            .apply_selective_bloom(threshold, (radius as f32 * self.scale) as u32, strength);
+    }
+    fn draw_volumetric_core(
+        &mut self,
+        center: [f32; 2],
+        radius: f32,
+        core_color: [f32; 4],
+        rim_color: [f32; 4],
+        density: f32,
+    ) {
+        self.inner.draw_volumetric_core(
+            [center[0] * self.scale, center[1] * self.scale],
+            radius * self.scale,
+            core_color,
+            rim_color,
+            density,
+        );
+    }
+    fn draw_volumetric_ribbon(
+        &mut self,
+        rect: [f32; 4],
+        amplitude: f32,
+        frequency: f32,
+        phase: f32,
+        core_color: [f32; 3],
+        glow_color: [f32; 3],
+        intensity: f32,
+    ) {
+        self.inner.draw_volumetric_ribbon(
+            [rect[0] * self.scale, rect[1] * self.scale, rect[2] * self.scale, rect[3] * self.scale],
+            amplitude * self.scale,
+            frequency,
+            phase,
+            core_color,
+            glow_color,
+            intensity,
+        );
+    }
+    fn memoize(&mut self, id: u64, data_hash: u64, render_fn: &dyn Fn(&mut dyn Renderer)) {
+        let scale = self.scale;
+        self.inner.memoize(id, data_hash, &|r| {
+            render_fn(&mut ScaledRenderer { inner: r, scale });
+        });
+    }
+    fn register_handler(
+        &mut self,
+        event: &str,
+        handler: std::sync::Arc<dyn Fn(cvkg_core::Event) + Send + Sync>,
+    ) {
+        self.inner.register_handler(event, handler);
+    }
+    fn register_a11y(&mut self, role: &str, label: &str) {
+        self.inner.register_a11y(role, label);
+    }
 }

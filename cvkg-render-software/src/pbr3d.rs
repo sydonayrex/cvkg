@@ -527,3 +527,370 @@ pub(crate) fn default_camera(aspect: f32) -> Camera3D {
         aspect: aspect.max(0.01),
     }
 }
+
+// ── Instanced SDF UI panel shader (headless ui_panel.wgsl equivalent) ───────
+
+use cvkg_core::{CornerRadii, SdfMaterial, SdfPanel};
+
+/// Signed distance to a rounded box with independent per-corner radii.
+#[inline]
+fn sd_rounded_box(p: [f32; 2], b: [f32; 2], r: CornerRadii) -> f32 {
+    let rad = if p[0] > 0.0 {
+        if p[1] > 0.0 { r.br } else { r.tr }
+    } else {
+        if p[1] > 0.0 { r.bl } else { r.tl }
+    }
+    .max(0.0);
+    let qx = p[0].abs() - b[0] + rad;
+    let qy = p[1].abs() - b[1] + rad;
+    qx.max(qy).min(0.0) + qx.max(0.0).hypot(qy.max(0.0)) - rad
+}
+
+/// Rodrigues hue rotation around the luminance axis (matches `apply_grade`).
+#[inline]
+fn apply_grade(mut rgb: [f32; 3], panel: &SdfPanel) -> [f32; 3] {
+    // Brightness/contrast in working space first (guarded against shadow
+    // crushing), then constrained hue rotation around the luminance axis.
+    let contrast = panel.contrast.clamp(0.5, 2.0);
+    let brightness = panel.brightness.clamp(0.25, 2.0);
+    for c in 0..3 {
+        rgb[c] = ((rgb[c] - 0.18) * contrast + 0.18).max(0.0) * brightness;
+    }
+    let angle = panel.hue_shift;
+    if angle.abs() > 1e-5 {
+        let k = [0.57735_f32; 3];
+        let (sa, ca) = (angle.sin(), angle.cos());
+        let cross = [
+            k[1] * rgb[2] - k[2] * rgb[1],
+            k[2] * rgb[0] - k[0] * rgb[2],
+            k[0] * rgb[1] - k[1] * rgb[0],
+        ];
+        let dot = k[0] * rgb[0] + k[1] * rgb[1] + k[2] * rgb[2];
+        for c in 0..3 {
+            rgb[c] = (rgb[c] * ca + cross[c] * sa + k[c] * dot * (1.0 - ca)).max(0.0);
+        }
+    }
+    rgb
+}
+
+/// Low-frequency horizontal viscous glaze height field mirroring `ui_panel.wgsl`.
+#[inline]
+fn ceramic_height(uv: [f32; 2], panel: &SdfPanel) -> f32 {
+    let f = panel.wave_frequency;
+    let a = panel.wave_amplitude;
+    let phase = (1.0 - 0.94_f32) * 0.8;
+    a * (0.65 * (uv[0] * f + uv[1] * f * 0.25 + phase).sin()
+        + 0.35 * (uv[0] * f * 1.65 - uv[1] * f * 0.30 + phase * 0.5).cos())
+}
+
+/// Rasterize one instanced SDF UI panel with per-pixel material shading,
+/// analytic AA coverage, soft shadow/glow, and emissive rim.
+pub(crate) fn rasterize_sdf_panel(
+    fb: &mut super::Framebuffer,
+    panel: &SdfPanel,
+    offset: [f32; 2],
+    clip: Option<cvkg_core::Rect>,
+) {
+    let rect = cvkg_core::Rect::new(
+        panel.rect.x + offset[0],
+        panel.rect.y + offset[1],
+        panel.rect.width,
+        panel.rect.height,
+    );
+    let blur = panel.shadow_blur.max(0.0);
+    let pad = blur + 4.0;
+    let x0 = (rect.x - pad).max(0.0) as u32;
+    let y0 = (rect.y - pad).max(0.0) as u32;
+    let x1 = ((rect.x + rect.width + pad).min(fb.width() as f32)).max(0.0) as u32;
+    let y1 = ((rect.y + rect.height + pad).min(fb.height() as f32)).max(0.0) as u32;
+    let half = [rect.width * 0.5, rect.height * 0.5];
+    let center = [rect.x + half[0], rect.y + half[1]];
+    let bw = panel.border_width.max(0.25);
+    let light = normalize3([-0.30, -0.60, 0.74]);
+    let view = [0.0_f32, 0.0, 1.0];
+    let half_vec = normalize3([light[0] + view[0], light[1] + view[1], light[2] + view[2]]);
+
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let fx = px as f32 + 0.5;
+            let fy = py as f32 + 0.5;
+            if let Some(c) = clip
+                && (fx < c.x || fx > c.x + c.width || fy < c.y || fy > c.y + c.height)
+            {
+                continue;
+            }
+            let p = [fx - center[0], fy - center[1]];
+            let dist = sd_rounded_box(p, half, panel.radii);
+            let aa = 1.0_f32;
+            let fill_mask = 1.0 - smoothstep(-aa, aa, dist);
+            let border_mask = smoothstep(-bw - aa, -bw + aa, dist) * fill_mask;
+            let shadow_mask = (1.0 - smoothstep(0.0, blur.max(1.0), dist)) * (1.0 - fill_mask);
+
+            // Soft drop shadow / outer glow under the panel.
+            let shadow_alpha = shadow_mask * panel.border_color[3].min(0.55) * panel.opacity * 0.55;
+            if shadow_alpha > 0.001 {
+                fb.blend_pixel(
+                    px,
+                    py,
+                    [
+                        panel.border_color[0].clamp(0.0, 1.0) * 0.35 * shadow_alpha,
+                        panel.border_color[1].clamp(0.0, 1.0) * 0.35 * shadow_alpha,
+                        panel.border_color[2].clamp(0.0, 1.0) * 0.35 * shadow_alpha,
+                        shadow_alpha,
+                    ],
+                );
+            }
+            if fill_mask <= 0.001 {
+                continue;
+            }
+
+            let uv = [
+                ((fx - rect.x) / rect.width.max(1.0)).clamp(0.0, 1.0),
+                ((fy - rect.y) / rect.height.max(1.0)).clamp(0.0, 1.0),
+            ];
+            let mut surface = [panel.fill_color[0], panel.fill_color[1], panel.fill_color[2]];
+
+            match panel.material {
+                SdfMaterial::Flat => {
+                    // Subtle top-down matte gradation.
+                    let sheen = (1.0 - uv[1]) * 0.018;
+                    surface[0] += sheen * 0.4;
+                    surface[1] += sheen * 0.8;
+                    surface[2] += sheen;
+                }
+                SdfMaterial::SmokedGlass => {
+                    // Thick obsidian-slate glass: directional top-left light
+                    // transport, deep inner-edge Fresnel glow (strongest near
+                    // the lit top/left bevel), and a soft volumetric wash.
+                    let top_sheen = (1.0 - uv[1]).powi(2) * 0.075;
+                    let side_wash = (1.0 - uv[0]).powi(2) * 0.030;
+                    surface[0] += top_sheen * 0.22 + side_wash * 0.18;
+                    surface[1] += top_sheen * 0.62 + side_wash * 0.52;
+                    surface[2] += top_sheen * 0.78 + side_wash * 0.68;
+                    // Inner bevel refraction band: bright where the ray grazes
+                    // the glass thickness just inside the rim.
+                    let depth = (-dist).max(0.0);
+                    let inner_bevel = (1.0 - (depth / 14.0).clamp(0.0, 1.0)).powi(3);
+                    let dir_bias = 0.55 + 0.45 * (1.0 - uv[1]).clamp(0.0, 1.0);
+                    surface[0] += panel.border_color[0] * inner_bevel * dir_bias * 0.30;
+                    surface[1] += panel.border_color[1] * inner_bevel * dir_bias * 0.30;
+                    surface[2] += panel.border_color[2] * inner_bevel * dir_bias * 0.30;
+                    // Broad internal volumetric light falloff from the top edge.
+                    let volume = (1.0 - (uv[1] / 0.65).clamp(0.0, 1.0)).powi(3) * 0.035;
+                    surface[0] += volume * 0.25;
+                    surface[1] += volume * 0.75;
+                    surface[2] += volume;
+                }
+                SdfMaterial::LiquidCeramic => {
+                    // Soft heightfield normal (2x slope), clamped spec/Fresnel,
+                    // and a wide continuous meniscus sheen matching ui_panel.wgsl.
+                    let eps = 1.0_f32;
+                    let h = ceramic_height([fx, fy], panel) * (1.0 - uv[1] * 0.35);
+                    let hx = (ceramic_height([fx + eps, fy], panel) - ceramic_height([fx - eps, fy], panel)) * 0.5;
+                    let hy = (ceramic_height([fx, fy + eps], panel) - ceramic_height([fx, fy - eps], panel)) * 0.5;
+                    let n = normalize3([-hx * 1.0, -hy * 1.0, 1.0]);
+                    let ndotl = n[0] * light[0] + n[1] * light[1] + n[2] * light[2];
+                    let ndoth = n[0] * half_vec[0] + n[1] * half_vec[1] + n[2] * half_vec[2];
+                    let spec = ndoth.max(0.0).powf(panel.specular_power.max(8.0)).clamp(0.0, 0.18);
+                    let fresnel = (1.0 - n[2].max(0.0)).powi(3).clamp(0.0, 0.16);
+                    let glaze = [0.04, 0.16, 0.20];
+                    for ch in 0..3 {
+                        surface[ch] = surface[ch] * 0.35 + glaze[ch] * 0.65;
+                        surface[ch] += [0.55, 0.95, 1.0][ch] * (spec * 0.24 + fresnel * 0.12 + h * 0.006);
+                        surface[ch] += panel.fill_color[ch] * ndotl.max(0.0) * 0.45;
+                    }
+                    let norm_amp = panel.wave_amplitude.clamp(0.0, 1.0);
+                    let sheen = (0.5 + 0.5 * (uv[0] * 3.2).sin())
+                        * (1.0 - uv[1]).powi(2)
+                        * norm_amp;
+                    // Broad continuous liquid-ceramic meniscus: one smooth
+                    // sinusoidal light band with Gaussian falloff (no lines).
+                    let wave_y = 0.62 + 0.12 * (uv[0] * 7.5 + 0.6).sin();
+                    let dy = (uv[1] - wave_y) / 0.26;
+                    let meniscus = (-dy * dy).exp() * norm_amp * 0.10;
+                    surface[0] += 0.025 * sheen + 0.35 * meniscus;
+                    surface[1] += 0.085 * sheen + 0.78 * meniscus;
+                    surface[2] += 0.110 * sheen + 1.00 * meniscus;
+                }
+            }
+
+            let graded = apply_grade(surface, panel);
+            let rim = [
+                panel.border_color[0].clamp(0.0, 1.0),
+                panel.border_color[1].clamp(0.0, 1.0),
+                panel.border_color[2].clamp(0.0, 1.0),
+            ];
+            let mut final_rgb = [
+                graded[0] * (1.0 - border_mask) + rim[0] * border_mask,
+                graded[1] * (1.0 - border_mask) + rim[1] * border_mask,
+                graded[2] * (1.0 - border_mask) + rim[2] * border_mask,
+            ];
+            for ch in 0..3 {
+                final_rgb[ch] = (final_rgb[ch] * 1.15).min(1.0);
+            }
+            fb.blend_pixel(
+                px,
+                py,
+                [
+                    final_rgb[0],
+                    final_rgb[1],
+                    final_rgb[2],
+                    fill_mask * panel.opacity,
+                ],
+            );
+        }
+    }
+}
+
+#[inline]
+fn normalize3(v: [f32; 3]) -> [f32; 3] {
+    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-6);
+    [v[0] / l, v[1] / l, v[2] / l]
+}
+
+
+/// Raymarched volumetric energy core: integrates emission through a spherical
+/// density field with dual-tone (cyan core / magenta rim) scattering and soft
+/// radial light shafts, matching the reference live-shader viewport.
+pub(crate) fn rasterize_volumetric_core(
+    fb: &mut super::Framebuffer,
+    center: [f32; 2],
+    radius: f32,
+    core_color: [f32; 4],
+    rim_color: [f32; 4],
+    density: f32,
+    offset: [f32; 2],
+    scale: f32,
+) {
+    let cx = center[0] * scale + offset[0];
+    let cy = center[1] * scale + offset[1];
+    let r = radius * scale;
+    let halo = r * 2.15;
+    let x0 = (cx - halo).max(0.0) as u32;
+    let y0 = (cy - halo).max(0.0) as u32;
+    let x1 = ((cx + halo).min(fb.width() as f32)).max(0.0) as u32;
+    let y1 = ((cy + halo).min(fb.height() as f32)).max(0.0) as u32;
+
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let dx = (px as f32 + 0.5 - cx) / r;
+            let dy = (py as f32 + 0.5 - cy) / r;
+            let d2 = dx * dx + dy * dy;
+            if d2 > 2.15 * 2.15 {
+                continue;
+            }
+            let dist = d2.sqrt();
+            // March through the sphere when the ray hits it.
+            let mut accum = [0.0_f32; 3];
+            if dist < 1.0 {
+                let z = (1.0 - d2).sqrt();
+                let steps = 14;
+                for s in 0..steps {
+                    let t = (s as f32 + 0.5) / steps as f32;
+                    let zz = -z + 2.0 * z * t;
+                    let p = [dx, dy, zz];
+                    let rr = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+                    // Anisotropic turbulent density: layered sinusoidal shells
+                    // + Fresnel-weighted rim shell for volumetric depth.
+                    let turb = 0.72
+                        + 0.28 * (p[0] * 6.2 + p[1] * 4.4 + p[2] * 5.1).sin()
+                        + 0.16 * (p[0] * 11.0 - p[2] * 9.0).cos();
+                    let shell = (1.0 - rr).clamp(0.0, 1.0).powi(2);
+                    let rim = (1.0 - (1.0 - rr).abs()).powi(3);
+                    let w = (shell * 0.85 + rim * 0.55) * turb.max(0.15) * density / steps as f32;
+                    let mix = (rr * 0.75).clamp(0.0, 1.0);
+                    for ch in 0..3 {
+                        accum[ch] += (core_color[ch] * (1.0 - mix) + rim_color[ch] * mix) * w;
+                    }
+                }
+            }
+            // Soft exterior scattering halo + radial light shafts.
+            let halo_falloff = (1.0 - (dist / 2.15).clamp(0.0, 1.0)).powi(3);
+            let angle = dy.atan2(dx);
+            let rays = (0.5 + 0.5 * (angle * 7.0).cos()).powi(4)
+                * (1.0 - (dist / 2.05).clamp(0.0, 1.0)).powi(2);
+            let shaft = rays * 0.10;
+            let rim = ((1.0 - (dist - 0.92).abs() * 5.0).clamp(0.0, 1.0)).powi(2) * 0.35;
+            for ch in 0..3 {
+                accum[ch] += halo_falloff * core_color[ch] * 0.09
+                    + shaft * (core_color[ch] * 0.65 + rim_color[ch] * 0.35)
+                    + rim * rim_color[ch];
+            }
+            let alpha = (accum[0] * 0.3 + accum[1] * 0.6 + accum[2] * 0.1).clamp(0.0, 0.95);
+            if alpha > 0.002 {
+                fb.blend_pixel(
+                    px,
+                    py,
+                    [accum[0].min(1.0), accum[1].min(1.0), accum[2].min(1.0), alpha],
+                );
+            }
+        }
+    }
+}
+
+/// Smooth flowing liquid-ceramic caustic ribbon.
+///
+/// Renders one continuous viscous light band across `rect`: a broad soft
+/// translucent body around a sinusoidal centreline, a moving bright crest
+/// thread, and a faint inner refraction edge — all evaluated per pixel with
+/// analytic gaussian falloff (no stroke segments; clipped to `rect`).
+pub(crate) fn rasterize_volumetric_ribbon(
+    fb: &mut super::Framebuffer,
+    rect: [f32; 4], // x, y, w, h in screen pixels
+    amplitude: f32,
+    frequency: f32,
+    phase: f32,
+    core_color: [f32; 3],
+    glow_color: [f32; 3],
+    intensity: f32,
+    offset: [f32; 2],
+    scale: f32,
+) {
+    let x0 = (rect[0] * scale + offset[0]).max(0.0) as u32;
+    let y0 = (rect[1] * scale + offset[1]).max(0.0) as u32;
+    let x1 = ((rect[0] + rect[2]) * scale + offset[0]).min(fb.width() as f32).max(0.0) as u32;
+    let y1 = ((rect[1] + rect[3]) * scale + offset[1]).min(fb.height() as f32).max(0.0) as u32;
+    let w = (rect[2] * scale).max(1.0);
+    let h = (rect[3] * scale).max(1.0);
+    let amp = amplitude * scale;
+    let freq = frequency / scale;
+    let ox = rect[0] * scale + offset[0];
+    let oy = rect[1] * scale + offset[1];
+
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let fx = px as f32 + 0.5;
+            let fy = py as f32 + 0.5;
+            let u = (fx - ox) / w;
+            // Flowing centreline: primary wave + gentle harmonic.
+            let cy = oy + h * 0.5
+                + amp * (u * freq + phase).sin()
+                + amp * 0.35 * (u * freq * 2.1 - phase * 0.7).sin();
+            let du = (fy - cy) / h;
+            // Liquid ribbon: a visible curved band (narrow enough that the
+            // wave shape reads) with a luminous crest and soft outer halo.
+            let body = (-(du / 0.17).powi(2)).exp();
+            let halo = (-(du / 0.42).powi(2)).exp() * 0.30;
+            // Flowing caustic modulation travelling along the wave.
+            let swell = 0.5 + 0.5 * (u * freq * 1.9 + phase * 1.7 + u * 2.1).sin();
+            let flow = 0.38 + 0.62 * swell;
+            let crest = (-(du / 0.055).powi(2)).exp();
+            let a = (body * flow * 0.90 + crest * flow * 0.38 + halo * flow) * intensity;
+            let mix = (crest * 0.85 + body * 0.50 * flow).clamp(0.0, 1.0);
+            let mut rgb = [0.0_f32; 3];
+            for ch in 0..3 {
+                rgb[ch] = (glow_color[ch] + (core_color[ch] - glow_color[ch]) * mix).min(1.0);
+            }
+            // Smooth horizontal feather at both ends so ribbons fade into
+            // the glass instead of cutting off with a hard vertical seam.
+            let fade_in = (u / 0.035).clamp(0.0, 1.0);
+            let fade_out = ((1.0 - u) / 0.16).clamp(0.0, 1.0);
+            let edge = fade_in * fade_in * (3.0 - 2.0 * fade_in)
+                * fade_out * fade_out * (3.0 - 2.0 * fade_out);
+            let alpha = (a * 0.85 * edge).clamp(0.0, 0.92);
+            if alpha > 0.002 {
+                fb.blend_pixel(px, py, [rgb[0], rgb[1], rgb[2], alpha]);
+            }
+        }
+    }
+}

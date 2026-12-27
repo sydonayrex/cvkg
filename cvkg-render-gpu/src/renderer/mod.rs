@@ -245,6 +245,10 @@ pub struct GpuRenderer {
     /// Non-multisampled pipeline used specifically to draw UI overlays.
     /// Drawn with sample count 1 and no depth testing/depth stencil attachment.
     pub(crate) ui_pipeline: wgpu::RenderPipeline,
+    /// Instanced SDF UI panel pipeline (liquid ceramic / smoked glass / matte).
+    pub(crate) ui_panel_pipeline: wgpu::RenderPipeline,
+    pub(crate) ui_panel_globals_bgl: wgpu::BindGroupLayout,
+    pub(crate) ui_panel_globals_buffer: wgpu::Buffer,
     /// Specialized glass material pipeline (mode 7 only, ~150 lines of complex math).
     pub(crate) glass_pipeline: wgpu::RenderPipeline,
     /// PBR rendering pipeline for 3D surfaces (modes 13+ with shadow mapping).

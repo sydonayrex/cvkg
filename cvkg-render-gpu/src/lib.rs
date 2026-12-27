@@ -153,6 +153,7 @@ pub(crate) const WGSL_MATERIAL_OPAQUE: &str = include_str!("shaders/material_opa
 pub(crate) const WGSL_MATERIAL_GLASS: &str = include_str!("shaders/material_glass.wgsl");
 pub(crate) const WGSL_MATERIAL_PBR: &str = include_str!("shaders/material_pbr.wgsl");
 pub(crate) const WGSL_MATERIAL_SHADOW: &str = include_str!("shaders/material_shadow.wgsl");
+pub(crate) const WGSL_UI_PANEL: &str = include_str!("shaders/ui_panel.wgsl");
 pub(crate) const WGSL_BIFROST: &str = include_str!("shaders/bifrost.wgsl");
 
 #[cfg(target_arch = "wasm32")]
@@ -231,7 +232,7 @@ pub fn gpu_adapter_available(timeout: std::time::Duration) -> bool {
 }
 
 // P1-35: SVG filter graph integration (moved to filter/ module)
-pub use types::{SvgAnimation, SvgModel};
+pub use types::{SdfPanelInstance, SvgAnimation, SvgModel, UiPanelGlobals};
 pub use vertex::{InstanceData, InstanceData3D, Vertex};
 
 /// Re-export PassNode for convenience.
@@ -341,3 +342,44 @@ pub const MANIFEST: cvkg_core::FrameManifest = cvkg_core::FrameManifest {
         },
     ],
 };
+
+#[cfg(test)]
+mod ui_panel_shader_tests {
+    use super::*;
+
+    #[test]
+    fn ui_panel_wgsl_validates_with_naga() {
+        let mut frontend = naga::front::wgsl::Frontend::new();
+        let module = frontend
+            .parse(WGSL_UI_PANEL)
+            .expect("ui_panel.wgsl parses cleanly");
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .expect("ui_panel.wgsl validates");
+        assert!(WGSL_UI_PANEL.contains("sd_rounded_box"));
+        assert!(WGSL_UI_PANEL.contains("fwidth(dist)"));
+        assert!(WGSL_UI_PANEL.contains("glaze_height"));
+        assert!(WGSL_UI_PANEL.contains("apply_grade"));
+    }
+
+    #[test]
+    fn sdf_panel_instance_maps_material_ids() {
+        let p = cvkg_core::SdfPanel::smoked(cvkg_core::Rect::new(10.0, 20.0, 300.0, 80.0));
+        assert_eq!(SdfPanelInstance::from_core(&p).params[2], 1.0);
+        assert_eq!(SdfPanelInstance::from_core(&cvkg_core::SdfPanel::ceramic(p.rect)).params[2], 2.0);
+        assert_eq!(SdfPanelInstance::desc().array_stride, 96);
+        assert_eq!(SdfPanelInstance::desc().attributes.len(), 6);
+        assert_eq!(std::mem::size_of::<UiPanelGlobals>(), 48);
+        // WGSL Globals layout: vec2 @0, vec2 @8, vec2 @16, f32 @24, f32 @28,
+        // vec4 (16-byte aligned) @32; total 48. Verified field-by-field.
+        assert_eq!(std::mem::offset_of!(UiPanelGlobals, screen_size), 0);
+        assert_eq!(std::mem::offset_of!(UiPanelGlobals, pointer_pos), 8);
+        assert_eq!(std::mem::offset_of!(UiPanelGlobals, pointer_vel), 16);
+        assert_eq!(std::mem::offset_of!(UiPanelGlobals, exposure), 24);
+        assert_eq!(std::mem::offset_of!(UiPanelGlobals, ceramic_viscosity), 28);
+        assert_eq!(std::mem::offset_of!(UiPanelGlobals, color_grade), 32);
+    }
+}

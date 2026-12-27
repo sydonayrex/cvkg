@@ -28,7 +28,8 @@
 mod pbr3d;
 
 use cvkg_core::{
-    Camera3D, DirtyRegionManager, ElapsedTime, Material3D, Mesh, Rect, Renderer, Transform3D,
+    Camera3D, CornerRadii, DirtyRegionManager, ElapsedTime, Material3D, Mesh, Rect, Renderer,
+    SdfMaterial, SdfPanel, Transform3D,
 };
 use glam::{Mat4, Vec3};
 use pbr3d::{PbrSurface, ScreenVertex, edge, shade_fragment, to_screen};
@@ -145,6 +146,71 @@ impl Framebuffer {
     }
 
     /// Returns a mutable reference to the raw RGBA8 pixel data.
+    /// Selective bloom: extract bright emissive/cyan pixels above `threshold`,
+    /// blur them with two separable passes approximating dual Kawase, and
+    /// additively composite the halo back over the frame.
+    pub fn apply_selective_bloom(&mut self, threshold: f32, radius: u32, strength: f32) {
+        let (w, h) = (self.width as usize, self.height as usize);
+        if w == 0 || h == 0 || radius == 0 {
+            return;
+        }
+        let mut bright = vec![[0.0_f32; 3]; w * h];
+        for (i, &px) in self.pixels.iter().enumerate() {
+            let r = (px & 0xff) as f32 / 255.0;
+            let g = ((px >> 8) & 0xff) as f32 / 255.0;
+            let b = ((px >> 16) & 0xff) as f32 / 255.0;
+            let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            if lum > threshold {
+                let k = ((lum - threshold) / (1.0 - threshold).max(0.01)).min(1.0);
+                bright[i] = [r * k, g * k, b * k];
+            }
+        }
+        // Separable box blur, two iterations for a soft wide halo.
+        let mut tmp = bright.clone();
+        for _ in 0..2 {
+            for y in 0..h {
+                for x in 0..w {
+                    let mut acc = [0.0_f32; 3];
+                    let mut n = 0.0_f32;
+                    for dx in -(radius as isize)..=(radius as isize) {
+                        let xx = (x as isize + dx).clamp(0, w as isize - 1) as usize;
+                        let c = bright[y * w + xx];
+                        acc[0] += c[0];
+                        acc[1] += c[1];
+                        acc[2] += c[2];
+                        n += 1.0;
+                    }
+                    tmp[y * w + x] = [acc[0] / n, acc[1] / n, acc[2] / n];
+                }
+            }
+            for y in 0..h {
+                for x in 0..w {
+                    let mut acc = [0.0_f32; 3];
+                    let mut n = 0.0_f32;
+                    for dy in -(radius as isize)..=(radius as isize) {
+                        let yy = (y as isize + dy).clamp(0, h as isize - 1) as usize;
+                        let c = tmp[yy * w + x];
+                        acc[0] += c[0];
+                        acc[1] += c[1];
+                        acc[2] += c[2];
+                        n += 1.0;
+                    }
+                    bright[y * w + x] = [acc[0] / n, acc[1] / n, acc[2] / n];
+                }
+            }
+        }
+        for (i, halo) in bright.iter().enumerate() {
+            let px = self.pixels[i];
+            let r = ((px & 0xff) as f32 / 255.0 + halo[0] * strength).min(1.0);
+            let g = (((px >> 8) & 0xff) as f32 / 255.0 + halo[1] * strength).min(1.0);
+            let b = (((px >> 16) & 0xff) as f32 / 255.0 + halo[2] * strength).min(1.0);
+            self.pixels[i] = (r * 255.0) as u32
+                | (((g * 255.0) as u32) << 8)
+                | (((b * 255.0) as u32) << 16)
+                | (px & 0xff00_0000);
+        }
+    }
+
     pub fn pixels_mut(&mut self) -> &mut [u32] {
         self.backdrop.copy_from_slice(&self.pixels);
         self.reset_msaa();
@@ -506,6 +572,18 @@ fn render_usvg_node(node: &usvg::Node, fit: usvg::Transform, pixmap: &mut tiny_s
 }
 
 impl SoftwareRenderer {
+    fn draw_sdf_panel_impl(&mut self, panel: &SdfPanel) {
+        let offset = self.vnode_stack.last().copied().unwrap_or((0.0, 0.0));
+        let clip = self.clip_stack.last().copied();
+        self.mark_dirty(Rect::new(
+            panel.rect.x + offset.0 - panel.shadow_blur,
+            panel.rect.y + offset.1 - panel.shadow_blur,
+            panel.rect.width + panel.shadow_blur * 2.0,
+            panel.rect.height + panel.shadow_blur * 2.0,
+        ));
+        pbr3d::rasterize_sdf_panel(&mut self.fb, panel, [offset.0, offset.1], clip);
+    }
+
     fn init_common(width: u32, height: u32) -> (TimeStamp, Camera3D) {
         let now = now();
         let aspect = width as f32 / height.max(1) as f32;
@@ -1325,42 +1403,105 @@ impl Renderer for SoftwareRenderer {
         self.stroke_rounded_rect(ring_rect, radius + offset, color, width);
     }
 
+    fn draw_sdf_panel(&mut self, panel: &SdfPanel) {
+        self.draw_sdf_panel_impl(panel);
+    }
+
+    fn apply_selective_bloom(&mut self, threshold: f32, radius: u32, strength: f32) {
+        self.fb.apply_selective_bloom(threshold, radius, strength);
+    }
+
+    fn draw_volumetric_core(
+        &mut self,
+        center: [f32; 2],
+        radius: f32,
+        core_color: [f32; 4],
+        rim_color: [f32; 4],
+        density: f32,
+    ) {
+        let offset = self.vnode_stack.last().copied().unwrap_or((0.0, 0.0));
+        let clip = self.clip_stack.last().copied();
+        let clip = clip.map(|c| {
+            (
+                c.x.max(0.0) as u32,
+                c.y.max(0.0) as u32,
+                (c.x + c.width).max(0.0) as u32,
+                (c.y + c.height).max(0.0) as u32,
+            )
+        });
+        if let Some(c) = clip {
+            self.fb.clip = Some(c);
+        }
+        pbr3d::rasterize_volumetric_core(
+            &mut self.fb,
+            center,
+            radius,
+            core_color,
+            rim_color,
+            density,
+            [offset.0, offset.1],
+            1.0,
+        );
+        self.fb.clip = None;
+    }
+
+    fn draw_volumetric_ribbon(
+        &mut self,
+        rect: [f32; 4],
+        amplitude: f32,
+        frequency: f32,
+        phase: f32,
+        core_color: [f32; 3],
+        glow_color: [f32; 3],
+        intensity: f32,
+    ) {
+        let offset = self.vnode_stack.last().copied().unwrap_or((0.0, 0.0));
+        pbr3d::rasterize_volumetric_ribbon(
+            &mut self.fb,
+            rect,
+            amplitude,
+            frequency,
+            phase,
+            core_color,
+            glow_color,
+            intensity,
+            [offset.0, offset.1],
+            1.0,
+        );
+    }
+
     fn draw_linear_gradient(
         &mut self,
         rect: Rect,
         start_color: [f32; 4],
         end_color: [f32; 4],
-        _angle: f32,
+        angle: f32,
     ) {
         let rect = self.offset_rect(rect);
         self.mark_dirty(rect);
-        // NOTE: Angle parameter is currently ignored — gradient is always horizontal.
-        // For vertical/diagonal gradients, implement angle rotation here.
-        if _angle.abs() > 0.01 {
-            tracing::warn!(
-                "draw_linear_gradient: angle={} is ignored (horizontal gradient only)",
-                _angle
-            );
-        }
+        // Angle 0 = left-to-right; PI/2 = top-to-bottom. Project each pixel onto
+        // the gradient direction and normalize into [0, 1].
+        let (dx, dy) = (angle.cos(), angle.sin());
+        let h = rect.height.max(1.0);
+        let w = rect.width.max(1.0);
+        let span = (w * dx.abs() + h * dy.abs()).max(1.0);
         let x0 = rect.x.max(0.0) as u32;
         let x1 = (rect.x + rect.width).min(self.fb.width() as f32) as u32;
-        let w = rect.width.max(1.0);
+        let y0 = rect.y.max(0.0) as u32;
+        let y1 = (rect.y + rect.height).min(self.fb.height() as f32) as u32;
 
-        for px in x0..x1 {
-            let t = (px as f32 - rect.x) / w;
-            let color = [
-                start_color[0] + (end_color[0] - start_color[0]) * t,
-                start_color[1] + (end_color[1] - start_color[1]) * t,
-                start_color[2] + (end_color[2] - start_color[2]) * t,
-                start_color[3] + (end_color[3] - start_color[3]) * t,
-            ];
-            let col = Rect {
-                x: px as f32,
-                y: rect.y,
-                width: 1.0,
-                height: rect.height,
-            };
-            self.fill_rect_internal(col, color);
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let u = (px as f32 + 0.5 - rect.x) * dx + (py as f32 + 0.5 - rect.y) * dy;
+                let t = (u / span).clamp(0.0, 1.0);
+                let color = [
+                    start_color[0] + (end_color[0] - start_color[0]) * t,
+                    start_color[1] + (end_color[1] - start_color[1]) * t,
+                    start_color[2] + (end_color[2] - start_color[2]) * t,
+                    start_color[3] + (end_color[3] - start_color[3]) * t,
+                ];
+                self.fb.blend_pixel(px, py, color);
+            }
         }
     }
 

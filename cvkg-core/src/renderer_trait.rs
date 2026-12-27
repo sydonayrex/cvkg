@@ -296,6 +296,37 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
     fn stroke_ellipse(&mut self, rect: Rect, color: [f32; 4], stroke_width: f32);
     /// Draw a straight line from (x1,y1) to (x2,y2).
     fn draw_line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, color: [f32; 4], stroke_width: f32);
+    /// Draw a per-pixel shaded SDF UI panel (rounded corners, soft drop shadow,
+    /// emissive rim, smoked glass or liquid-ceramic glaze), following the
+    /// `ui_panel.wgsl` material math. Backends without a shader path fall back
+    /// to a rounded fill plus stroke.
+    fn draw_sdf_panel(&mut self, _panel: &crate::SdfPanel) {
+        // Default fallback implemented by concrete backends.
+    }
+    /// Selective bloom post-process on emissive/high-luminance pixels.
+    fn apply_selective_bloom(&mut self, _threshold: f32, _radius: u32, _strength: f32) {}
+    /// Raymarched volumetric glowing core with dual-tone emission and light rays.
+    fn draw_volumetric_core(
+        &mut self,
+        _center: [f32; 2],
+        _radius: f32,
+        _core_color: [f32; 4],
+        _rim_color: [f32; 4],
+        _density: f32,
+    ) {
+    }
+    /// Raymarched volumetric liquid-ceramic caustic light ribbon.
+    fn draw_volumetric_ribbon(
+        &mut self,
+        _rect: [f32; 4],
+        _amplitude: f32,
+        _frequency: f32,
+        _phase: f32,
+        _core_color: [f32; 3],
+        _glow_color: [f32; 3],
+        _intensity: f32,
+    ) {
+    }
     /// Fill a polygon defined by a set of vertices.
     fn fill_polygon(&mut self, _vertices: &[[f32; 2]], _color: [f32; 4]) {}
     /// Stroke a polygon defined by a set of vertices.

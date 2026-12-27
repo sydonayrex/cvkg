@@ -2368,3 +2368,60 @@ impl GpuRenderer {
             .write_buffer(&self.skinning_joint_matrices, 0, bytes);
     }
 }
+
+impl GpuRenderer {
+    /// Render a batch of instanced SDF UI panels using `ui_panel.wgsl`.
+    ///
+    /// Panels are drawn in order with 4x MSAA, analytic SDF edge AA, soft
+    /// shadows, and liquid-ceramic/smoked-glass shading, matching the headless
+    /// `SoftwareRenderer` preview and `cvkg_core::SdfPanel` specification.
+    pub fn draw_sdf_panels(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        globals: &crate::UiPanelGlobals,
+        panels: &[crate::SdfPanelInstance],
+    ) {
+        if panels.is_empty() {
+            return;
+        }
+        self.queue
+            .write_buffer(&self.ui_panel_globals_buffer, 0, bytemuck::bytes_of(globals));
+        let instance_data: Vec<u8> = panels.iter().flat_map(|p| bytemuck::bytes_of(p).iter().copied()).collect();
+        let instance_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("CVKG SDF UI Panel Instances"),
+            size: instance_data.len() as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&instance_buffer, 0, &instance_data);
+        let globals_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("CVKG UI Panel Globals Bind Group"),
+            layout: &self.ui_panel_globals_bgl,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: self.ui_panel_globals_buffer.as_entire_binding(),
+            }],
+        });
+        let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("CVKG UI Panel SDF Pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            occlusion_query_set: None,
+            timestamp_writes: None,
+            multiview_mask: None,
+        });
+        rpass.set_pipeline(&self.ui_panel_pipeline);
+        rpass.set_bind_group(0, &globals_bind_group, &[]);
+        rpass.set_vertex_buffer(0, instance_buffer.slice(..));
+        rpass.draw(0..6, 0..panels.len() as u32);
+    }
+}
