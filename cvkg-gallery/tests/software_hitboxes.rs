@@ -31,6 +31,33 @@ fn gallery_hitboxes_and_interactions_work_in_software_session() {
     let mut session = SoftwareSession::new(GalleryApp::new(), 1440, 900);
     session.render();
 
+    // Every visible sidebar row is hit-testable and selects a component.
+    let mut seen_components = std::collections::HashSet::new();
+    for row in 0..40 {
+        let y = 4.0 + 28.0 * (row as f32 + 0.5);
+        if y >= 900.0 {
+            break;
+        }
+        assert_eq!(
+            session.click(75.0, y),
+            EventResponse::Handled,
+            "sidebar row {row} at y={y}"
+        );
+        let selected = GalleryState::global()
+            .read()
+            .selected_component
+            .clone()
+            .unwrap_or_default();
+        assert!(
+            !selected.is_empty(),
+            "sidebar row {row} should select something"
+        );
+        seen_components.insert(selected);
+    }
+    assert!(seen_components.len() >= 20);
+    reset("Button");
+    session.render();
+
     // Sidebar rows hit their own world-space rows.
     assert_eq!(session.click(75.0, 46.0), EventResponse::Handled);
     session.render();
@@ -146,8 +173,9 @@ fn gallery_hitboxes_and_interactions_work_in_software_session() {
         EventResponse::Handled
     );
 
-    // Every live gallery entry keeps its interactive nodes hit-testable at
-    // their centers through the software session.
+    // Every live gallery entry keeps every interactive node's 3x3 sample
+    // grid hit-testable through the software session, and center clicks are
+    // handled.
     for meta in cvkg_gallery::state::Registry::all()
         .into_iter()
         .filter(|meta| meta.live)
@@ -160,29 +188,69 @@ fn gallery_hitboxes_and_interactions_work_in_software_session() {
             .into_iter()
             .filter(|n| in_canvas(n.rect))
         {
+            for fy in [0.2_f32, 0.5, 0.8] {
+                for fx in [0.2_f32, 0.5, 0.8] {
+                    let sx = node.rect.x + node.rect.width * fx;
+                    let sy = node.rect.y + node.rect.height * fy;
+                    let hit = session.hit_test(sx, sy);
+                    assert!(
+                        hit.is_some(),
+                        "{}: {:?} sample ({sx},{sy}) must hit an interactive node",
+                        meta.name,
+                        node
+                    );
+                    let mut cur = hit;
+                    let mut reached = false;
+                    while let Some(id) = cur {
+                        if id == node.id {
+                            reached = true;
+                            break;
+                        }
+                        cur = session.vdom().parents.get(&id).copied();
+                    }
+                    assert!(
+                        reached,
+                        "{}: sample of {:?} hit a non-descendant node",
+                        meta.name, node
+                    );
+                }
+            }
             let cx = node.rect.x + node.rect.width * 0.5;
             let cy = node.rect.y + node.rect.height * 0.5;
-            let hit = session.hit_test(cx, cy);
-            assert!(
-                hit.is_some(),
-                "{}: {:?} center ({cx},{cy}) must hit an interactive node",
+            assert_eq!(
+                session.click(cx, cy),
+                EventResponse::Handled,
+                "{}: clicking {:?} at ({cx},{cy}) should be handled",
                 meta.name,
                 node
             );
-            let mut cur = hit;
-            let mut reached = false;
-            while let Some(id) = cur {
-                if id == node.id {
-                    reached = true;
-                    break;
-                }
-                cur = session.vdom().parents.get(&id).copied();
-            }
-            assert!(
-                reached,
-                "{}: center of {:?} hit a non-descendant node",
-                meta.name, node
-            );
         }
     }
+
+    // JSON harness protocol drives the same session for external agents.
+    reset("Button");
+    let mut json_session = SoftwareSession::new(GalleryApp::new(), 1440, 900);
+    let raw = json_session.handle_json(
+        r#"[
+            {"cmd":"render"},
+            {"cmd":"nodes"},
+            {"cmd":"click","x":75,"y":46},
+            {"cmd":"render"},
+            {"cmd":"click_label","label":"Primary Button"},
+            {"cmd":"find","query":"Primary Button"},
+            {"cmd":"png_base64"}
+        ]"#,
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let results = parsed.as_array().expect("batch response");
+    assert_eq!(results[0]["ok"], true);
+    assert!(results[1]["count"].as_u64().unwrap() > 0);
+    assert_eq!(results[2]["response"], "Handled");
+    assert_eq!(results[4]["clicked"], true);
+    assert_eq!(results[5]["node"]["label"], "Primary Button");
+    assert!(results[6]["base64"].as_str().unwrap().starts_with("iVBOR"));
+    assert_eq!(
+        GalleryState::global().read().selected_component.as_deref(),
+        Some("Button")
+    );
 }

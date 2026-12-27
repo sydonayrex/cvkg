@@ -31,6 +31,7 @@
 use cvkg_core::{Event, EventResponse, KeyModifiers, Rect, Renderer, View};
 use cvkg_render_software::SoftwareRenderer;
 use cvkg_vdom::{NodeId, VDom, VNodeRenderer};
+use serde_json::{Value, json};
 
 /// A snapshot of one interactive/accessible VDOM node in world coordinates.
 #[derive(Debug, Clone)]
@@ -335,6 +336,287 @@ impl<V: View> SoftwareSession<V> {
     pub fn paste(&mut self, text: impl Into<String>) -> EventResponse {
         self.dispatch(Event::Paste(text.into()))
     }
+
+    /// Execute one JSON command object (or an array of command objects) and
+    /// return the JSON response string. See [`Self::handle_json_value`] for the
+    /// command schema used by the external-agent CLI harness.
+    pub fn handle_json(&mut self, input: &str) -> String {
+        let value: Value = match serde_json::from_str(input) {
+            Ok(value) => value,
+            Err(error) => {
+                return json!({"ok": false, "error": format!("invalid JSON: {error}")}).to_string();
+            }
+        };
+        self.handle_json_value(&value).to_string()
+    }
+
+    /// Execute a parsed JSON command value. Arrays execute each item in order
+    /// and return an array of responses.
+    pub fn handle_json_value(&mut self, value: &Value) -> Value {
+        match value {
+            Value::Array(items) => Value::Array(
+                items
+                    .iter()
+                    .map(|item| self.handle_json_value(item))
+                    .collect(),
+            ),
+            Value::Object(_) => self.handle_json_command(value),
+            _ => json!({"ok": false, "error": "command must be a JSON object or array"}),
+        }
+    }
+
+    fn handle_json_command(&mut self, value: &Value) -> Value {
+        let command = value
+            .get("cmd")
+            .or_else(|| value.get("command"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let number = |key: &str| -> Result<f32, String> {
+            value
+                .get(key)
+                .and_then(Value::as_f64)
+                .map(|v| v as f32)
+                .ok_or_else(|| format!("missing numeric field `{key}`"))
+        };
+        let bool_mod = |key: &str| -> bool {
+            value
+                .get("modifiers")
+                .unwrap_or(value)
+                .get(key)
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        };
+        match command.as_str() {
+            "ping" => json!({"ok": true, "pong": true}),
+            "render" => {
+                self.render();
+                json!({
+                    "ok": true,
+                    "width": self.width,
+                    "height": self.height,
+                    "nodes": self.interactive_nodes().len()
+                })
+            }
+            "nodes" => {
+                let nodes = self.interactive_nodes();
+                json!({
+                    "ok": true,
+                    "count": nodes.len(),
+                    "nodes": nodes.iter().map(node_json).collect::<Vec<_>>()
+                })
+            }
+            "find" => {
+                let query = value
+                    .get("query")
+                    .or_else(|| value.get("label"))
+                    .and_then(Value::as_str);
+                let Some(query) = query else {
+                    return json!({"ok": false, "error": "missing string field `query`"});
+                };
+                let node = self.find_interactive(query);
+                json!({"ok": true, "node": node.as_ref().map(node_json)})
+            }
+            "click" => match (number("x"), number("y")) {
+                (Ok(x), Ok(y)) => json!({"ok": true, "response": response_json(self.click(x, y))}),
+                (Err(error), _) | (_, Err(error)) => json!({"ok": false, "error": error}),
+            },
+            "click_label" => {
+                let Some(label) = value.get("label").and_then(Value::as_str) else {
+                    return json!({"ok": false, "error": "missing string field `label`"});
+                };
+                let Some(node) = self.find_interactive(label) else {
+                    return json!({"ok": true, "clicked": false, "response": null});
+                };
+                let response = self.click(
+                    node.rect.x + node.rect.width * 0.5,
+                    node.rect.y + node.rect.height * 0.5,
+                );
+                json!({"ok": true, "clicked": true, "response": response_json(response)})
+            }
+            "pointer_move" | "move" => match (number("x"), number("y")) {
+                (Ok(x), Ok(y)) => {
+                    json!({"ok": true, "response": response_json(self.pointer_move(x, y))})
+                }
+                (Err(error), _) | (_, Err(error)) => json!({"ok": false, "error": error}),
+            },
+            "double_click" => match (number("x"), number("y")) {
+                (Ok(x), Ok(y)) => {
+                    json!({"ok": true, "response": response_json(self.double_click(x, y))})
+                }
+                (Err(error), _) | (_, Err(error)) => json!({"ok": false, "error": error}),
+            },
+            "wheel" => match (number("x"), number("y"), number("delta_y")) {
+                (Ok(x), Ok(y), Ok(delta_y)) => {
+                    let delta_x = value
+                        .get("delta_x")
+                        .and_then(Value::as_f64)
+                        .map(|v| v as f32)
+                        .unwrap_or(0.0);
+                    json!({"ok": true, "response": response_json(self.dispatch(
+                        Event::PointerWheel { x, y, delta_x, delta_y, pointer_precision: 1.0 }
+                    ))})
+                }
+                (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => {
+                    json!({"ok": false, "error": error})
+                }
+            },
+            "key" => {
+                let Some(key) = value.get("key").and_then(Value::as_str) else {
+                    return json!({"ok": false, "error": "missing string field `key`"});
+                };
+                let modifiers = KeyModifiers {
+                    shift: bool_mod("shift"),
+                    ctrl: bool_mod("ctrl"),
+                    alt: bool_mod("alt"),
+                    meta: bool_mod("meta"),
+                };
+                json!({"ok": true, "response": response_json(self.key(key, modifiers))})
+            }
+            "press_key" => {
+                let Some(key) = value.get("key").and_then(Value::as_str) else {
+                    return json!({"ok": false, "error": "missing string field `key`"});
+                };
+                json!({"ok": true, "response": response_json(self.press_key(key))})
+            }
+            "paste" => {
+                let Some(text) = value.get("text").and_then(Value::as_str) else {
+                    return json!({"ok": false, "error": "missing string field `text`"});
+                };
+                json!({"ok": true, "response": response_json(self.paste(text))})
+            }
+            "hit_test" => match (number("x"), number("y")) {
+                (Ok(x), Ok(y)) => {
+                    let hit = self.hit_test(x, y);
+                    let node = hit.and_then(|id| {
+                        self.interactive_nodes()
+                            .into_iter()
+                            .find(|node| node.id == id)
+                    });
+                    json!({
+                        "ok": true,
+                        "id": hit.map(|id| id.0),
+                        "node": node.as_ref().map(node_json)
+                    })
+                }
+                (Err(error), _) | (_, Err(error)) => json!({"ok": false, "error": error}),
+            },
+            "viewport" => json!({
+                "ok": true,
+                "size": [self.width, self.height],
+                "viewport": rect_json(self.viewport)
+            }),
+            "save_png" => {
+                let Some(path) = value.get("path").and_then(Value::as_str) else {
+                    return json!({"ok": false, "error": "missing string field `path`"});
+                };
+                match self.save_png(path) {
+                    Ok(()) => json!({"ok": true, "path": path, "bytes": self.png.len()}),
+                    Err(error) => json!({"ok": false, "error": error}),
+                }
+            }
+            "png_base64" => json!({
+                "ok": true,
+                "mime": "image/png",
+                "base64": base64_encode(&self.png)
+            }),
+            "quit" | "exit" => json!({"ok": true, "closed": true}),
+            "" => json!({"ok": false, "error": "missing `cmd` field"}),
+            other => json!({"ok": false, "error": format!("unknown command `{other}`")}),
+        }
+    }
+}
+
+fn rect_json(rect: Rect) -> Value {
+    json!({
+        "x": rect.x,
+        "y": rect.y,
+        "width": rect.width,
+        "height": rect.height
+    })
+}
+
+fn node_json(node: &InteractiveNode) -> Value {
+    json!({
+        "id": node.id.0,
+        "component_type": node.component_type,
+        "role": node.role,
+        "label": node.label,
+        "text": node.text,
+        "rect": rect_json(node.rect),
+        "events": node.events
+    })
+}
+
+fn response_json(response: EventResponse) -> &'static str {
+    match response {
+        EventResponse::Handled => "Handled",
+        EventResponse::Ignored => "Ignored",
+    }
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+/// Drive a [`SoftwareSession`] from newline-delimited JSON commands.
+///
+/// Reads one JSON command (or JSON array of commands) per input line and
+/// writes one JSON response per line, flushing after every response. Blank
+/// lines are ignored; `{"cmd":"quit"}` / `{"cmd":"exit"}` ends the loop.
+pub fn run_json_lines<V: View, R: std::io::BufRead, W: std::io::Write>(
+    session: &mut SoftwareSession<V>,
+    reader: R,
+    mut writer: W,
+) -> std::io::Result<()> {
+    for line in reader.lines() {
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let value: Value = match serde_json::from_str(trimmed) {
+            Ok(value) => value,
+            Err(error) => {
+                let response = json!({"ok": false, "error": format!("invalid JSON: {error}")});
+                writeln!(writer, "{response}")?;
+                writer.flush()?;
+                continue;
+            }
+        };
+        let quit = value
+            .get("cmd")
+            .or_else(|| value.get("command"))
+            .and_then(Value::as_str)
+            .is_some_and(|cmd| matches!(cmd.to_ascii_lowercase().as_str(), "quit" | "exit"));
+        let response = session.handle_json_value(&value);
+        writeln!(writer, "{response}")?;
+        writer.flush()?;
+        if quit {
+            break;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -410,5 +692,58 @@ mod tests {
         // Re-render after interaction for updated state/pixels.
         session.render();
         assert!(!session.png().is_empty());
+    }
+
+    #[test]
+    fn software_session_json_protocol_drives_actions() {
+        let clicks = Arc::new(AtomicUsize::new(0));
+        let mut session = SoftwareSession::new(
+            OffsetButtonView {
+                clicks: clicks.clone(),
+            },
+            320,
+            200,
+        );
+        let response = session.handle_json(
+            r#"[
+                {"cmd":"render"},
+                {"cmd":"find","query":"Save"},
+                {"cmd":"hit_test","x":50,"y":120},
+                {"cmd":"click_label","label":"Save"},
+                {"cmd":"click","x":5,"y":5},
+                {"cmd":"viewport"},
+                {"cmd":"save_png","path":"/tmp/opencode/software_session_json.png"},
+                {"cmd":"png_base64"}
+            ]"#,
+        );
+        let value: serde_json::Value = serde_json::from_str(&response).unwrap();
+        let results = value.as_array().expect("batch response array");
+        assert_eq!(results.len(), 8);
+        assert_eq!(results[0]["ok"], true);
+        assert_eq!(results[1]["node"]["label"], "Save");
+        assert_eq!(results[2]["node"]["component_type"], "Button");
+        assert_eq!(results[3]["response"], "Handled");
+        assert_eq!(results[4]["response"], "Ignored");
+        assert_eq!(results[5]["size"][0], 320);
+        assert_eq!(results[6]["ok"], true);
+        assert!(results[7]["base64"].as_str().unwrap().starts_with("iVBOR"));
+        assert_eq!(clicks.load(Ordering::SeqCst), 1);
+
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&session.handle_json("not json")).unwrap()["ok"],
+            false
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&session.handle_json(r#"{"cmd":"nope"}"#))
+                .unwrap()["ok"],
+            false
+        );
+
+        let input = std::io::Cursor::new(b"{\"cmd\":\"render\"}\n\n{\"cmd\":\"quit\"}\n".to_vec());
+        let mut output = Vec::new();
+        run_json_lines(&mut session, input, &mut output).unwrap();
+        let lines = String::from_utf8(output).unwrap();
+        assert_eq!(lines.lines().count(), 2);
+        assert!(lines.lines().next().unwrap().contains("\"ok\":true"));
     }
 }

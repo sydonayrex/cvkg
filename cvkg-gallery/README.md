@@ -44,6 +44,34 @@ cargo run
 
 This launches a native window via `cvkg::native::NativeRenderer` with the gallery app.
 
+## Headless JSON session
+
+External agents and scripts can drive the live gallery through a CPU-rendered
+VDOM session with no window or GPU:
+
+```bash
+cargo run -p cvkg-gallery --features headless --bin cvkg-gallery-session
+```
+
+The process reads one JSON command (or array of commands) per line on stdin and
+writes one JSON response per line on stdout. A ready banner goes to stderr.
+
+```json
+{"cmd":"click","x":75,"y":46}
+{"cmd":"render"}
+{"cmd":"nodes"}
+{"cmd":"click_label","label":"Primary Button"}
+{"cmd":"hit_test","x":100,"y":200}
+{"cmd":"key","key":"Escape"}
+{"cmd":"save_png","path":"/tmp/gallery.png"}
+{"cmd":"quit"}
+```
+
+Commands: `render`, `nodes`, `find`, `click`, `click_label`, `pointer_move`/`move`,
+`double_click`, `wheel`, `key`, `press_key`, `paste`, `hit_test`, `viewport`,
+`save_png`, `png_base64`, `ping`, `quit`/`exit`. Optional flags: `--width N`,
+`--height N`.
+
 ## Architecture
 
 - **`GalleryEntry`**: a static descriptor for each component (name, category, render function).

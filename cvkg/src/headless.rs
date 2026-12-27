@@ -20,7 +20,7 @@ pub mod software;
 use cvkg_layout::AnimationEngine;
 use cvkg_vdom::{VDom, VNodeRenderer};
 #[cfg(feature = "headless")]
-pub use software::{InteractiveNode, SoftwareSession};
+pub use software::{InteractiveNode, SoftwareSession, run_json_lines};
 use std::collections::HashMap;
 
 /// Output of one headless frame. SVG-ready when full css/svg pipeline is wired.

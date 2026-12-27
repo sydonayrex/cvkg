@@ -7,9 +7,17 @@ description = "Component gallery and showcase app for CVKG."
 license.workspace = true
 repository.workspace = true
 
+[features]
+headless = ["cvkg/headless"]
+
 [[bin]]
 name = "cvkg-gallery"
 path = "src/main.rs"
+
+[[bin]]
+name = "cvkg-gallery-session"
+path = "src/bin/gallery_session.rs"
+required-features = ["headless"]
 
 [lib]
 name = "cvkg_gallery"
@@ -26,6 +34,7 @@ urlencoding = "2.1"
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 cvkg = { workspace = true, features = ["headless"] }
 cvkg-render-software = { workspace = true }
+serde_json = { workspace = true }
 cvkg-runic-text = { workspace = true }
 cvkg-vdom = { workspace = true }
 glam = { workspace = true }

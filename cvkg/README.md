@@ -87,7 +87,7 @@ fn main() {
 - `cvkg::layout`, `cvkg::scene`, `cvkg::anim`, `cvkg::themes` re-export their crates.
 - `cvkg::native` is `cvkg-render-native` (feature `native`).
 - `cvkg::render` is `cvkg-render-gpu` (feature `gpu`); `cvkg::web` is the same crate on wasm.
-- `cvkg::headless` provides `CvkgHeadless` for windowless evaluation.
+- `cvkg::headless` provides `CvkgHeadless` for windowless evaluation and, with the `headless` feature, `SoftwareSession` plus `run_json_lines` for CPU-rendered interactive sessions and JSON CLI harnesses.
 
 ## Testing
 
