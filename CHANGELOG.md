@@ -1,7 +1,26 @@
 # Changelog
 
-## Unreleased
+## v0.6.0 - 2026-12-26
 
+- **Reusable IDE harness components:** added `cvkg_components::harness` with themeable
+  `LiquidGlassHeader`, `HarnessTabStrip`, `HarnessActivityRail`, `HarnessTreePanel`,
+  `HarnessCodeEditor`, `HarnessAgentPopover`, `HarnessStatusBar`, and `HarnessAiChatDock`,
+  plus Apocalyptic chrome components (`HarnessMenuBar`, `HarnessAgentsPanel`,
+  `HarnessCopilotPanel`, `HarnessProblemsPanel`). Palettes derive from theme tokens by
+  default and support calibrated Cyberpunk and Apocalyptic styles.
+- **IDE theme showcases composed from real components:** rewrote the Cyberpunk showcase
+  (`cyberpunk_composed.rs`) and added the Apocalyptic showcase (`apocalyptic_composed.rs`)
+  at 1344x756. The Apocalyptic desktop uses a textured clay backdrop, one large stitched
+  leather workspace card, riveted metal cards backed by leather cards, a leather title bar
+  with a metal file menu, AI Agent Copilot, data-structure graph, problems panel, and a
+  terminal in the right column. The Cyberpunk showcase adds a floating AI Chat dock below
+  the editor and moves the terminal into the right column.
+- **Renderer support for showcase surfaces:** added `SdfPanel` ceramic panel rendering,
+  volumetric caustic ribbon/core rasterization, selective bloom, and the GPU `ui_panel`
+  shader plus matching renderer trait hooks and software-renderer parity.
+- **Gamified theme suite:** introduced 3D PBR material-driven Chrome rendering for the
+  six theme presets with regional contrast/legibility gates, plus the shared spring
+  animation integration and `DiffView` / prompt-card component updates noted below.
 - **CVKG liquid interface prototype (`cvkg_agent_liquid`):** built out the interface prototype with smoked-glass panels over a smooth dark vertical gradient, one ice-blue accent for rim glints and glass highlights, bright frosted-glass primary pills, and high-contrast content surfaces. Removed the multicolor backdrop blobs so no stray light bubbles show through the glass.
   - **Inbox and dock:** selected two-line session rows plus a bottom-left utility dock on one uniform glass surface, with each icon and label kept together: settings, git branch (`main`, `clean`), issues count (`3`), usage meter (`72%`), and dark/light theme toggle.
   - **Composer:** clearly bounded focused text input with draft text, visible caret, inline `Attach media` and `Send` controls, and a quiet row underneath for the model/service selector (`CVKG Forge 2 · via CVKG Cloud`), a context usage ring whose hover card shows `48k used` / `80k available` of `128k total`, and a compact policy dropdown showing `Autopilot`.

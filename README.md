@@ -2,7 +2,7 @@
 
 CVKG is a hardware-accelerated UI framework for Rust. You describe an interface as a tree of views; CVKG lays it out with flexbox/grid, animates it with spring physics, and draws it through `wgpu` (Vulkan, Metal, DirectX 12, WebGPU) or a software fallback.
 
-It ships a design system (OKLCH themes, semantic tokens, density, APCA contrast checks), a large component library, an accessibility layer, and a generative UI runtime for model-written interfaces. Recent additions include agentic UI view-state models and components (tool-call/approval cards, session/activity lists, diff review, markdown/code blocks) for agent workflow surfaces.
+It ships a design system (OKLCH themes, semantic tokens, density, APCA contrast checks), a large component library, an accessibility layer, and a generative UI runtime for model-written interfaces. Recent additions include agentic UI view-state models and components (tool-call/approval cards, session/activity lists, diff review, markdown/code blocks) for agent workflow surfaces, plus reusable IDE harness components powering the Cyberpunk and Apocalyptic theme showcases.
 
 ## Build your first app
 
@@ -10,7 +10,7 @@ Pick one rendering feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
-cvkg = { version = "0.5", features = ["native"] } # desktop (winit); or "gpu" / "web"
+cvkg = { version = "0.6", features = ["native"] } # desktop (winit); or "gpu" / "web"
 ```
 
 ```rust
