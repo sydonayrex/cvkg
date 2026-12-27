@@ -281,6 +281,7 @@ impl SceneGraph {
     /// Returns candidates that need further AABB testing.
     pub fn query_region(&self, rect: Rect) -> Vec<NodeId> {
         let mut candidates = Vec::new();
+        let mut seen: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
         // P1-16 fix: compute cell coordinates as signed i32 first to
         // handle negative rect.x/rect.y (common in scrolled/panned
         // canvases, negative camera offsets, etc.). The previous code
@@ -298,7 +299,8 @@ impl SceneGraph {
                     && let Some(cell) = self.spatial_grid.get(&key)
                 {
                     for id in cell {
-                        if let Some(node) = self.nodes.get(id)
+                        if seen.insert(*id)
+                            && let Some(node) = self.nodes.get(id)
                             && self.intersects(node.world_rect, rect)
                         {
                             candidates.push(*id);
@@ -466,19 +468,59 @@ impl SceneGraph {
 
     /// Apply a retained scene graph patch.
     /// Section 3.2: "Retained tree of rendered nodes for efficient differential updates."
+
+    /// Remove a node and all descendants, detaching from parents/root and
+    /// recording dirty regions for removed bounds.
+    fn remove_subtree(&mut self, id: NodeId) {
+        let mut stack = vec![id];
+        let mut removed: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
+        while let Some(cur) = stack.pop() {
+            if !removed.insert(cur) {
+                continue;
+            }
+            if let Some(node) = self.nodes.get(&cur) {
+                stack.extend(node.children.iter().copied());
+            }
+        }
+        if removed.is_empty() {
+            return;
+        }
+        for rid in &removed {
+            if let Some(node) = self.nodes.remove(rid) {
+                self.dirty_regions.push(node.world_rect);
+            }
+        }
+        if self.root.is_some_and(|r| removed.contains(&r)) {
+            self.root = None;
+        }
+        for node in self.nodes.values_mut() {
+            if node.children.iter().any(|c| removed.contains(c)) {
+                node.children.retain(|c| !removed.contains(c));
+            }
+        }
+        // Spatial hash is rebuilt by update_transforms(); drop stale entries now.
+        self.spatial_grid.retain(|_, ids| {
+            ids.retain(|id| !removed.contains(id));
+            !ids.is_empty()
+        });
+        for node in self.nodes.values_mut() {
+            if node
+                .spatial_cells
+                .iter()
+                .any(|cell| self.spatial_grid.get(cell).is_none_or(|ids| ids.is_empty()))
+            {
+                // keep field consistent; rebuild_spatial_hash will repopulate.
+                node.spatial_cells.clear();
+            }
+        }
+    }
     pub fn apply_patch(&mut self, patch: Patch) {
         match patch {
             Patch::Create(node) => {
                 self.add_node(node, None); // Root case or handled by parent update
             }
             Patch::Remove(id) => {
-                if let Some(node) = self.nodes.remove(&id) {
-                    self.dirty_regions.push(node.world_rect);
-                    // Remove from parent's children
-                    for p in self.nodes.values_mut() {
-                        p.children.retain(|&c| c != id);
-                    }
-                }
+                self.remove_subtree(id);
             }
             Patch::Update { id, changes } => {
                 for change in changes {
@@ -929,6 +971,76 @@ mod tests {
         let result_span = scene.query_region(query_span);
         assert!(result_span.contains(&id_a), "span must include A");
         assert!(result_span.contains(&id_c), "span must include C");
+    }
+
+    #[test]
+    fn test_remove_patch_removes_descendants() {
+        let mut scene = SceneGraph::new();
+        let root = scene.next_id();
+        let child = scene.next_id();
+        let grandchild = scene.next_id();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+        };
+        scene.add_node(VNode::new(root, "root", rect), None);
+        scene.add_node(VNode::new(child, "child", rect), Some(root));
+        scene.add_node(VNode::new(grandchild, "grandchild", rect), Some(child));
+        scene.update_transforms();
+        assert!(scene.nodes.contains_key(&root));
+        assert!(scene.nodes.contains_key(&child));
+        assert!(scene.nodes.contains_key(&grandchild));
+
+        scene.apply_patch(Patch::Remove(root));
+
+        assert!(!scene.nodes.contains_key(&root));
+        assert!(!scene.nodes.contains_key(&child));
+        assert!(!scene.nodes.contains_key(&grandchild));
+        assert!(scene.root.is_none());
+        scene.update_transforms();
+        assert!(
+            scene
+                .cull(Rect {
+                    x: -1.0,
+                    y: -1.0,
+                    width: 20.0,
+                    height: 20.0
+                })
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn test_query_region_dedupes_multi_cell_nodes() {
+        let mut scene = SceneGraph::new();
+        let id = scene.next_id();
+        let mut node = VNode::new(
+            id,
+            "big",
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 200.0,
+                height: 200.0,
+            },
+        );
+        node.world_rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 200.0,
+        };
+        scene.add_node(node, None);
+        scene.rebuild_spatial_hash();
+        let hits = scene.query_region(Rect {
+            x: 10.0,
+            y: 10.0,
+            width: 180.0,
+            height: 180.0,
+        });
+        assert_eq!(hits.iter().filter(|&&n| n == id).count(), 1);
     }
 
     #[test]

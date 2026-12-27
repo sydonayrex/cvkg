@@ -66,6 +66,11 @@
   (`ProceduralMaterial`, `ProceduralPbrSpec`) with Gemini-guide preset data for
   18 procedural materials (5 liquids, 13 solids), including pattern/texture control
   parameters for shader consumers; existing `MaterialSpec` API unchanged.
+
+- **Scene/glTF correctness audit:** scene graph remove patches now remove descendant
+  subtrees (preventing orphaned nodes after parent removal) and spatial queries dedupe
+  multi-cell hits; glTF import keeps node identity in glTF index space (parent/child/
+  animation/skin targets) and animation player sizes transform arrays by max node index.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 

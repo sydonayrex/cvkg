@@ -368,7 +368,9 @@ fn flatten_node(
     _cameras: &[Camera3D],
     nodes: &mut Vec<Node3D>,
 ) -> usize {
-    let index = nodes.len();
+    // Use the glTF node index as the stable identity. Animations/skins reference
+    // glTF node indices, so Node3D.index/parent/children must stay in that space.
+    let index = node.index();
 
     // Convert transform
     let transform = match node.transform() {
@@ -410,21 +412,24 @@ fn flatten_node(
 
     let name = node.name().unwrap_or("").to_string();
 
-    let children: Vec<usize> = node
-        .children()
-        .map(|child| flatten_node(child, Some(index), mesh_prim_offset, _cameras, nodes))
-        .collect();
-
+    // Push parent before children so traversal order is parent-before-child.
     nodes.push(Node3D {
         index,
         parent,
-        children,
+        children: Vec::new(),
         name,
         transform,
         mesh_index,
         camera_index,
         skin_index,
     });
+    let node_pos = nodes.len() - 1;
+
+    let children: Vec<usize> = node
+        .children()
+        .map(|child| flatten_node(child, Some(index), mesh_prim_offset, _cameras, nodes))
+        .collect();
+    nodes[node_pos].children = children;
 
     index
 }

@@ -92,11 +92,19 @@ impl AnimationPlayer {
     /// Initializes node transforms from the scene graph and allocates
     /// storage for joint matrices based on the scene's skins.
     pub fn new(scene: &Scene3D) -> Self {
-        let node_count = scene.nodes.len();
+        let node_count = scene
+            .nodes
+            .iter()
+            .map(|n| n.index.saturating_add(1))
+            .max()
+            .unwrap_or(0);
         let mut node_transforms = vec![NodeTransform::default(); node_count];
         let mut node_skin = vec![u32::MAX; node_count];
 
         for node in &scene.nodes {
+            if node.index >= node_transforms.len() {
+                continue;
+            }
             node_transforms[node.index] = NodeTransform {
                 translation: node.transform.position,
                 rotation: node.transform.rotation,
@@ -148,12 +156,25 @@ impl AnimationPlayer {
         self.time += dt;
 
         // Reset node transforms to rest pose
+        let needed = scene
+            .nodes
+            .iter()
+            .map(|n| n.index.saturating_add(1))
+            .max()
+            .unwrap_or(0);
+        if self.node_transforms.len() < needed {
+            self.node_transforms
+                .resize(needed, NodeTransform::default());
+            self.node_skin.resize(needed, u32::MAX);
+        }
         for node in &scene.nodes {
-            self.node_transforms[node.index] = NodeTransform {
-                translation: node.transform.position,
-                rotation: node.transform.rotation,
-                scale: node.transform.scale,
-            };
+            if node.index < self.node_transforms.len() {
+                self.node_transforms[node.index] = NodeTransform {
+                    translation: node.transform.position,
+                    rotation: node.transform.rotation,
+                    scale: node.transform.scale,
+                };
+            }
         }
 
         // Sample each active animation and accumulate
