@@ -77,8 +77,8 @@
   wired into `cvkg build` for asset/compile/build progress feedback.
 
 - **CLI tank progress bar:** added 2-line matched-weight tank renderer/animator
-  (`tank_progress_bar`, `animate_tank_step`) with non-TTY fallback; used for the
-  `cvkg build` compile stage.
+  (`tank_progress_bar`, `animate_tank_step`) with non-TTY fallback, recoil kickback
+  at 1%, and compile-stage wiring in `cvkg build`.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 

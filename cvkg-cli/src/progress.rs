@@ -60,7 +60,8 @@ pub fn render_progress(label: &str, progress: f32, width: usize, animate: bool) 
 /// Render a 2-line matched-weight tank progress bar frame.
 ///
 /// Returns `(top, bottom)`. `progress` is clamped to `0.0..=1.0`.
-pub fn tank_progress_bar(progress: f32, width: usize) -> (String, String) {
+/// When `recoil` is true, the top line shifts right by one space to depict a shot kickback.
+pub fn tank_progress_bar(progress: f32, width: usize, recoil: bool) -> (String, String) {
     let width = width.max(1);
     let p = if progress.is_finite() {
         progress.clamp(0.0, 1.0)
@@ -83,7 +84,12 @@ pub fn tank_progress_bar(progress: f32, width: usize) -> (String, String) {
 
     let lane_str: String = lane.into_iter().collect();
     let status = if p >= 1.0 { "✦HIT✦" } else { "[TGT]" };
-    let top = format!("{TANK_TOP} {lane_str}  {status} {:>3.0}%", p * 100.0);
+    let top_prefix = if recoil {
+        "  ◢▀█▀╕═══"
+    } else {
+        TANK_TOP
+    };
+    let top = format!("{top_prefix} {lane_str}  {status} {:>3.0}%", p * 100.0);
     let bot = TANK_BOT.to_string();
     (top, bot)
 }
@@ -114,26 +120,28 @@ pub fn animate_step(label: &str, width: usize, steps: usize, frame_ms: u64) -> i
 /// Animate a 2-line tank progress sequence for a CLI step.
 ///
 /// Uses ANSI cursor movement to repaint both lines on TTYs; non-TTY output
-/// emits only the final snapshot.
+/// emits only the final snapshot. The top line briefly recoils at 1%.
 pub fn animate_tank_step(label: &str, width: usize, steps: usize, frame_ms: u64) -> io::Result<()> {
     let mut out = io::stdout();
     let tty = out.is_terminal();
     let steps = steps.max(1);
     if !tty {
-        let (top, bot) = tank_progress_bar(1.0, width);
+        let (top, bot) = tank_progress_bar(1.0, width, false);
         writeln!(out, "{label} {top}")?;
         writeln!(out, "{label} {bot}")?;
         return Ok(());
     }
 
-    let (top, bot) = tank_progress_bar(0.0, width);
+    let (top, bot) = tank_progress_bar(0.0, width, false);
     writeln!(out, "{label} {top}")?;
     write!(out, "{label} {bot}")?;
     out.flush()?;
 
     for i in 1..=steps {
         let p = i as f32 / steps as f32;
-        let (top, bot) = tank_progress_bar(p, width);
+        let pct = (p * 100.0).round() as i32;
+        let recoil = pct == 1;
+        let (top, bot) = tank_progress_bar(p, width, recoil);
         write!(out, "\x1b[1A\r\x1b[2K{label} {top}\n\x1b[2K{label} {bot}")?;
         out.flush()?;
         thread::sleep(Duration::from_millis(frame_ms));
@@ -164,12 +172,22 @@ mod tests {
 
     #[test]
     fn tank_bar_renders_two_lines() {
-        let (top, bot) = tank_progress_bar(0.0, 10);
+        let (top, bot) = tank_progress_bar(0.0, 10, false);
         assert!(top.contains("◢▀█▀╕═══"));
         assert!(top.contains("[TGT]"));
         assert_eq!(bot, "◥◉⠿◉⠿◉◤");
-        let (done_top, _) = tank_progress_bar(1.0, 10);
+        let (done_top, _) = tank_progress_bar(1.0, 10, false);
         assert!(done_top.contains("✦HIT✦"));
         assert!(done_top.contains("100%"));
+    }
+
+    #[test]
+    fn tank_bar_recoil_shifts_top_line() {
+        let (normal, bot_n) = tank_progress_bar(0.01, 10, false);
+        let (recoil, bot_r) = tank_progress_bar(0.01, 10, true);
+        assert!(normal.starts_with(" ◢▀█▀╕═══"));
+        assert!(recoil.starts_with("  ◢▀█▀╕═══"));
+        assert_eq!(bot_n, bot_r);
+        assert!(recoil.contains("  1%"));
     }
 }
