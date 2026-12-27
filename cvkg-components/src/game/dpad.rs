@@ -121,7 +121,7 @@ impl View for DPadControl {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        renderer.push_vnode(rect, "DPadControl");
+        renderer.push_vnode_with_companions_untranslated(rect, "DPadControl", Vec::new());
         renderer.register_a11y("group", "Directional control");
 
         let s = self.button_size;
@@ -132,7 +132,8 @@ impl View for DPadControl {
             && self.enabled
         {
             let pointer_cb = cb.clone();
-            let hit_rect = crate::to_world(renderer, rect);
+            let origin = renderer.current_translation();
+            let hit_rect = rect.offset(origin.x, origin.y);
             let button_size = s;
             renderer.register_handler(
                 "pointerclick",

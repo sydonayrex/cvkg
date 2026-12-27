@@ -537,7 +537,7 @@ impl BerserkerState {
     }
 }
 
-struct BerserkerFireView {
+pub struct BerserkerFireView {
     counters: [Signal<u32>; 4],
     rage: Signal<f32>,
     active_menu: Signal<Option<usize>>,
@@ -547,7 +547,7 @@ struct BerserkerFireView {
 
 impl BerserkerFireView {
     /// Create a new BerserkerFireView instance with counters, rage trackers, and performance profiling overlay.
-    fn new(w: f32, h: f32) -> Self {
+    pub fn new(w: f32, h: f32) -> Self {
         log::info!("Creating BerserkerFireView ({}x{})", w, h);
         Self {
             counters: [
@@ -563,6 +563,26 @@ impl BerserkerFireView {
                 cvkg_components::perf_overlay::PerfOverlay::new().show(),
             )),
         }
+    }
+
+    /// Current corner/D-pad/dock counters for headless verification.
+    pub fn counter_values(&self) -> [u32; 4] {
+        [
+            self.counters[0].get(),
+            self.counters[1].get(),
+            self.counters[2].get(),
+            self.counters[3].get(),
+        ]
+    }
+
+    /// Current rage percentage for headless verification.
+    pub fn rage_value(&self) -> f32 {
+        self.rage.get()
+    }
+
+    /// Index of the open top-bar menu, if any.
+    pub fn active_menu_index(&self) -> Option<usize> {
+        self.active_menu.get()
     }
 }
 
@@ -1129,11 +1149,11 @@ fn draw_dock(
         };
         r.push_vnode(slot_rect, "HeimdallDockItem");
 
-        // Center text horizontally and vertically inside the 56px high dock using measured bounds
+        // Center text horizontally and vertically inside the 56px high dock using local slot bounds
         let text_size = 18.0;
         let (tw, th) = r.measure_text(icon, text_size);
-        let tx = ix + (icon_size - tw) / 2.0;
-        let ty = dock_rect.y + (dock_rect.height - th) / 2.0;
+        let tx = (icon_size - tw) / 2.0;
+        let ty = (dock_rect.height - th) / 2.0;
         r.draw_text_raw(icon, tx + 1.0, ty + 1.0, text_size, [0.0, 0.0, 0.0, 0.35]);
         r.draw_text_raw(icon, tx, ty, text_size, [0.98, 0.98, 1.0, 1.0]);
 
@@ -1141,8 +1161,8 @@ fn draw_dock(
             // Center the dot horizontally below the icon cell
             let dot_size = 4.0;
             let dot_rect = cvkg_core::Rect {
-                x: ix + icon_size / 2.0 - dot_size / 2.0,
-                y: dock_rect.y + dock_rect.height - 8.0,
+                x: icon_size / 2.0 - dot_size / 2.0,
+                y: dock_rect.height - 8.0,
                 width: dot_size,
                 height: dot_size,
             };
@@ -1631,10 +1651,16 @@ fn draw_corner_buttons(
             height: btn_size,
         };
         r.push_vnode(rect, "CornerButton");
-        r.fill_rounded_rect(rect, 12.0, [0.2, 0.2, 0.3, 0.8]);
+        let local_btn = cvkg_core::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: btn_size,
+            height: btn_size,
+        };
+        r.fill_rounded_rect(local_btn, 12.0, [0.2, 0.2, 0.3, 0.8]);
         let (cw, ch) = r.measure_text(corner.2, 32.0);
-        let text_x = corner.0 + (btn_size - cw) / 2.0;
-        let text_y = corner.1 + (btn_size - ch) / 2.0;
+        let text_x = (btn_size - cw) / 2.0;
+        let text_y = (btn_size - ch) / 2.0;
         r.draw_text_raw(
             corner.2,
             text_x + 1.0,
@@ -1647,8 +1673,8 @@ fn draw_corner_buttons(
         let val = counters[i].get();
         let val_str = format!("{}", val);
         let (_vw, vh) = r.measure_text(&val_str, 24.0);
-        let value_x = corner.0 + btn_size + 10.0;
-        let value_y = corner.1 + (btn_size - vh) / 2.0;
+        let value_x = btn_size + 10.0;
+        let value_y = (btn_size - vh) / 2.0;
         r.draw_text_raw(
             &val_str,
             value_x + 1.0,

@@ -13,7 +13,7 @@
 rust-version.workspace = true
 edition = "2024"
 name = "berserker"
-version = "0.6.2"
+version = "0.6.3"
 publish = false
 build = false
 autolib = false
@@ -35,6 +35,10 @@ publisher = "SydonayRex"
 name = "berserker"
 path = "src/main.rs"
 
+[[test]]
+name = "software_session"
+path = "tests/software_session.rs"
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 cvkg = { workspace = true, features = ["native"] }
 cvkg-core.workspace = true
@@ -46,3 +50,6 @@ cvkg-themes.workspace = true
 env_logger = "0.11"
 log = "0.4"
 glam = "0.33"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+cvkg = { workspace = true, features = ["native", "headless"] }

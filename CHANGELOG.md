@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.6.3 - 2026-12-27
+
+- **World-space hit boxes:** migrated clickable/hover regions across components to
+  window-space coordinates, preserved multiple handlers per VNode/event, added per-node
+  coordinate gating for segmented/dropdown/pagination controls, and fixed overlay hit
+  nodes for dropdowns, popovers, context menus, popconfirm, autocomplete, toast, and
+  notification controls.
+- **VDOM/renderer positioning:** added implicit-root handling for multi-root views,
+  repaired stable-ID parent migration, added untranslated VNode bounds for components
+  that draw in absolute coordinates, wired the new renderer hook through software, GPU,
+  and native renderers, and made `VNodeRenderer::viewport_size()` reflect the active
+  viewport.
+- **Component fixes:** Button/Toggle/Checkbox/Select/Dropdown/Picker/ColorPicker/Tabs
+  and DPad now own correct hit bounds at non-zero rects; HrungnirSegmented resolves the
+  clicked segment only; Button exposes intrinsic sizing for Popover triggers; Select
+  uses stable placeholder-derived IDs and its dropdown has its own hit node.
+- **Headless software session:** added `cvkg::headless::SoftwareSession` with real VDOM
+  hit-testing, pointer/keyboard dispatch, CPU rendering, PNG output, and interactive-node
+  introspection; added `handle_json` / `run_json_lines` JSON command support and an
+  external-agent CLI harness at `cvkg-gallery-session`.
+- **Gallery and Berserker coverage:** added gallery hit-box regression tests across all
+  live entries, sidebar rows, toolbar controls, and JSON commands; added Berserker
+  software-session coverage for its menu bar, dropdown items, corner counters, dock,
+  and D-pad, and fixed Berserker's custom button/dock local drawing plus DPad bounds.
+- **Release maintenance:** bumped all workspace and internal dependency versions to
+  `0.6.3`; `rust-version` remains `1.101`.
+
 ## v0.6.2 - 2026-12-26
 
 - **GPU gamma/color parity:** the composite pass now preserves display-referred scene
