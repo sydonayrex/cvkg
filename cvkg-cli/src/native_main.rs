@@ -295,7 +295,7 @@ pub fn run() {
             let _ = progress::render_progress("Target ", 0.35, 18, true);
             println!();
             println!("Building for target: {}", target);
-            let _ = progress::animate_step("Compile", 18, 18, 20);
+            let _ = progress::animate_tank_step("Compile", 18, 18, 20);
             let artifact = build_pipeline::BuildPipeline::compile_project(
                 ".",
                 Some(&target),

@@ -9,6 +9,8 @@ use std::thread;
 use std::time::Duration;
 
 const RIFLE_LTR: &str = "︻デ═一";
+const TANK_TOP: &str = " ◢▀█▀╕═══";
+const TANK_BOT: &str = "◥◉⠿◉⠿◉◤";
 
 /// Render a single left-to-right rifle progress bar frame.
 ///
@@ -55,7 +57,38 @@ pub fn render_progress(label: &str, progress: f32, width: usize, animate: bool) 
     Ok(())
 }
 
-/// Animate a short progress sequence for a CLI step.
+/// Render a 2-line matched-weight tank progress bar frame.
+///
+/// Returns `(top, bottom)`. `progress` is clamped to `0.0..=1.0`.
+pub fn tank_progress_bar(progress: f32, width: usize) -> (String, String) {
+    let width = width.max(1);
+    let p = if progress.is_finite() {
+        progress.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let filled = ((p * width as f32).round() as usize).min(width);
+
+    let mut lane = vec!['·'; width];
+    if p >= 1.0 {
+        for slot in &mut lane {
+            *slot = '═';
+        }
+    } else if filled > 0 {
+        for slot in lane.iter_mut().take(filled.saturating_sub(1)) {
+            *slot = '─';
+        }
+        lane[filled - 1] = '▸';
+    }
+
+    let lane_str: String = lane.into_iter().collect();
+    let status = if p >= 1.0 { "✦HIT✦" } else { "[TGT]" };
+    let top = format!("{TANK_TOP} {lane_str}  {status} {:>3.0}%", p * 100.0);
+    let bot = TANK_BOT.to_string();
+    (top, bot)
+}
+
+/// Animate a short rifle progress sequence for a CLI step.
 ///
 /// Intended for command-level UX; non-TTY output emits only the final snapshot.
 pub fn animate_step(label: &str, width: usize, steps: usize, frame_ms: u64) -> io::Result<()> {
@@ -78,9 +111,40 @@ pub fn animate_step(label: &str, width: usize, steps: usize, frame_ms: u64) -> i
     Ok(())
 }
 
+/// Animate a 2-line tank progress sequence for a CLI step.
+///
+/// Uses ANSI cursor movement to repaint both lines on TTYs; non-TTY output
+/// emits only the final snapshot.
+pub fn animate_tank_step(label: &str, width: usize, steps: usize, frame_ms: u64) -> io::Result<()> {
+    let mut out = io::stdout();
+    let tty = out.is_terminal();
+    let steps = steps.max(1);
+    if !tty {
+        let (top, bot) = tank_progress_bar(1.0, width);
+        writeln!(out, "{label} {top}")?;
+        writeln!(out, "{label} {bot}")?;
+        return Ok(());
+    }
+
+    let (top, bot) = tank_progress_bar(0.0, width);
+    writeln!(out, "{label} {top}")?;
+    write!(out, "{label} {bot}")?;
+    out.flush()?;
+
+    for i in 1..=steps {
+        let p = i as f32 / steps as f32;
+        let (top, bot) = tank_progress_bar(p, width);
+        write!(out, "\x1b[1A\r\x1b[2K{label} {top}\n\x1b[2K{label} {bot}")?;
+        out.flush()?;
+        thread::sleep(Duration::from_millis(frame_ms));
+    }
+    writeln!(out)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::rifle_progress_bar;
+    use super::{rifle_progress_bar, tank_progress_bar};
 
     #[test]
     fn renders_start_middle_end_frames() {
@@ -96,5 +160,16 @@ mod tests {
         assert!(rifle_progress_bar(f32::NAN, 8).contains("  0%"));
         assert!(rifle_progress_bar(2.0, 8).contains("100%"));
         assert!(rifle_progress_bar(-1.0, 8).contains("  0%"));
+    }
+
+    #[test]
+    fn tank_bar_renders_two_lines() {
+        let (top, bot) = tank_progress_bar(0.0, 10);
+        assert!(top.contains("◢▀█▀╕═══"));
+        assert!(top.contains("[TGT]"));
+        assert_eq!(bot, "◥◉⠿◉⠿◉◤");
+        let (done_top, _) = tank_progress_bar(1.0, 10);
+        assert!(done_top.contains("✦HIT✦"));
+        assert!(done_top.contains("100%"));
     }
 }

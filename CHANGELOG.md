@@ -75,6 +75,10 @@
 - **CLI animated progress bars:** added `cvkg-cli::progress` (`rifle_progress_bar`,
   `render_progress`, `animate_step`) with TTY in-place animation and non-TTY fallback;
   wired into `cvkg build` for asset/compile/build progress feedback.
+
+- **CLI tank progress bar:** added 2-line matched-weight tank renderer/animator
+  (`tank_progress_bar`, `animate_tank_step`) with non-TTY fallback; used for the
+  `cvkg build` compile stage.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 
