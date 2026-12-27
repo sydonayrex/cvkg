@@ -69,17 +69,12 @@ impl KvasirNode for ShadowNode {
             }
         };
 
-        // Upload light VP to the renderer's scene uniforms
+        // Upload light VP to the renderer's scene uniforms at the field's real
+        // offset (the previous hardcoded 144 corrupted an unrelated field).
+        let light_vp_offset = std::mem::offset_of!(cvkg_core::SceneUniforms, light_vp) as u64;
         ctx.queue.write_buffer(
             ctx.renderer.scene_buffer(),
-            // Offset to light_vp field (after view: Mat4 (64B) + proj: Mat4 (64B) + other fields)
-            // Let's calculate: SceneUniforms has view (16), proj (16), time(4), delta_time(4), resolution(8),
-            // mouse(8), mouse_velocity(8), shatter_origin(8), shatter_time(4), shatter_force(4),
-            // berzerker_rage(4), berzerker_mode(4), scroll_offset(4), scale_factor(4), scene_type(4),
-            // _pad_vec2_align(4), fireball_pos(8), camera_pos(12+4), light_direction(12+4),
-            // light_color(12+4), ibl_enabled(4), shadow_map_size(4), shadow_bias(4), _pad_shadow(8)
-            // = 144 bytes before light_vp
-            144,
+            light_vp_offset,
             bytemuck::bytes_of(&light_vp),
         );
 
@@ -99,13 +94,25 @@ impl KvasirNode for ShadowNode {
             multiview_mask: None,
         });
 
-        // Bind the shadow pipeline from the renderer
+        // Bind the shadow pipeline and the scene uniform group (group 2).
         pass.set_pipeline(ctx.renderer.shadow_pipeline());
+        pass.set_bind_group(2, ctx.renderer.berserker_bind_group(), &[]);
+        if let Some(inst_buffer) = ctx.renderer.instance_buffer_3d() {
+            pass.set_vertex_buffer(1, inst_buffer.slice(..));
+        } else {
+            tracing::warn!("ShadowNode: renderer has no 3D instance buffer");
+            return;
+        }
 
         for mesh in self.mesh_instances.iter() {
-            pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
+            if let Some(skinned) = &mesh.skinned_buffer {
+                pass.set_vertex_buffer(0, skinned.slice(..));
+            } else {
+                pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
+            }
             pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..mesh.index_count, 0, 0..1);
+            let inst = mesh.instance_index;
+            pass.draw_indexed(0..mesh.index_count, 0, inst..(inst + 1));
         }
     }
 }

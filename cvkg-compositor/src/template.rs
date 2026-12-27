@@ -31,12 +31,22 @@ struct SerializedLayer {
 }
 
 /// Serializable material type.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 enum SerializedMaterial {
     Opaque,
-    Glass { blur_radius: f32, depth_index: u32 },
+    Glass {
+        blur_radius: f32,
+        depth_index: u32,
+    },
     Overlay,
-    Blend { mode: u32 },
+    Blend {
+        mode: u32,
+    },
+    Isolated,
+    ShaderEffect {
+        effect_name: String,
+        params_json: String,
+    },
 }
 
 impl RenderTemplate {
@@ -81,8 +91,14 @@ impl RenderTemplate {
                     Material::Saturation => SerializedMaterial::Blend { mode: 13 },
                     Material::Color => SerializedMaterial::Blend { mode: 14 },
                     Material::Luminosity => SerializedMaterial::Blend { mode: 15 },
-                    Material::Isolated => SerializedMaterial::Opaque,
-                    Material::ShaderEffect { .. } => SerializedMaterial::Opaque,
+                    Material::Isolated => SerializedMaterial::Isolated,
+                    Material::ShaderEffect {
+                        effect_name,
+                        params_json,
+                    } => SerializedMaterial::ShaderEffect {
+                        effect_name: effect_name.clone(),
+                        params_json: params_json.clone(),
+                    },
                 },
                 children: layer.children.clone(),
                 visible: layer.visible,
@@ -149,6 +165,14 @@ impl RenderTemplate {
                     14 => Material::Color,
                     15 => Material::Luminosity,
                     _ => Material::Opaque,
+                },
+                SerializedMaterial::Isolated => Material::Isolated,
+                SerializedMaterial::ShaderEffect {
+                    effect_name,
+                    params_json,
+                } => Material::ShaderEffect {
+                    effect_name: effect_name.clone(),
+                    params_json: params_json.clone(),
                 },
             };
             let bounds = cvkg_core::Rect {

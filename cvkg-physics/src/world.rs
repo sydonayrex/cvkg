@@ -7,7 +7,9 @@ use glam::{Quat, Vec2, Vec3};
 use crate::collider::Collider;
 use crate::constraint::Constraint;
 use crate::integration::{semi_implicit_euler, semi_implicit_euler_3d, update_sleep, wake};
-use crate::narrowphase::{ContactManifold, collide};
+use crate::narrowphase::{
+    Contact3D, ContactManifold, ContactManifold3D, collide_3d_at, collide_at,
+};
 use crate::solver::ImpulseSolver;
 use crate::{BodyId, CcdResult3D, Contact, OnSleepCallback, RigidBody, gjk_ccd, gjk_ccd_3d};
 
@@ -128,6 +130,8 @@ pub struct PhysicsWorld {
     scratch_ccd_manifolds: Vec<ContactManifold>,
     scratch_manifolds: Vec<ContactManifold>,
     scratch_sensor_manifolds: Vec<ContactManifold>,
+    scratch_ccd_manifolds_3d: Vec<ContactManifold3D>,
+    scratch_manifolds_3d: Vec<ContactManifold3D>,
     scratch_slept: Vec<BodyId>,
 }
 
@@ -140,6 +144,23 @@ pub struct StepResult {
     pub slept_bodies: Vec<BodyId>,
     /// Bodies that woke up this step.
     pub woke_bodies: Vec<BodyId>,
+}
+
+/// Project a 3D manifold to the 2D event representation used by callbacks.
+fn manifold_3d_to_2d(manifold: &ContactManifold3D) -> ContactManifold {
+    ContactManifold {
+        body_a: manifold.body_a,
+        body_b: manifold.body_b,
+        contacts: manifold
+            .contacts
+            .iter()
+            .map(|c| Contact {
+                point: c.point.truncate(),
+                normal: c.normal.truncate(),
+                depth: c.depth,
+            })
+            .collect(),
+    }
 }
 
 impl PhysicsWorld {
@@ -164,6 +185,8 @@ impl PhysicsWorld {
             scratch_ccd_manifolds: Vec::new(),
             scratch_manifolds: Vec::new(),
             scratch_sensor_manifolds: Vec::new(),
+            scratch_ccd_manifolds_3d: Vec::new(),
+            scratch_manifolds_3d: Vec::new(),
             scratch_slept: Vec::new(),
         }
     }
@@ -368,6 +391,15 @@ impl PhysicsWorld {
                         rotation: body.rotation,
                         angular_velocity: body.angular_velocity,
                         angular_velocity_3d: body.angular_velocity_3d,
+                        mass: body.mass,
+                        inertia: body.inertia,
+                        force: body.force,
+                        force_3d: body.force_3d,
+                        torque: body.torque,
+                        torque_3d: body.torque_3d,
+                        sleep_counter: body.sleep_counter,
+                        target_transform_3d: body.target_transform_3d,
+                        spring_params_3d: body.spring_params_3d,
                         inv_mass: body.inv_mass,
                         inv_inertia: body.inv_inertia,
                         inv_inertia_3d: body.inv_inertia_3d,
@@ -394,7 +426,9 @@ impl PhysicsWorld {
                 body_id: c.body_id,
                 shape_kind: crate::snapshot::shape_to_snapshot(&c.shape),
                 offset: c.offset,
+                offset_3d: c.offset_3d,
                 rotation_offset: c.rotation_offset,
+                user_data: c.user_data,
                 is_sensor: c.is_sensor,
                 category: c.category,
                 collides_with: c.collides_with,
@@ -454,6 +488,15 @@ impl PhysicsWorld {
             body.rotation = body_snap.rotation;
             body.angular_velocity = body_snap.angular_velocity;
             body.angular_velocity_3d = body_snap.angular_velocity_3d;
+            body.mass = body_snap.mass;
+            body.inertia = body_snap.inertia;
+            body.force = body_snap.force;
+            body.force_3d = body_snap.force_3d;
+            body.torque = body_snap.torque;
+            body.torque_3d = body_snap.torque_3d;
+            body.sleep_counter = body_snap.sleep_counter;
+            body.target_transform_3d = body_snap.target_transform_3d;
+            body.spring_params_3d = body_snap.spring_params_3d;
             body.inv_mass = body_snap.inv_mass;
             body.inv_inertia = body_snap.inv_inertia;
             body.inv_inertia_3d = body_snap.inv_inertia_3d;
@@ -467,6 +510,9 @@ impl PhysicsWorld {
             body.gravity_scale = body_snap.gravity_scale;
             body.sleep_threshold = body_snap.sleep_threshold;
 
+            if body_id.0 >= self.next_body_id {
+                self.next_body_id = body_id.0.saturating_add(1);
+            }
             let idx = self.bodies.len();
             self.bodies.push(body);
             self.body_id_map.insert(*body_id, idx);
@@ -541,12 +587,12 @@ impl PhysicsWorld {
                 body_id: col_snap.body_id,
                 shape,
                 offset: col_snap.offset,
-                offset_3d: glam::Vec3::ZERO,
+                offset_3d: col_snap.offset_3d,
                 rotation_offset: col_snap.rotation_offset,
                 is_sensor: col_snap.is_sensor,
                 category: col_snap.category,
                 collides_with: col_snap.collides_with,
-                user_data: 0,
+                user_data: col_snap.user_data,
             };
             self.colliders.push(collider);
         }
@@ -722,7 +768,14 @@ impl PhysicsWorld {
                 Some(&idx) => &self.bodies[idx],
                 None => continue,
             };
-            let (min, max) = collider.world_aabb(body.position, body.angle);
+            // The spatial hash is 2D; for 3D bodies project their 3D AABB to
+            // XY and let the 3D narrow-phase reject false pairs along Z.
+            let (min, max) = if body.is_3d {
+                let (min3, max3) = collider.world_aabb_3d(body.position_3d, body.rotation);
+                (min3.truncate(), max3.truncate())
+            } else {
+                collider.world_aabb(body.position, body.angle)
+            };
             self.spatial_hash.insert(BodyId(i as u64), min, max);
         }
 
@@ -730,6 +783,10 @@ impl PhysicsWorld {
         // Run CCD for bodies with velocity exceeding a threshold
         let ccd_velocity_threshold = self.config.max_velocity_per_substep * 0.5;
         self.scratch_ccd_manifolds.clear();
+        self.scratch_manifolds.clear();
+        self.scratch_sensor_manifolds.clear();
+        self.scratch_ccd_manifolds_3d.clear();
+        self.scratch_manifolds_3d.clear();
 
         for (i, collider_a) in self.colliders.iter().enumerate() {
             let body_a = match self.body_id_map.get(&collider_a.body_id) {
@@ -754,6 +811,9 @@ impl PhysicsWorld {
                 } // Avoid duplicate checks
 
                 if !collider_a.can_collide_with(collider_b) {
+                    continue;
+                }
+                if collider_a.is_sensor || collider_b.is_sensor {
                     continue;
                 }
 
@@ -838,17 +898,28 @@ impl PhysicsWorld {
                         normal: normal.extend(0.0),
                     })
                 } {
-                    // Convert CCD result to manifold
-                    let manifold = ContactManifold {
-                        body_a: i,
-                        body_b: j,
-                        contacts: vec![Contact {
-                            point: ccd_result.point.truncate(),
-                            normal: ccd_result.normal.truncate(),
-                            depth: 0.0, // CCD contacts have zero penetration at TOI
-                        }],
-                    };
-                    self.scratch_ccd_manifolds.push(manifold);
+                    // Convert CCD result to a manifold in the pair's space.
+                    if body_a.is_3d && body_b.is_3d {
+                        self.scratch_ccd_manifolds_3d.push(ContactManifold3D {
+                            body_a: i,
+                            body_b: j,
+                            contacts: vec![Contact3D {
+                                point: ccd_result.point,
+                                normal: ccd_result.normal,
+                                depth: 0.0, // CCD contacts have zero penetration at TOI
+                            }],
+                        });
+                    } else {
+                        self.scratch_ccd_manifolds.push(ContactManifold {
+                            body_a: i,
+                            body_b: j,
+                            contacts: vec![Contact {
+                                point: ccd_result.point.truncate(),
+                                normal: ccd_result.normal.truncate(),
+                                depth: 0.0, // CCD contacts have zero penetration at TOI
+                            }],
+                        });
+                    }
 
                     // Wake sleeping bodies
                     if let Some(&idx_a) = self.body_id_map.get(&collider_a.body_id)
@@ -867,8 +938,15 @@ impl PhysicsWorld {
 
         // 3. Narrow phase: generate contact manifolds
         let pairs = self.spatial_hash.candidate_pairs();
-        self.scratch_manifolds.clear();
-        self.scratch_sensor_manifolds.clear();
+        // Include conservative-advancement CCD manifolds produced above.
+        if !self.scratch_ccd_manifolds.is_empty() {
+            self.scratch_manifolds
+                .append(&mut self.scratch_ccd_manifolds);
+        }
+        if !self.scratch_ccd_manifolds_3d.is_empty() {
+            self.scratch_manifolds_3d
+                .append(&mut self.scratch_ccd_manifolds_3d);
+        }
         let _manifolds = &mut self.scratch_manifolds;
         let _sensor_manifolds = &mut self.scratch_sensor_manifolds;
 
@@ -903,9 +981,66 @@ impl PhysicsWorld {
 
             let is_sensor_pair = col_a.is_sensor || col_b.is_sensor;
 
-            if let Some(manifold) =
-                collide(idx_a, &col_a.shape, body_a, idx_b, &col_b.shape, body_b)
-            {
+            if body_a.is_3d && body_b.is_3d {
+                let pos_a = body_a.position_3d + body_a.rotation * col_a.offset_3d;
+                let pos_b = body_b.position_3d + body_b.rotation * col_b.offset_3d;
+                let rot_a = body_a.rotation * Quat::from_rotation_z(col_a.rotation_offset);
+                let rot_b = body_b.rotation * Quat::from_rotation_z(col_b.rotation_offset);
+                if let Some(manifold) = collide_3d_at(
+                    idx_a,
+                    &col_a.shape,
+                    pos_a,
+                    &rot_a,
+                    idx_b,
+                    &col_b.shape,
+                    pos_b,
+                    &rot_b,
+                ) {
+                    if is_sensor_pair {
+                        self.scratch_sensor_manifolds
+                            .push(manifold_3d_to_2d(&manifold));
+                    } else {
+                        self.scratch_manifolds_3d.push(manifold);
+                        result.collision_pairs += 1;
+                        if let Some(&i) = self.body_id_map.get(&col_a.body_id)
+                            && self.bodies[i].is_sleeping
+                        {
+                            wake(&mut self.bodies[i]);
+                        }
+                        if let Some(&i) = self.body_id_map.get(&col_b.body_id)
+                            && self.bodies[i].is_sleeping
+                        {
+                            wake(&mut self.bodies[i]);
+                        }
+                    }
+                }
+                continue;
+            }
+
+            // 2D path: apply the collider's local offset (rotating with the
+            // body) and local rotation offset before narrow-phase testing.
+            let cos_a = body_a.angle.cos();
+            let sin_a = body_a.angle.sin();
+            let offset_a = Vec2::new(
+                cos_a * col_a.offset.x - sin_a * col_a.offset.y,
+                sin_a * col_a.offset.x + cos_a * col_a.offset.y,
+            );
+            let cos_b = body_b.angle.cos();
+            let sin_b = body_b.angle.sin();
+            let offset_b = Vec2::new(
+                cos_b * col_b.offset.x - sin_b * col_b.offset.y,
+                sin_b * col_b.offset.x + cos_b * col_b.offset.y,
+            );
+            if let Some(manifold) = collide_at(
+                idx_a,
+                &col_a.shape,
+                body_a.position + offset_a,
+                body_a.angle + col_a.rotation_offset,
+                idx_b,
+                &col_b.shape,
+                body_b.position + offset_b,
+                body_b.angle + col_b.rotation_offset,
+            ) {
                 if is_sensor_pair {
                     self.scratch_sensor_manifolds.push(manifold);
                 } else {
@@ -930,20 +1065,45 @@ impl PhysicsWorld {
         // Process collision events for BOTH regular and sensor collisions
         let mut all_manifolds = self.scratch_manifolds.clone();
         all_manifolds.extend(self.scratch_sensor_manifolds.iter().cloned());
+        all_manifolds.extend(self.scratch_manifolds_3d.iter().map(manifold_3d_to_2d));
         self.process_collision_events(&all_manifolds);
 
         // 4. Solve contacts (apply contact impulses) - ONLY for non-sensor collisions
         let manifolds_copy = self.scratch_manifolds.clone();
         for manifold in &manifolds_copy {
-            let idx_a = match self.body_id_map.get(&BodyId(manifold.body_a as u64)) {
-                Some(&i) => i,
-                None => continue,
+            // ContactManifold.body_a/body_b are collider indices (from the
+            // broad-phase/narrow-phase), not BodyIds.
+            let Some(col_a) = self.colliders.get(manifold.body_a) else {
+                continue;
             };
-            let idx_b = match self.body_id_map.get(&BodyId(manifold.body_b as u64)) {
-                Some(&i) => i,
-                None => continue,
+            let Some(col_b) = self.colliders.get(manifold.body_b) else {
+                continue;
+            };
+            let Some(&idx_a) = self.body_id_map.get(&col_a.body_id) else {
+                continue;
+            };
+            let Some(&idx_b) = self.body_id_map.get(&col_b.body_id) else {
+                continue;
             };
             self.resolve_contact(idx_a, idx_b, &manifold.contacts);
+        }
+
+        // Resolve 3D contacts using the 3D body poses and velocities.
+        let manifolds_3d_copy = self.scratch_manifolds_3d.clone();
+        for manifold in &manifolds_3d_copy {
+            let Some(col_a) = self.colliders.get(manifold.body_a) else {
+                continue;
+            };
+            let Some(col_b) = self.colliders.get(manifold.body_b) else {
+                continue;
+            };
+            let Some(&idx_a) = self.body_id_map.get(&col_a.body_id) else {
+                continue;
+            };
+            let Some(&idx_b) = self.body_id_map.get(&col_b.body_id) else {
+                continue;
+            };
+            self.resolve_contact_3d(idx_a, idx_b, &manifold.contacts);
         }
 
         // 5. Solve constraints
@@ -978,6 +1138,71 @@ impl PhysicsWorld {
             }
         }
         result.slept_bodies = std::mem::take(&mut self.scratch_slept);
+    }
+
+    fn resolve_contact_3d(&mut self, idx_a: usize, idx_b: usize, contacts: &[Contact3D]) {
+        if contacts.is_empty() || idx_a == idx_b {
+            return;
+        }
+        let normal =
+            contacts.iter().fold(Vec3::ZERO, |acc, c| acc + c.normal) / contacts.len() as f32;
+        let depth = contacts.iter().map(|c| c.depth).fold(0.0, f32::max);
+        let inv_mass_a = self.bodies[idx_a].inv_mass;
+        let inv_mass_b = self.bodies[idx_b].inv_mass;
+        let total_inv_mass = inv_mass_a + inv_mass_b;
+        if total_inv_mass < 1e-10 || normal.length_squared() < 1e-12 {
+            return;
+        }
+        // EPA 3D reports normals pointing from B toward A; flip to the
+        // solver's A-to-B convention used for relative velocity and impulses.
+        let normal = -normal.normalize();
+        let is_static_a = self.bodies[idx_a].is_static;
+        let is_static_b = self.bodies[idx_b].is_static;
+        let restitution = self.bodies[idx_a]
+            .restitution
+            .min(self.bodies[idx_b].restitution);
+        let friction = (self.bodies[idx_a].friction + self.bodies[idx_b].friction) * 0.5;
+        let baumgarte = self.config.baumgarte;
+
+        let correction = normal * (depth / total_inv_mass * baumgarte);
+        if !is_static_a {
+            self.bodies[idx_a].position_3d += correction * inv_mass_a;
+        }
+        if !is_static_b {
+            self.bodies[idx_b].position_3d -= correction * inv_mass_b;
+        }
+
+        let vel_a = self.bodies[idx_a].velocity_3d;
+        let vel_b = self.bodies[idx_b].velocity_3d;
+        let rel_vel = vel_b - vel_a;
+        let vel_along_normal = rel_vel.dot(normal);
+        if vel_along_normal > 0.0 {
+            return;
+        }
+        let impulse_scalar = -(1.0 + restitution) * vel_along_normal / total_inv_mass;
+        let impulse = normal * impulse_scalar;
+        if !is_static_a {
+            self.bodies[idx_a].velocity_3d -= impulse * inv_mass_a;
+        }
+        if !is_static_b {
+            self.bodies[idx_b].velocity_3d += impulse * inv_mass_b;
+        }
+
+        // Friction impulse in the contact tangent plane.
+        let tangent = rel_vel - normal * vel_along_normal;
+        let tangent_len = tangent.length();
+        if tangent_len > 1e-10 {
+            let tangent_dir = tangent / tangent_len;
+            let friction_mag = (-rel_vel.dot(tangent_dir) / total_inv_mass)
+                .abs()
+                .min(impulse_scalar.abs() * friction);
+            if !is_static_a {
+                self.bodies[idx_a].velocity_3d -= tangent_dir * friction_mag * inv_mass_a;
+            }
+            if !is_static_b {
+                self.bodies[idx_b].velocity_3d += tangent_dir * friction_mag * inv_mass_b;
+            }
+        }
     }
 
     fn resolve_contact(
@@ -1304,5 +1529,205 @@ mod step_guard_tests {
         });
         world.step(1.0 / 60.0);
         assert!(world.interpolation_alpha().is_finite());
+    }
+}
+
+#[cfg(test)]
+mod audit_regression_tests {
+    use super::*;
+    use crate::shape::Shape;
+
+    fn zero_gravity_world() -> PhysicsWorld {
+        PhysicsWorld::new(WorldConfig {
+            gravity: Vec2::ZERO,
+            gravity_3d: Vec3::ZERO,
+            substeps: 1,
+            ..WorldConfig::default()
+        })
+    }
+
+    #[test]
+    fn collision_response_applies_to_approaching_bodies() {
+        let mut world = zero_gravity_world();
+        let shape = Shape::circle(10.0);
+        let id_a = world.add_body(RigidBody::new(1.0, &shape));
+        let id_b = world.add_body(RigidBody::new(1.0, &shape));
+        world.add_collider(Collider::new(id_a, shape.clone()));
+        world.add_collider(Collider::new(id_b, shape));
+        if let Some(b) = world.body_mut(id_a) {
+            b.position = Vec2::new(0.0, 0.0);
+            b.velocity = Vec2::new(100.0, 0.0);
+            b.restitution = 1.0;
+        }
+        if let Some(b) = world.body_mut(id_b) {
+            b.position = Vec2::new(15.0, 0.0);
+            b.velocity = Vec2::new(-100.0, 0.0);
+            b.restitution = 1.0;
+        }
+        world.step(1.0 / 60.0);
+        let va = world.body(id_a).map(|b| b.velocity.x).unwrap_or(0.0);
+        let vb = world.body(id_b).map(|b| b.velocity.x).unwrap_or(0.0);
+        assert!(va < -50.0, "body A should reverse, vx={va}");
+        assert!(vb > 50.0, "body B should reverse, vx={vb}");
+    }
+
+    #[test]
+    fn collider_offset_is_respected_in_world_collision() {
+        let mut world = zero_gravity_world();
+        let shape = Shape::circle(5.0);
+        let id_a = world.add_body(RigidBody::new(1.0, &shape));
+        let id_b = world.add_body(RigidBody::new(1.0, &shape));
+        // Body A's shape is offset +10 along X; B sits at the collider's center.
+        world.add_collider(Collider::new(id_a, shape.clone()).with_offset(Vec2::new(10.0, 0.0)));
+        world.add_collider(Collider::new(id_b, shape));
+        if let Some(b) = world.body_mut(id_a) {
+            b.position = Vec2::new(0.0, 0.0);
+            b.velocity = Vec2::new(50.0, 0.0);
+        }
+        if let Some(b) = world.body_mut(id_b) {
+            b.position = Vec2::new(13.0, 0.0);
+            b.velocity = Vec2::ZERO;
+        }
+        world.step(1.0 / 60.0);
+        let vb = world.body(id_b).map(|b| b.velocity.x).unwrap_or(0.0);
+        assert!(vb > 0.0, "offset collider should push body B, got vx={vb}");
+    }
+
+    #[test]
+    fn world_3d_collision_uses_3d_positions() {
+        let mut world = zero_gravity_world();
+        let shape = Shape::sphere(10.0);
+        let id_a = world.add_body(RigidBody::new_3d(1.0, &shape));
+        let id_b = world.add_body(RigidBody::new_3d(1.0, &shape));
+        world.add_collider(Collider::new(id_a, shape.clone()));
+        world.add_collider(Collider::new(id_b, shape));
+        if let Some(b) = world.body_mut(id_a) {
+            b.position_3d = Vec3::new(0.0, 5.0, 0.0);
+            b.velocity_3d = Vec3::new(100.0, 0.0, 0.0);
+            b.restitution = 1.0;
+        }
+        if let Some(b) = world.body_mut(id_b) {
+            b.position_3d = Vec3::new(15.0, 5.0, 0.0);
+            b.velocity_3d = Vec3::new(-100.0, 0.0, 0.0);
+            b.restitution = 1.0;
+        }
+        let res = world.step(1.0 / 60.0);
+        let va = world.body(id_a).map(|b| b.velocity_3d.x).unwrap_or(0.0);
+        let vb = world.body(id_b).map(|b| b.velocity_3d.x).unwrap_or(0.0);
+        let pa = world.body(id_a).map(|b| b.position_3d);
+        let pb = world.body(id_b).map(|b| b.position_3d);
+        assert!(
+            res.collision_pairs > 0,
+            "no pairs; pa={pa:?} pb={pb:?} va={va} vb={vb}"
+        );
+        assert!(
+            va < 50.0,
+            "3D body A should lose forward speed after collision, va={va} vb={vb} pa={pa:?} pb={pb:?}"
+        );
+        assert!(vb > 20.0, "3D body B should be pushed, vx={vb}");
+    }
+
+    #[test]
+    fn world_3d_bodies_separated_only_in_z_do_not_collide() {
+        let mut world = zero_gravity_world();
+        let shape = Shape::sphere(10.0);
+        let id_a = world.add_body(RigidBody::new_3d(1.0, &shape));
+        let id_b = world.add_body(RigidBody::new_3d(1.0, &shape));
+        world.add_collider(Collider::new(id_a, shape.clone()));
+        world.add_collider(Collider::new(id_b, shape));
+        if let Some(b) = world.body_mut(id_a) {
+            b.position_3d = Vec3::new(0.0, 5.0, 0.0);
+            b.velocity_3d = Vec3::new(100.0, 0.0, 0.0);
+        }
+        if let Some(b) = world.body_mut(id_b) {
+            b.position_3d = Vec3::new(10.0, 5.0, 50.0);
+            b.velocity_3d = Vec2::ZERO.extend(0.0);
+        }
+        world.step(1.0 / 60.0);
+        let va = world.body(id_a).map(|b| b.velocity_3d.x).unwrap_or(0.0);
+        let vb = world.body(id_b).map(|b| b.velocity_3d.x).unwrap_or(0.0);
+        assert!(va > 0.0, "body A should be unaffected along x, vx={va}");
+        assert!(vb.abs() < 1e-4, "body B should not be pushed, vx={vb}");
+    }
+
+    #[test]
+    fn sleep_detection_uses_3d_velocity() {
+        let mut world = PhysicsWorld::new(WorldConfig {
+            gravity: Vec2::ZERO,
+            gravity_3d: Vec3::ZERO,
+            substeps: 1,
+            sleep_delay: 1,
+            ..WorldConfig::default()
+        });
+        let body = world.add_body(RigidBody::new_3d(1.0, &Shape::sphere(1.0)));
+        if let Some(b) = world.body_mut(body) {
+            b.position_3d = Vec3::new(0.0, 5.0, 0.0);
+            b.velocity_3d = Vec3::new(10.0, 0.0, 0.0);
+        }
+        world.step(1.0 / 60.0);
+        let sleeping = world.body(body).map(|b| b.is_sleeping).unwrap_or(true);
+        assert!(
+            !sleeping,
+            "moving 3D body must not sleep based on zero 2D velocity"
+        );
+    }
+
+    #[test]
+    fn snapshot_restores_dynamic_fields_and_next_body_id() {
+        let mut world = zero_gravity_world();
+        let shape = Shape::circle(4.0);
+        let id = world.add_body(RigidBody::new(2.0, &shape));
+        world.add_collider(
+            Collider::new(id, shape.clone())
+                .with_offset(Vec2::new(1.0, 2.0))
+                .with_sensor(true),
+        );
+        if let Some(c) = world.colliders.first_mut() {
+            c.offset_3d = Vec3::new(3.0, 4.0, 5.0);
+            c.user_data = 99;
+        }
+        if let Some(b) = world.body_mut(id) {
+            b.force = Vec2::new(1.0, 2.0);
+            b.force_3d = Vec3::new(3.0, 4.0, 5.0);
+            b.torque = 6.0;
+            b.torque_3d = Vec3::new(7.0, 8.0, 9.0);
+            b.sleep_counter = 12;
+            b.target_transform_3d = Some(cvkg_core::Transform3D::default());
+            b.spring_params_3d = Some(cvkg_core::spring::SpringParams::snappy());
+        }
+        let snap = world.snapshot();
+
+        if let Some(b) = world.body_mut(id) {
+            b.mass = 9.0;
+            b.inertia = 9.0;
+            b.force = Vec2::ZERO;
+            b.force_3d = Vec3::ZERO;
+            b.sleep_counter = 0;
+            b.target_transform_3d = None;
+        }
+        if let Some(c) = world.colliders.first_mut() {
+            c.offset_3d = Vec3::ZERO;
+            c.user_data = 0;
+        }
+
+        world
+            .restore(&snap)
+            .unwrap_or_else(|e| panic!("restore failed: {e}"));
+        let restored = world.body(id);
+        assert!(restored.is_some());
+        if let Some(b) = restored {
+            assert!((b.mass - 2.0).abs() < 1e-6);
+            assert!(b.inertia.is_finite());
+            assert_eq!(b.force, Vec2::new(1.0, 2.0));
+            assert_eq!(b.force_3d, Vec3::new(3.0, 4.0, 5.0));
+            assert_eq!(b.sleep_counter, 12);
+            assert!(b.target_transform_3d.is_some());
+        }
+        if let Some(c) = world.colliders.first() {
+            assert_eq!(c.offset_3d, Vec3::new(3.0, 4.0, 5.0));
+            assert_eq!(c.user_data, 99);
+        }
+        let new_id = world.add_body(RigidBody::new(1.0, &shape));
+        assert!(new_id != id, "restored world must advance next_body_id");
     }
 }

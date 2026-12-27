@@ -172,19 +172,21 @@ impl ReactionDiffusionField {
 
         // Seed chemical B in random small patches
         let mut rng = rand::rng();
-        for _ in 0..(size / 20) {
-            let x = rng.random_range(0..width as usize);
-            let y = rng.random_range(0..height as usize);
-            let idx = y * width as usize + x;
-            b_current[idx] = 1.0;
-            // Also seed neighbors for a small cluster
-            for dx in -2i32..=2 {
-                for dy in -2i32..=2 {
-                    let nx = x as i32 + dx;
-                    let ny = y as i32 + dy;
-                    if nx >= 0 && nx < width as i32 && ny >= 0 && ny < height as i32 {
-                        let ni = ny as usize * width as usize + nx as usize;
-                        b_current[ni] = 1.0;
+        if width > 0 && height > 0 {
+            for _ in 0..(size / 20) {
+                let x = rng.random_range(0..width as usize);
+                let y = rng.random_range(0..height as usize);
+                let idx = y * width as usize + x;
+                b_current[idx] = 1.0;
+                // Also seed neighbors for a small cluster
+                for dx in -2i32..=2 {
+                    for dy in -2i32..=2 {
+                        let nx = x as i32 + dx;
+                        let ny = y as i32 + dy;
+                        if nx >= 0 && nx < width as i32 && ny >= 0 && ny < height as i32 {
+                            let ni = ny as usize * width as usize + nx as usize;
+                            b_current[ni] = 1.0;
+                        }
                     }
                 }
             }
@@ -255,6 +257,9 @@ impl ReactionDiffusionField {
     /// The flow is computed as the gradient of the B field, producing
     /// organic swirling motion.
     pub fn flow_at_uv(&self, u: f32, v: f32) -> Vec2 {
+        if self.width == 0 || self.height == 0 {
+            return Vec2::ZERO;
+        }
         let x = (u * self.width as f32) as usize % self.width as usize;
         let y = (v * self.height as f32) as usize % self.height as usize;
         let idx = y * self.width as usize + x;
@@ -288,6 +293,9 @@ impl ReactionDiffusionField {
 
     /// Returns the B chemical concentration at UV coordinates.
     pub fn b_at_uv(&self, u: f32, v: f32) -> f32 {
+        if self.width == 0 || self.height == 0 {
+            return 0.0;
+        }
         let x = (u * self.width as f32) as usize % self.width as usize;
         let y = (v * self.height as f32) as usize % self.height as usize;
         self.b_current[y * self.width as usize + x]
@@ -791,7 +799,11 @@ impl SoaParticleSystem {
             self.life[i] -= dt_secs;
 
             // Spline-eased color and scale based on normalized lifetime
-            let normalized_life = (self.life[i] / self.initial_life[i]).clamp(0.0, 1.0);
+            let normalized_life = if self.initial_life[i] > 0.0 {
+                (self.life[i] / self.initial_life[i]).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let color = SplineEasing::color_ramp(
                 normalized_life,
                 &self.color_curve,
@@ -836,13 +848,17 @@ impl SoaParticleSystem {
             }
         }
 
-        // Spawn new particles
-        if self.active {
-            self.spawn_timer += dt_secs;
+        // Spawn new particles (guarding non-positive/non-finite rates)
+        if self.active && self.spawn_rate.is_finite() && self.spawn_rate > 0.0 {
+            self.spawn_timer += dt_secs.max(0.0);
             let interval = 1.0 / self.spawn_rate;
             while self.spawn_timer >= interval && self.count < self.capacity {
                 self.spawn_timer -= interval;
                 self.spawn_random();
+            }
+            if self.count >= self.capacity {
+                // Do not accumulate an unbounded spawn backlog while full.
+                self.spawn_timer = self.spawn_timer.min(interval);
             }
         }
     }

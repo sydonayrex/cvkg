@@ -260,7 +260,9 @@ impl Shape {
                 // Approximate as rectangle + two half-circles
                 let rect_mass = mass * (2.0 * half_height) / (2.0 * half_height + 2.0 * radius);
                 let circle_mass = mass - rect_mass;
-                let rect_i = rect_mass * (4.0 * half_height * 4.0 * half_height) / 12.0;
+                // Rectangle length is 2*half_height; I = m*L^2/12 about its center.
+                let rect_len = 2.0 * half_height;
+                let rect_i = rect_mass * rect_len * rect_len / 12.0;
                 let circle_i = circle_mass * 0.5 * radius * radius;
                 rect_i + circle_i
             }
@@ -283,7 +285,9 @@ impl Shape {
                 } else {
                     0.0
                 };
-                density * num / (6.0 * den.max(1e-10))
+                // Vertices may be supplied clockwise (negative signed area);
+                // preserve the sign ratio with abs() instead of clamping den.
+                density * num.abs() / (6.0 * den.abs().max(1e-10))
             }
             // 3D shapes: return the scalar inertia about the principal axis
             // (for use as a fallback; prefer moment_of_inertia_3d for 3D sim)
@@ -513,6 +517,9 @@ impl Shape {
                 end_center + n * radius
             }
             ShapeKind::ConvexHull { vertices } => {
+                if vertices.is_empty() {
+                    return Vec2::ZERO;
+                }
                 let mut best = vertices[0];
                 let mut best_dot = best.dot(dir);
                 for v in &vertices[1..] {
@@ -651,6 +658,9 @@ impl Shape {
                 end_center + n * radius
             }
             ShapeKind::ConvexHull3D { ref vertices, .. } => {
+                if vertices.is_empty() {
+                    return Vec3::ZERO;
+                }
                 let mut best = vertices[0];
                 let mut best_dot = best.dot(dir);
                 for v in &vertices[1..] {

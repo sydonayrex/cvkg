@@ -32,66 +32,14 @@ impl KvasirNode for Opaque3dNode {
     }
 
     fn execute(&self, ctx: &mut ExecutionContext) {
-        let shadow_view = ctx.registry.get_texture_view(self.shadow_map);
-
-        let scene_view = match ctx
-            .registry
-            .get_texture_view(cvkg_render_gpu::kvasir::nodes::RES_SCENE)
-        {
-            Some(v) => v,
-            None => {
-                tracing::error!("Opaque3dNode: missing scene color target");
-                return;
-            }
+        // Delegate to the audited GPU renderer implementation: it creates the
+        // PBR material bind group/sample bindings and uses the single-sample
+        // depth buffer and skinned vertex buffers correctly.
+        let node = cvkg_render_gpu::passes::opaque3d::Opaque3dNode {
+            mesh_instances: self.mesh_instances.clone(),
+            light: self.light,
+            shadow_map: self.shadow_map,
         };
-        let depth_view = ctx.depth_view;
-
-        let bg = [0.02f32, 0.02, 0.05, 1.0];
-
-        let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("Opaque3d Pass (PBR + Shadows)"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &scene_view,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: bg[0] as f64,
-                        g: bg[1] as f64,
-                        b: bg[2] as f64,
-                        a: bg[3] as f64,
-                    }),
-                    store: wgpu::StoreOp::Store,
-                },
-                depth_slice: None,
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth_view,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-
-        // Bind the PBR pipeline
-        pass.set_pipeline(ctx.renderer.pbr_pipeline());
-
-        // Bind shadow map if available
-        if let Some(_shadow_view) = shadow_view {
-            // Bind shadow texture to the appropriate bind group
-            // This requires the renderer's PBR bind group layout
-            // For now, we just log that shadow is available
-            tracing::trace!("Shadow map available for Opaque3d pass");
-        }
-
-        for mesh in self.mesh_instances.iter() {
-            pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
-            pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..mesh.index_count, 0, 0..1);
-        }
+        node.execute(ctx);
     }
 }

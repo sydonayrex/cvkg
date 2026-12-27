@@ -212,7 +212,8 @@ impl LodManager {
             island.total_kinetic_energy = total_ke;
             island.is_sleeping = !any_awake;
 
-            // Apply island sleep state to all bodies
+            // Apply island sleep/wake state to all bodies so the island
+            // shares one sleeping state (waking one member wakes all).
             if island.is_sleeping {
                 for body_id in &island.bodies {
                     if let Some(body) = world.body_mut(*body_id)
@@ -223,6 +224,15 @@ impl LodManager {
                         body.velocity_3d = Vec3::ZERO;
                         body.angular_velocity = 0.0;
                         body.angular_velocity_3d = Vec3::ZERO;
+                    }
+                }
+            } else if any_awake {
+                for body_id in &island.bodies {
+                    if let Some(body) = world.body_mut(*body_id)
+                        && body.is_sleeping
+                    {
+                        body.is_sleeping = false;
+                        body.sleep_counter = 0;
                     }
                 }
             }

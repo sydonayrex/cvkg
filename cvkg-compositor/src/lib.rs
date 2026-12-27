@@ -164,4 +164,97 @@ mod smoke_tests {
         assert_eq!(source_of(&buckets.glass_commands), Some(LayerId(2)));
         assert_eq!(source_of(&buckets.overlay_commands), Some(LayerId(3)));
     }
+
+    fn draw_layer(id: LayerId, material: Material) -> Layer {
+        layer_with_one_draw(id, material)
+    }
+
+    #[test]
+    fn children_flatten_in_painter_order() {
+        let mut engine = CompositorEngine::new();
+        engine.create_layer(draw_layer(LayerId(1), Material::Opaque));
+        engine.create_layer(draw_layer(LayerId(2), Material::Opaque));
+        engine.create_layer(draw_layer(LayerId(3), Material::Opaque));
+        engine.layer_tree_mut().get_layer_mut(LayerId(1)).map(|l| {
+            l.children = vec![LayerId(2), LayerId(3)];
+        });
+        engine.set_roots(vec![LayerId(1)]);
+
+        let buckets = engine.flatten_and_route();
+        let order: Vec<LayerId> = buckets
+            .scene_commands
+            .iter()
+            .filter_map(|c| match c {
+                RenderCommand::Draw(d) => Some(d.source_layer),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(order, vec![LayerId(1), LayerId(2), LayerId(3)]);
+    }
+
+    #[test]
+    fn empty_tree_flatten_clears_damage_and_missing_remove_is_silent() {
+        let mut engine = CompositorEngine::new();
+        engine.create_layer(draw_layer(LayerId(5), Material::Opaque));
+        engine.remove_layer(LayerId(5));
+        assert!(engine.damage_info().dirty_layers.contains(&LayerId(5)));
+        let _ = engine.flatten_and_route();
+        assert!(engine.damage_info().dirty_layers.is_empty());
+        assert!(!engine.damage_info().full_rebuild_needed);
+
+        engine.remove_layer(LayerId(999));
+        assert!(engine.damage_info().dirty_layers.is_empty());
+    }
+
+    #[test]
+    fn template_roundtrip_preserves_isolated_and_shader_effect() {
+        let mut tree = LayerTree::new();
+        let mut a = Layer {
+            id: LayerId(10),
+            material: Material::Isolated,
+            ..Default::default()
+        };
+        a.children = vec![LayerId(11)];
+        tree.insert_layer(a);
+        tree.insert_layer(Layer {
+            id: LayerId(11),
+            material: Material::ShaderEffect {
+                effect_name: "HeatShimmer".into(),
+                params_json: "{\"strength\":0.5}".into(),
+            },
+            ..Default::default()
+        });
+        tree.set_roots(vec![LayerId(10)]);
+
+        let template = RenderTemplate::capture(&tree);
+        let json = serde_json::to_string(&template).unwrap_or_else(|e| panic!("serialize: {e}"));
+        let decoded: RenderTemplate =
+            serde_json::from_str(&json).unwrap_or_else(|e| panic!("deserialize: {e}"));
+        let replayed = decoded.replay();
+        assert_eq!(
+            replayed.get_layer(LayerId(10)).map(|l| l.material.clone()),
+            Some(Material::Isolated)
+        );
+        assert_eq!(
+            replayed.get_layer(LayerId(11)).map(|l| l.material.clone()),
+            Some(Material::ShaderEffect {
+                effect_name: "HeatShimmer".into(),
+                params_json: "{\"strength\":0.5}".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn layer_tree_dirty_generation_and_id_allocation() {
+        let mut tree = LayerTree::new();
+        tree.insert_layer(Layer {
+            id: LayerId(50),
+            ..Default::default()
+        });
+        assert!(tree.is_dirty(LayerId(50), tree.generation()));
+        tree.mark_dirty(LayerId(50));
+        assert!(tree.is_dirty(LayerId(50), tree.generation()));
+        tree.advance_generation();
+        assert_eq!(tree.allocate_id(), LayerId(51));
+    }
 }

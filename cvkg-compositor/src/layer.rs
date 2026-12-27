@@ -204,7 +204,11 @@ impl LayerTree {
     /// Inserts a new layer into the tree.
     pub fn insert_layer(&mut self, layer: Layer) {
         let id = layer.id;
-        self.layer_generations.insert(id, self.generation);
+        if id.0 >= self.next_id {
+            self.next_id = id.0.saturating_add(1);
+        }
+        self.layer_generations
+            .insert(id, self.generation.saturating_add(1));
         self.layers.insert(id, layer);
     }
 
@@ -242,7 +246,10 @@ impl LayerTree {
 
     /// Marks a layer as dirty (modified since last frame).
     pub fn mark_dirty(&mut self, id: LayerId) {
-        self.layer_generations.insert(id, self.generation);
+        // Stamp with generation + 1 so a change made in the current generation
+        // is observable via `is_dirty(id, generation)` (strictly greater check).
+        self.layer_generations
+            .insert(id, self.generation.saturating_add(1));
     }
 
     /// Returns true if the layer has been modified since the given generation.

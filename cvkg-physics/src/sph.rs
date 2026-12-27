@@ -168,6 +168,9 @@ impl SphFluid {
 
     /// Spawn particles in a box.
     pub fn spawn_box(&mut self, min: Vec3, max: Vec3, spacing: f32) {
+        if !spacing.is_finite() || spacing <= 0.0 {
+            return;
+        }
         let mut pos = min;
         while pos.x <= max.x && self.particles.len() < self.config.max_particles {
             pos.y = min.y;

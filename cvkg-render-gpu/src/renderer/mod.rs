@@ -761,6 +761,16 @@ impl GpuRenderer {
     }
 
     /// Access the scene uniform buffer.
+    /// Shared scene-uniform bind group (group 2) for external pass nodes.
+    pub fn berserker_bind_group(&self) -> &wgpu::BindGroup {
+        &self.berserker_bind_group
+    }
+
+    /// Per-instance 3D vertex buffer (slot 1) if the renderer has one.
+    pub fn instance_buffer_3d(&self) -> Option<&wgpu::Buffer> {
+        self.instance_buffer_3d.as_ref()
+    }
+
     pub fn scene_buffer(&self) -> &wgpu::Buffer {
         &self.scene_buffer
     }

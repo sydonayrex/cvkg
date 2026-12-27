@@ -36,12 +36,9 @@ impl PathMorpher {
 
     /// Interpolate between the two paths based on a 0.0 to 1.0 scalar
     pub fn lerp(&self, t: f32) -> Vec<PathCommand> {
-        debug_assert_eq!(
-            self.from_path.len(),
-            self.to_path.len(),
-            "PathMorpher paths must have equal length after subdivision"
-        );
-        let mut result = Vec::with_capacity(self.from_path.len());
+        // If a degenerate path cannot be subdivided, zip safely truncates to
+        // the common prefix instead of panicking or hanging.
+        let mut result = Vec::with_capacity(self.from_path.len().min(self.to_path.len()));
         for (f, t_cmd) in self.from_path.iter().zip(self.to_path.iter()) {
             result.push(match (f, t_cmd) {
                 (PathCommand::MoveTo(p1), PathCommand::MoveTo(p2)) => {
@@ -80,14 +77,20 @@ impl PathMorpher {
         // Equalize the number of commands by repeating the last command with zero length,
         // or properly bisecting the longest segment. For a UI auto-subdivider, bisection is smoother.
         while path_a.len() < path_b.len() {
-            Self::subdivide_longest_segment(path_a);
+            if !Self::subdivide_longest_segment(path_a) {
+                break;
+            }
         }
         while path_b.len() < path_a.len() {
-            Self::subdivide_longest_segment(path_b);
+            if !Self::subdivide_longest_segment(path_b) {
+                break;
+            }
         }
 
-        // Normalize commands so they match types (e.g. LineTo -> CubicCurve)
-        for i in 0..path_a.len() {
+        // Normalize commands so they match types (e.g. LineTo -> CubicCurve).
+        // Stop at the shared length in case one path is degenerate.
+        let common_len = path_a.len().min(path_b.len());
+        for i in 0..common_len {
             match (&path_a[i], &path_b[i]) {
                 (PathCommand::LineTo(p), PathCommand::CubicCurve { .. }) => {
                     let prev = if i > 0 {
@@ -118,9 +121,12 @@ impl PathMorpher {
         }
     }
 
-    fn subdivide_longest_segment(path: &mut Vec<PathCommand>) {
+    /// Subdivide the longest segment of `path`. Returns `true` if the path
+    /// grew, or `false` when no segment can be split (empty path, only
+    /// MoveTo/ClosePath, or a single zero-length command).
+    fn subdivide_longest_segment(path: &mut Vec<PathCommand>) -> bool {
         if path.is_empty() {
-            return;
+            return false;
         }
 
         let mut max_len_sq = 0.0;
@@ -139,7 +145,13 @@ impl PathMorpher {
         }
 
         if max_idx == 0 || max_idx >= path.len() {
-            return;
+            return false;
+        }
+        if !matches!(
+            path[max_idx],
+            PathCommand::LineTo(_) | PathCommand::CubicCurve { .. }
+        ) {
+            return false;
         }
 
         let prev = path[max_idx - 1].end_point().unwrap_or(Vec3::ZERO);
@@ -182,5 +194,6 @@ impl PathMorpher {
         };
 
         path.insert(max_idx, split_cmd);
+        true
     }
 }

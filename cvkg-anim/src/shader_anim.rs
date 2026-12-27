@@ -49,6 +49,20 @@ impl ReactionDiffusion {
         let cy = (height / 2) as i32;
         let radius = std::cmp::min(width, height) as i32 / 8;
 
+        if width == 0 || height == 0 {
+            return Self {
+                width,
+                height,
+                feed,
+                kill,
+                grid_a,
+                grid_b,
+                du: 1.0,
+                dv: 0.5,
+                ping_pong_a: true,
+            };
+        }
+
         for y in 0..height as i32 {
             for x in 0..width as i32 {
                 let dx = x - cx;
@@ -85,6 +99,9 @@ impl ReactionDiffusion {
     pub fn update(&mut self, dt: f32) {
         let w = self.width as i32;
         let h = self.height as i32;
+        if w == 0 || h == 0 {
+            return;
+        }
         let (src, dst) = if self.ping_pong_a {
             (&self.grid_a, &mut self.grid_b)
         } else {
@@ -307,6 +324,14 @@ impl VertexAnimationTexture {
     ///   - `frame_index`: the current integer frame
     ///   - `blend`: interpolation factor [0,1) toward the next frame
     pub fn playback(&self, time: f32) -> VatFrame {
+        if self.frame_count == 0 || self.tex_width == 0 || self.tex_height == 0 {
+            return VatFrame {
+                position_uv: Vec2::ZERO,
+                normal_uv: Vec2::ZERO,
+                frame_index: 0,
+                blend: 0.0,
+            };
+        }
         let t = if self.duration > 0.0 {
             time.rem_euclid(self.duration) / self.duration
         } else {

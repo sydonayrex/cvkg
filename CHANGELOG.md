@@ -44,6 +44,15 @@
   full-screen copy; fixed SVG filter pipeline topology, gamma/LUT transfer math, and
   unsupported-mode handling; added standalone shader validation and headless GPU
   regression tests.
+- **Animation/physics/compositor/input/3D correctness audit:** fixed compositor
+  painter's-order flattening, empty-tree damage clearing, layer generation stamps,
+  template isolated/shader-effect round-trips, and removal damage; fixed input chord
+  and axis-range semantics, evdev enumeration paths/polling, and gamepad rumble
+  clamping; fixed animation stagger averaging, spring retargeting, haptic gating,
+  morph/particle/terrain/wind/ragdoll safety, and easing fallback; fixed 2D/3D world
+  collision broad/narrow phase (collider offsets, 3D manifolds), sleep detection,
+  snapshot restore, spatial query poses, shape-cast/raycast edge cases, heightmap/SPH/
+  XPBD guards, and scene-graph flattening parent order; added regression tests.
 - **Release maintenance:** bumped all workspace and internal dependency versions to
   `0.6.3`; `rust-version` remains `1.101`.
 

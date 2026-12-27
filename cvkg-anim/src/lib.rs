@@ -219,6 +219,11 @@ impl RubberBand {
     }
 
     fn apply_resistance(&self, delta: f32) -> f32 {
+        // A zero/non-finite constant would divide by zero or produce NaN.
+        // The limit as c -> 0 of atan(c*delta)/c is delta.
+        if !self.constant.is_finite() || self.constant.abs() < 1e-6 {
+            return delta;
+        }
         // Logarithmic resistance similar to iOS/WebKit
         (delta * self.constant).atan() * (1.0 / self.constant)
     }
@@ -430,6 +435,8 @@ impl ActiveAnimation {
                 let solver = self
                     .solver
                     .get_or_insert_with(|| SpringSolver::new(*params, end_val, start_val));
+                // Retarget a persistent solver when the requested end value changes.
+                solver.set_target(end_val);
                 self.current_value = solver.tick(dt_secs);
                 if solver.is_settled() {
                     self.is_finished = true;
@@ -517,6 +524,7 @@ impl ActiveAnimation {
                     let solver = self.solver.get_or_insert_with(|| {
                         SpringSolver::new(*settle, end_val, self.current_value)
                     });
+                    solver.set_target(end_val);
                     self.current_value = solver.tick(dt_secs);
                     if solver.is_settled() {
                         self.is_finished = true;
@@ -540,10 +548,13 @@ impl ActiveAnimation {
 
                 for (i, child) in self.child_states.iter_mut().enumerate() {
                     let delay = interval_secs * i as f32;
-                    if t > delay {
+                    if t >= delay {
                         sum_val += child.update(dt, start_val, end_val);
                     } else {
+                        // Unstarted children must still contribute their initial
+                        // value, otherwise they drag the average toward zero.
                         child.current_value = start_val;
+                        sum_val += start_val;
                     }
                     if !child.is_finished {
                         all_finished = false;
@@ -921,5 +932,184 @@ mod stability_tests {
         assert_eq!(root.evaluate(0.5), Easing::EaseIn.evaluate(0.5));
         // Cubic, CSS-compatible: 0.5^3.
         assert!((root.evaluate(0.5) - 0.125).abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod audit_regression_tests {
+    use super::*;
+    use crate::spring_snap::{HapticBinding, SpringSnapEvent};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn stagger_average_includes_unstarted_children_at_start_value() {
+        let mut active = ActiveAnimation::new(Animation::Stagger {
+            animations: vec![
+                Animation::Linear {
+                    duration: Duration::from_millis(100),
+                },
+                Animation::Linear {
+                    duration: Duration::from_millis(100),
+                },
+            ],
+            interval: Duration::from_millis(1000),
+        });
+        let v = active.update(ProgressDriver::Time(Duration::from_millis(1)), 10.0, 20.0);
+        // Child 0 just started near 10; child 1 has not started and must also
+        // contribute 10, so the average must stay near 10 (not ~5).
+        assert!(
+            v >= 9.9,
+            "stagger average should include pending children, got {v}"
+        );
+    }
+
+    #[test]
+    fn sleipnir_retargets_persistent_solver() {
+        let mut active = ActiveAnimation::new(Animation::Sleipnir(SpringParams::snappy()));
+        let dt = ProgressDriver::Time(Duration::from_millis(16));
+        for _ in 0..3 {
+            active.update(dt, 0.0, 100.0);
+        }
+        // Retarget to a negative end value before the solver has settled.
+        for _ in 0..240 {
+            active.update(dt, 0.0, -100.0);
+        }
+        assert!(
+            active.current_value < -90.0,
+            "spring solver should follow retargeted end value, got {}",
+            active.current_value
+        );
+    }
+
+    #[test]
+    fn haptic_binding_respects_enabled_flags() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&count);
+        let binding = HapticBinding::default().with_callback(Arc::new(move |_e| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }));
+        binding.process(SpringSnapEvent::Overshoot { depth: 0.5 });
+        binding.process(SpringSnapEvent::DirectionChange { velocity: -1.0 });
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        binding.process(SpringSnapEvent::CrossedTarget);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        binding.process(SpringSnapEvent::None);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn path_morpher_degenerate_paths_do_not_hang_or_panic() {
+        use crate::morph::{PathCommand, PathMorpher};
+        use crate::physics::Vec3;
+        let from = vec![PathCommand::MoveTo(Vec3::new(0.0, 0.0, 0.0))];
+        let to = vec![
+            PathCommand::MoveTo(Vec3::new(1.0, 0.0, 0.0)),
+            PathCommand::LineTo(Vec3::new(2.0, 0.0, 0.0)),
+        ];
+        let morpher = PathMorpher::new(from, to);
+        let out = morpher.lerp(0.5);
+        assert!(!out.is_empty());
+    }
+
+    #[test]
+    fn runic_emitter_non_positive_spawn_rate_is_safe() {
+        let mut emitter = RunicEmitter::new(cvkg_core::Rect::new(0.0, 0.0, 100.0, 100.0));
+        emitter.spawn_rate = 0.0;
+        emitter.update(Duration::from_secs(1));
+        emitter.spawn_rate = -5.0;
+        emitter.update(Duration::from_secs(1));
+        assert!(emitter.particles.is_empty());
+    }
+
+    #[test]
+    fn rubber_band_zero_constant_and_decay_negative_dt_are_safe() {
+        let rb = RubberBand {
+            min: 0.0,
+            max: 100.0,
+            constant: 0.0,
+        };
+        let v = rb.solve(150.0);
+        assert!(v.is_finite());
+        assert!((v - 150.0).abs() < 1e-4);
+
+        let mut decay = crate::momentum::DecaySolver::new(100.0, 0.95, 5.0);
+        assert_eq!(decay.tick(-1.0), 5.0);
+        assert_eq!(decay.tick(f32::NAN), 5.0);
+    }
+
+    #[test]
+    fn ragdoll_blend_half_converges_to_half_not_quarter() {
+        let mut blender = skeletal::RagdollBlender::new(1);
+        blender.set_animated(&[(glam::Vec3::ZERO, glam::Quat::IDENTITY)]);
+        blender.set_physics(&[(glam::Vec3::X, glam::Quat::IDENTITY)]);
+        blender.blend(0.5);
+        for _ in 0..300 {
+            blender.update(0.016);
+        }
+        let x = blender.output()[0].0.x;
+        assert!((x - 0.5).abs() < 0.05, "expected half blend, got x={x}");
+    }
+
+    #[test]
+    fn terrain_erosion_retains_water_on_flat_ground() {
+        let w = 4;
+        let h = 4;
+        let hm = vec![1.0; w * h];
+        let hardness = vec![1.0; w * h]; // no dissolution, flat terrain
+        let mut erosion =
+            geometry::TerrainErosion::new(w, h, hm, hardness, 0.5, 0.1, 1.0, 0.1, 0.0, 0.0, 1.0);
+        erosion.step();
+        let total: f32 = erosion.water.iter().sum();
+        assert!(
+            total > 0.0,
+            "flat terrain should not lose all water, total={total}"
+        );
+    }
+
+    #[test]
+    fn vegetation_wind_handles_instances_appended_via_mut() {
+        let mut wind = geometry::VegetationWind::from_positions(
+            geometry::WindParams::default(),
+            &[glam::Vec2::ZERO],
+            0.2,
+            1.0,
+        );
+        wind.instances_mut().push(geometry::WindInstance {
+            position: glam::Vec2::new(5.0, 5.0),
+            phase_offset: 1.0,
+            stiffness: 0.2,
+            height: 1.0,
+        });
+        let offsets = wind.update(0.016);
+        assert_eq!(offsets.len(), 2);
+    }
+
+    #[test]
+    fn vat_zero_frames_playback_is_safe() {
+        let vat = shader_anim::VertexAnimationTexture::new(0, 4, &[], &[], 1.0);
+        let frame = vat.playback(0.5);
+        assert_eq!(frame.frame_index, 0);
+        assert_eq!(frame.blend, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod advanced_particle_audit_tests {
+    use super::advanced_particles::*;
+    use std::time::Duration;
+
+    #[test]
+    fn soa_particle_zero_spawn_rate_and_zero_initial_life_are_safe() {
+        let mut sys = SoaParticleSystem::new(8);
+        sys.spawn_rate = 0.0;
+        sys.update(Duration::from_millis(16));
+        assert_eq!(sys.count, 0);
+
+        sys.active = false;
+        sys.spawn(1.0, 2.0, 0.0, 0.0, 0.0, [1.0; 4], 1.0);
+        sys.update(Duration::from_millis(16));
+        // Dead immediately or normalized safely; no NaN values remain.
+        assert!(sys.count == 0 || (sys.r[0].is_finite() && sys.scale[0].is_finite()));
     }
 }

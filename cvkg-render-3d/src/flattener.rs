@@ -69,18 +69,44 @@ impl SceneFlattener {
     pub fn flatten_gltf(&self, scene: &cvkg_gltf::Scene3D, frustum: Option<&Frustum>) -> FlatScene {
         let mut instances = Vec::new();
 
-        // Build absolute transforms for all nodes.
-        let mut node_transforms = vec![Mat4::IDENTITY; scene.nodes.len()];
-
-        // Topological pass: process nodes in index order (parents before children).
-        for (i, node) in scene.nodes.iter().enumerate() {
+        // Build absolute transforms for all nodes. glTF node arrays are not
+        // required to list parents before children, so resolve parents
+        // recursively with memoization and cycle protection.
+        fn compute_node_transform(
+            nodes: &[cvkg_gltf::Node3D],
+            cache: &mut [Option<Mat4>],
+            visiting: &mut [bool],
+            index: usize,
+        ) -> Mat4 {
+            if let Some(m) = cache[index] {
+                return m;
+            }
+            if visiting[index] {
+                return Mat4::IDENTITY;
+            }
+            visiting[index] = true;
+            let node = &nodes[index];
             let local = node.transform.to_mat4();
-            let parent_transform = node
+            let parent = node
                 .parent
-                .map(|p| node_transforms[p])
+                .filter(|p| *p < nodes.len() && *p != index)
+                .map(|p| compute_node_transform(nodes, cache, visiting, p))
                 .unwrap_or(Mat4::IDENTITY);
-            node_transforms[i] = parent_transform * local;
+            let result = parent * local;
+            visiting[index] = false;
+            cache[index] = Some(result);
+            result
         }
+
+        let mut node_transforms = vec![None; scene.nodes.len()];
+        let mut visiting = vec![false; scene.nodes.len()];
+        for i in 0..scene.nodes.len() {
+            compute_node_transform(&scene.nodes, &mut node_transforms, &mut visiting, i);
+        }
+        let node_transforms: Vec<Mat4> = node_transforms
+            .into_iter()
+            .map(|m| m.unwrap_or(Mat4::IDENTITY))
+            .collect();
 
         // Collect meshes with absolute transforms.
         for (i, node) in scene.nodes.iter().enumerate() {
@@ -149,19 +175,20 @@ impl SceneFlattener {
         F: Fn(&str) -> Option<(Mesh, Option<usize>)>,
     {
         use cvkg_scene::NodeId;
-        use std::collections::HashMap;
+        use std::collections::{HashMap, HashSet};
 
         let mut instances = Vec::new();
 
-        // Build parent map and compute absolute transforms.
-        let mut node_transforms: HashMap<NodeId, Mat4> = HashMap::new();
-
-        // First pass: compute transforms for all 3D nodes.
+        // Build a parent map once. SceneGraph nodes live in a HashMap, so
+        // iteration order is arbitrary and cannot be assumed parent-first.
+        let mut parent_map: HashMap<NodeId, NodeId> = HashMap::new();
         for (id, node) in scene.nodes.iter() {
-            if !node.is_3d {
-                continue;
+            for child in &node.children {
+                parent_map.insert(*child, *id);
             }
+        }
 
+        fn local_transform(node: &cvkg_scene::VNode) -> Mat4 {
             let position = Vec3::from(node.position_3d);
             let rotation = Quat::from_xyzw(
                 node.rotation_3d[0],
@@ -169,17 +196,49 @@ impl SceneFlattener {
                 node.rotation_3d[2],
                 node.rotation_3d[3],
             );
+            let rotation = if rotation.length_squared() > 1e-12 {
+                rotation.normalize()
+            } else {
+                Quat::IDENTITY
+            };
             let scale = Vec3::from(node.scale_3d);
-
-            let local = Mat4::from_scale_rotation_translation(scale, rotation, position);
-
-            // Find parent's absolute transform by walking up.
-            let parent_transform = self.find_parent_transform(scene, *id, &node_transforms);
-
-            node_transforms.insert(*id, parent_transform * local);
+            Mat4::from_scale_rotation_translation(scale, rotation, position)
         }
 
-        // Second pass: collect mesh instances.
+        fn compute_transform(
+            scene: &cvkg_scene::SceneGraph,
+            parent_map: &HashMap<NodeId, NodeId>,
+            cache: &mut HashMap<NodeId, Mat4>,
+            visiting: &mut HashSet<NodeId>,
+            id: NodeId,
+        ) -> Mat4 {
+            if let Some(t) = cache.get(&id) {
+                return *t;
+            }
+            let Some(node) = scene.nodes.get(&id) else {
+                return Mat4::IDENTITY;
+            };
+            if !visiting.insert(id) {
+                return Mat4::IDENTITY;
+            }
+            let parent = parent_map
+                .get(&id)
+                .filter(|p| **p != id)
+                .map(|p| compute_transform(scene, parent_map, cache, visiting, *p))
+                .unwrap_or(Mat4::IDENTITY);
+            visiting.remove(&id);
+            let result = parent * local_transform(node);
+            cache.insert(id, result);
+            result
+        }
+
+        let mut node_transforms: HashMap<NodeId, Mat4> = HashMap::new();
+        let mut visiting: HashSet<NodeId> = HashSet::new();
+        for &id in scene.nodes.keys() {
+            compute_transform(scene, &parent_map, &mut node_transforms, &mut visiting, id);
+        }
+
+        // Second pass: collect mesh instances for 3D nodes that have a mesh.
         for (id, node) in scene.nodes.iter() {
             if !node.is_3d {
                 continue;
@@ -242,25 +301,6 @@ impl SceneFlattener {
 
             renderer.submit_mesh_3d_matrix(&instance.mesh, material, &instance.transform);
         }
-    }
-
-    /// Find the parent's absolute transform by scanning the scene graph.
-    ///
-    /// Since `SceneGraph` doesn't store parent IDs directly, we find the parent
-    /// by checking which node lists this ID in its children.
-    #[cfg(feature = "scene")]
-    fn find_parent_transform(
-        &self,
-        scene: &cvkg_scene::SceneGraph,
-        child_id: cvkg_scene::NodeId,
-        transforms: &std::collections::HashMap<cvkg_scene::NodeId, Mat4>,
-    ) -> Mat4 {
-        for (_id, node) in scene.nodes.iter() {
-            if node.children.contains(&child_id) {
-                return transforms.get(&_id).copied().unwrap_or(Mat4::IDENTITY);
-            }
-        }
-        Mat4::IDENTITY
     }
 }
 
@@ -468,5 +508,62 @@ mod tests {
         // Only the visible node (at z=-5) should pass; behind_camera (at z=100) should be culled.
         assert_eq!(flat.instances.len(), 1);
         assert_eq!(flat.instances[0].aabb_center.z, -5.0);
+    }
+}
+
+#[cfg(all(test, feature = "scene"))]
+mod scene_graph_audit_tests {
+    use super::*;
+
+    fn mesh() -> Mesh {
+        Mesh {
+            vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            indices: vec![0, 1, 2],
+            tex_coords: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            tangents: vec![[1.0, 0.0, 0.0, 1.0]; 3],
+            joint_indices: vec![],
+            joint_weights: vec![],
+        }
+    }
+
+    #[test]
+    fn flatten_scene_graph_handles_children_inserted_before_parents() {
+        use cvkg_core::KvasirId;
+        use cvkg_scene::{SceneGraph, VNode};
+        let mut scene = SceneGraph::new();
+        let parent_id = KvasirId(1);
+        let child_id = KvasirId(2);
+
+        // Insert child before parent in the map and set Parent transform.
+        let mut child = VNode::new(child_id, "Mesh", cvkg_core::Rect::zero());
+        child.is_3d = true;
+        child.component_type = "mesh".to_string();
+        child.position_3d = [1.0, 0.0, 0.0];
+        scene.nodes.insert(child_id, child);
+
+        let mut parent = VNode::new(parent_id, "Parent", cvkg_core::Rect::zero());
+        parent.is_3d = true;
+        parent.position_3d = [10.0, 0.0, 0.0];
+        parent.children = vec![child_id];
+        scene.nodes.insert(parent_id, parent);
+
+        let flat = SceneFlattener::new().flatten_scene_graph(
+            &scene,
+            |ct| {
+                if ct == "mesh" {
+                    Some((mesh(), None))
+                } else {
+                    None
+                }
+            },
+            None,
+        );
+        assert_eq!(flat.instances.len(), 1);
+        let pos = flat.instances[0].transform.col(3).truncate();
+        assert!(
+            (pos.x - 11.0).abs() < 1e-4,
+            "expected parent+child x=11, got {pos}"
+        );
     }
 }

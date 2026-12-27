@@ -15,6 +15,9 @@ impl DecaySolver {
 
     /// Advance the simulation by dt seconds.
     pub fn tick(&mut self, dt: f32) -> f32 {
+        if !dt.is_finite() || dt <= 0.0 {
+            return self.position;
+        }
         self.position += self.velocity * dt;
         self.velocity *= self.friction.powf(dt * 60.0); // Assuming 60Hz baseline for friction param
         self.position

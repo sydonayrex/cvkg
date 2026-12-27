@@ -435,7 +435,7 @@ impl RagdollBlender {
             bone_weights: (0..bone_count)
                 .map(|i| BoneWeight {
                     bone_index: i,
-                    weight: 0.0,
+                    weight: 1.0,
                 })
                 .collect(),
             animated_transforms: vec![(Vec3::ZERO, Quat::IDENTITY); bone_count],
@@ -451,12 +451,10 @@ impl RagdollBlender {
         }
     }
 
-    /// Set the target blend weight and update per-bone weights uniformly.
+    /// Set the global target blend weight. Per-bone weights are preserved;
+    /// the final per-bone weight is `blend_weight * bone_weight`.
     pub fn blend(&mut self, target: f32) {
         self.target_weight = target.clamp(0.0, 1.0);
-        for bw in &mut self.bone_weights {
-            bw.weight = self.target_weight;
-        }
     }
 
     /// Set animated bone transforms from keyframe data.

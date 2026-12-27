@@ -56,16 +56,24 @@ pub fn update_sleep(body: &mut RigidBody, sleep_threshold: f32, sleep_delay: u32
     }
 
     // Linear (px/s) and angular (rad/s) speeds are compared against the same
-    // threshold separately; summing them mixed units.
-    let linear_sq = body.velocity.length_squared();
-    let angular_sq = body.angular_velocity * body.angular_velocity;
+    // threshold separately; summing them mixed units. Use the active 2D/3D
+    // velocity fields so 3D bodies do not sleep while still moving.
     let threshold_sq = sleep_threshold * sleep_threshold;
+    let at_rest = if body.is_3d {
+        body.velocity_3d.length_squared() < threshold_sq
+            && body.angular_velocity_3d.length_squared() < threshold_sq
+    } else {
+        body.velocity.length_squared() < threshold_sq
+            && body.angular_velocity * body.angular_velocity < threshold_sq
+    };
 
-    if linear_sq < threshold_sq && angular_sq < threshold_sq {
+    if at_rest {
         body.sleep_counter += 1;
         if body.sleep_counter >= sleep_delay {
             body.velocity = Vec2::ZERO;
             body.angular_velocity = 0.0;
+            body.velocity_3d = Vec3::ZERO;
+            body.angular_velocity_3d = Vec3::ZERO;
             body.is_sleeping = true;
             return true; // just fell asleep
         }

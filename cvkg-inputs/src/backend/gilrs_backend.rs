@@ -82,12 +82,32 @@ impl InputBackend for GilrsBackend {
         // and match by index
         let target_idx = device.0 as usize;
         let mut found = false;
+        let strong = if strong.is_finite() {
+            strong.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let weak = if weak.is_finite() {
+            weak.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        if strong == 0.0 && weak == 0.0 {
+            self.active_effects.remove(&device);
+            // Still verify the device exists below so callers get a consistent
+            // DeviceDisconnected error for unknown devices.
+        }
 
         for (id, gamepad) in self.gilrs.gamepads() {
             if usize::from(id) == target_idx {
+                if strong == 0.0 && weak == 0.0 {
+                    found = true;
+                    break;
+                }
                 if gamepad.is_ff_supported() {
-                    let strong_magnitude = ((strong * 65535.0) as u16).max(1);
-                    let weak_magnitude = ((weak * 65535.0) as u16).max(1);
+                    let strong_magnitude = (strong * 65535.0).round() as u16;
+                    let weak_magnitude = (weak * 65535.0).round() as u16;
 
                     let effect = EffectBuilder::new()
                         .add_effect(BaseEffect {

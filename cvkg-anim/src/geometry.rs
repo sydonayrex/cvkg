@@ -124,6 +124,9 @@ impl TerrainErosion {
                     }
                 }
 
+                // Retain this cell's water unless it actually flows out below.
+                new_water[idx] += current_water;
+
                 if total_drop > 0.0 && total_height > lowest_total + self.min_slope {
                     // Water flows downhill proportional to drop
                     let flow_ratio = ((total_height - lowest_total) / total_drop).min(1.0);
@@ -492,7 +495,13 @@ impl VegetationWind {
 
         let mut offsets = Vec::with_capacity(self.instances.len());
         for (i, instance) in self.instances.iter().enumerate() {
-            let offset = self.wave_displacement(t, instance, self.noise_offsets[i]);
+            // `instances_mut()` allows callers to append instances without
+            // extending the precomputed noise table, so fall back to the same
+            // deterministic formula when an offset is missing.
+            let noise_offset = self.noise_offsets.get(i).copied().unwrap_or_else(|| {
+                Vec2::new((i as f32 * 17.31) % 100.0, (i as f32 * 31.73) % 100.0)
+            });
+            let offset = self.wave_displacement(t, instance, noise_offset);
             offsets.push(offset);
         }
         offsets

@@ -150,9 +150,12 @@ impl CompositorEngine {
 
     /// Removes a layer from the tree.
     pub fn remove_layer(&mut self, id: LayerId) -> Option<Layer> {
-        self.current_damage.dirty_layers.push(id);
-        self.current_damage.full_rebuild_needed = true;
-        self.layer_tree.remove_layer(id)
+        let removed = self.layer_tree.remove_layer(id);
+        if removed.is_some() {
+            self.current_damage.dirty_layers.push(id);
+            self.current_damage.full_rebuild_needed = true;
+        }
+        removed
     }
 
     /// Sets the root layer IDs (the top-level layers to be flattened).
@@ -190,26 +193,24 @@ impl CompositorEngine {
     pub fn flatten_and_route(&mut self) -> CommandBuckets {
         let mut buckets = CommandBuckets::default();
 
-        if self.layer_tree.is_empty() {
-            return buckets;
-        }
-
         // Use the reusable buffer to avoid per-frame allocation.
         self.flatten_buffer.clear();
         self.z_counter = 0;
         self.has_active_shaders = false;
 
-        // Flatten the tree depth-first, back-to-front.
-        let roots = self.layer_tree.roots().to_vec();
-        let mut visited = HashSet::new();
-        Self::flatten_tree(
-            &mut self.layer_tree,
-            &roots,
-            &mut self.flatten_buffer,
-            &mut self.z_counter,
-            &mut self.has_active_shaders,
-            &mut visited,
-        );
+        if !self.layer_tree.is_empty() {
+            // Flatten the tree depth-first, back-to-front.
+            let roots = self.layer_tree.roots().to_vec();
+            let mut visited = HashSet::new();
+            Self::flatten_tree(
+                &mut self.layer_tree,
+                &roots,
+                &mut self.flatten_buffer,
+                &mut self.z_counter,
+                &mut self.has_active_shaders,
+                &mut visited,
+            );
+        }
 
         // Route into buckets by material — use retain-like approach to avoid clones.
         // Instead of cloning each command, we drain from flatten_buffer.
@@ -287,6 +288,7 @@ impl CompositorEngine {
         {
             Some(layer) => {
                 if !layer.visible {
+                    visited.remove(&layer_id);
                     return;
                 }
                 (
@@ -302,6 +304,7 @@ impl CompositorEngine {
                     "CompositorEngine: referenced layer {:?} not found in tree",
                     layer_id
                 );
+                visited.remove(&layer_id);
                 return;
             }
         };
@@ -332,8 +335,9 @@ impl CompositorEngine {
             *z_counter += 1;
         }
 
-        // Process children back-to-front (reverse order for painter's algorithm).
-        for child_id in children.iter().rev() {
+        // Children are stored in painter's order (back-to-front), so iterate
+        // forward to preserve stacking order.
+        for child_id in children.iter() {
             Self::flatten_layer(
                 layer_tree,
                 *child_id,

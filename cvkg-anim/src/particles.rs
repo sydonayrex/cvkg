@@ -50,13 +50,21 @@ impl RunicEmitter {
         // Remove dead particles
         self.particles.retain(|p| p.life > 0.0);
 
-        // Spawn new particles
-        if self.active {
-            self.spawn_timer += dt_secs;
+        // Spawn new particles. Guard against non-positive/non-finite rates
+        // and cap spawns per update so a huge hitch cannot hang the loop.
+        if self.active && self.spawn_rate.is_finite() && self.spawn_rate > 0.0 {
+            self.spawn_timer += dt_secs.max(0.0);
             let interval = 1.0 / self.spawn_rate;
-            while self.spawn_timer >= interval {
+            const MAX_SPAWNS_PER_UPDATE: usize = 256;
+            let mut spawned = 0usize;
+            while self.spawn_timer >= interval && spawned < MAX_SPAWNS_PER_UPDATE {
                 self.spawn_timer -= interval;
                 self.spawn_one();
+                spawned += 1;
+            }
+            if spawned == MAX_SPAWNS_PER_UPDATE {
+                // Drop the backlog instead of carrying it into the next frame.
+                self.spawn_timer = self.spawn_timer.min(interval);
             }
         }
     }

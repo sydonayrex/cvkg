@@ -272,6 +272,9 @@ impl XpbdSolver {
 
     /// Solve all constraints for one time step.
     pub fn solve(&self, particles: &mut [Particle], constraints: &mut [SoftConstraint], dt: f32) {
+        if !dt.is_finite() || dt <= 0.0 || self.config.substeps == 0 {
+            return;
+        }
         let sub_dt = dt / self.config.substeps as f32;
 
         for _ in 0..self.config.substeps {

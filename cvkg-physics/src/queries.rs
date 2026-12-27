@@ -237,17 +237,20 @@ fn ray_vs_shape_2d(
     body_pose: &ShapePose2D,
     ray: &RayParams,
 ) -> Option<(f32, Vec2)> {
-    // Transform ray into shape's local space
+    // Collider offset rotates with the body; shape also has its own local
+    // rotation offset around that center.
     let total_angle = body_pose.angle + rot_offset;
     let cos = total_angle.cos();
     let sin = total_angle.sin();
+    let body_cos = body_pose.angle.cos();
+    let body_sin = body_pose.angle.sin();
     let world_offset = Vec2::new(
-        cos * offset.x - sin * offset.y,
-        sin * offset.x + cos * offset.y,
+        body_cos * offset.x - body_sin * offset.y,
+        body_sin * offset.x + body_cos * offset.y,
     );
     let center = body_pose.position + world_offset;
 
-    // Local ray origin and direction
+    // Local ray origin and direction (in shape-local space).
     let local_origin = Vec2::new(
         cos * (ray.origin.x - center.x) + sin * (ray.origin.y - center.y),
         -sin * (ray.origin.x - center.x) + cos * (ray.origin.y - center.y),
@@ -277,8 +280,9 @@ fn ray_vs_shape_2d(
             // Inside: cast from origin to find exit
             let exit_dist = front_proj - origin_proj;
             if exit_dist > 0.0 && exit_dist <= ray.max_distance {
-                // Normal points opposite to ray direction when exiting from inside
-                let local_normal = -local_dir;
+                // Exiting from inside: the outward surface normal points along
+                // the ray direction.
+                let local_normal = local_dir;
                 let world_normal = Vec2::new(
                     cos * local_normal.x - sin * local_normal.y,
                     sin * local_normal.x + cos * local_normal.y,
@@ -345,7 +349,7 @@ pub fn raycast_3d(
         // Narrow-phase
         if let Some((dist, normal)) = ray_vs_shape_3d(
             &collider.shape,
-            collider.offset.extend(0.0), // 2D offset promoted to 3D
+            collider.offset_3d,
             collider.rotation_offset,
             &ShapePose3D {
                 position: body.position_3d,
@@ -375,13 +379,22 @@ pub fn raycast_3d(
 
 /// 3D AABB vs ray intersection (slab method).
 fn aabb_ray_intersect_3d(min: Vec3, max: Vec3, origin: Vec3, dir: Vec3, max_dist: f32) -> bool {
-    let inv_dir = Vec3::new(1.0 / dir.x, 1.0 / dir.y, 1.0 / dir.z);
-    let t1 = (min - origin) * inv_dir;
-    let t2 = (max - origin) * inv_dir;
-    let tmin = t1.min(t2);
-    let tmax = t1.max(t2);
-    let enter = tmin.x.max(tmin.y).max(tmin.z);
-    let exit = tmax.x.min(tmax.y).min(tmax.z);
+    let mut enter = f32::NEG_INFINITY;
+    let mut exit = f32::INFINITY;
+    for axis in 0..3 {
+        let (o, d, lo, hi) = (origin[axis], dir[axis], min[axis], max[axis]);
+        if d.abs() < 1e-12 {
+            if o < lo || o > hi {
+                return false;
+            }
+            continue;
+        }
+        let inv = 1.0 / d;
+        let t1 = (lo - o) * inv;
+        let t2 = (hi - o) * inv;
+        enter = enter.max(t1.min(t2));
+        exit = exit.min(t1.max(t2));
+    }
     exit >= enter && enter <= max_dist && exit >= 0.0
 }
 
@@ -393,8 +406,10 @@ fn ray_vs_shape_3d(
     body_pose: &ShapePose3D,
     ray: &RayParams3D,
 ) -> Option<(f32, Vec3)> {
-    // Transform ray into shape's local space
-    let local_origin = body_pose.rotation.inverse() * (ray.origin - body_pose.position - offset);
+    // Transform ray into shape's local space; collider offset is in body
+    // space and must be rotated into world space first.
+    let world_center = body_pose.position + body_pose.rotation * offset;
+    let local_origin = body_pose.rotation.inverse() * (ray.origin - world_center);
     let local_dir = body_pose.rotation.inverse() * ray.direction;
 
     let back_support = shape.support_3d(-local_dir);
@@ -409,7 +424,7 @@ fn ray_vs_shape_3d(
         if enter_dist < 0.0 {
             let exit_dist = front_proj - origin_proj;
             if exit_dist > 0.0 && exit_dist <= ray.max_distance {
-                let local_normal = -local_dir;
+                let local_normal = local_dir;
                 let world_normal = body_pose.rotation * local_normal;
                 return Some((exit_dist, world_normal));
             }
@@ -437,10 +452,20 @@ pub fn shape_cast_2d(
     cast_params: &ShapeCastParams2D<'_>,
     filter: Option<&QueryFilter>,
 ) -> Option<ShapeCastHit> {
-    if cast_params.direction.length_squared() < 1e-12 {
+    if cast_params.direction.length_squared() < 1e-12
+        || !cast_params.max_distance.is_finite()
+        || cast_params.max_distance <= 0.0
+    {
         return None;
     }
     let dir = cast_params.direction.normalize();
+    let cast_norm = ShapeCastParams2D {
+        shape: cast_params.shape,
+        position: cast_params.position,
+        rotation: cast_params.rotation,
+        direction: dir,
+        max_distance: cast_params.max_distance,
+    };
 
     let mut best_hit: Option<ShapeCastHit> = None;
     let mut best_dist = cast_params.max_distance;
@@ -457,27 +482,39 @@ pub fn shape_cast_2d(
             None => continue,
         };
 
-        // Broad-phase: expanded AABB along cast direction
+        // Broad-phase: expanded AABB along cast direction (component-wise
+        // shift, so negative directions still expand correctly).
         let (min, max) = collider.world_aabb(body.position, body.angle);
-        let expanded_min = min - dir * cast_params.max_distance;
-        let expanded_max = max + dir * cast_params.max_distance;
+        let shift = dir * cast_params.max_distance;
+        let expanded_min = Vec2::new(min.x + shift.x.min(0.0), min.y + shift.y.min(0.0));
+        let expanded_max = Vec2::new(max.x + shift.x.max(0.0), max.y + shift.y.max(0.0));
         let cast_aabb_min = cast_params.position - cast_params.shape.bounding_radius() * Vec2::ONE;
         let cast_aabb_max = cast_params.position + cast_params.shape.bounding_radius() * Vec2::ONE;
         if !aabbs_overlap(expanded_min, expanded_max, cast_aabb_min, cast_aabb_max) {
             continue;
         }
 
-        // Narrow-phase: conservative advancement using GJK
+        // Narrow-phase: conservative advancement using GJK against the
+        // collider's world pose (offset rotates with body; shape angle adds
+        // the collider local rotation).
+        let total_angle = body.angle + collider.rotation_offset;
+        let offset_cos = body.angle.cos();
+        let offset_sin = body.angle.sin();
+        let world_offset = Vec2::new(
+            offset_cos * collider.offset.x - offset_sin * collider.offset.y,
+            offset_sin * collider.offset.x + offset_cos * collider.offset.y,
+        );
+        let body_pose = ShapePose2D {
+            position: body.position + world_offset,
+            angle: total_angle,
+        };
         if let Some((dist, normal)) = shape_cast_vs_shape_2d(
             cast_params.shape,
-            cast_params,
+            &cast_norm,
             &collider.shape,
             collider.offset,
             collider.rotation_offset,
-            &ShapePose2D {
-                position: body.position,
-                angle: body.angle,
-            },
+            &body_pose,
         ) && dist < best_dist
         {
             best_dist = dist;
@@ -634,7 +671,12 @@ fn binary_search_contact_2d(params: &BinarySearch2D<'_>) -> (f32, Vec2) {
         epa_result.normal
     } else {
         // Fallback: use direction from A to B
-        (params.body_b_pose.position - contact_pos).normalize()
+        let delta = params.body_b_pose.position - contact_pos;
+        if delta.length_squared() > 1e-12 {
+            delta.normalize()
+        } else {
+            params.dir
+        }
     };
 
     (contact_dist, normal)
@@ -651,7 +693,10 @@ pub fn shape_cast_3d(
     cast_params: &ShapeCastParams3D<'_>,
     filter: Option<&QueryFilter>,
 ) -> Option<ShapeCastHit3D> {
-    if cast_params.direction.length_squared() < 1e-12 {
+    if cast_params.direction.length_squared() < 1e-12
+        || !cast_params.max_distance.is_finite()
+        || cast_params.max_distance <= 0.0
+    {
         return None;
     }
     let dir = cast_params.direction.normalize();
@@ -677,14 +722,27 @@ pub fn shape_cast_3d(
 
         // Broad-phase
         let (min, max) = collider.world_aabb_3d(body.position_3d, body.rotation);
-        let expanded_min = min - dir * cast_params.max_distance;
-        let expanded_max = max + dir * cast_params.max_distance;
+        let shift = dir * cast_params.max_distance;
+        let expanded_min = Vec3::new(
+            min.x + shift.x.min(0.0),
+            min.y + shift.y.min(0.0),
+            min.z + shift.z.min(0.0),
+        );
+        let expanded_max = Vec3::new(
+            max.x + shift.x.max(0.0),
+            max.y + shift.y.max(0.0),
+            max.z + shift.z.max(0.0),
+        );
         let cast_min = cast_params.position - cast_params.shape.bounding_radius() * Vec3::ONE;
         let cast_max = cast_params.position + cast_params.shape.bounding_radius() * Vec3::ONE;
         if !aabbs_overlap_3d(expanded_min, expanded_max, cast_min, cast_max) {
             continue;
         }
 
+        let world_pose = ShapePose3D {
+            position: body.position_3d + body.rotation * collider.offset_3d,
+            rotation: body.rotation,
+        };
         if let Some((dist, normal)) = shape_cast_vs_shape_3d(
             cast_params.shape,
             &ShapeCastParams3D {
@@ -695,12 +753,9 @@ pub fn shape_cast_3d(
                 max_distance: cast_params.max_distance,
             },
             &collider.shape,
-            collider.offset.extend(0.0),
+            collider.offset_3d,
             collider.rotation_offset,
-            &ShapePose3D {
-                position: body.position_3d,
-                rotation: body.rotation,
-            },
+            &world_pose,
         ) && dist < best_dist
         {
             best_dist = dist;
@@ -829,7 +884,12 @@ fn binary_search_contact_3d(params: &BinarySearch3D<'_>) -> (f32, Vec3) {
     ) {
         epa_result.normal
     } else {
-        (params.body_b_pose.position - contact_pos).normalize()
+        let delta = params.body_b_pose.position - contact_pos;
+        if delta.length_squared() > 1e-12 {
+            delta.normalize()
+        } else {
+            params.dir
+        }
     };
 
     (contact_dist, normal)
@@ -878,9 +938,11 @@ pub fn point_query_2d(
         let total_angle = body.angle + collider.rotation_offset;
         let cos = total_angle.cos();
         let sin = total_angle.sin();
+        let body_cos = body.angle.cos();
+        let body_sin = body.angle.sin();
         let world_offset = Vec2::new(
-            cos * collider.offset.x - sin * collider.offset.y,
-            sin * collider.offset.x + cos * collider.offset.y,
+            body_cos * collider.offset.x - body_sin * collider.offset.y,
+            body_sin * collider.offset.x + body_cos * collider.offset.y,
         );
         let center = body.position + world_offset;
         let local_point = Vec2::new(
@@ -945,8 +1007,8 @@ pub fn point_query_3d(
             continue;
         }
 
-        let local_point =
-            body.rotation.inverse() * (point - body.position_3d - collider.offset.extend(0.0));
+        let world_center = body.position_3d + body.rotation * collider.offset_3d;
+        let local_point = body.rotation.inverse() * (point - world_center);
         let point_shape = Shape::sphere(0.0);
         if gjk_overlap_3d(
             &point_shape,
@@ -1064,13 +1126,20 @@ pub fn circle_query_2d(
             None => continue,
         };
 
+        let total_angle = body.angle + collider.rotation_offset;
+        let body_cos = body.angle.cos();
+        let body_sin = body.angle.sin();
+        let world_offset = Vec2::new(
+            body_cos * collider.offset.x - body_sin * collider.offset.y,
+            body_sin * collider.offset.x + body_cos * collider.offset.y,
+        );
         if gjk_overlap(
             &circle_shape,
             center,
             0.0,
             &collider.shape,
-            body.position,
-            body.angle,
+            body.position + world_offset,
+            total_angle,
         ) {
             hits.push(OverlapHit {
                 body_id: collider.body_id,
@@ -1110,12 +1179,13 @@ pub fn sphere_query_3d(
             continue;
         }
 
+        let world_center = body.position_3d + body.rotation * collider.offset_3d;
         if gjk_overlap_3d(
             &sphere_shape,
             center,
             &Quat::IDENTITY,
             &collider.shape,
-            body.position_3d,
+            world_center,
             &body.rotation,
         ) {
             hits.push(OverlapHit {
@@ -1181,6 +1251,86 @@ mod aabb_ray_tests {
             Vec2::new(20.0, 5.0),
             Vec2::new(1.0, 0.0),
             100.0
+        ));
+    }
+}
+
+#[cfg(test)]
+mod offset_query_audit_tests {
+    use super::*;
+    use crate::shape::Shape;
+
+    fn map_for(body: &RigidBody) -> HashMap<BodyId, &RigidBody> {
+        let mut map = HashMap::new();
+        map.insert(BodyId(1), body);
+        map
+    }
+
+    #[test]
+    fn point_query_2d_rotates_collider_offset_with_body() {
+        let body = RigidBody::new(1.0, &Shape::circle(2.0));
+        let collider =
+            Collider::new(BodyId(1), Shape::circle(2.0)).with_offset(Vec2::new(10.0, 0.0));
+        let colliders = [collider.clone()];
+
+        // Rotate body by 90 degrees: offset (10,0) -> (0,10).
+        let mut body = body.clone();
+        body.angle = std::f32::consts::FRAC_PI_2;
+        let map = {
+            let mut m = HashMap::new();
+            m.insert(BodyId(1), &body);
+            m
+        };
+        assert_eq!(
+            point_query_2d(&colliders, &map, Vec2::new(0.0, 10.0), None).len(),
+            1
+        );
+        let _ = map_for(&body);
+        assert!(point_query_2d(&colliders, &map, Vec2::new(10.0, 0.0), None).is_empty());
+    }
+
+    #[test]
+    fn raycast_2d_uses_rotated_collider_offset() {
+        let mut body = RigidBody::new(1.0, &Shape::circle(2.0));
+        body.angle = std::f32::consts::FRAC_PI_2;
+        let collider =
+            Collider::new(BodyId(1), Shape::circle(2.0)).with_offset(Vec2::new(10.0, 0.0));
+        let colliders = [collider];
+        let mut map = HashMap::new();
+        map.insert(BodyId(1), &body);
+        let hit = raycast_2d(
+            &colliders,
+            &map,
+            Vec2::new(-10.0, 10.0),
+            Vec2::new(1.0, 0.0),
+            40.0,
+            None,
+        );
+        assert!(hit.is_some(), "ray should hit offset collider at (0,10)");
+        if let Some(hit) = hit {
+            assert!(
+                (hit.distance - 8.0).abs() < 0.2,
+                "hit distance={}",
+                hit.distance
+            );
+        }
+    }
+
+    #[test]
+    fn aabb_ray_intersect_3d_handles_axis_parallel_rays() {
+        assert!(aabb_ray_intersect_3d(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(10.0, 10.0, 10.0),
+            Vec3::new(5.0, 5.0, -5.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            20.0,
+        ));
+        assert!(!aabb_ray_intersect_3d(
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(10.0, 10.0, 10.0),
+            Vec3::new(15.0, 5.0, -5.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            20.0,
         ));
     }
 }

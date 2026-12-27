@@ -89,6 +89,9 @@ impl KinematicCharacter {
     pub fn move_character(&mut self, world: &mut PhysicsWorld, desired_displacement: Vec3) -> Vec3 {
         let mut remaining = desired_displacement;
         let mut total_move = Vec3::ZERO;
+        // Grounding must be re-established by this move's contacts; otherwise
+        // walking off a ledge leaves the character floating forever.
+        self.is_grounded = false;
 
         for _ in 0..self.config.max_iterations {
             if remaining.length_squared() < 1e-8 {
@@ -185,7 +188,10 @@ impl KinematicCharacter {
             }
         }
 
-        let _body_id = self.body_id;
+        let own_body = self.body_id;
+        let filter = move |collider: &Collider, _body_id: BodyId| {
+            collider.body_id != own_body && !collider.is_sensor
+        };
         crate::queries::shape_cast_3d(
             world.colliders(),
             &body_map,
@@ -196,7 +202,7 @@ impl KinematicCharacter {
                 direction: displacement,
                 max_distance: max_dist,
             },
-            None,
+            Some(&filter),
         )
     }
 }

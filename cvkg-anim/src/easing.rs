@@ -168,6 +168,28 @@ fn solve_cubic_bezier_x(target: f32, x1: f32, x2: f32) -> f32 {
         t -= diff / dx;
         t = t.clamp(0.0, 1.0);
     }
+
+    // Newton can stall around flat derivatives or pathological control
+    // points. For valid CSS x-controls (in [0,1]) x(t) is monotonic, so a
+    // bisection fallback finds the parameter reliably.
+    let residual = (cubic_bezier_point(t, x0, x1, x2, x3) - target).abs();
+    if residual > 1e-5 && (0.0..=1.0).contains(&x1) && (0.0..=1.0).contains(&x2) {
+        let mut lo = 0.0_f32;
+        let mut hi = 1.0_f32;
+        for _ in 0..24 {
+            let mid = 0.5 * (lo + hi);
+            let x = cubic_bezier_point(mid, x0, x1, x2, x3);
+            if (x - target).abs() < 1e-6 {
+                return mid;
+            }
+            if x < target {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        return 0.5 * (lo + hi);
+    }
     t
 }
 

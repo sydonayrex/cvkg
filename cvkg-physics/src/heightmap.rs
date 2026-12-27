@@ -42,7 +42,17 @@ impl HeightmapShape {
             "Height data length must equal width * depth"
         );
         let min_height = heights.iter().copied().fold(f32::INFINITY, f32::min);
+        let min_height = if min_height.is_finite() {
+            min_height
+        } else {
+            0.0
+        };
         let max_height = heights.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let max_height = if max_height.is_finite() {
+            max_height
+        } else {
+            0.0
+        };
         Self {
             width,
             depth,
@@ -86,6 +96,17 @@ impl HeightmapShape {
     /// Sample the height at a world-space (x, z) position using bilinear interpolation.
     /// Returns None if the position is outside the heightmap bounds.
     pub fn sample_height(&self, world_x: f32, world_z: f32) -> Option<f32> {
+        if self.width == 0
+            || self.depth == 0
+            || self.world_size.x <= 0.0
+            || self.world_size.y <= 0.0
+            || !self.world_size.x.is_finite()
+            || !self.world_size.y.is_finite()
+            || !world_x.is_finite()
+            || !world_z.is_finite()
+        {
+            return None;
+        }
         let half_w = self.world_size.x * 0.5;
         let half_d = self.world_size.y * 0.5;
 
@@ -155,6 +176,9 @@ impl HeightmapShape {
 
     /// Get the surface normal at a world position using finite differences.
     pub fn surface_normal(&self, world_x: f32, world_z: f32) -> Vec3 {
+        if self.width == 0 || self.world_size.x <= 0.0 {
+            return Vec3::Y;
+        }
         let eps = self.world_size.x / self.width as f32;
         let hx = self.sample_height(world_x + eps, world_z).unwrap_or(0.0)
             - self.sample_height(world_x - eps, world_z).unwrap_or(0.0);
@@ -264,5 +288,12 @@ mod tests {
         // Center should be average
         let h = hm.sample_height(0.0, 0.0).unwrap();
         assert!((h - 10.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn empty_heightmap_queries_are_safe() {
+        let hm = HeightmapShape::new(Vec::new(), 0, 0, Vec2::new(10.0, 10.0));
+        assert_eq!(hm.sample_height(0.0, 0.0), None);
+        assert!(hm.surface_normal(0.0, 0.0).y > 0.0);
     }
 }

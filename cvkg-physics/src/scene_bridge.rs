@@ -63,9 +63,10 @@ impl SceneBridge {
                 let new_x = pos.x - node.local_rect.width * 0.5;
                 let new_y = pos.y - node.local_rect.height * 0.5;
 
-                // Only mark dirty if actually changed
+                // Only mark dirty if actually changed (including rotation).
                 if (new_x - node.local_rect.x).abs() > 0.01
                     || (new_y - node.local_rect.y).abs() > 0.01
+                    || (node.z_index - *angle).abs() > 0.01
                 {
                     node.local_rect.x = new_x;
                     node.local_rect.y = new_y;

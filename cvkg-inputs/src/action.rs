@@ -160,7 +160,9 @@ impl ActionMap {
                 Binding::AxisRange(axis, min, max),
                 InputEvent::GamepadAxis { axis: a, value, .. },
             ) => axis == a && *value >= *min && *value <= *max,
-            (Binding::Chord(subs), event) => subs.iter().all(|s| Self::matches_event(s, event)),
+            // Chords require held-state context and are evaluated in
+            // `evaluate_with_state`; a single event can never satisfy a chord.
+            (Binding::Chord(_), _) => false,
             _ => false,
         }
     }
@@ -183,13 +185,11 @@ impl ActionMap {
                     gp.axes.values().any(|v| *v != 0.0)
                 }
             }),
-            Binding::AxisRange(_, _, _) => {
-                // AxisRange is evaluated against the current state when the
-                // axis event arrives. Chord-with-AxisRange is intentionally
-                // not auto-satisfied here (would require polling axis values);
-                // callers evaluate ranges via evaluate_axis / per-event matching.
-                true
-            }
+            Binding::AxisRange(axis, min, max) => state.gamepads.values().any(|gp| {
+                Self::axis_index_to_variant(*axis)
+                    .and_then(|key| gp.axes.get(&key).copied())
+                    .is_some_and(|v| v >= *min && v <= *max)
+            }),
             Binding::Chord(nested) => nested.iter().all(|s| Self::sub_binding_held(s, state)),
         }
     }
@@ -340,5 +340,98 @@ mod serde_tests {
         let deserialized: ActionMap = toml::from_str(&toml_str).expect("deserialize from toml");
 
         assert_eq!(map, deserialized);
+    }
+}
+
+#[cfg(test)]
+mod action_audit_tests {
+    use super::*;
+    use crate::{DeviceId, GamepadAxis, GamepadButton, GamepadState, InputState};
+
+    fn gamepad_state(
+        button: Option<GamepadButton>,
+        axis: Option<(GamepadAxis, f32)>,
+    ) -> InputState {
+        let mut state = InputState::new();
+        let mut gp = GamepadState::new();
+        gp.connected = true;
+        if let Some(b) = button {
+            gp.buttons.insert(b, 1.0);
+        }
+        if let Some((a, v)) = axis {
+            gp.axes.insert(a, v);
+        }
+        state.gamepads.insert(DeviceId(0), gp);
+        state
+    }
+
+    #[test]
+    fn chord_binding_never_matches_single_event() {
+        let mut map = ActionMap::new();
+        map.bind(
+            "combo",
+            Binding::Chord(vec![Binding::Button(0), Binding::Button(1)]),
+        );
+        let event = InputEvent::GamepadButton {
+            device: DeviceId(0),
+            button: 0,
+            pressure: 1.0,
+        };
+        assert!(map.evaluate(&event).is_empty());
+
+        let state = gamepad_state(Some(GamepadButton::South), None);
+        // Only one of the chord buttons is held: chord must not fire.
+        assert!(map.evaluate_with_state(&event, &state).is_empty());
+    }
+
+    #[test]
+    fn chord_axis_range_requires_actual_held_range() {
+        let mut map = ActionMap::new();
+        map.bind(
+            "aim",
+            Binding::Chord(vec![Binding::Button(0), Binding::AxisRange(1, 0.5, 1.0)]),
+        );
+        let event = InputEvent::GamepadButton {
+            device: DeviceId(0),
+            button: 0,
+            pressure: 1.0,
+        };
+        let outside = gamepad_state(
+            Some(GamepadButton::South),
+            Some((GamepadAxis::LeftStickY, 0.2)),
+        );
+        assert!(map.evaluate_with_state(&event, &outside).is_empty());
+
+        let inside = gamepad_state(
+            Some(GamepadButton::South),
+            Some((GamepadAxis::LeftStickY, 0.8)),
+        );
+        assert_eq!(
+            map.evaluate_with_state(&event, &inside),
+            vec!["aim".to_string()]
+        );
+    }
+
+    #[test]
+    fn chord_matches_when_all_parts_held() {
+        let mut map = ActionMap::new();
+        map.bind(
+            "combo",
+            Binding::Chord(vec![Binding::Button(0), Binding::Button(1)]),
+        );
+        let mut state = InputState::new();
+        let mut gp = GamepadState::new();
+        gp.buttons.insert(GamepadButton::South, 1.0);
+        gp.buttons.insert(GamepadButton::East, 1.0);
+        state.gamepads.insert(DeviceId(0), gp);
+        let event = InputEvent::GamepadButton {
+            device: DeviceId(0),
+            button: 0,
+            pressure: 1.0,
+        };
+        assert_eq!(
+            map.evaluate_with_state(&event, &state),
+            vec!["combo".to_string()]
+        );
     }
 }

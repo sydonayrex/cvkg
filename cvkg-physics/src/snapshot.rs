@@ -50,6 +50,24 @@ pub struct BodySnapshot {
     pub angular_velocity: f32,
     /// 3D angular velocity.
     pub angular_velocity_3d: Vec3,
+    /// Mass (0 for static/invalid bodies).
+    pub mass: f32,
+    /// Moment of inertia (2D scalar).
+    pub inertia: f32,
+    /// Accumulated 2D force.
+    pub force: Vec2,
+    /// Accumulated 3D force.
+    pub force_3d: Vec3,
+    /// Accumulated 2D torque.
+    pub torque: f32,
+    /// Accumulated 3D torque.
+    pub torque_3d: Vec3,
+    /// Sleep counter.
+    pub sleep_counter: u32,
+    /// Target 3D transform for spring settling.
+    pub target_transform_3d: Option<cvkg_core::Transform3D>,
+    /// Spring parameters for 3D settling.
+    pub spring_params_3d: Option<cvkg_core::spring::SpringParams>,
     /// Inverse mass.
     pub inv_mass: f32,
     /// Inverse inertia (2D scalar).
@@ -87,10 +105,14 @@ pub struct ColliderSnapshot {
     pub body_id: BodyId,
     /// The shape kind.
     pub shape_kind: ShapeSnapshot,
-    /// Local offset from body center.
+    /// Local offset from body center (2D).
     pub offset: Vec2,
+    /// Local offset from body center (3D).
+    pub offset_3d: Vec3,
     /// Local rotation offset (2D).
     pub rotation_offset: f32,
+    /// Arbitrary user data.
+    pub user_data: u64,
     /// Whether this is a sensor/trigger.
     pub is_sensor: bool,
     /// Collision category.

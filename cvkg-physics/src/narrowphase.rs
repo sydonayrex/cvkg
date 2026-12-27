@@ -217,11 +217,26 @@ pub fn collide(
     sb: &Shape,
     bb: &RigidBody,
 ) -> Option<ContactManifold> {
-    if gjk_overlap(sa, ba.position, ba.angle, sb, bb.position, bb.angle) {
-        if let Some(epa_contact) = epa(sa, ba.position, ba.angle, sb, bb.position, bb.angle) {
+    collide_at(ia, sa, ba.position, ba.angle, ib, sb, bb.position, bb.angle)
+}
+
+/// 2D narrow-phase collision test using explicit world poses. This lets callers
+/// include collider local offsets and rotation offsets.
+pub fn collide_at(
+    ia: usize,
+    sa: &Shape,
+    pos_a: Vec2,
+    angle_a: f32,
+    ib: usize,
+    sb: &Shape,
+    pos_b: Vec2,
+    angle_b: f32,
+) -> Option<ContactManifold> {
+    if gjk_overlap(sa, pos_a, angle_a, sb, pos_b, angle_b) {
+        if let Some(epa_contact) = epa(sa, pos_a, angle_a, sb, pos_b, angle_b) {
             let normal = epa_contact.normal;
-            let support_a = world_support(sa, ba.position, ba.angle, normal);
-            let support_b = world_support(sb, bb.position, bb.angle, -normal);
+            let support_a = world_support(sa, pos_a, angle_a, normal);
+            let support_b = world_support(sb, pos_b, angle_b, -normal);
             let contact_point = (support_a + support_b) * 0.5;
             Some(ContactManifold {
                 body_a: ia,
@@ -746,11 +761,30 @@ pub fn collide_3d(
     sb: &Shape,
     bb: &RigidBody,
 ) -> Option<ContactManifold3D> {
-    let pos_a = ba.position_3d;
-    let pos_b = bb.position_3d;
-    let rot_a = &ba.rotation;
-    let rot_b = &bb.rotation;
+    collide_3d_at(
+        ia,
+        sa,
+        ba.position_3d,
+        &ba.rotation,
+        ib,
+        sb,
+        bb.position_3d,
+        &bb.rotation,
+    )
+}
 
+/// 3D narrow-phase collision test using explicit world poses. This lets callers
+/// include collider local offsets and rotation offsets.
+pub fn collide_3d_at(
+    ia: usize,
+    sa: &Shape,
+    pos_a: Vec3,
+    rot_a: &glam::Quat,
+    ib: usize,
+    sb: &Shape,
+    pos_b: Vec3,
+    rot_b: &glam::Quat,
+) -> Option<ContactManifold3D> {
     if gjk_overlap_3d(sa, pos_a, rot_a, sb, pos_b, rot_b) {
         if let Some(epa_contact) = epa_3d(sa, pos_a, rot_a, sb, pos_b, rot_b) {
             let normal = epa_contact.normal;

@@ -11,6 +11,7 @@ use crate::platform::HidDeviceInfo;
 pub struct EvdevBackend {
     devices: Vec<evdev::Device>,
     device_ids: Vec<DeviceId>,
+    device_paths: Vec<String>,
 }
 
 #[cfg(all(feature = "evdev", target_os = "linux"))]
@@ -19,6 +20,7 @@ impl EvdevBackend {
     pub fn new() -> Result<Self, InputError> {
         let mut devices = Vec::new();
         let mut device_ids = Vec::new();
+        let mut device_paths = Vec::new();
 
         // Enumerate /dev/input/event* devices
         let paths = glob::glob("/dev/input/event*")
@@ -29,6 +31,7 @@ impl EvdevBackend {
                 path.map_err(|e| InputError::BackendInit(format!("read dir failed: {e}")))?;
             if let Ok(device) = evdev::Device::open(&path) {
                 device_ids.push(DeviceId(idx as u64));
+                device_paths.push(path.to_string_lossy().into_owned());
                 devices.push(device);
             }
         }
@@ -36,6 +39,7 @@ impl EvdevBackend {
         Ok(Self {
             devices,
             device_ids,
+            device_paths,
         })
     }
 
@@ -43,14 +47,12 @@ impl EvdevBackend {
     pub fn enumerate(&self) -> Vec<HidDeviceInfo> {
         self.devices
             .iter()
-            .zip(&self.device_ids)
-            .filter_map(|(dev, id)| {
-                Some(HidDeviceInfo {
-                    path: format!("/dev/input/event{}", id.0),
-                    name: dev.name().unwrap_or("Unknown").to_string(),
-                    vendor_id: dev.input_id().vendor(),
-                    product_id: dev.input_id().product(),
-                })
+            .zip(&self.device_paths)
+            .map(|(dev, path)| HidDeviceInfo {
+                path: path.clone(),
+                name: dev.name().unwrap_or("Unknown").to_string(),
+                vendor_id: dev.input_id().vendor(),
+                product_id: dev.input_id().product(),
             })
             .collect()
     }
@@ -66,7 +68,13 @@ impl InputBackend for EvdevBackend {
         let mut events = Vec::new();
 
         for (dev, id) in self.devices.iter_mut().zip(&self.device_ids) {
-            while let Ok(batch) = dev.fetch_events() {
+            loop {
+                let Ok(batch) = dev.fetch_events() else {
+                    break;
+                };
+                if batch.is_empty() {
+                    break;
+                }
                 for event in batch {
                     match event.event_type() {
                         evdev::EventType::KEY => {

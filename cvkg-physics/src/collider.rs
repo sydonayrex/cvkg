@@ -93,14 +93,13 @@ impl Collider {
     /// Get the world-space AABB for broad-phase culling.
     /// Requires the body's current position and angle.
     pub fn world_aabb(&self, body_position: Vec2, body_angle: f32) -> (Vec2, Vec2) {
-        let total_angle = body_angle + self.rotation_offset;
-        let cos = total_angle.cos();
-        let sin = total_angle.sin();
-
-        // Transform offset to world space
+        // The collider's local offset is expressed in body space and rotates
+        // with the body, not with the shape's additional local rotation.
+        let body_cos = body_angle.cos();
+        let body_sin = body_angle.sin();
         let world_offset = Vec2::new(
-            cos * self.offset.x - sin * self.offset.y,
-            sin * self.offset.x + cos * self.offset.y,
+            body_cos * self.offset.x - body_sin * self.offset.y,
+            body_sin * self.offset.x + body_cos * self.offset.y,
         );
         let center = body_position + world_offset;
         let r = self.shape.bounding_radius();
@@ -111,19 +110,24 @@ impl Collider {
     /// Get the support point in world space for a given direction.
     pub fn world_support(&self, dir: Vec2, body_position: Vec2, body_angle: f32) -> Vec2 {
         let total_angle = body_angle + self.rotation_offset;
-        // Rotate direction into local space
+        // Rotate direction into shape-local space (includes local rotation).
         let cos = total_angle.cos();
         let sin = total_angle.sin();
         let local_dir = Vec2::new(cos * dir.x + sin * dir.y, -sin * dir.x + cos * dir.y);
         let local_support = self.shape.support(local_dir);
-        // Transform support point to world space
-        let cos = total_angle.cos();
-        let sin = total_angle.sin();
+        // Rotate support point back to world space, and rotate the body-space
+        // collider offset by the body rotation only.
         let rotated = Vec2::new(
             cos * local_support.x - sin * local_support.y,
             sin * local_support.x + cos * local_support.y,
         );
-        body_position + self.offset + rotated
+        let body_cos = body_angle.cos();
+        let body_sin = body_angle.sin();
+        let world_offset = Vec2::new(
+            body_cos * self.offset.x - body_sin * self.offset.y,
+            body_sin * self.offset.x + body_cos * self.offset.y,
+        );
+        body_position + world_offset + rotated
     }
 
     /// Get the world-space AABB for 3D broad-phase culling.

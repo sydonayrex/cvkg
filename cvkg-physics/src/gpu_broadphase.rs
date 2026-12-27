@@ -143,11 +143,26 @@ impl GpuBroadphase {
     ///
     /// Returns candidate collision pairs as (collider_index_a, collider_index_b).
     pub fn execute(&mut self, world: &PhysicsWorld) -> Vec<(usize, usize)> {
-        if self.config.enabled && self.gpu_available {
+        let pairs = if self.config.enabled && self.gpu_available {
             self.execute_gpu(world)
         } else {
             self.execute_cpu(world)
+        };
+        // Keep the CPU-side readback cache in sync for stats()/callers.
+        self.candidate_pairs.clear();
+        for &(a, b) in &pairs {
+            let body_a = world.colliders().get(a).map(|c| c.body_id.0 as u32);
+            let body_b = world.colliders().get(b).map(|c| c.body_id.0 as u32);
+            if let (Some(body_a), Some(body_b)) = (body_a, body_b) {
+                self.candidate_pairs.push(GpuCandidatePair {
+                    body_a,
+                    body_b,
+                    collider_a: a as u32,
+                    collider_b: b as u32,
+                });
+            }
         }
+        pairs
     }
 
     fn execute_gpu(&mut self, _world: &PhysicsWorld) -> Vec<(usize, usize)> {

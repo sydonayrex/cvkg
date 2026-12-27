@@ -228,13 +228,16 @@ impl HapticBinding {
 
     /// Process a snap event and fire haptic callback if configured.
     pub fn process(&self, event: SpringSnapEvent) {
-        let _should_fire = match event {
+        let should_fire = match event {
             SpringSnapEvent::None => return,
             SpringSnapEvent::CrossedTarget => self.cross_haptic,
             SpringSnapEvent::Overshoot { .. } => self.direction_haptic,
             SpringSnapEvent::Settled => self.settle_haptic,
             SpringSnapEvent::DirectionChange { .. } => self.direction_haptic,
         };
+        if !should_fire {
+            return;
+        }
         if let Some(ref cb) = self.on_snap {
             cb(event);
         }
