@@ -26,6 +26,7 @@
 //! 4. [`message`] / [`a2ui`] — response envelope and generative UI protocol projection.
 
 pub mod a2ui;
+pub mod composites;
 pub mod ast;
 pub mod builtins;
 pub mod evaluator;
@@ -58,4 +59,5 @@ pub use state::GenUiState;
 pub use types::{ElementNode, ErrorCode, GenUiError, ParseResult};
 pub use value::Value;
 
+pub use composites::{cvkg_composite_library, cvkg_composite_params, cvkg_composite_schema};
 pub use semantic_tokens::{RgbaToken, SemanticTokens, TypographyRole};

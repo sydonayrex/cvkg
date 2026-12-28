@@ -439,3 +439,34 @@ fn popconfirm_yes_button_confirms_and_closes_overlay() {
         "confirming should dismiss the Popconfirm overlay"
     );
 }
+
+#[test]
+fn composition_composites_render_in_software_session() {
+    use cvkg_components::{KeystoneDock, MetricTile, SetupShell, StatusChip, StatusVariant};
+    use cvkg_layout::AtomRegistry;
+
+    let mut reg = AtomRegistry::new();
+    let shell = SetupShell::new(&mut reg, "Setup", "Appearance", vec!["General", "Theme"])
+        .topbar_height(56.0)
+        .content(MetricTile::new(&mut reg, "Tasks", "12", "gold-2"));
+    let chip = StatusChip::new(&mut reg, "Ready", StatusVariant::Success);
+    let dock = KeystoneDock::new(&mut reg, vec!["Home", "Setup"]).active(1);
+    assert_eq!(reg.unique_atom_count(), 17);
+    assert!(!chip.compiled().atoms.is_empty());
+    assert_eq!(dock.hit_target(0, Rect::new(0.0, 0.0, 300.0, 56.0)).map(|r| r.width), Some(44.0));
+
+    let mut session = SoftwareSession::new(shell, 640, 360);
+    session.render();
+    assert!(session.rgba().iter().any(|&b| b != 0));
+    assert!(!session.vdom().nodes.is_empty());
+
+    // Focus signature capture survives a VDOM rebuild.
+    let first = session.vdom().focused_signature();
+    assert_eq!(first, None);
+    let root = session.vdom().root.expect("vdom root");
+    session.vdom().focus_node(root);
+    let sig = session.vdom().focused_signature().expect("focus signature");
+    session.render();
+    assert!(session.vdom().focused_signature().is_some());
+    assert!(!sig.component_type.is_empty());
+}
