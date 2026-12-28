@@ -827,11 +827,13 @@ impl View for Input {
                         if spotlight_open {
                             return;
                         }
-                        if let cvkg_core::Event::KeyDown { key, .. } = event {
+                        if let cvkg_core::Event::KeyDown { key, modifiers } = event {
                             let mut changed = false;
                             let mut commit = false;
 
                             let sys = cvkg_core::load_system_state();
+                            let ctrl = modifiers.ctrl || modifiers.meta || sys.modifiers_ctrl || sys.modifiers_logo;
+                            let shift = modifiers.shift || sys.modifiers_shift;
                             let old_text_state = if let Some(arc) =
                                 sys.get_component_state::<cvkg_core::TextInputState>(state_id)
                             {
@@ -842,12 +844,6 @@ impl View for Input {
                             let mut text_state = old_text_state.clone();
 
                             match key.as_str() {
-                                s if s.len() == 1
-                                    && s.chars().next().is_some_and(|c| !c.is_control()) =>
-                                {
-                                    text_state.insert(s);
-                                    changed = true;
-                                }
                                 "Back" | "Backspace" => {
                                     text_state.delete(true, 1);
                                     changed = true;
@@ -857,39 +853,29 @@ impl View for Input {
                                     changed = true;
                                 }
                                 "ArrowLeft" => {
-                                    let select = cvkg_core::load_system_state().modifiers_shift;
                                     text_state
-                                        .move_cursor(cvkg_core::TextDirection::Backward, select);
+                                        .move_cursor(cvkg_core::TextDirection::Backward, shift);
                                 }
                                 "ArrowRight" => {
-                                    let select = cvkg_core::load_system_state().modifiers_shift;
                                     text_state
-                                        .move_cursor(cvkg_core::TextDirection::Forward, select);
+                                        .move_cursor(cvkg_core::TextDirection::Forward, shift);
                                 }
                                 "ArrowUp" | "Home" => {
-                                    let select = cvkg_core::load_system_state().modifiers_shift;
                                     text_state
-                                        .move_cursor(cvkg_core::TextDirection::LineStart, select);
+                                        .move_cursor(cvkg_core::TextDirection::LineStart, shift);
                                 }
                                 "ArrowDown" | "End" => {
-                                    let select = cvkg_core::load_system_state().modifiers_shift;
                                     text_state
-                                        .move_cursor(cvkg_core::TextDirection::LineEnd, select);
+                                        .move_cursor(cvkg_core::TextDirection::LineEnd, shift);
                                 }
-                                "a" | "A"
-                                    if cvkg_core::load_system_state().modifiers_ctrl
-                                        || cvkg_core::load_system_state().modifiers_logo =>
-                                {
+                                "a" | "A" if ctrl => {
                                     text_state.select_all();
                                 }
-                                "z" | "Z"
-                                    if cvkg_core::load_system_state().modifiers_ctrl
-                                        || cvkg_core::load_system_state().modifiers_logo =>
-                                {
+                                "z" | "Z" if ctrl => {
                                     let mut action = None;
                                     cvkg_core::update_system_state(|s| {
                                         let mut ns = s.clone();
-                                        action = if cvkg_core::load_system_state().modifiers_shift {
+                                        action = if shift {
                                             ns.undo_manager.redo()
                                         } else {
                                             ns.undo_manager.undo()
@@ -901,10 +887,7 @@ impl View for Input {
                                     }
                                     return;
                                 }
-                                "y" | "Y"
-                                    if cvkg_core::load_system_state().modifiers_ctrl
-                                        || cvkg_core::load_system_state().modifiers_logo =>
-                                {
+                                "y" | "Y" if ctrl => {
                                     let mut action = None;
                                     cvkg_core::update_system_state(|s| {
                                         let mut ns = s.clone();
@@ -918,6 +901,14 @@ impl View for Input {
                                 }
                                 "Enter" | "Return" => {
                                     commit = true;
+                                }
+                                s if !ctrl
+                                    && !modifiers.alt
+                                    && s.len() == 1
+                                    && s.chars().next().is_some_and(|c| !c.is_control()) =>
+                                {
+                                    text_state.insert(s);
+                                    changed = true;
                                 }
                                 _ => {}
                             }

@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.6.5 - 2026-12-27
+
+- **Input shortcut fix (software/headless sessions):** `Input` now reads
+  `KeyDown` modifiers from the event (with global-state fallback), checks
+  Ctrl/Cmd+A, undo/redo before printable-char insertion, and does not insert
+  characters when Ctrl/Meta/Alt is held. Fixes Ctrl+A inserting `a` in text
+  fields when modifiers were provided via `SoftwareSession` events.
+- **SoftwareSession safety guard:** `SoftwareSession::key()` blocks dangerous
+  system shortcuts (`Ctrl+Alt+Delete`/`Backspace`, `Ctrl+Alt+F1..F12`) and
+  returns `EventResponse::Ignored` instead of dispatching them. The session
+  remains an in-process VDOM/UI harness with a fixed command set (no shell/OS
+  command execution).
+- **Release maintenance:** bumped all workspace and internal dependency versions to
+  `0.6.5`; `rust-version` remains `1.101`.
+
 ## v0.6.4 - 2026-12-27
 
 - **VDOM audit (hygiene/accuracy):** `resolved_position()` avoids redundant

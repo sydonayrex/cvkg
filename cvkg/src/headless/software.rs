@@ -314,8 +314,36 @@ impl<V: View> SoftwareSession<V> {
         })
     }
 
+    /// Returns true for OS/system shortcuts that must never be synthesized by a
+    /// headless test session (logout/reboot/shutdown/VT-switch/session-kill).
+    fn is_blocked_system_shortcut(key: &str, modifiers: KeyModifiers) -> bool {
+        let k = key.trim().to_ascii_lowercase();
+        let ctrl = modifiers.ctrl;
+        let alt = modifiers.alt;
+        let meta = modifiers.meta;
+        // Ctrl+Alt+Delete/Backspace (session kill / reboot / VT kill on some systems)
+        if ctrl && alt && matches!(k.as_str(), "delete" | "del" | "backspace") {
+            return true;
+        }
+        // Ctrl+Alt+Fn VT switching (Linux)
+        if ctrl && alt && k.starts_with('f') && k[1..].parse::<u8>().is_ok() {
+            return true;
+        }
+        // Alt+SysRq is not representable as a normal key string, but block common names.
+        if alt && matches!(k.as_str(), "sysrq" | "printscreen" | "print") && (ctrl || meta) {
+            return true;
+        }
+        false
+    }
+
     /// Dispatch a key-down event (and matching key-up) with modifiers.
+    ///
+    /// Dangerous system shortcuts (e.g. Ctrl+Alt+Delete/Backspace, Ctrl+Alt+Fn VT
+    /// switching) are blocked and return `EventResponse::Ignored`.
     pub fn key(&mut self, key: &str, modifiers: KeyModifiers) -> EventResponse {
+        if Self::is_blocked_system_shortcut(key, modifiers) {
+            return EventResponse::Ignored;
+        }
         let down = self.dispatch(Event::KeyDown {
             key: key.to_string(),
             modifiers,
@@ -692,6 +720,26 @@ mod tests {
         // Re-render after interaction for updated state/pixels.
         session.render();
         assert!(!session.png().is_empty());
+    }
+
+    #[test]
+    fn blocked_system_shortcuts_are_ignored() {
+        assert!(SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
+            "Delete",
+            KeyModifiers { ctrl: true, alt: true, shift: false, meta: false }
+        ));
+        assert!(SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
+            "Backspace",
+            KeyModifiers { ctrl: true, alt: true, shift: false, meta: false }
+        ));
+        assert!(SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
+            "F4",
+            KeyModifiers { ctrl: true, alt: true, shift: false, meta: false }
+        ));
+        assert!(!SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
+            "a",
+            KeyModifiers { ctrl: true, alt: false, shift: false, meta: false }
+        ));
     }
 
     #[test]
