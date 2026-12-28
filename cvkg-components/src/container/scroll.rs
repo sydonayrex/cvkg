@@ -102,6 +102,26 @@ pub fn scroll_to_bottom(scroll_id: u64) {
     });
 }
 
+/// Ensure a child rect `[child_y, child_y + child_height]` is visible in a
+/// `viewport_height` scroll window, adjusting the Y offset minimally.
+pub fn scroll_rect_into_view(scroll_id: u64, child_y: f32, child_height: f32, viewport_height: f32) {
+    if viewport_height <= 0.0 {
+        return;
+    }
+    let cur = get_scroll_offset(scroll_id)[1];
+    let bottom = child_y + child_height;
+    let next = if child_y < cur {
+        child_y.max(0.0)
+    } else if bottom > cur + viewport_height {
+        (bottom - viewport_height).max(0.0)
+    } else {
+        cur
+    };
+    if (next - cur).abs() > 0.01 {
+        set_scroll_offset(scroll_id, get_scroll_offset(scroll_id)[0], next);
+    }
+}
+
 /// Read current scroll offset for a `ScrollView` state id.
 pub fn get_scroll_offset(scroll_id: u64) -> [f32; 2] {
     cvkg_core::load_system_state()
@@ -864,5 +884,26 @@ impl<V: View> LayoutView for ScrollView<V> {
         if let Some(layout) = self.content.layout() {
             layout.place_subviews(bounds, &mut [], cache);
         }
+    }
+}
+
+#[cfg(test)]
+mod scroll_durability_tests {
+    use super::*;
+
+    #[test]
+    fn scroll_rect_into_view_adjusts_minimally() {
+        let id = 0xBEEF_1234;
+        set_scroll_offset(id, 0.0, 0.0);
+        scroll_rect_into_view(id, 400.0, 30.0, 200.0);
+        assert_eq!(get_scroll_offset(id)[1], 230.0);
+
+        // Already visible: no change.
+        scroll_rect_into_view(id, 300.0, 30.0, 200.0);
+        assert_eq!(get_scroll_offset(id)[1], 230.0);
+
+        // Above viewport: scroll up to child.
+        scroll_rect_into_view(id, 100.0, 20.0, 200.0);
+        assert_eq!(get_scroll_offset(id)[1], 100.0);
     }
 }

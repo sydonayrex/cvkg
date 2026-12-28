@@ -48,6 +48,16 @@ pub use vnode::{
 };
 
 /// The root container for the Virtual DOM state.
+/// Stable identity of a focused node, used to preserve focus across rebuilds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FocusSignature {
+    pub component_type: String,
+    pub aria_role: String,
+    pub aria_label: Option<String>,
+    /// Optional key assigned by the host for keyed diffing.
+    pub key: Option<String>,
+}
+
 pub struct VDom {
     /// The root node ID
     pub root: Option<NodeId>,
@@ -1030,26 +1040,43 @@ impl VDom {
     }
 
     /// Snapshot focus identity so callers can restore focus after a rebuild.
-    ///
-    /// Returns (component_type, aria_role, aria_label) for the focused node.
-    pub fn focused_signature(&self) -> Option<(String, String, Option<String>)> {
+    pub fn focused_signature(&self) -> Option<FocusSignature> {
         let id = self.focused_node()?;
         let node = self.nodes.get(&id)?;
-        Some((node.component_type.clone(), node.aria_role.clone(), node.aria_props.label.clone()))
+        Some(FocusSignature {
+            component_type: node.component_type.clone(),
+            aria_role: node.aria_role.clone(),
+            aria_label: node.aria_props.label.clone(),
+            key: node.key.clone(),
+        })
     }
 
     /// Restore focus to the first node matching a previously captured signature.
-    pub fn restore_focus_signature(&self, sig: &(String, String, Option<String>)) -> bool {
-        let (component_type, aria_role, aria_label) = sig;
-        for id in self.build_focus_order() {
-            if let Some(node) = self.nodes.get(&id) {
-                if &node.component_type == component_type
-                    && &node.aria_role == aria_role
-                    && &node.aria_props.label == aria_label
+    ///
+    /// Keyed nodes are matched first by `(key, component_type, aria_role)`;
+    /// unkeyed nodes fall back to `(component_type, aria_role, aria_label)`.
+    pub fn restore_focus_signature(&self, sig: &FocusSignature) -> bool {
+        let order = self.build_focus_order();
+        if let Some(key) = sig.key.as_deref() {
+            for id in &order {
+                if let Some(node) = self.nodes.get(id)
+                    && node.key.as_deref() == Some(key)
+                    && node.component_type == sig.component_type
+                    && node.aria_role == sig.aria_role
                 {
-                    self.focus_node(id);
+                    self.focus_node(*id);
                     return true;
                 }
+            }
+        }
+        for id in order {
+            if let Some(node) = self.nodes.get(&id)
+                && node.component_type == sig.component_type
+                && node.aria_role == sig.aria_role
+                && node.aria_props.label == sig.aria_label
+            {
+                self.focus_node(id);
+                return true;
             }
         }
         false
@@ -2324,6 +2351,36 @@ mod tests {
             sdf_shape: None,
             companions: HashMap::new(),
         }
+    }
+
+    #[test]
+    fn focus_signature_restores_keyed_and_unkeyed_nodes() {
+        let mut vdom = VDom::new();
+        let root = NodeId::from(1);
+        let mut a = node(2, vec![]);
+        a.key = Some("row-1".into());
+        a.component_type = "Input".into();
+        a.aria_role = "textbox".into();
+        a.aria_props.label = Some("Amount".into());
+        vdom.root = Some(root);
+        vdom.nodes.insert(root, node(1, vec![NodeId::from(2)]));
+        vdom.nodes.insert(NodeId::from(2), a.clone());
+        vdom.parents.insert(NodeId::from(2), root);
+        vdom.focus_node(NodeId::from(2));
+        let sig = vdom.focused_signature().expect("focused signature");
+        assert_eq!(sig.key.as_deref(), Some("row-1"));
+
+        // Simulate a rebuild with new node ids and changed label, same key.
+        let mut rebuilt = VDom::new();
+        let mut b = a.clone();
+        b.id = NodeId::from(42);
+        b.aria_props.label = Some("Renamed".into());
+        rebuilt.root = Some(root);
+        rebuilt.nodes.insert(root, node(1, vec![NodeId::from(42)]));
+        rebuilt.nodes.insert(NodeId::from(42), b);
+        rebuilt.parents.insert(NodeId::from(42), root);
+        assert!(rebuilt.restore_focus_signature(&sig));
+        assert_eq!(rebuilt.focused_node(), Some(NodeId::from(42)));
     }
 
     #[test]

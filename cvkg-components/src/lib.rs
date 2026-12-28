@@ -327,7 +327,7 @@ pub type BifrostLauncher = Launcher;
 pub use container::{
     Collapsible, DialogAction, FlexBox, GeriDialog, GjallarSplitter, GraniSheet, HStack,
     LazyVStack, NavigationSplitView, NavigationStack, SagaAccordion, ScrollView, SettingsForm,
-    SheetModifier, SheetPosition, VStack, get_scroll_offset, scroll_to_bottom, set_scroll_offset,
+    SheetModifier, SheetPosition, VStack, get_scroll_offset, scroll_rect_into_view, scroll_to_bottom, set_scroll_offset,
 };
 pub use data_grid::RunesTable;
 pub use devtools::*;
