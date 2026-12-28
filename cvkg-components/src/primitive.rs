@@ -88,6 +88,15 @@ impl Text {
         self
     }
 
+    /// Create text directly from a utility-first declaration and token palette.
+    pub fn from_utility(
+        content: impl Into<String>,
+        utility: &cvkg_layout::Utility,
+        palette: &cvkg_layout::TokenPalette,
+    ) -> Self {
+        Self::from_resolved(content, &utility.resolve(), palette)
+    }
+
     /// Create text from resolved atomic utilities and a token palette.
     pub fn from_resolved(
         content: impl Into<String>,

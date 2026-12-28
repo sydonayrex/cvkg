@@ -5,7 +5,7 @@
 //! native Taffy constraints + renderer draw primitives.
 
 use crate::primitive::Text;
-use crate::surface::{Surface, SurfaceShadow, SurfaceStyle};
+use crate::surface::{Surface, SurfaceStyle};
 use crate::HStack;
 use cvkg_core::{AnyView, Never, Rect, Renderer, Size, View};
 use cvkg_core::layout::SizeProposal;

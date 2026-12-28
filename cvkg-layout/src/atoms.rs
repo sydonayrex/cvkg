@@ -267,6 +267,16 @@ self.atom(Atom::inset_hairline(rgba, width, inset))
         }
         out
     }
+
+    /// Apply this utility's constraints to a child layout view.
+    pub fn to_constrained<V: LayoutView>(&self, inner: V) -> Constrained<V> {
+        self.resolve().constrain(inner)
+    }
+
+    /// Build a native `Grid` from this utility's grid atoms, if any.
+    pub fn to_grid(&self) -> Option<Grid> {
+        self.resolve().to_grid()
+    }
 }
 
 /// Resolved style ready for layout/surface consumption.
@@ -493,6 +503,29 @@ mod tests {
         assert_eq!(r.constraints.flex_grow, 1.0);
         assert_eq!(r.constraints.min_width, Some(0.0));
         assert_eq!(r.line_clamp, Some(2));
+    }
+
+    #[test]
+    fn utility_bridges_to_native_layout() {
+        use cvkg_core::layout::{LayoutCache, LayoutView, SizeProposal};
+        use cvkg_core::{Rect, Size};
+
+        struct Fixed;
+        impl LayoutView for Fixed {
+            fn size_that_fits(&self, _p: SizeProposal, _s: &[&dyn LayoutView], _c: &mut LayoutCache) -> Size {
+                Size { width: 200.0, height: 20.0 }
+            }
+            fn place_subviews(&self, _b: Rect, _s: &mut [&mut dyn LayoutView], _c: &mut LayoutCache) {}
+        }
+
+        let u = Utility::new().columns(3).gap(8.0).min_width(0.0).grow(1.0);
+        assert_eq!(u.to_grid().map(|g| g.columns.len()), Some(3));
+        let c = u.to_constrained(Fixed);
+        assert_eq!(c.flex_weight(), 1.0);
+        assert_eq!(<Constrained<Fixed> as LayoutView>::min_width(&c), Some(0.0));
+        assert_eq!(c.size_that_fits(SizeProposal::new(Some(80.0), None), &[], &mut LayoutCache::new()).width, 200.0);
+        let bounded = Utility::new().max_width(120.0).to_constrained(Fixed);
+        assert_eq!(bounded.size_that_fits(SizeProposal::new(Some(80.0), None), &[], &mut LayoutCache::new()).width, 120.0);
     }
 
     #[test]

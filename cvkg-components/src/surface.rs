@@ -164,6 +164,11 @@ impl Surface {
         Self { style }
     }
 
+    /// Build a surface directly from a utility-first declaration and token palette.
+    pub fn from_utility(u: &cvkg_layout::Utility, palette: &cvkg_layout::TokenPalette) -> Self {
+        Self::new(SurfaceStyle::from_resolved(&u.resolve(), palette))
+    }
+
     fn draw_fill(&self, renderer: &mut dyn Renderer, rect: Rect) {
         // Backdrop blur uses the renderer's native glass primitive.
         if let Some(blur) = self.style.backdrop_blur {
@@ -218,25 +223,27 @@ impl Surface {
                 renderer.draw_radial_gradient(rect, inner.to_array(), outer.to_array());
             }
             _ => {
-                // Conservative rounded-gradient fallback: N strips.
-                let steps = 24i32;
+                // Gradient with rounded corners: N strips clipped to the rounded
+                // silhouette (renderer gradient primitives are rectangular).
+                let steps = 32i32;
+                let radius = if self.style.clip == SurfaceClip::Rect { 0.0 } else { self.style.radius };
                 for i in 0..steps {
                     let t0 = i as f32 / steps as f32;
                     let t1 = (i + 1) as f32 / steps as f32;
                     let c = fill.color_at((t0 + t1) * 0.5).to_array();
                     let r = match fill {
-                        SurfaceFill::LinearVertical { .. } | SurfaceFill::Radial { .. } => Rect::new(
-                            rect.x,
-                            rect.y + rect.height * t0,
-                            rect.width,
-                            (rect.height * (t1 - t0)).ceil().max(1.0),
-                        ),
-                        SurfaceFill::LinearHorizontal { .. } => Rect::new(
-                            rect.x + rect.width * t0,
-                            rect.y,
-                            (rect.width * (t1 - t0)).ceil().max(1.0),
-                            rect.height,
-                        ),
+                        SurfaceFill::LinearVertical { .. } | SurfaceFill::Radial { .. } => {
+                            let y0 = rect.y + rect.height * t0;
+                            let y1 = rect.y + rect.height * t1;
+                            let inset = rounded_row_inset(rect.height, radius, (y0 + y1) * 0.5 - rect.y);
+                            Rect::new(rect.x + inset, y0, (rect.width - inset * 2.0).max(0.0), (y1 - y0).ceil().max(1.0))
+                        }
+                        SurfaceFill::LinearHorizontal { .. } => {
+                            let x0 = rect.x + rect.width * t0;
+                            let x1 = rect.x + rect.width * t1;
+                            let inset = rounded_col_inset(rect.width, radius, (x0 + x1) * 0.5 - rect.x);
+                            Rect::new(x0, rect.y + inset, (x1 - x0).ceil().max(1.0), (rect.height - inset * 2.0).max(0.0))
+                        }
                         _ => rect,
                     };
                     renderer.fill_rect(r, c);
@@ -263,6 +270,27 @@ fn hex_vertices(rect: Rect) -> [[f32; 2]; 6] {
         [rect.x, rect.y + rect.height * 0.75],
         [rect.x, rect.y + rect.height * 0.25],
     ]
+}
+
+/// Horizontal inset of a rounded rectangle at offset `dy` from its top.
+fn rounded_row_inset(height: f32, radius: f32, dy: f32) -> f32 {
+    let r = radius.min(height * 0.5).min(radius.max(0.0));
+    if r <= 0.0 {
+        return 0.0;
+    }
+    let d = if dy < r {
+        r - dy
+    } else if dy > height - r {
+        dy - (height - r)
+    } else {
+        return 0.0;
+    };
+    r - (r * r - d.clamp(0.0, r) * d.clamp(0.0, r)).max(0.0).sqrt()
+}
+
+/// Vertical inset of a rounded rectangle at offset `dx` from its left.
+fn rounded_col_inset(width: f32, radius: f32, dx: f32) -> f32 {
+    rounded_row_inset(width, radius, dx)
 }
 
 /// Horizontal inset of the hex boundary at normalized vertical position `t`.
@@ -355,5 +383,27 @@ mod surface_tests {
         Surface::new(hex).render(&mut renderer, Rect::new(0.0, 70.0, 120.0, 80.0));
 
         assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
+    }
+
+    #[test]
+    fn rounded_gradient_clips_corners() {
+        assert_eq!(rounded_row_inset(100.0, 12.0, 0.0), 12.0);
+        assert_eq!(rounded_row_inset(100.0, 12.0, 12.0), 0.0);
+        assert!(rounded_row_inset(100.0, 12.0, 6.0) > 0.0);
+        assert_eq!(rounded_row_inset(100.0, 0.0, 0.0), 0.0);
+
+        let mut renderer = cvkg_render_software::SoftwareRenderer::new(80, 80);
+        Surface::new(
+            SurfaceStyle::new()
+                .radius(12.0)
+                .fill(SurfaceFill::LinearVertical {
+                    top: SurfaceColor::hex_rgb(0x224466),
+                    bottom: SurfaceColor::hex_rgb(0x668844),
+                }),
+        )
+        .render(&mut renderer, Rect::new(0.0, 0.0, 80.0, 80.0));
+        // Corner pixel stays transparent while center is painted.
+        assert_eq!(renderer.framebuffer().pixels()[0], 0);
+        assert_ne!(renderer.framebuffer().pixels()[40 * 80 + 40], 0);
     }
 }
