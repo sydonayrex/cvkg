@@ -7,7 +7,7 @@
 use crate::primitive::Text;
 use crate::surface::{Surface, SurfaceStyle};
 use crate::HStack;
-use cvkg_core::{AnyView, Never, Rect, Renderer, View};
+use cvkg_core::{AnyView, Never, Rect, Renderer, Size, View};
 use cvkg_core::layout::SizeProposal;
 use cvkg_layout::{AtomRegistry, CompiledStyle, TokenPalette, Utility};
 
@@ -139,12 +139,13 @@ impl View for StatusChip {
     }
 }
 
-/// Application top bar: fixed 56px height, crumb + title + trailing actions,
-/// styled with utility atoms and a bottom hairline.
+/// Application top bar: configurable height (default 56px), crumb + title +
+/// trailing actions, styled with utility atoms and a bottom hairline.
 #[derive(Clone)]
 pub struct AppTopbar {
     crumb: String,
     title: String,
+    height: f32,
     actions: Vec<AnyView>,
     compiled: CompiledStyle,
     palette: TokenPalette,
@@ -160,10 +161,22 @@ impl AppTopbar {
         Self {
             crumb: crumb.into(),
             title: title.into(),
+            height: Self::HEIGHT,
             actions: Vec::new(),
             compiled: registry.compile(&utility),
             palette: ruck_palette(),
         }
+    }
+
+    /// Configure the bar height (used by `intrinsic_size` and vertical layout).
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = height.max(0.0);
+        self
+    }
+
+    /// Configured bar height.
+    pub fn bar_height(&self) -> f32 {
+        self.height
     }
 
     /// Add a trailing action view (e.g. a button).
@@ -205,16 +218,27 @@ impl View for AppTopbar {
             .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
 
-        Text::new(self.crumb.clone())
-            .font_size(12.0)
-            .color(muted)
-            .truncate(true)
-            .render(renderer, Rect::new(16.0, 8.0, (rect.width - 32.0).max(0.0), 16.0));
-        Text::new(self.title.clone())
-            .font_size(18.0)
-            .color(fg)
-            .truncate(true)
-            .render(renderer, Rect::new(16.0, 26.0, (rect.width - 32.0).max(0.0), 24.0));
+        let h = self.height.min(rect.height);
+        let text_w = (rect.width - 32.0).max(0.0);
+        if h >= 48.0 {
+            Text::new(self.crumb.clone())
+                .font_size(12.0)
+                .color(muted)
+                .truncate(true)
+                .render(renderer, Rect::new(16.0, 8.0, text_w, 16.0));
+            Text::new(self.title.clone())
+                .font_size(18.0)
+                .color(fg)
+                .truncate(true)
+                .render(renderer, Rect::new(16.0, ((h - 24.0) / 2.0 + 6.0).min(h - 24.0), text_w, 24.0));
+        } else {
+            // Compact mode: title only, vertically centered.
+            Text::new(self.title.clone())
+                .font_size(18.0)
+                .color(fg)
+                .truncate(true)
+                .render(renderer, Rect::new(16.0, ((h - 24.0) / 2.0).max(0.0), text_w, 24.0));
+        }
 
         if !self.actions.is_empty() {
             let mut stack = HStack::new(8.0);
@@ -231,6 +255,13 @@ impl View for AppTopbar {
         }
 
         renderer.pop_vnode();
+    }
+
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        Size {
+            width: proposal.width.unwrap_or(0.0),
+            height: self.height,
+        }
     }
 }
 
@@ -267,6 +298,22 @@ mod tests {
         let rect = Rect::new(0.0, 0.0, 400.0, 120.0);
         bar.render(&mut renderer, rect);
         chip.render(&mut renderer, Rect::new(16.0, 70.0, 90.0, 24.0));
+        assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
+    }
+
+    #[test]
+    fn app_topbar_height_is_configurable() {
+        let mut reg = AtomRegistry::new();
+        let default = AppTopbar::new(&mut reg, "Setup", "Appearance");
+        assert_eq!(default.bar_height(), AppTopbar::HEIGHT);
+        let compact = AppTopbar::new(&mut reg, "Setup", "Appearance").height(40.0);
+        assert_eq!(compact.bar_height(), 40.0);
+        let mut renderer = cvkg_render_software::SoftwareRenderer::new(400, 100);
+        assert_eq!(
+            compact.intrinsic_size(&mut renderer, SizeProposal::new(Some(400.0), None)).height,
+            40.0
+        );
+        compact.render(&mut renderer, Rect::new(0.0, 0.0, 400.0, 40.0));
         assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
     }
 }
