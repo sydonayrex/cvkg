@@ -51,6 +51,8 @@ pub enum Atom {
     InsetHairline(AtomColor, u32, u32),
     /// Semantic token hairline (token hash, width, inset).
     InsetHairlineToken(u64, u32, u32),
+    /// Soft shadow declaration (color, y offset, blur, spread).
+    Shadow(AtomColor, u32, u32, u32),
 }
 
 fn bits(v: f32) -> u32 {
@@ -250,6 +252,12 @@ self.atom(Atom::inset_hairline(rgba, width, inset))
     pub fn inset_hairline_token(self, name: &str, width: f32, inset: f32) -> Self {
         self.atom(Atom::InsetHairlineToken(token_hash(name), bits(width), bits(inset)))
     }
+    pub fn shadow(self, rgba: [f32; 4], y: f32, blur: f32, spread: f32) -> Self {
+        self.atom(Atom::Shadow(
+            AtomColor::new(rgba[0], rgba[1], rgba[2], rgba[3]),
+            bits(y), bits(blur), bits(spread),
+        ))
+    }
 
     /// Resolve atoms directly to a [`ResolvedStyle`] (last declaration wins).
     pub fn resolve(&self) -> ResolvedStyle {
@@ -281,6 +289,7 @@ pub struct ResolvedStyle {
     pub border_token: Option<(u64, f32)>,
     pub inset_hairline: Option<([f32; 4], f32, f32)>,
     pub inset_hairline_token: Option<(u64, f32, f32)>,
+    pub shadow: Option<([f32; 4], f32, f32, f32)>,
 }
 
 impl ResolvedStyle {
@@ -317,6 +326,9 @@ impl ResolvedStyle {
             }
             Atom::InsetHairlineToken(h, w, inset) => {
                 self.inset_hairline_token = Some((h, val(w), val(inset)));
+            }
+            Atom::Shadow(c, y, blur, spread) => {
+                self.shadow = Some((c.to_array(), val(y), val(blur), val(spread)));
             }
         }
     }

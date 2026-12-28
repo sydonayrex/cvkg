@@ -5,7 +5,7 @@
 //! native Taffy constraints + renderer draw primitives.
 
 use crate::primitive::Text;
-use crate::surface::{Surface, SurfaceStyle};
+use crate::surface::{Surface, SurfaceShadow, SurfaceStyle};
 use crate::HStack;
 use cvkg_core::{AnyView, Never, Rect, Renderer, Size, View};
 use cvkg_core::layout::SizeProposal;
@@ -605,6 +605,534 @@ impl View for EmptyStatePanel {
     }
 }
 
+/// Segmented pill tab strip with active selection.
+#[derive(Clone)]
+pub struct PillTabs {
+    tabs: Vec<String>,
+    active: usize,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl PillTabs {
+    /// Create a tab strip from labels; index 0 is active by default.
+    pub fn new(registry: &mut AtomRegistry, tabs: Vec<impl Into<String>>) -> Self {
+        let utility = Utility::new()
+            .padding(4.0)
+            .radius(8.0)
+            .fill_token("surface")
+            .border_token("line", 1.0);
+        Self {
+            tabs: tabs.into_iter().map(Into::into).collect(),
+            active: 0,
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+
+    /// Select the active tab (clamped).
+    pub fn active(mut self, index: usize) -> Self {
+        self.active = index.min(self.tabs.len().saturating_sub(1));
+        self
+    }
+}
+
+impl View for PillTabs {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("PillTabs is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "PillTabs");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        if !self.tabs.is_empty() {
+            let slot = (rect.width - 8.0) / self.tabs.len() as f32;
+            let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
+            let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+            let gold = self.palette.get("gold-2").unwrap_or([0.9, 0.8, 0.4, 1.0]);
+            for (i, label) in self.tabs.iter().enumerate() {
+                let x = 4.0 + slot * i as f32;
+                if i == self.active {
+                    renderer.fill_rounded_rect(Rect::new(x, 4.0, slot.max(0.0), (rect.height - 8.0).max(0.0)), 6.0, [0.12, 0.12, 0.14, 1.0]);
+                    renderer.fill_rect(Rect::new(x + 4.0, rect.height - 6.0, (slot - 8.0).max(0.0), 2.0), gold);
+                }
+                Text::new(label.clone())
+                    .font_size(12.0)
+                    .color(if i == self.active { fg } else { muted })
+                    .line_clamp(1)
+                    .render(renderer, Rect::new(x + 8.0, ((rect.height - 18.0) / 2.0).max(0.0), (slot - 16.0).max(0.0), 18.0));
+            }
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        Size { width: proposal.width.unwrap_or(320.0), height: 36.0 }
+    }
+}
+
+/// Label + description + toggle switch row.
+#[derive(Clone)]
+pub struct ToggleRow {
+    label: String,
+    description: String,
+    checked: bool,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl ToggleRow {
+    /// Create a toggle row.
+    pub fn new(
+        registry: &mut AtomRegistry,
+        label: impl Into<String>,
+        description: impl Into<String>,
+        checked: bool,
+    ) -> Self {
+        let utility = Utility::new()
+            .padding(12.0)
+            .fill_token("bg")
+            .inset_hairline_token("line", 1.0, 0.0);
+        Self {
+            label: label.into(),
+            description: description.into(),
+            checked,
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+}
+
+impl View for ToggleRow {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("ToggleRow is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "ToggleRow");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let track = if self.checked {
+            self.palette.get("green-line").unwrap_or([0.2, 0.5, 0.3, 1.0])
+        } else {
+            self.palette.get("line-strong").unwrap_or([0.3, 0.3, 0.3, 1.0])
+        };
+        let w = (rect.width - 80.0).max(0.0);
+        Text::new(self.label.clone()).font_size(14.0).color(fg).line_clamp(1)
+            .render(renderer, Rect::new(16.0, 8.0, w, 18.0));
+        if !self.description.is_empty() {
+            Text::new(self.description.clone()).font_size(12.0).color(muted).line_clamp(1)
+                .render(renderer, Rect::new(16.0, 28.0, w, 16.0));
+        }
+        let tx = rect.width - 52.0;
+        let ty = ((rect.height - 20.0) / 2.0).max(0.0);
+        renderer.fill_rounded_rect(Rect::new(tx, ty, 36.0, 20.0), 10.0, track);
+        let kx = if self.checked { tx + 18.0 } else { tx + 2.0 };
+        renderer.fill_rounded_rect(Rect::new(kx, ty + 2.0, 16.0, 16.0), 8.0, [1.0, 1.0, 1.0, 1.0]);
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        Size { width: proposal.width.unwrap_or(320.0), height: 52.0 }
+    }
+}
+
+/// Grid of semantic color swatches with labels.
+#[derive(Clone)]
+pub struct ThemeSwatchGrid {
+    swatches: Vec<(String, [f32; 4])>,
+    columns: usize,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl ThemeSwatchGrid {
+    /// Create a swatch grid from `(name, rgba)` pairs.
+    pub fn new(
+        registry: &mut AtomRegistry,
+        swatches: Vec<(String, [f32; 4])>,
+        columns: usize,
+    ) -> Self {
+        let utility = Utility::new().padding(12.0).radius(8.0).fill_token("surface");
+        Self {
+            swatches,
+            columns: columns.max(1),
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+}
+
+impl View for ThemeSwatchGrid {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("ThemeSwatchGrid is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "ThemeSwatchGrid");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let cols = self.columns as f32;
+        let cell_w = (rect.width - 24.0) / cols;
+        let fg = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        for (i, (name, color)) in self.swatches.iter().enumerate() {
+            let col = (i as f32) % cols;
+            let row = (i as f32 / cols).floor();
+            let x = 12.0 + col * cell_w;
+            let y = 12.0 + row * 48.0;
+            renderer.fill_rounded_rect(Rect::new(x, y, (cell_w - 8.0).max(0.0), 24.0), 4.0, *color);
+            Text::new(name.clone()).font_size(10.0).color(fg).line_clamp(1)
+                .render(renderer, Rect::new(x, y + 26.0, (cell_w - 8.0).max(0.0), 14.0));
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        let rows = self.swatches.len().div_ceil(self.columns).max(1) as f32;
+        Size { width: proposal.width.unwrap_or(320.0), height: 24.0 + rows * 48.0 }
+    }
+}
+
+/// Vertical setup navigation with active item highlight.
+#[derive(Clone)]
+pub struct SetupNav {
+    items: Vec<String>,
+    active: usize,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl SetupNav {
+    /// Create a vertical nav from item labels.
+    pub fn new(registry: &mut AtomRegistry, items: Vec<impl Into<String>>) -> Self {
+        let utility = Utility::new()
+            .padding(8.0)
+            .fill_token("surface")
+            .inset_hairline_token("line", 1.0, 0.0);
+        Self {
+            items: items.into_iter().map(Into::into).collect(),
+            active: 0,
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+
+    /// Set the active item index.
+    pub fn active(mut self, index: usize) -> Self {
+        self.active = index.min(self.items.len().saturating_sub(1));
+        self
+    }
+}
+
+impl View for SetupNav {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("SetupNav is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "SetupNav");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let gold = self.palette.get("gold-2").unwrap_or([0.9, 0.8, 0.4, 1.0]);
+        for (i, label) in self.items.iter().enumerate() {
+            let y = 8.0 + i as f32 * 36.0;
+            if i == self.active {
+                renderer.fill_rounded_rect(Rect::new(8.0, y, (rect.width - 16.0).max(0.0), 30.0), 6.0, [0.12, 0.12, 0.14, 1.0]);
+                renderer.fill_rect(Rect::new(8.0, y + 6.0, 2.0, 18.0), gold);
+            }
+            Text::new(label.clone()).font_size(13.0).color(if i == self.active { fg } else { muted })
+                .line_clamp(1)
+                .render(renderer, Rect::new(20.0, y + 6.0, (rect.width - 32.0).max(0.0), 18.0));
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        Size { width: proposal.width.unwrap_or(180.0), height: 16.0 + self.items.len() as f32 * 36.0 }
+    }
+}
+
+/// Keystone-style dock with inset geometry, active pip, and fixed hit targets.
+#[derive(Clone)]
+pub struct KeystoneDock {
+    items: Vec<String>,
+    active: usize,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl KeystoneDock {
+    /// Fixed target size per dock item.
+    pub const TARGET: f32 = 44.0;
+
+    /// Create a dock from item labels (used as accessible hints).
+    pub fn new(registry: &mut AtomRegistry, items: Vec<impl Into<String>>) -> Self {
+        let utility = Utility::new()
+            .padding(6.0)
+            .radius(12.0)
+            .fill_token("surface")
+            .inset_hairline_token("line-strong", 1.0, 1.0)
+            .shadow([0.0, 0.0, 0.0, 0.45], 2.0, 8.0, 0.0);
+        Self {
+            items: items.into_iter().map(Into::into).collect(),
+            active: 0,
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+
+    /// Select the active dock item.
+    pub fn active(mut self, index: usize) -> Self {
+        self.active = index.min(self.items.len().saturating_sub(1));
+        self
+    }
+
+    /// Local hit rect for item `index`. Convert to world coordinates with
+    /// `Renderer::world_rect(...)` when dispatching custom pointer hit tests.
+    pub fn hit_target(&self, index: usize, dock_rect: Rect) -> Option<Rect> {
+        if index >= self.items.len() {
+            return None;
+        }
+        let total_w = self.items.len() as f32 * Self::TARGET + 12.0;
+        let start_x = dock_rect.x + (dock_rect.width - total_w).max(0.0) / 2.0;
+        Some(Rect::new(start_x + index as f32 * Self::TARGET, dock_rect.y + 6.0, Self::TARGET, Self::TARGET))
+    }
+}
+
+impl View for KeystoneDock {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("KeystoneDock is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "KeystoneDock");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let gold = self.palette.get("gold-2").unwrap_or([0.9, 0.8, 0.4, 1.0]);
+        let muted = self.palette.get("line-strong").unwrap_or([0.3, 0.3, 0.3, 1.0]);
+        let total_w = self.items.len() as f32 * Self::TARGET + 12.0;
+        let start_x = (rect.width - total_w).max(0.0) / 2.0;
+        for (i, label) in self.items.iter().enumerate() {
+            let x = start_x + i as f32 * Self::TARGET + 6.0;
+            renderer.fill_rounded_rect(Rect::new(x, 6.0, Self::TARGET - 4.0, Self::TARGET), 8.0,
+                if i == self.active { [0.18, 0.16, 0.12, 1.0] } else { [0.10, 0.10, 0.12, 1.0] });
+            renderer.register_a11y("button", label);
+            if i == self.active {
+                renderer.fill_rounded_rect(Rect::new(x + 16.0, 46.0, 8.0, 3.0), 1.5, gold);
+            } else {
+                renderer.fill_rect(Rect::new(x + 18.0, 47.0, 4.0, 2.0), muted);
+            }
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        let w = self.items.len() as f32 * Self::TARGET + 24.0;
+        Size { width: proposal.width.unwrap_or(w).min(w), height: 56.0 }
+    }
+}
+
+/// Setup shell: topbar + side nav + content pane (composite of composites).
+#[derive(Clone)]
+pub struct SetupShell {
+    topbar: AppTopbar,
+    nav: SetupNav,
+    content: Option<AnyView>,
+    nav_width: f32,
+    palette: TokenPalette,
+}
+
+impl SetupShell {
+    /// Create a setup shell with crumb, title, nav items, and no content yet.
+    pub fn new(
+        registry: &mut AtomRegistry,
+        crumb: impl Into<String>,
+        title: impl Into<String>,
+        nav_items: Vec<impl Into<String>>,
+    ) -> Self {
+        Self {
+            topbar: AppTopbar::new(registry, crumb, title),
+            nav: SetupNav::new(registry, nav_items),
+            content: None,
+            nav_width: 180.0,
+            palette: ruck_palette(),
+        }
+    }
+
+    /// Configure the topbar height.
+    pub fn topbar_height(mut self, height: f32) -> Self {
+        self.topbar = self.topbar.height(height);
+        self
+    }
+
+    /// Configure the side nav width.
+    pub fn nav_width(mut self, width: f32) -> Self {
+        self.nav_width = width.max(0.0);
+        self
+    }
+
+    /// Select the active nav item.
+    pub fn active_nav(mut self, index: usize) -> Self {
+        self.nav = self.nav.active(index);
+        self
+    }
+
+    /// Place content in the right pane.
+    pub fn content<V: View + Clone + 'static>(mut self, view: V) -> Self {
+        self.content = Some(view.erase());
+        self
+    }
+}
+
+impl View for SetupShell {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("SetupShell is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "SetupShell");
+        let bar_h = self.topbar.bar_height().min(rect.height);
+        self.topbar.render(renderer, Rect::new(0.0, 0.0, rect.width, bar_h));
+        let nav_w = self.nav_width.min(rect.width);
+        let body_h = (rect.height - bar_h).max(0.0);
+        self.nav.render(renderer, Rect::new(0.0, bar_h, nav_w, body_h));
+        let bg = self.palette.get("bg").unwrap_or([0.05, 0.05, 0.06, 1.0]);
+        renderer.fill_rect(Rect::new(nav_w, bar_h, (rect.width - nav_w).max(0.0), body_h), bg);
+        if let Some(content) = &self.content {
+            content.render(
+                renderer,
+                Rect::new(nav_w, bar_h, (rect.width - nav_w).max(0.0), body_h),
+            );
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        let content_h = self
+            .content
+            .as_ref()
+            .map(|c| c.intrinsic_size(renderer, SizeProposal::new(Some(proposal.width.unwrap_or(800.0) - self.nav_width), None)).height)
+            .unwrap_or(0.0);
+        Size {
+            width: proposal.width.unwrap_or(800.0),
+            height: (self.topbar.bar_height() + content_h).max(self.topbar.bar_height()),
+        }
+    }
+}
+
+/// Key contract for an IDE completion popup (`Tab / ↑↓ / Esc`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompletionAction {
+    Accept,
+    MoveUp,
+    MoveDown,
+    Dismiss,
+    None,
+}
+
+/// Resolve a key string against the completion popup contract.
+pub fn completion_action_for_key(key: &str) -> CompletionAction {
+    match key {
+        "Tab" | "Enter" => CompletionAction::Accept,
+        "ArrowUp" | "Up" => CompletionAction::MoveUp,
+        "ArrowDown" | "Down" => CompletionAction::MoveDown,
+        "Escape" | "Esc" => CompletionAction::Dismiss,
+        _ => CompletionAction::None,
+    }
+}
+
+/// IDE completion popup with ghost text and selectable suggestion rows.
+#[derive(Clone)]
+pub struct CompletionPopup {
+    suggestions: Vec<String>,
+    selected: usize,
+    ghost_text: String,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl CompletionPopup {
+    /// Create a popup over `suggestions`; `ghost_text` is the inline hint.
+    pub fn new(registry: &mut AtomRegistry, suggestions: Vec<impl Into<String>>, ghost_text: impl Into<String>) -> Self {
+        let utility = Utility::new()
+            .padding(6.0)
+            .radius(6.0)
+            .fill_token("surface")
+            .border_token("line-strong", 1.0)
+            .shadow([0.0, 0.0, 0.0, 0.4], 4.0, 8.0, 0.0);
+        Self {
+            suggestions: suggestions.into_iter().map(Into::into).collect(),
+            selected: 0,
+            ghost_text: ghost_text.into(),
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+
+    /// Currently selected suggestion index.
+    pub fn selected(&self) -> usize {
+        self.selected
+    }
+
+    /// Apply the Tab / ↑↓ / Esc contract; returns the action performed.
+    pub fn apply_key(&mut self, key: &str) -> CompletionAction {
+        let action = completion_action_for_key(key);
+        if self.suggestions.is_empty() {
+            return if action == CompletionAction::Dismiss { action } else { CompletionAction::None };
+        }
+        match action {
+            CompletionAction::MoveUp => {
+                self.selected = if self.selected == 0 { self.suggestions.len() - 1 } else { self.selected - 1 };
+            }
+            CompletionAction::MoveDown => {
+                self.selected = (self.selected + 1) % self.suggestions.len();
+            }
+            _ => {}
+        }
+        action
+    }
+
+    /// Text of the currently selected suggestion.
+    pub fn selected_text(&self) -> Option<&str> {
+        self.suggestions.get(self.selected).map(String::as_str)
+    }
+}
+
+impl View for CompletionPopup {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("CompletionPopup is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "CompletionPopup");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let gold = self.palette.get("gold-2").unwrap_or([0.9, 0.8, 0.4, 1.0]);
+        let row_h = 22.0;
+        // Inline ghost text on first row.
+        Text::new(self.ghost_text.clone()).font_size(12.0).color(muted).line_clamp(1)
+            .render(renderer, Rect::new(10.0, 6.0, (rect.width - 20.0).max(0.0), row_h));
+        for (i, item) in self.suggestions.iter().enumerate() {
+            let y = 6.0 + (i + 1) as f32 * row_h;
+            if y + row_h > rect.height {
+                break;
+            }
+            if i == self.selected {
+                renderer.fill_rounded_rect(Rect::new(6.0, y, (rect.width - 12.0).max(0.0), row_h), 4.0, [0.16, 0.14, 0.10, 1.0]);
+                renderer.fill_rect(Rect::new(6.0, y, 2.0, row_h), gold);
+            }
+            Text::new(item.clone()).font_size(12.0).color(fg).line_clamp(1)
+                .render(renderer, Rect::new(12.0, y + 2.0, (rect.width - 24.0).max(0.0), row_h - 4.0));
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        let rows = self.suggestions.len() + 1;
+        Size { width: proposal.width.unwrap_or(280.0), height: 12.0 + rows as f32 * 22.0 }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -674,6 +1202,55 @@ mod tests {
         card.render(&mut renderer, Rect::new(0.0, 144.0, w, 96.0));
         danger.render(&mut renderer, Rect::new(0.0, 244.0, w, 160.0));
         empty.render(&mut renderer, Rect::new(0.0, 408.0, w, 120.0));
+        assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
+    }
+
+    #[test]
+    fn nav_dock_tabs_and_swatches_render() {
+        let mut reg = AtomRegistry::new();
+        let tabs = PillTabs::new(&mut reg, vec!["General", "Theme", "Advanced"]).active(1);
+        let toggle = ToggleRow::new(&mut reg, "Reduced motion", "Minimize animation", true);
+        let swatches = ThemeSwatchGrid::new(
+            &mut reg,
+            vec![("gold-2".into(), [0.9, 0.8, 0.4, 1.0]), ("green".into(), [0.5, 0.8, 0.6, 1.0])],
+            2,
+        );
+        let nav = SetupNav::new(&mut reg, vec!["Appearance", "Shortcuts", "Storage"]).active(2);
+        let dock = KeystoneDock::new(&mut reg, vec!["Home", "Setup", "Tools"]).active(1);
+        let dock_rect = Rect::new(0.0, 500.0, 300.0, 56.0);
+        let hit = dock.hit_target(1, dock_rect).expect("dock hit target");
+        assert_eq!(hit.width, KeystoneDock::TARGET);
+        assert_eq!(hit.height, KeystoneDock::TARGET);
+        assert!(dock.hit_target(9, dock_rect).is_none());
+
+        let mut renderer = cvkg_render_software::SoftwareRenderer::new(360, 560);
+        tabs.render(&mut renderer, Rect::new(0.0, 0.0, 360.0, 36.0));
+        toggle.render(&mut renderer, Rect::new(0.0, 40.0, 360.0, 52.0));
+        swatches.render(&mut renderer, Rect::new(0.0, 96.0, 360.0, 120.0));
+        nav.render(&mut renderer, Rect::new(0.0, 220.0, 180.0, 120.0));
+        dock.render(&mut renderer, dock_rect);
+        assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
+    }
+
+    #[test]
+    fn setup_shell_and_completion_popup() {
+        let mut reg = AtomRegistry::new();
+        let mut popup = CompletionPopup::new(&mut reg, vec!["alpha", "beta", "gamma"], "a…");
+        assert_eq!(popup.selected_text(), Some("alpha"));
+        assert_eq!(popup.apply_key("ArrowDown"), CompletionAction::MoveDown);
+        assert_eq!(popup.selected_text(), Some("beta"));
+        assert_eq!(popup.apply_key("ArrowUp"), CompletionAction::MoveUp);
+        assert_eq!(popup.selected_text(), Some("alpha"));
+        assert_eq!(popup.apply_key("Tab"), CompletionAction::Accept);
+        assert_eq!(popup.apply_key("Esc"), CompletionAction::Dismiss);
+
+        let shell = SetupShell::new(&mut reg, "Setup", "Appearance", vec!["General", "Theme"])
+            .topbar_height(64.0)
+            .active_nav(1)
+            .content(popup.clone());
+        let mut renderer = cvkg_render_software::SoftwareRenderer::new(600, 300);
+        shell.render(&mut renderer, Rect::new(0.0, 0.0, 600.0, 300.0));
+        assert_eq!(shell.intrinsic_size(&mut renderer, SizeProposal::new(Some(600.0), None)).height, 64.0 + 100.0);
         assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
     }
 }

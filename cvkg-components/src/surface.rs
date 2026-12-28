@@ -38,6 +38,7 @@ pub enum SurfaceFill {
     Solid(SurfaceColor),
     LinearVertical { top: SurfaceColor, bottom: SurfaceColor },
     LinearHorizontal { left: SurfaceColor, right: SurfaceColor },
+    Radial { inner: SurfaceColor, outer: SurfaceColor },
 }
 
 impl SurfaceFill {
@@ -46,8 +47,20 @@ impl SurfaceFill {
             SurfaceFill::Solid(c) => c,
             SurfaceFill::LinearVertical { top, bottom } => lerp_color(top, bottom, t),
             SurfaceFill::LinearHorizontal { left, right } => lerp_color(left, right, t),
+            SurfaceFill::Radial { inner, outer } => lerp_color(inner, outer, t),
         }
     }
+}
+
+/// Geometric clip shape for a surface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SurfaceClip {
+    #[default]
+    Rounded,
+    /// Sharp rectangular corners.
+    Rect,
+    /// Six-sided crest/hex shape.
+    Hex,
 }
 
 fn lerp_color(a: SurfaceColor, b: SurfaceColor, t: f32) -> SurfaceColor {
@@ -95,6 +108,10 @@ pub struct SurfaceStyle {
     pub border: Option<SurfaceStroke>,
     pub inset_hairline: Option<SurfaceStroke>,
     pub shadow: Option<SurfaceShadow>,
+    /// Backdrop blur intensity (uses native `fill_glass_rect`).
+    pub backdrop_blur: Option<f32>,
+    /// Geometric clip shape.
+    pub clip: SurfaceClip,
 }
 
 impl SurfaceStyle {
@@ -119,6 +136,12 @@ impl SurfaceStyle {
                 SurfaceStroke::new(SurfaceColor::rgba(c[0], c[1], c[2], c[3]), w).inset(inset),
             );
         }
+        if let Some((c, y, blur, spread)) = r.shadow {
+            style = style.shadow(SurfaceShadow {
+                color: SurfaceColor::rgba(c[0], c[1], c[2], c[3]),
+                y, blur, spread,
+            });
+        }
         style
     }
     pub fn fill(mut self, fill: SurfaceFill) -> Self { self.fill = Some(fill); self }
@@ -126,6 +149,8 @@ impl SurfaceStyle {
     pub fn border(mut self, border: SurfaceStroke) -> Self { self.border = Some(border); self }
     pub fn inset_hairline(mut self, stroke: SurfaceStroke) -> Self { self.inset_hairline = Some(stroke); self }
     pub fn shadow(mut self, shadow: SurfaceShadow) -> Self { self.shadow = Some(shadow); self }
+    pub fn backdrop_blur(mut self, blur: f32) -> Self { self.backdrop_blur = Some(blur); self }
+    pub fn clip(mut self, clip: SurfaceClip) -> Self { self.clip = clip; self }
 }
 
 /// A non-interactive visual surface. Draws background/border effects for `rect`.
@@ -140,20 +165,67 @@ impl Surface {
     }
 
     fn draw_fill(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        // Backdrop blur uses the renderer's native glass primitive.
+        if let Some(blur) = self.style.backdrop_blur {
+            renderer.fill_glass_rect(rect, self.style.radius, blur);
+        }
         let Some(fill) = self.style.fill else { return };
+
+        // Hex crest shape uses native polygon fill/stroke.
+        if self.style.clip == SurfaceClip::Hex {
+            let verts = hex_vertices(rect);
+            if let Some(color) = solid_color(fill) {
+                renderer.fill_polygon(&verts, color.to_array());
+                if let Some(stroke) = self.style.border {
+                    renderer.stroke_polygon(&verts, stroke.color.to_array(), stroke.width);
+                }
+            } else {
+                // Gradient inside hex: clip vertical strips to the hex horizontal profile.
+                let steps = 20i32;
+                for i in 0..steps {
+                    let t0 = i as f32 / steps as f32;
+                    let t1 = (i + 1) as f32 / steps as f32;
+                    let y0 = rect.y + rect.height * t0;
+                    let y1 = rect.y + rect.height * t1;
+                    let inset = hex_row_inset(rect, (t0 + t1) * 0.5);
+                    renderer.fill_rect(
+                        Rect::new(rect.x + inset, y0, (rect.width - inset * 2.0).max(0.0), (y1 - y0).ceil().max(1.0)),
+                        fill.color_at((t0 + t1) * 0.5).to_array(),
+                    );
+                }
+                if let Some(stroke) = self.style.border {
+                    renderer.stroke_polygon(&verts, stroke.color.to_array(), stroke.width);
+                }
+            }
+            return;
+        }
+
         match fill {
             SurfaceFill::Solid(c) => {
-                renderer.fill_rounded_rect(rect, self.style.radius, c.to_array());
+                if self.style.radius <= 0.0 || self.style.clip == SurfaceClip::Rect {
+                    renderer.fill_rect(rect, c.to_array());
+                } else {
+                    renderer.fill_rounded_rect(rect, self.style.radius, c.to_array());
+                }
             }
-            SurfaceFill::LinearVertical { .. } | SurfaceFill::LinearHorizontal { .. } => {
-                // Conservative gradient approximation: N strips (best-effort; no radius clipping).
+            SurfaceFill::LinearVertical { top, bottom } if self.style.radius <= 0.0 => {
+                renderer.draw_linear_gradient(rect, top.to_array(), bottom.to_array(), std::f32::consts::FRAC_PI_2);
+            }
+            SurfaceFill::LinearHorizontal { left, right } if self.style.radius <= 0.0 => {
+                renderer.draw_linear_gradient(rect, left.to_array(), right.to_array(), 0.0);
+            }
+            SurfaceFill::Radial { inner, outer } if self.style.radius <= 0.0 => {
+                renderer.draw_radial_gradient(rect, inner.to_array(), outer.to_array());
+            }
+            _ => {
+                // Conservative rounded-gradient fallback: N strips.
                 let steps = 24i32;
                 for i in 0..steps {
                     let t0 = i as f32 / steps as f32;
                     let t1 = (i + 1) as f32 / steps as f32;
                     let c = fill.color_at((t0 + t1) * 0.5).to_array();
                     let r = match fill {
-                        SurfaceFill::LinearVertical { .. } => Rect::new(
+                        SurfaceFill::LinearVertical { .. } | SurfaceFill::Radial { .. } => Rect::new(
                             rect.x,
                             rect.y + rect.height * t0,
                             rect.width,
@@ -174,6 +246,38 @@ impl Surface {
     }
 }
 
+fn solid_color(fill: SurfaceFill) -> Option<SurfaceColor> {
+    match fill {
+        SurfaceFill::Solid(c) => Some(c),
+        _ => None,
+    }
+}
+
+/// Vertices of a pointy-top hexagon inscribed in `rect`.
+fn hex_vertices(rect: Rect) -> [[f32; 2]; 6] {
+    [
+        [rect.x + rect.width * 0.5, rect.y],
+        [rect.x + rect.width, rect.y + rect.height * 0.25],
+        [rect.x + rect.width, rect.y + rect.height * 0.75],
+        [rect.x + rect.width * 0.5, rect.y + rect.height],
+        [rect.x, rect.y + rect.height * 0.75],
+        [rect.x, rect.y + rect.height * 0.25],
+    ]
+}
+
+/// Horizontal inset of the hex boundary at normalized vertical position `t`.
+fn hex_row_inset(rect: Rect, t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    let frac = if t < 0.25 {
+        t / 0.25
+    } else if t > 0.75 {
+        (1.0 - t) / 0.25
+    } else {
+        1.0
+    };
+    rect.width * 0.5 * (1.0 - frac)
+}
+
 impl View for Surface {
     type Body = Never;
 
@@ -183,16 +287,12 @@ impl View for Surface {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         if let Some(shadow) = self.style.shadow {
-            let srect = Rect::new(
-                rect.x - shadow.spread,
-                rect.y + shadow.y - shadow.spread / 2.0,
-                rect.width + shadow.spread * 2.0,
-                rect.height + shadow.blur + shadow.spread,
-            );
-            renderer.fill_rounded_rect(
-                srect,
-                self.style.radius + shadow.blur * 0.25,
+            renderer.draw_drop_shadow(
+                Rect::new(rect.x, rect.y + shadow.y, rect.width, rect.height),
+                self.style.radius,
                 shadow.color.to_array(),
+                shadow.blur,
+                shadow.spread,
             );
         }
 
@@ -226,5 +326,34 @@ impl View for Surface {
                 stroke.width,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod surface_tests {
+    use super::*;
+
+    #[test]
+    fn gradient_blur_and_hex_surfaces_render() {
+        let mut renderer = cvkg_render_software::SoftwareRenderer::new(120, 160);
+        let rect = Rect::new(0.0, 0.0, 120.0, 60.0);
+        let style = SurfaceStyle::new()
+            .fill(SurfaceFill::LinearVertical {
+                top: SurfaceColor::hex_rgb(0x113322),
+                bottom: SurfaceColor::hex_rgb(0x335511),
+            })
+            .backdrop_blur(4.0);
+        Surface::new(style).render(&mut renderer, rect);
+
+        let hex = SurfaceStyle::new()
+            .clip(SurfaceClip::Hex)
+            .fill(SurfaceFill::Radial {
+                inner: SurfaceColor::hex_rgb(0xc9a24d),
+                outer: SurfaceColor::hex_rgb(0x332200),
+            })
+            .border(SurfaceStroke::new(SurfaceColor::hex_rgb(0xe2c36f), 1.0));
+        Surface::new(hex).render(&mut renderer, Rect::new(0.0, 70.0, 120.0, 80.0));
+
+        assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
     }
 }
