@@ -71,6 +71,44 @@ pub struct ScrollView<V> {
     pub(crate) scrollbar_fade_speed: f32,
 }
 
+
+/// Programmatically set scroll offset for a `ScrollView` state id.
+pub fn set_scroll_offset(scroll_id: u64, x: f32, y: f32) {
+    cvkg_core::update_system_state(move |s| {
+        let mut ns = s.clone();
+        let mut st = ns
+            .get_component_state::<ScrollState>(scroll_id)
+            .and_then(|a| a.read().ok().map(|g| *g))
+            .unwrap_or_default();
+        st.scroll_offset = [x.max(0.0), y.max(0.0)];
+        st.momentum_velocity = [0.0, 0.0];
+        ns.set_component_state(scroll_id, st);
+        ns
+    });
+}
+
+/// Programmatically scroll to bottom (uses a very large Y; render clamps).
+pub fn scroll_to_bottom(scroll_id: u64) {
+    cvkg_core::update_system_state(move |s| {
+        let mut ns = s.clone();
+        let mut st = ns
+            .get_component_state::<ScrollState>(scroll_id)
+            .and_then(|a| a.read().ok().map(|g| *g))
+            .unwrap_or_default();
+        st.scroll_offset[1] = f32::MAX / 4.0;
+        st.momentum_velocity = [0.0, 0.0];
+        ns.set_component_state(scroll_id, st);
+        ns
+    });
+}
+
+/// Read current scroll offset for a `ScrollView` state id.
+pub fn get_scroll_offset(scroll_id: u64) -> [f32; 2] {
+    cvkg_core::load_system_state()
+        .get_component_state::<ScrollState>(scroll_id)
+        .and_then(|a| a.read().ok().map(|g| g.scroll_offset))
+        .unwrap_or([0.0, 0.0])
+}
 impl<V: View> ScrollView<V> {
     /// Create a new ScrollView wrapping `content`.
     pub fn new(content: V) -> Self {

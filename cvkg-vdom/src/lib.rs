@@ -1024,6 +1024,37 @@ impl VDom {
         }
     }
 
+    /// Current focused node ID, if any.
+    pub fn focused_node(&self) -> Option<NodeId> {
+        self.focused_node.lock().ok().and_then(|f| *f)
+    }
+
+    /// Snapshot focus identity so callers can restore focus after a rebuild.
+    ///
+    /// Returns (component_type, aria_role, aria_label) for the focused node.
+    pub fn focused_signature(&self) -> Option<(String, String, Option<String>)> {
+        let id = self.focused_node()?;
+        let node = self.nodes.get(&id)?;
+        Some((node.component_type.clone(), node.aria_role.clone(), node.aria_props.label.clone()))
+    }
+
+    /// Restore focus to the first node matching a previously captured signature.
+    pub fn restore_focus_signature(&self, sig: &(String, String, Option<String>)) -> bool {
+        let (component_type, aria_role, aria_label) = sig;
+        for id in self.build_focus_order() {
+            if let Some(node) = self.nodes.get(&id) {
+                if &node.component_type == component_type
+                    && &node.aria_role == aria_role
+                    && &node.aria_props.label == aria_label
+                {
+                    self.focus_node(id);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Clear the current focus.
     pub fn blur_node(&self) {
         if let Ok(mut focus) = self.focused_node.lock() {

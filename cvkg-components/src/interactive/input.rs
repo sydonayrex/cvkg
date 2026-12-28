@@ -27,6 +27,7 @@ pub enum InputState {
 #[derive(Clone)]
 pub struct Input {
     pub(crate) placeholder: String,
+    pub(crate) accessible_label: Option<String>,
     pub(crate) text: String,
     pub(crate) on_change: Arc<dyn Fn(String) + Send + Sync>,
     pub(crate) on_commit: Arc<dyn Fn(String) + Send + Sync>,
@@ -62,6 +63,7 @@ impl Input {
         std::time::SystemTime::now().hash(&mut s);
         Self {
             placeholder: placeholder_str.clone(),
+            accessible_label: None,
             text: String::new(),
             on_change: Arc::new(|_| {}),
             on_commit: Arc::new(|_| {}),
@@ -81,6 +83,21 @@ impl Input {
     pub fn value(mut self, value: impl Into<String>) -> Self {
         self.text = value.into();
         self
+    }
+
+    /// Sets an explicit accessible label (separate from placeholder).
+    ///
+    /// Placeholder is visual hint text; accessible label is announced by
+    /// assistive tech. When unset, placeholder is used as the fallback label.
+    pub fn accessible_label(mut self, label: impl Into<String>) -> Self {
+        let label = label.into();
+        self.accessible_label = Some(label.clone());
+        self.companions = self.companions.with_label(label);
+        self
+    }
+
+    fn resolved_accessible_label(&self) -> &str {
+        self.accessible_label.as_deref().unwrap_or(&self.placeholder)
     }
 
     pub fn on_change(mut self, callback: impl Fn(String) + Send + Sync + 'static) -> Self {
@@ -273,7 +290,7 @@ impl View for Input {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode_with_companions(rect, "Input", self.companions.to_vec());
-        renderer.register_a11y("textbox", &self.placeholder);
+        renderer.register_a11y("textbox", self.resolved_accessible_label());
 
         // 3D world-space: redirect draw calls to offscreen texture when enabled.
         self.world.begin(renderer, self.state_id);
@@ -828,7 +845,6 @@ impl View for Input {
                             return;
                         }
                         if let cvkg_core::Event::KeyDown { key, modifiers } = event {
-                            let mut changed = false;
                             let mut commit = false;
 
                             let sys = cvkg_core::load_system_state();
@@ -846,11 +862,9 @@ impl View for Input {
                             match key.as_str() {
                                 "Back" | "Backspace" => {
                                     text_state.delete(true, 1);
-                                    changed = true;
                                 }
                                 "Delete" => {
                                     text_state.delete(false, 1);
-                                    changed = true;
                                 }
                                 "ArrowLeft" => {
                                     text_state
@@ -908,12 +922,16 @@ impl View for Input {
                                     && s.chars().next().is_some_and(|c| !c.is_control()) =>
                                 {
                                     text_state.insert(s);
-                                    changed = true;
                                 }
                                 _ => {}
                             }
 
-                            if changed {
+                            let text_changed = text_state.text != old_text_state.text;
+                            let state_changed = text_changed
+                                || text_state.cursor_pos != old_text_state.cursor_pos
+                                || text_state.selection_anchor != old_text_state.selection_anchor;
+
+                            if text_changed {
                                 let new_text = text_state.text.clone();
                                 let new_text_state = text_state.clone();
                                 let on_change_clone1 = on_change.clone();
@@ -970,6 +988,12 @@ impl View for Input {
                                     ns
                                 });
                                 (on_change)(new_text);
+                            } else if state_changed {
+                                cvkg_core::update_system_state(|s| {
+                                    let mut ns = s.clone();
+                                    ns.set_component_state(state_id, text_state.clone());
+                                    ns
+                                });
                             }
 
                             if commit {
@@ -1137,7 +1161,7 @@ impl View for Input {
     }
 
     fn aria_properties(&self) -> Option<AriaProperties> {
-        let mut props = AriaProperties::new(AriaRole::Textbox, &self.placeholder)
+        let mut props = AriaProperties::new(AriaRole::Textbox, self.resolved_accessible_label())
             .value(self.text.clone())
             .focused(self.is_focused)
             .invalid(self.input_state == InputState::Error);

@@ -282,6 +282,8 @@ pub mod valkyrie_indicator;
 pub mod virtual_list;
 pub mod visual;
 pub mod window;
+pub mod composites;
+pub mod surface;
 pub mod wyrd_hud;
 
 pub mod asset_browser;
@@ -325,7 +327,7 @@ pub type BifrostLauncher = Launcher;
 pub use container::{
     Collapsible, DialogAction, FlexBox, GeriDialog, GjallarSplitter, GraniSheet, HStack,
     LazyVStack, NavigationSplitView, NavigationStack, SagaAccordion, ScrollView, SettingsForm,
-    SheetModifier, SheetPosition, VStack,
+    SheetModifier, SheetPosition, VStack, get_scroll_offset, scroll_to_bottom, set_scroll_offset,
 };
 pub use data_grid::RunesTable;
 pub use devtools::*;
@@ -612,6 +614,8 @@ pub use motion::{Motion, MotionPreset};
 // ── P4.3 Skeleton loading component ──
 pub mod skeleton;
 pub use skeleton::Skeleton;
+pub use composites::{AppTopbar, StatusChip, StatusVariant, ruck_palette};
+pub use surface::{Surface, SurfaceColor, SurfaceFill, SurfaceShadow, SurfaceStroke, SurfaceStyle};
 
 // ── P5.1 Game UI primitives ──
 pub mod game;

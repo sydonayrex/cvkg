@@ -429,8 +429,8 @@ impl<V: View> View for ArrowNav<V> {
                         if require_focus {
                             let state = cvkg_core::load_system_state();
                             let focused = state
-                                .get_component_state::<bool>(CURRENT_FOCUS_HASH)
-                                .and_then(|v| v.read().ok().map(|g| *g))
+                                .get_component_state::<String>(CURRENT_FOCUS_HASH)
+                                .and_then(|v| v.read().ok().map(|g| !g.is_empty()))
                                 .unwrap_or(false);
                             if !focused {
                                 return;

@@ -273,6 +273,46 @@ pub trait LayoutView: Send {
         0.0
     }
 
+    /// Flex shrink factor (CSS flex-shrink). Default 1.0.
+    fn flex_shrink(&self) -> f32 {
+        1.0
+    }
+
+    /// Flex basis in pixels; None means auto/intrinsic.
+    fn flex_basis(&self) -> Option<f32> {
+        None
+    }
+
+    /// Per-child cross-axis alignment override (CSS align-self).
+    fn align_self(&self) -> Option<Alignment> {
+        None
+    }
+
+    /// Minimum width constraint.
+    fn min_width(&self) -> Option<f32> {
+        None
+    }
+
+    /// Minimum height constraint.
+    fn min_height(&self) -> Option<f32> {
+        None
+    }
+
+    /// Maximum width constraint.
+    fn max_width(&self) -> Option<f32> {
+        None
+    }
+
+    /// Maximum height constraint.
+    fn max_height(&self) -> Option<f32> {
+        None
+    }
+
+    /// Optional line-clamp hint for text-capable views.
+    fn line_clamp(&self) -> Option<usize> {
+        None
+    }
+
     /// Returns a persistent unique identifier for this view to enable Layout View Transitions.
     /// Return 0 (default) to disable layout animations for this node.
     fn view_hash(&self) -> u64 {

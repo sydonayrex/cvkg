@@ -115,20 +115,42 @@ pub struct FlexParams {
     pub local_mode: bool,
 }
 
-/// Collect intrinsic sizes for all children without running the Taffy solver.
+/// Per-child layout constraints collected from `LayoutView`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ChildLayoutConstraints {
+    pub flex_grow: f32,
+    pub flex_shrink: f32,
+    pub flex_basis: Option<f32>,
+    pub align_self: Option<cvkg_core::Alignment>,
+    pub min_width: Option<f32>,
+    pub min_height: Option<f32>,
+    pub max_width: Option<f32>,
+    pub max_height: Option<f32>,
+}
+
+/// Collect intrinsic sizes and constraints for all children without running the Taffy solver.
 pub fn collect_child_sizes(
     subviews: &[&dyn LayoutView],
     bounds: Rect,
     cache: &mut LayoutCache,
-) -> (Vec<u64>, Vec<f32>, Vec<Size>) {
+) -> (Vec<u64>, Vec<ChildLayoutConstraints>, Vec<Size>) {
     let mut sizes = Vec::with_capacity(subviews.len());
     let mut hashes = Vec::with_capacity(subviews.len());
-    let mut flex_weights = Vec::with_capacity(subviews.len());
+    let mut constraints = Vec::with_capacity(subviews.len());
 
     for child in subviews {
         let hash = child.view_hash();
         hashes.push(hash);
-        flex_weights.push(child.flex_weight());
+        constraints.push(ChildLayoutConstraints {
+            flex_grow: child.flex_weight(),
+            flex_shrink: child.flex_shrink(),
+            flex_basis: child.flex_basis(),
+            align_self: child.align_self(),
+            min_width: child.min_width(),
+            min_height: child.min_height(),
+            max_width: child.max_width(),
+            max_height: child.max_height(),
+        });
 
         let proposal = SizeProposal::new(Some(bounds.width), Some(bounds.height));
         let cached_size = if hash != 0 {
@@ -155,7 +177,7 @@ pub fn collect_child_sizes(
         sizes.push(size);
     }
 
-    (hashes, flex_weights, sizes)
+    (hashes, constraints, sizes)
 }
 
 /// Compute the natural (intrinsic) size of a flex container from child sizes.
@@ -206,7 +228,7 @@ pub fn compute_taffy_flex(
         }
     }
 
-    let (hashes, flex_weights, sizes) = collect_child_sizes(subviews, params.bounds, cache);
+    let (hashes, constraints, sizes) = collect_child_sizes(subviews, params.bounds, cache);
 
     for &hash in &hashes {
         if hash != 0 && params.container_hash != 0 {
@@ -222,44 +244,37 @@ pub fn compute_taffy_flex(
         taffy::FlexDirection::Row | taffy::FlexDirection::RowReverse
     );
     let stretch_cross = params.alignment == cvkg_core::Alignment::Stretch;
-    for ((&hash, &flex_weight), &size) in hashes.iter().zip(&flex_weights).zip(&sizes) {
-        let style = if flex_weight > 0.0 {
+    for ((&hash, &c), &size) in hashes.iter().zip(&constraints).zip(&sizes) {
+        let flex_basis = c.flex_basis.map(taffy::Dimension::length).unwrap_or_else(|| {
+            if c.flex_grow > 0.0 { taffy::Dimension::percent(0.0) } else { taffy::Dimension::auto() }
+        });
+        let mut style = if c.flex_grow > 0.0 {
             taffy::Style {
                 size: taffy::Size {
-                    width: if is_row || stretch_cross {
-                        taffy::Dimension::auto()
-                    } else {
-                        taffy::Dimension::length(size.width)
-                    },
-                    height: if !is_row || stretch_cross {
-                        taffy::Dimension::auto()
-                    } else {
-                        taffy::Dimension::length(size.height)
-                    },
+                    width: if is_row || stretch_cross { taffy::Dimension::auto() } else { taffy::Dimension::length(size.width) },
+                    height: if !is_row || stretch_cross { taffy::Dimension::auto() } else { taffy::Dimension::length(size.height) },
                 },
-                flex_grow: flex_weight,
-                flex_basis: taffy::Dimension::percent(0.0),
+                flex_grow: c.flex_grow,
+                flex_shrink: c.flex_shrink,
+                flex_basis,
                 ..Default::default()
             }
         } else {
             taffy::Style {
                 size: taffy::Size {
-                    // Under Stretch the cross-axis size is omitted so the parent
-                    // align-items: stretch can fill the container width/height.
-                    width: if stretch_cross && !is_row {
-                        taffy::Dimension::auto()
-                    } else {
-                        taffy::Dimension::length(size.width)
-                    },
-                    height: if stretch_cross && is_row {
-                        taffy::Dimension::auto()
-                    } else {
-                        taffy::Dimension::length(size.height)
-                    },
+                    width: if stretch_cross && !is_row { taffy::Dimension::auto() } else { taffy::Dimension::length(size.width) },
+                    height: if stretch_cross && is_row { taffy::Dimension::auto() } else { taffy::Dimension::length(size.height) },
                 },
+                flex_shrink: c.flex_shrink,
+                flex_basis,
                 ..Default::default()
             }
         };
+        if let Some(v) = c.min_width { style.min_size.width = taffy::prelude::length(v); }
+        if let Some(v) = c.min_height { style.min_size.height = taffy::prelude::length(v); }
+        if let Some(v) = c.max_width { style.max_size.width = taffy::prelude::length(v); }
+        if let Some(v) = c.max_height { style.max_size.height = taffy::prelude::length(v); }
+        if let Some(a) = c.align_self { style.align_self = taffy_alignment(a); }
 
         let node = if hash != 0 {
             if let Some(&existing) = engine.node_map.get(&hash) {
@@ -298,8 +313,8 @@ pub fn compute_taffy_flex(
                 taffy::LengthPercentage::length(0.0)
             },
         },
-        align_items: taffy_alignment(params.alignment),
-        justify_content: taffy_distribution(params.distribution),
+        align_items: taffy_alignment(params.alignment).unwrap_or(taffy::AlignItems::NORMAL),
+        justify_content: taffy_distribution(params.distribution).unwrap_or(taffy::JustifyContent::NORMAL),
         size: taffy::Size {
             width: taffy::Dimension::length(params.bounds.width),
             height: taffy::Dimension::length(params.bounds.height),
@@ -936,6 +951,38 @@ impl Grid {
         }
     }
 
+    /// Convenience: N equal fractional columns (`repeat(n, 1fr)`).
+    pub fn columns_fr(count: usize, fr: f32) -> Vec<GridTrack> {
+        vec![GridTrack::Flex(fr); count]
+    }
+
+    /// Convenience: N fixed columns.
+    pub fn columns_fixed(values: &[f32]) -> Vec<GridTrack> {
+        values.iter().copied().map(GridTrack::Fixed).collect()
+    }
+
+    /// Convenience: repeat a track pattern N times.
+    pub fn repeat(count: usize, track: GridTrack) -> Vec<GridTrack> {
+        vec![track; count]
+    }
+
+    /// Convenience: single-row auto grid with equal columns.
+    pub fn auto_columns(count: usize, column_gap: f32) -> Self {
+        Self::new(Self::columns_fr(count, 1.0), vec![GridTrack::Auto], column_gap, 0.0)
+    }
+
+    /// Sets column gap.
+    pub fn with_column_gap(mut self, gap: f32) -> Self {
+        self.column_gap = gap;
+        self
+    }
+
+    /// Sets row gap.
+    pub fn with_row_gap(mut self, gap: f32) -> Self {
+        self.row_gap = gap;
+        self
+    }
+
     /// Computes the rects for children based on track sizing and grid
     /// placements, returning LOCAL rects (anchored to (0, 0)) instead
     /// of ABSOLUTE rects.
@@ -1121,18 +1168,21 @@ impl Grid {
             .compute_layout_with_measure(
                 root_node,
                 taffy::Size::MAX_CONTENT,
-                |known, _available, node, _context, _style| match measure_nodes
-                    .iter()
-                    .position(|candidate| *candidate == node)
-                {
-                    Some(index) => taffy::Size {
-                        width: known.width.unwrap_or(child_sizes[index].width),
-                        height: known.height.unwrap_or(child_sizes[index].height),
-                    },
-                    None => taffy::Size {
-                        width: known.width.unwrap_or(0.0),
-                        height: known.height.unwrap_or(0.0),
-                    },
+                |known, node, _context, _style| {
+                    let size = match measure_nodes
+                        .iter()
+                        .position(|candidate| *candidate == node)
+                    {
+                        Some(index) => taffy::Size {
+                            width: known.known_dimensions.width.unwrap_or(child_sizes[index].width),
+                            height: known.known_dimensions.height.unwrap_or(child_sizes[index].height),
+                        },
+                        None => taffy::Size {
+                            width: known.known_dimensions.width.unwrap_or(0.0),
+                            height: known.known_dimensions.height.unwrap_or(0.0),
+                        },
+                    };
+                    taffy::LayoutOutput::from_sizes(size, taffy::ScrollableOverflow::ZERO)
                 },
             )
             .unwrap_or_else(|e| {

@@ -48,6 +48,7 @@ pub mod types;
 pub mod validation;
 pub mod validation_rules;
 pub mod value;
+pub mod semantic_tokens;
 
 pub use library::{GenUiLibrary, ParamMap, compile_schema};
 pub use parser::{Parser, StreamParser, create_parser, create_streaming_parser, parse};
@@ -56,3 +57,5 @@ pub use runtime::GenUiRuntime;
 pub use state::GenUiState;
 pub use types::{ElementNode, ErrorCode, GenUiError, ParseResult};
 pub use value::Value;
+
+pub use semantic_tokens::{RgbaToken, SemanticTokens, TypographyRole};

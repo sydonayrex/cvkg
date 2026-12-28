@@ -113,12 +113,19 @@ impl<V: View> SoftwareSession<V> {
     ///
     /// Call this once before dispatching input to populate hit boxes, and once
     /// after dispatching input to apply visual/state changes.
+    ///
+    /// Focus is preserved across rebuilds when a node with the same
+    /// (component_type, aria_role, aria_label) signature still exists.
     pub fn render(&mut self) {
         let rect = self.viewport;
+        let focused_sig = self.vdom.focused_signature();
 
         let mut vdom_renderer = VNodeRenderer::with_viewport(rect);
         self.view.render(&mut vdom_renderer, rect);
         self.vdom = vdom_renderer.into_vdom();
+        if let Some(sig) = focused_sig {
+            let _ = self.vdom.restore_focus_signature(&sig);
+        }
 
         let mut renderer = SoftwareRenderer::with_color(self.width, self.height, self.background);
         self.view.render(&mut renderer, rect);
