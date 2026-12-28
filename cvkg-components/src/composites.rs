@@ -265,6 +265,346 @@ impl View for AppTopbar {
     }
 }
 
+/// Compact metric tile with label, value, and optional semantic accent token.
+#[derive(Clone)]
+pub struct MetricTile {
+    label: String,
+    value: String,
+    accent_token: String,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl MetricTile {
+    /// Create a metric tile with label, value, and an accent token (e.g. `gold-2`).
+    pub fn new(
+        registry: &mut AtomRegistry,
+        label: impl Into<String>,
+        value: impl Into<String>,
+        accent_token: impl Into<String>,
+    ) -> Self {
+        let utility = Utility::new()
+            .padding(16.0)
+            .radius(8.0)
+            .fill_token("surface")
+            .border_token("line", 1.0);
+        Self {
+            label: label.into(),
+            value: value.into(),
+            accent_token: accent_token.into(),
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+}
+
+impl View for MetricTile {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("MetricTile is a primitive composite")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "MetricTile");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let accent = self
+            .palette
+            .get(&self.accent_token)
+            .unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let w = (rect.width - 32.0).max(0.0);
+        Text::new(self.label.clone())
+            .font_size(12.0)
+            .color(muted)
+            .line_clamp(1)
+            .render(renderer, Rect::new(16.0, 12.0, w, 16.0));
+        Text::new(self.value.clone())
+            .font_size(24.0)
+            .color(accent)
+            .line_clamp(1)
+            .render(renderer, Rect::new(16.0, 34.0, w, 30.0));
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        Size { width: proposal.width.unwrap_or(200.0), height: 80.0 }
+    }
+}
+
+/// Label + description + trailing control row (Setup / Settings form primitive).
+#[derive(Clone)]
+pub struct FormRow {
+    label: String,
+    description: String,
+    control: Option<AnyView>,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl FormRow {
+    /// Create a form row with label and optional description.
+    pub fn new(
+        registry: &mut AtomRegistry,
+        label: impl Into<String>,
+        description: impl Into<String>,
+    ) -> Self {
+        let utility = Utility::new()
+            .padding_y(10.0)
+            .fill_token("bg")
+            .inset_hairline_token("line", 1.0, 0.0);
+        Self {
+            label: label.into(),
+            description: description.into(),
+            control: None,
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+
+    /// Attach a trailing control view.
+    pub fn control<V: View + Clone + 'static>(mut self, view: V) -> Self {
+        self.control = Some(view.erase());
+        self
+    }
+}
+
+impl View for FormRow {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("FormRow is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "FormRow");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let control_w = self
+            .control
+            .as_ref()
+            .map(|c| c.intrinsic_size(renderer, SizeProposal::new(None, Some(rect.height))).width)
+            .unwrap_or(0.0);
+        let text_w = (rect.width - 32.0 - control_w).max(0.0);
+        Text::new(self.label.clone())
+            .font_size(14.0)
+            .color(fg)
+            .line_clamp(1)
+            .render(renderer, Rect::new(16.0, 8.0, text_w, 18.0));
+        if !self.description.is_empty() {
+            Text::new(self.description.clone())
+                .font_size(12.0)
+                .color(muted)
+                .line_clamp(2)
+                .render(renderer, Rect::new(16.0, 28.0, text_w, 30.0));
+        }
+        if let Some(control) = &self.control {
+            let sz = control.intrinsic_size(renderer, SizeProposal::new(None, Some(rect.height)));
+            control.render(
+                renderer,
+                Rect::new(
+                    (rect.width - 16.0 - sz.width).max(0.0),
+                    ((rect.height - sz.height) / 2.0).max(0.0),
+                    sz.width.min((rect.width - 32.0).max(0.0)),
+                    sz.height,
+                ),
+            );
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        Size { width: proposal.width.unwrap_or(320.0), height: 56.0 }
+    }
+}
+
+/// Settings card: title, description, and utility-styled surface.
+#[derive(Clone)]
+pub struct SettingsCard {
+    title: String,
+    description: String,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl SettingsCard {
+    /// Create a settings card with title and optional description.
+    pub fn new(
+        registry: &mut AtomRegistry,
+        title: impl Into<String>,
+        description: impl Into<String>,
+    ) -> Self {
+        let utility = Utility::new()
+            .padding(16.0)
+            .gap(8.0)
+            .radius(10.0)
+            .fill_token("surface")
+            .border_token("line", 1.0);
+        Self {
+            title: title.into(),
+            description: description.into(),
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+}
+
+impl View for SettingsCard {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("SettingsCard is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "SettingsCard");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let p = self.compiled.resolved.padding;
+        let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let w = (rect.width - p.leading - p.trailing).max(0.0);
+        Text::new(self.title.clone())
+            .font_size(16.0)
+            .color(fg)
+            .line_clamp(1)
+            .render(renderer, Rect::new(p.leading, p.top, w, 22.0));
+        if !self.description.is_empty() {
+            Text::new(self.description.clone())
+                .font_size(12.0)
+                .color(muted)
+                .line_clamp(2)
+                .render(renderer, Rect::new(p.leading, p.top + 26.0, w, 32.0));
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        Size { width: proposal.width.unwrap_or(320.0), height: 96.0 }
+    }
+}
+
+/// Danger card with an inline hunk preview (destructive confirmation surface).
+#[derive(Clone)]
+pub struct DangerCard {
+    title: String,
+    description: String,
+    hunk: String,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl DangerCard {
+    /// Create a danger card with an inline diff hunk preview.
+    pub fn new(
+        registry: &mut AtomRegistry,
+        title: impl Into<String>,
+        description: impl Into<String>,
+        hunk: impl Into<String>,
+    ) -> Self {
+        let utility = Utility::new()
+            .padding(16.0)
+            .radius(8.0)
+            .fill_token("red-bg")
+            .border_token("red-line", 1.0);
+        Self {
+            title: title.into(),
+            description: description.into(),
+            hunk: hunk.into(),
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+}
+
+impl View for DangerCard {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("DangerCard is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "DangerCard");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let fg = self.palette.get("red").unwrap_or([1.0, 0.5, 0.5, 1.0]);
+        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let w = (rect.width - 32.0).max(0.0);
+        Text::new(self.title.clone())
+            .font_size(16.0)
+            .color(fg)
+            .line_clamp(1)
+            .render(renderer, Rect::new(16.0, 12.0, w, 22.0));
+        Text::new(self.description.clone())
+            .font_size(12.0)
+            .color(muted)
+            .line_clamp(2)
+            .render(renderer, Rect::new(16.0, 36.0, w, 30.0));
+        if !self.hunk.is_empty() {
+            let mono = self.palette.get("red-line").unwrap_or([0.5, 0.2, 0.2, 1.0]);
+            renderer.fill_rounded_rect(Rect::new(16.0, 72.0, w, (rect.height - 84.0).max(0.0)), 4.0, [0.0, 0.0, 0.0, 0.35]);
+            Text::new(self.hunk.clone())
+                .font_size(11.0)
+                .color(mono)
+                .line_clamp(4)
+                .render(renderer, Rect::new(24.0, 78.0, (w - 16.0).max(0.0), (rect.height - 96.0).max(0.0)));
+        }
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        Size { width: proposal.width.unwrap_or(320.0), height: 160.0 }
+    }
+}
+
+/// Empty-state list row with centered title and description.
+#[derive(Clone)]
+pub struct EmptyStatePanel {
+    title: String,
+    description: String,
+    compiled: CompiledStyle,
+    palette: TokenPalette,
+}
+
+impl EmptyStatePanel {
+    /// Create an empty-state panel.
+    pub fn new(
+        registry: &mut AtomRegistry,
+        title: impl Into<String>,
+        description: impl Into<String>,
+    ) -> Self {
+        let utility = Utility::new().padding(24.0).radius(8.0).fill_token("surface");
+        Self {
+            title: title.into(),
+            description: description.into(),
+            compiled: registry.compile(&utility),
+            palette: ruck_palette(),
+        }
+    }
+}
+
+impl View for EmptyStatePanel {
+    type Body = Never;
+    fn body(self) -> Self::Body {
+        unreachable!("EmptyStatePanel is a composite view")
+    }
+    fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        renderer.push_vnode(rect, "EmptyStatePanel");
+        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let w = (rect.width - 48.0).max(0.0);
+        let top = ((rect.height - 48.0) / 2.0).max(8.0);
+        Text::new(self.title.clone())
+            .font_size(16.0)
+            .color(fg)
+            .line_clamp(1)
+            .render(renderer, Rect::new(24.0, top, w, 22.0));
+        Text::new(self.description.clone())
+            .font_size(12.0)
+            .color(muted)
+            .line_clamp(2)
+            .render(renderer, Rect::new(24.0, top + 26.0, w, 32.0));
+        renderer.pop_vnode();
+    }
+    fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
+        Size { width: proposal.width.unwrap_or(320.0), height: 120.0 }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,6 +654,26 @@ mod tests {
             40.0
         );
         compact.render(&mut renderer, Rect::new(0.0, 0.0, 400.0, 40.0));
+        assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
+    }
+
+    #[test]
+    fn setup_composites_render_and_share_surface_atoms() {
+        let mut reg = AtomRegistry::new();
+        let metric = MetricTile::new(&mut reg, "Tasks", "12", "gold-2");
+        let row = FormRow::new(&mut reg, "Theme", "Choose appearance");
+        let card = SettingsCard::new(&mut reg, "Appearance", "Theme and layout");
+        let danger = DangerCard::new(&mut reg, "Delete", "Removes files", "- old.rs\n+ new.rs");
+        let empty = EmptyStatePanel::new(&mut reg, "Nothing here", "Add an item");
+        assert_eq!(metric.compiled.atoms.len(), 4);
+        assert_eq!(reg.unique_atom_count(), 12);
+        let mut renderer = cvkg_render_software::SoftwareRenderer::new(360, 600);
+        let w = 360.0;
+        metric.render(&mut renderer, Rect::new(0.0, 0.0, w, 80.0));
+        row.render(&mut renderer, Rect::new(0.0, 84.0, w, 56.0));
+        card.render(&mut renderer, Rect::new(0.0, 144.0, w, 96.0));
+        danger.render(&mut renderer, Rect::new(0.0, 244.0, w, 160.0));
+        empty.render(&mut renderer, Rect::new(0.0, 408.0, w, 120.0));
         assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
     }
 }

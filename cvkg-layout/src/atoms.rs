@@ -49,6 +49,8 @@ pub enum Atom {
     BorderToken(u64, u32),
     Border(AtomColor, u32),
     InsetHairline(AtomColor, u32, u32),
+    /// Semantic token hairline (token hash, width, inset).
+    InsetHairlineToken(u64, u32, u32),
 }
 
 fn bits(v: f32) -> u32 {
@@ -245,6 +247,9 @@ impl Utility {
     pub fn inset_hairline(self, rgba: [f32; 4], width: f32, inset: f32) -> Self {
 self.atom(Atom::inset_hairline(rgba, width, inset))
     }
+    pub fn inset_hairline_token(self, name: &str, width: f32, inset: f32) -> Self {
+        self.atom(Atom::InsetHairlineToken(token_hash(name), bits(width), bits(inset)))
+    }
 
     /// Resolve atoms directly to a [`ResolvedStyle`] (last declaration wins).
     pub fn resolve(&self) -> ResolvedStyle {
@@ -275,6 +280,7 @@ pub struct ResolvedStyle {
     pub border: Option<([f32; 4], f32)>,
     pub border_token: Option<(u64, f32)>,
     pub inset_hairline: Option<([f32; 4], f32, f32)>,
+    pub inset_hairline_token: Option<(u64, f32, f32)>,
 }
 
 impl ResolvedStyle {
@@ -305,7 +311,13 @@ impl ResolvedStyle {
             Atom::FillToken(h) => self.fill_token = Some(h),
             Atom::Border(c, w) => { self.border = Some((c.to_array(), val(w))); self.border_token = None; }
             Atom::BorderToken(h, w) => self.border_token = Some((h, val(w))),
-            Atom::InsetHairline(c, w, inset) => self.inset_hairline = Some((c.to_array(), val(w), val(inset))),
+            Atom::InsetHairline(c, w, inset) => {
+                self.inset_hairline = Some((c.to_array(), val(w), val(inset)));
+                self.inset_hairline_token = None;
+            }
+            Atom::InsetHairlineToken(h, w, inset) => {
+                self.inset_hairline_token = Some((h, val(w), val(inset)));
+            }
         }
     }
 
@@ -328,6 +340,14 @@ impl ResolvedStyle {
             self.column_gap.unwrap_or(self.gap),
             self.row_gap.unwrap_or(self.gap),
         ))
+    }
+
+    /// Resolve an `InsetHairlineToken` against `palette` (explicit wins).
+    pub fn resolved_inset_hairline(&self, palette: &TokenPalette) -> Option<([f32; 4], f32, f32)> {
+        self.inset_hairline.or_else(|| {
+            self.inset_hairline_token
+                .and_then(|(h, w, inset)| palette.get_by_hash(h).map(|c| (c, w, inset)))
+        })
     }
 
     /// Apply resolved constraints to a child view.

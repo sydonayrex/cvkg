@@ -18,6 +18,8 @@ pub struct Text {
     pub(crate) wrap: bool,
     /// Single-line ellipsis truncation when the text exceeds the width.
     pub(crate) truncate: bool,
+    /// Maximum number of lines before clipping with an ellipsis.
+    pub(crate) line_clamp: Option<usize>,
     /// Horizontal alignment within the available width.
     pub(crate) text_align: runic::TextAlign,
     /// Extra letter spacing in pixels.
@@ -45,6 +47,7 @@ impl Text {
             direction: BidiDirection::Auto,
             wrap: true,
             truncate: false,
+            line_clamp: None,
             text_align: runic::TextAlign::Start,
             letter_spacing: 0.0,
             line_height: None,
@@ -82,6 +85,29 @@ impl Text {
         if truncate {
             self.wrap = false;
         }
+        self
+    }
+
+    /// Create text from resolved atomic utilities and a token palette.
+    pub fn from_resolved(
+        content: impl Into<String>,
+        resolved: &cvkg_layout::ResolvedStyle,
+        palette: &cvkg_layout::TokenPalette,
+    ) -> Self {
+        let mut out = Self::new(content);
+        if let Some(color) = palette.get("text") {
+            out = out.color(color);
+        }
+        if let Some(lines) = resolved.line_clamp {
+            out = out.line_clamp(lines);
+        }
+        out
+    }
+
+    /// Clamp text to at most `lines` lines, appending an ellipsis on overflow.
+    pub fn line_clamp(mut self, lines: usize) -> Self {
+        self.line_clamp = Some(lines.max(1));
+        self.wrap = true;
         self
     }
 
@@ -208,11 +234,11 @@ impl Text {
         }
     }
 
-    /// Effective text content after single-line ellipsis truncation for `max_width`.
+    /// Effective text content after single-line or line-clamped ellipsis truncation.
     fn display_text(&self, max_width: Option<f32>) -> String {
-        if !self.truncate {
-            return self.content.clone();
-        }
+        let clamp_lines = self
+            .line_clamp
+            .or_else(|| self.truncate.then_some(1));
         let Some(max_width) = max_width.filter(|w| *w > 0.0) else {
             return self.content.clone();
         };
@@ -231,11 +257,46 @@ impl Text {
                     .unwrap_or(0.0)
             })
         };
-        if measure(&self.content) <= max_width {
+        let Some(max_lines) = clamp_lines else {
+            return self.content.clone();
+        };
+        let max_lines = max_lines.max(1);
+
+        // Wrap once at max_width to discover line breaks.
+        let full_span = runic::TextSpan::new(&self.content, style.clone());
+        let lines = runic::with_shared_engine(|engine| {
+            engine
+                .shape_layout(
+                    &[full_span],
+                    Some(max_width),
+                    runic::TextAlign::Start,
+                    runic::TextOverflow::Clip,
+                )
+                .map(|s| s.lines)
+                .unwrap_or_default()
+        });
+        let clipped = lines.len() > max_lines;
+        let single_line_overflow = lines.first().is_some_and(|l| l.width > max_width);
+        if !clipped && !single_line_overflow {
             return self.content.clone();
         }
+
+        let prefix = if clipped {
+            let last = match lines.get(max_lines - 1) {
+                Some(l) => l,
+                None => return self.content.clone(),
+            };
+            let mut cut = last.byte_offset + last.text.len();
+            while cut > 0 && !self.content.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            &self.content[..cut.min(self.content.len())]
+        } else {
+            self.content.as_str()
+        };
+
         let ellipsis = "…";
-        let chars: Vec<char> = self.content.chars().collect();
+        let chars: Vec<char> = prefix.chars().collect();
         let mut lo = 0usize;
         let mut hi = chars.len();
         while lo < hi {
@@ -1019,5 +1080,32 @@ impl View for Skeleton {
             width: self.width.or(proposal.width).unwrap_or(100.0),
             height: self.height.or(proposal.height).unwrap_or(20.0),
         }
+    }
+}
+
+#[cfg(test)]
+mod line_clamp_tests {
+    use super::*;
+
+    #[test]
+    fn line_clamp_appends_ellipsis_when_wrapped_text_overflows() {
+        let text = Text::new("alpha beta gamma delta epsilon zeta eta theta iota kappa")
+            .line_clamp(2);
+        let display = text.display_text(Some(120.0));
+        assert!(display.ends_with('…'), "expected ellipsis: {display}");
+        let lines = runic::with_shared_engine(|engine| {
+            let span = runic::TextSpan::new(&display, text.runic_style());
+            engine
+                .shape_layout(&[span], Some(120.0), runic::TextAlign::Start, runic::TextOverflow::Clip)
+                .map(|s| s.lines.len())
+                .unwrap_or(0)
+        });
+        assert!(lines <= 2, "expected at most 2 lines, got {lines}");
+    }
+
+    #[test]
+    fn line_clamp_leaves_short_text_untouched() {
+        let text = Text::new("short").line_clamp(2);
+        assert_eq!(text.display_text(Some(400.0)), "short");
     }
 }

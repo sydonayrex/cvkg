@@ -168,6 +168,51 @@ impl SemanticTokens {
     }
 }
 
+impl SemanticTokens {
+    /// Resolve a CSS-variable-style expression (`var(--gold-2)`) or bare token name.
+    pub fn resolve_var(&self, expr: &str) -> Option<[f32; 4]> {
+        let name = expr
+            .trim()
+            .strip_prefix("var(")
+            .and_then(|s| s.strip_suffix(')'))
+            .map(str::trim)
+            .unwrap_or(expr.trim());
+        let name = name.strip_prefix("--").unwrap_or(name);
+        self.color(name).map(RgbaToken::to_array)
+    }
+
+    /// Recursively replace token references in a GenUI `Value` tree with RGBA arrays.
+    pub fn resolve_value(&self, value: &crate::value::Value) -> crate::value::Value {
+        use crate::value::Value;
+        match value {
+            Value::String(s) => match self.resolve_var(s) {
+                Some(c) => Value::Array(c.iter().map(|v| Value::Number(*v as f64)).collect()),
+                None => value.clone(),
+            },
+            Value::Array(items) => Value::Array(items.iter().map(|v| self.resolve_value(v)).collect()),
+            Value::Object(entries) => Value::Object(
+                entries
+                    .iter()
+                    .map(|(k, v)| (k.clone(), self.resolve_value(v)))
+                    .collect(),
+            ),
+            Value::Element(element) => {
+                let mut copy = element.as_ref().clone();
+                self.apply_to_element(&mut copy);
+                Value::Element(Box::new(copy))
+            }
+            _ => value.clone(),
+        }
+    }
+
+    /// Resolve semantic token references in an element's props and nested elements.
+    pub fn apply_to_element(&self, element: &mut crate::types::ElementNode) {
+        for (_, value) in &mut element.props {
+            *value = self.resolve_value(value);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +229,27 @@ mod tests {
         for role in ["display", "title", "body", "label", "mono"] {
             assert!(t.typography_role(role).is_some(), "missing role {role}");
         }
+    }
+
+    #[test]
+    fn genui_props_resolve_css_var_tokens() {
+        use crate::types::ElementNode;
+        use crate::value::Value;
+        let mut element = ElementNode {
+            type_name: "Surface".into(),
+            props: vec![
+                ("fill".into(), Value::String("var(--green-bg)".into())),
+                ("label".into(), Value::String("Ready".into())),
+            ],
+            statement_id: None,
+            component_id: None,
+            partial: false,
+            has_dynamic_props: false,
+        };
+        SemanticTokens::ruck_defaults().apply_to_element(&mut element);
+        let fill = element.prop("fill").expect("fill prop");
+        assert!(matches!(fill, Value::Array(v) if v.len() == 4));
+        assert_eq!(element.prop("label"), Some(&Value::String("Ready".into())));
     }
 
     #[test]

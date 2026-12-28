@@ -614,7 +614,10 @@ pub use motion::{Motion, MotionPreset};
 // ── P4.3 Skeleton loading component ──
 pub mod skeleton;
 pub use skeleton::Skeleton;
-pub use composites::{AppTopbar, StatusChip, StatusVariant, ruck_palette};
+pub use composites::{
+    AppTopbar, DangerCard, EmptyStatePanel, FormRow, MetricTile, SettingsCard, StatusChip,
+    StatusVariant, ruck_palette,
+};
 pub use surface::{Surface, SurfaceColor, SurfaceFill, SurfaceShadow, SurfaceStroke, SurfaceStyle};
 
 // ── P5.1 Game UI primitives ──

@@ -114,7 +114,7 @@ impl SurfaceStyle {
         if let Some((c, w)) = r.resolved_border(palette) {
             style = style.border(SurfaceStroke::new(SurfaceColor::rgba(c[0], c[1], c[2], c[3]), w));
         }
-        if let Some((c, w, inset)) = r.inset_hairline {
+        if let Some((c, w, inset)) = r.resolved_inset_hairline(palette) {
             style = style.inset_hairline(
                 SurfaceStroke::new(SurfaceColor::rgba(c[0], c[1], c[2], c[3]), w).inset(inset),
             );

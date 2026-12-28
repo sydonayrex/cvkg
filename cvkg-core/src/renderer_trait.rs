@@ -856,6 +856,19 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
         glam::Vec2::ZERO
     }
 
+    /// Convert a local rect to world coordinates using the active translation.
+    fn world_rect(&self, local: Rect) -> Rect {
+        let t = self.current_translation();
+        local.translated(t.x, t.y)
+    }
+
+    /// Test whether a world-space point lies inside a local rect.
+    ///
+    /// Replaces manual `renderer.current_translation()` arithmetic in custom hit targets.
+    fn hit_test_rect(&self, local: Rect, world_x: f32, world_y: f32) -> bool {
+        self.world_rect(local).contains(world_x, world_y)
+    }
+
     /// Set the current Z-index for depth sorting.
     /// Higher values appear closer to the viewer.
     fn set_z_index(&mut self, _z: f32) {}

@@ -457,6 +457,11 @@ impl Rect {
         x >= self.x && x <= self.x + self.width && y >= self.y && y <= self.y + self.height
     }
 
+    /// Translate this rect by `(dx, dy)` into world coordinates.
+    pub fn translated(&self, dx: f32, dy: f32) -> Rect {
+        Rect::new(self.x + dx, self.y + dy, self.width, self.height)
+    }
+
     /// Determines whether this rectangle overlaps with another rectangle.
     ///
     /// # Contract
@@ -576,5 +581,19 @@ mod changed_default_tests {
         let second = label.changed();
         assert!(!first, "First render changed() should be false");
         assert!(!second, "Second render changed() should be false");
+    }
+}
+
+#[cfg(test)]
+mod world_hit_tests {
+    use super::*;
+
+    #[test]
+    fn translated_rect_world_hit() {
+        let local = Rect::new(4.0, 6.0, 20.0, 10.0);
+        let world = local.translated(100.0, 50.0);
+        assert!(world.contains(110.0, 60.0));
+        assert!(!world.contains(10.0, 10.0));
+        assert_eq!(world.width, 20.0);
     }
 }
