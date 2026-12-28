@@ -1,5 +1,44 @@
 # Changelog
 
+## v0.6.6 - 2026-12-28
+
+- **Utility-first / atomic composition layer (`cvkg-layout`):** added
+  `Utility`, single-purpose `Atom` declarations, `AtomRegistry` interning into
+  deduplicated `AtomId`/`CompiledStyle`, `ResolvedStyle`, `TokenPalette`
+  (`var(--token)` analogue), and direct bridges (`Utility::to_constrained`,
+  `Utility::to_grid`, `Constrained<V>`, `Grid` helpers, `Breakpoints`/
+  `responsive`). Per-child `LayoutView` constraints (`flex_shrink/basis`,
+  `align_self`, `min/max width/height`, `line_clamp`) are wired into Taffy.
+- **Taffy 0.17 upgrade:** bumped from pinned `=0.11` to `0.17` and adapted the
+  layout engine to the new alignment, size, and `compute_layout_with_measure`
+  APIs; layout tests and workspace checks pass.
+- **Native surface styling (`cvkg-components`):** added `Surface`/
+  `SurfaceStyle` with native linear/radial gradients, rounded gradient corner
+  clipping, translucent fills, backdrop blur (`fill_glass_rect`), drop shadows,
+  borders/inset hairlines, and hex crest clip; `Surface::from_utility` and
+  `SurfaceStyle::from_resolved` bridges.
+- **Mockup composites (`cvkg-components`):** `AppTopbar` (configurable height),
+  `StatusChip`, `MetricTile`, `FormRow`, `SettingsCard`, `DangerCard` (inline
+  hunk preview), `EmptyStatePanel`, `PillTabs`, `ToggleRow`, `ThemeSwatchGrid`,
+  `SetupNav`, `KeystoneDock` (fixed hit targets), `SetupShell`, and
+  `CompletionPopup` (inline ghost text + `Tab/↑↓/Esc` contract).
+- **Semantic tokens & declarative GenUI (`cvkg-genui`):** `SemanticTokens::ruck_defaults()`
+  (gold/status/line/on-gold colors + typography roles), CSS-var-style token
+  resolution for GenUI element props, and `cvkg_composite_library()` /
+  `cvkg_composite_schema()` / `cvkg_composite_params()` registering 14
+  declarative composites.
+- **Input and accessibility:** `Input::accessible_label` separate from
+  placeholder; cursor/selection state changes (Ctrl+A/arrows/Home/End) now
+  persist; `Text::line_clamp(N)` with wrapped ellipsis and `Text::from_utility`;
+  fixed `keyboard_nav` `require_focus` focus-id type mismatch.
+- **Focus and scroll durability:** key-aware `FocusSignature` restore across
+  VDOM rebuilds (`SoftwareSession::render()` preserves focus), programmatic
+  `set_scroll_offset`, `scroll_to_bottom`, `scroll_rect_into_view`,
+  `get_scroll_offset`, and `Rect::translated` / `Renderer::world_rect` /
+  `Renderer::hit_test_rect` helpers for world-space hit targets.
+- **Release maintenance:** bumped all workspace and internal dependency versions
+  to `0.6.6`; `rust-version` remains `1.101`.
+
 ## v0.6.5 - 2026-12-27
 
 - **Input shortcut fix (software/headless sessions):** `Input` now reads
