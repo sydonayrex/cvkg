@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.6.7 - 2026-12-28
+
+- **Software media rendering:** `SoftwareRenderer` now implements
+  `Renderer::load_image`/`draw_image` with bilinear sampling and Porter-Duff
+  alpha compositing (replacing the previous no-op that forced cell-by-cell
+  rect mosaics for PNGs), `Renderer::load_svg`/`draw_svg` with named asset
+  resolution and dirty-region tracking, and `Renderer::draw_texture` backed by
+  `register_texture`/`register_rgba` plus `upload_data_texture`/`draw_heatmap`
+  with bilinearly sampled R32F data and a GPU-matching heatmap palette.
+- **SoftwareSession media persistence:** `load_image`, `load_svg`,
+  `register_texture`, and `upload_data_texture` register assets reloaded into
+  the fresh `SoftwareRenderer` on every `render()` rebuild.
+- **Release maintenance:** bumped package versions to `0.6.7` while keeping
+  internal path dependency pins at `0.6.6` (semver-compatible); `rust-version`
+  remains `1.101`.
+
 ## v0.6.6 - 2026-12-28
 
 - **Utility-first / atomic composition layer (`cvkg-layout`):** added
