@@ -551,8 +551,8 @@ pub struct SoftwareRenderer {
     opacity_stack: Vec<f32>,
     /// Decoded RGBA8 images registered via `Renderer::load_image`.
     images: HashMap<String, image::RgbaImage>,
-    /// SVG source registered via `Renderer::load_svg`.
-    svgs: HashMap<String, String>,
+    /// Parsed SVG trees registered via `Renderer::load_svg` (avoid re-parsing per draw).
+    svgs: HashMap<String, usvg::Tree>,
     /// Numeric RGBA textures registered via `register_texture`.
     textures: Vec<image::RgbaImage>,
     /// Scalar R32F textures uploaded via `upload_data_texture`.
@@ -1994,8 +1994,16 @@ impl Renderer for SoftwareRenderer {
     }
 
     fn load_svg(&mut self, name: &str, svg_data: &[u8]) {
-        self.svgs
-            .insert(name.to_string(), String::from_utf8_lossy(svg_data).into_owned());
+        let text = String::from_utf8_lossy(svg_data);
+        match usvg::Tree::from_str(&text, &usvg::Options::default()) {
+            Ok(tree) => {
+                self.svgs.insert(name.to_string(), tree);
+            }
+            Err(e) => {
+                tracing::warn!("[SoftwareRenderer] load_svg('{}') parse failed: {}", name, e);
+                self.svgs.remove(name);
+            }
+        }
     }
 
     fn draw_svg_with_offset(&mut self, name: &str, rect: Rect, _animation_time_offset: f32) {
@@ -2006,11 +2014,16 @@ impl Renderer for SoftwareRenderer {
         if width == 0 || height == 0 || width > 4096 || height > 4096 {
             return;
         }
-        // Named assets registered via load_svg take precedence; raw SVG markup
-        // remains supported for direct draw_svg("<svg ...>") callers.
-        let source = self.svgs.get(name).map(String::as_str).unwrap_or(name);
-        let Ok(tree) = usvg::Tree::from_str(source, &usvg::Options::default()) else {
-            return;
+        // Named assets registered via load_svg are cached parsed trees; raw SVG
+        // markup remains supported for direct draw_svg("<svg ...>") callers.
+        let tree = match self.svgs.get(name) {
+            Some(cached) => cached.clone(),
+            None => {
+                let Ok(parsed) = usvg::Tree::from_str(name, &usvg::Options::default()) else {
+                    return;
+                };
+                parsed
+            }
         };
         let tree_size = tree.size();
         let sx = target.width / tree_size.width().max(0.001);

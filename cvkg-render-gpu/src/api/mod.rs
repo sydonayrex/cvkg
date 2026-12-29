@@ -654,7 +654,9 @@ impl cvkg_core::Renderer for GpuRenderer {
             Ok(img) => img.to_rgba8(),
             Err(e) => {
                 tracing::error!("Failed to load image {}: {}", name, e);
-                image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 255, 255, 255]))
+                // Transparent placeholder: a white block would falsely look like
+                // a valid (blank) image when the source failed to decode.
+                image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 0]))
             }
         };
         let (width, height) = img.dimensions();

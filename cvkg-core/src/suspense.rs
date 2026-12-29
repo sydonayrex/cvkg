@@ -27,16 +27,20 @@ impl AssetManager for DefaultAssetManager {
             return state.clone();
         }
 
-        let state = match std::fs::read(url) {
-            Ok(bytes) => AssetState::Ready(Arc::new(bytes)),
+        match std::fs::read(url) {
+            Ok(bytes) => {
+                let state = AssetState::Ready(Arc::new(bytes));
+                self.cache.rcu(|map| {
+                    let mut m = (**map).clone();
+                    m.insert(url.to_string(), state.clone());
+                    m
+                });
+                state
+            }
+            // Do not cache errors: a temporarily missing file should be
+            // retried on the next render instead of failing forever.
             Err(error) => AssetState::Error(format!("cannot load {url}: {error}")),
-        };
-        self.cache.rcu(|map| {
-            let mut m = (**map).clone();
-            m.insert(url.to_string(), state.clone());
-            m
-        });
-        state
+        }
     }
 
     fn preload_image(&self, url: &str) {
@@ -195,5 +199,26 @@ impl<T: Clone + Send + Sync + 'static> From<Result<T, String>> for Suspense<T> {
             Ok(value) => Self::ready(value),
             Err(error) => Self::error(error),
         }
+    }
+}
+
+#[cfg(test)]
+mod asset_manager_tests {
+    use super::*;
+
+    #[test]
+    fn default_asset_manager_retries_failed_loads() {
+        let dir = std::env::temp_dir().join(format!("cvkg_asset_retry_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("image.png");
+        let _ = std::fs::remove_file(&path);
+        let manager = DefaultAssetManager::new();
+        let url = path.to_string_lossy().to_string();
+
+        assert!(matches!(manager.load_image(&url), AssetState::Error(_)));
+        std::fs::write(&path, b"png-bytes").expect("write file");
+        assert!(matches!(manager.load_image(&url), AssetState::Ready(_)));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_dir(&dir);
     }
 }
