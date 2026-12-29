@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.6.8 - 2026-12-28
+
+- **Filtered image downscaling:** software `draw_image`/`draw_texture` now use
+  exact per-axis area-weighted downsampling (box filter) with bilinear
+  upscaling and alpha-weighted color accumulation, fixing nearest-neighbor
+  aliasing at integer downscale ratios. `GpuRenderer::load_image` generates a
+  full triangle-filtered mipmap chain for trilinear minification.
+- **SVG parity and quality:** software `draw_svg` now renders linear/radial
+  gradient fills and dashed strokes, and caches parsed `usvg::Tree` by name
+  instead of re-parsing every draw. GPU SVG tessellates `dasharray`/
+  `dashoffset` by splitting Lyon paths into dash segments.
+- **Mega-Heim atlas:** `SkylinePacker::PADDING = 2` reserves a gutter around
+  packed entries to prevent linear-sampling bleed; images larger than 512px
+  route to the mipmapped per-image texture array while small icons stay
+  packed for batching.
+- **Failure handling:** GPU image decode failure now registers a transparent
+  1x1 placeholder instead of an opaque white block; `DefaultAssetManager` no
+  longer caches load errors, allowing retries.
+- **Release maintenance:** bumped all workspace and internal dependency versions
+  to `0.6.8`; `rust-version` remains `1.101`.
+
 ## v0.6.7 - 2026-12-28
 
 - **Software media rendering:** `SoftwareRenderer` now implements
