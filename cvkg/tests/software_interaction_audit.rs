@@ -470,3 +470,34 @@ fn composition_composites_render_in_software_session() {
     assert!(session.vdom().focused_signature().is_some());
     assert!(!sig.component_type.is_empty());
 }
+
+#[test]
+fn software_session_draws_registered_png_across_rebuilds() {
+    use cvkg_core::Renderer;
+    use image::{ImageFormat, Rgba, RgbaImage};
+
+    struct PngLogo;
+    impl View for PngLogo {
+        type Body = Never;
+        fn body(self) -> Self::Body { unreachable!() }
+        fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+            renderer.draw_image("logo", rect);
+        }
+    }
+
+    let src = RgbaImage::from_fn(2, 2, |x, _| {
+        if x == 0 { Rgba([255, 0, 0, 255]) } else { Rgba([0, 0, 255, 255]) }
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    src.write_to(&mut png, ImageFormat::Png).expect("encode png");
+
+    let mut session = SoftwareSession::new(PngLogo, 4, 1);
+    session.load_image("logo", png.into_inner());
+    for _ in 0..2 {
+        session.render();
+        let px = session.rgba();
+        assert!(px[0] > px[4], "left should be redder: {:?}", &px[0..8]);
+        assert!(px[10] < px[14], "right should be bluer");
+        assert!(px[4] > 0 && px[4] < 255, "bilinear midpoint expected, got {}", px[4]);
+    }
+}

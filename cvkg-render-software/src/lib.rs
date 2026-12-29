@@ -32,6 +32,7 @@ use cvkg_core::{
     Transform3D,
 };
 use glam::{Mat4, Vec3};
+use std::collections::HashMap;
 use pbr3d::{PbrSurface, ScreenVertex, edge, shade_fragment, to_screen};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
@@ -439,6 +440,8 @@ pub struct SoftwareRenderer {
     transform_stack_3d: Vec<Mat4>,
     /// Global opacity multiplier stack (`push_opacity` / `pop_opacity`).
     opacity_stack: Vec<f32>,
+    /// Decoded RGBA8 images registered via `Renderer::load_image`.
+    images: HashMap<String, image::RgbaImage>,
 }
 
 fn convert_usvg_path(
@@ -601,6 +604,7 @@ impl SoftwareRenderer {
             camera_3d,
             transform_stack_3d: Vec::new(),
             opacity_stack: Vec::new(),
+            images: HashMap::new(),
         }
     }
 
@@ -620,6 +624,7 @@ impl SoftwareRenderer {
             camera_3d,
             transform_stack_3d: Vec::new(),
             opacity_stack: Vec::new(),
+            images: HashMap::new(),
         }
     }
 
@@ -639,6 +644,11 @@ impl SoftwareRenderer {
     /// preserved 2D backdrop).
     pub fn clear_depth(&mut self) {
         self.fb.clear_depth();
+    }
+
+    /// True when an image with `name` has been registered via `Renderer::load_image`.
+    pub fn has_image(&self, name: &str) -> bool {
+        self.images.contains_key(name)
     }
 
     /// Returns the coalesced screen-space regions modified by draw calls and
@@ -1644,12 +1654,74 @@ impl Renderer for SoftwareRenderer {
         );
     }
 
-    fn draw_image(&mut self, image_name: &str, _rect: Rect) {
-        tracing::warn!(
-            "[SoftwareRenderer] draw_image('{}') is not implemented in software. \
-             The image will not appear in the output.",
-            image_name
-        );
+    fn load_image(&mut self, name: &str, data: &[u8]) {
+        match image::load_from_memory(data) {
+            Ok(decoded) => {
+                self.images.insert(name.to_string(), decoded.to_rgba8());
+            }
+            Err(e) => {
+                tracing::warn!("[SoftwareRenderer] load_image('{}') failed: {}", name, e);
+            }
+        }
+    }
+
+    fn draw_image(&mut self, image_name: &str, rect: Rect) {
+        let target = self.offset_rect(rect);
+        self.mark_dirty(target);
+        if target.width <= 0.0 || target.height <= 0.0 {
+            return;
+        }
+        let Some(img) = self.images.get(image_name) else {
+            tracing::warn!(
+                "[SoftwareRenderer] draw_image('{}'): image not loaded; call load_image first. \
+                 The image will not appear in the output.",
+                image_name
+            );
+            return;
+        };
+        let (iw, ih) = img.dimensions();
+        if iw == 0 || ih == 0 {
+            return;
+        }
+        let opacity = self.opacity_stack.last().copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        let x0 = target.x.max(0.0) as u32;
+        let y0 = target.y.max(0.0) as u32;
+        let x1 = (target.x + target.width).min(self.fb.width() as f32) as u32;
+        let y1 = (target.y + target.height).min(self.fb.height() as f32) as u32;
+        let (iw_f, ih_f) = (iw as f32, ih as f32);
+        let max_u = (iw - 1) as f32;
+        let max_v = (ih - 1) as f32;
+
+        for py in y0..y1 {
+            let v = ((py as f32 + 0.5 - target.y) / target.height * ih_f - 0.5).clamp(0.0, max_v);
+            let v0 = v.floor() as u32;
+            let v1 = (v0 + 1).min(ih - 1);
+            let fv = v - v0 as f32;
+            for px in x0..x1 {
+                let u = ((px as f32 + 0.5 - target.x) / target.width * iw_f - 0.5).clamp(0.0, max_u);
+                let u0 = u.floor() as u32;
+                let u1 = (u0 + 1).min(iw - 1);
+                let fu = u - u0 as f32;
+                let c00 = img.get_pixel(u0, v0).0;
+                let c10 = img.get_pixel(u1, v0).0;
+                let c01 = img.get_pixel(u0, v1).0;
+                let c11 = img.get_pixel(u1, v1).0;
+                let w00 = (1.0 - fu) * (1.0 - fv);
+                let w10 = fu * (1.0 - fv);
+                let w01 = (1.0 - fu) * fv;
+                let w11 = fu * fv;
+                let mut color = [0.0_f32; 4];
+                for ch in 0..4 {
+                    color[ch] = (c00[ch] as f32 * w00
+                        + c10[ch] as f32 * w10
+                        + c01[ch] as f32 * w01
+                        + c11[ch] as f32 * w11)
+                        / 255.0;
+                }
+                color[3] *= opacity;
+                self.fb.blend_pixel(px, py, color);
+            }
+        }
     }
 
     fn draw_svg(&mut self, name: &str, rect: Rect) {
@@ -2110,5 +2182,32 @@ mod smoke_tests {
         let r = SoftwareRenderer::with_color(32, 32, [0.5, 0.5, 0.5, 1.0]);
         assert_eq!(r.width(), 32);
         assert_eq!(r.height(), 32);
+    }
+
+    #[test]
+    fn draw_image_bilinear_and_alpha_compositing() {
+        use cvkg_core::Renderer;
+        use image::{ImageFormat, Rgba, RgbaImage};
+
+        // 2x2 source: left opaque red, right semi-transparent blue.
+        let src = RgbaImage::from_fn(2, 2, |x, _| {
+            if x == 0 { Rgba([255, 0, 0, 255]) } else { Rgba([0, 0, 255, 128]) }
+        });
+        let mut png = std::io::Cursor::new(Vec::new());
+        src.write_to(&mut png, ImageFormat::Png).expect("encode png");
+        let mut r = SoftwareRenderer::new(4, 1);
+        r.load_image("logo", &png.into_inner());
+        assert!(r.has_image("logo"));
+        r.draw_image("logo", cvkg_core::Rect::new(0.0, 0.0, 4.0, 1.0));
+        let px = r.framebuffer().pixels();
+        // Horizontal bilinear ramp between red (x=0) and translucent blue (x=3),
+        // composited over transparent black: no flat cell boundaries.
+        let c0 = unpack_rgba(px[0]);
+        let c1 = unpack_rgba(px[1]);
+        let c2 = unpack_rgba(px[2]);
+        let c3 = unpack_rgba(px[3]);
+        assert!(c0[0] > c1[0] && c1[0] > c2[0] && c2[0] > c3[0], "red should ramp down: {c0:?} {c1:?} {c2:?} {c3:?}");
+        assert!(c0[2] < c1[2] && c1[2] < c2[2] && c2[2] < c3[2], "blue should ramp up");
+        assert!(c3[3] < 0.6, "alpha should respect source transparency: {:?}", c3[3]);
     }
 }

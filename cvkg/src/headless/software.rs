@@ -29,6 +29,7 @@
 //! double-pass renderer tooling.
 
 use cvkg_core::{Event, EventResponse, KeyModifiers, Rect, Renderer, View};
+use std::collections::HashMap;
 use cvkg_render_software::SoftwareRenderer;
 use cvkg_vdom::{NodeId, VDom, VNodeRenderer};
 use serde_json::{Value, json};
@@ -62,6 +63,8 @@ pub struct SoftwareSession<V: View> {
     vdom: VDom,
     rgba: Vec<u8>,
     png: Vec<u8>,
+    /// Named PNG/image bytes registered for `Renderer::draw_image`.
+    image_assets: HashMap<String, Vec<u8>>,
 }
 
 impl<V: View> SoftwareSession<V> {
@@ -81,6 +84,7 @@ impl<V: View> SoftwareSession<V> {
             vdom: VDom::new(),
             rgba: Vec::new(),
             png: Vec::new(),
+            image_assets: HashMap::new(),
         }
     }
 
@@ -109,6 +113,15 @@ impl<V: View> SoftwareSession<V> {
         &self.vdom
     }
 
+    /// Register PNG/image bytes for `Renderer::draw_image(name, rect)`.
+    ///
+    /// Registered assets are reloaded into the fresh `SoftwareRenderer`
+    /// constructed on every [`Self::render`], so images persist across
+    /// session rebuilds.
+    pub fn load_image(&mut self, name: impl Into<String>, bytes: Vec<u8>) {
+        self.image_assets.insert(name.into(), bytes);
+    }
+
     /// Rebuild the VDOM and repaint the software framebuffer.
     ///
     /// Call this once before dispatching input to populate hit boxes, and once
@@ -128,6 +141,9 @@ impl<V: View> SoftwareSession<V> {
         }
 
         let mut renderer = SoftwareRenderer::with_color(self.width, self.height, self.background);
+        for (name, data) in &self.image_assets {
+            renderer.load_image(name, data);
+        }
         self.view.render(&mut renderer, rect);
 
         self.rgba.clear();
