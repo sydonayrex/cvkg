@@ -31,6 +31,14 @@ impl GpuRenderer {
         };
         let (width, height) = img.dimensions();
 
+        // Large images are typically minified when drawn; route them to the
+        // mipmapped per-image texture path so downscaling is filtered rather
+        // than aliasing. Small icons stay packed in Mega-Heim for batching.
+        if width.max(height) > 512 {
+            Renderer::load_image(self, name, data);
+            return;
+        }
+
         // Pack into heim
         if let Some((x, y)) = self.heim_packer.pack(width, height) {
             let tex_w = self.mega_heim_tex.width() as f32;

@@ -30,10 +30,21 @@ impl SkylinePacker {
         }
     }
 
+    /// Gutter reserved around each packed rectangle to prevent linear sampling
+    /// from bleeding adjacent atlas entries.
+    pub const PADDING: u32 = 2;
+
     pub fn pack(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
-        if w > self.width || h > self.height {
+        let padded_w = w.checked_add(Self::PADDING)?;
+        let padded_h = h.checked_add(Self::PADDING)?;
+        if padded_w > self.width || padded_h > self.height {
             return None;
         }
+        let (x, y) = self.pack_raw(padded_w, padded_h)?;
+        Some((x, y))
+    }
+
+    fn pack_raw(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
 
         let mut best_idx = None;
         let mut best_y = u32::MAX;
@@ -120,14 +131,14 @@ mod tests {
     fn test_shelf_packer_basic() {
         let mut packer = SkylinePacker::new(100, 100);
         assert_eq!(packer.pack(10, 10), Some((0, 0)));
-        assert_eq!(packer.pack(20, 15), Some((10, 0)));
+        assert_eq!(packer.pack(20, 15), Some((10 + SkylinePacker::PADDING, 0)));
     }
 
     #[test]
     fn test_shelf_packer_wrap() {
         let mut packer = SkylinePacker::new(100, 100);
         packer.pack(60, 10);
-        assert_eq!(packer.pack(50, 20), Some((0, 10)));
+        assert_eq!(packer.pack(50, 20), Some((0, 10 + SkylinePacker::PADDING)));
     }
 
     #[test]
@@ -135,5 +146,22 @@ mod tests {
         let mut packer = SkylinePacker::new(10, 10);
         assert_eq!(packer.pack(11, 5), None);
         assert_eq!(packer.pack(5, 11), None);
+    }
+}
+
+#[cfg(test)]
+mod padding_tests {
+    use super::*;
+
+    #[test]
+    fn packed_rects_keep_gutter() {
+        let mut p = SkylinePacker::new(64, 64);
+        let (x1, y1) = p.pack(10, 10).expect("first");
+        // Second 10x10 cannot start inside the first rect + padding.
+        let (x2, y2) = p.pack(10, 10).expect("second");
+        assert!(
+            x2 >= x1 + 10 + SkylinePacker::PADDING || y2 >= y1 + 10 + SkylinePacker::PADDING,
+            "atlas entries overlap or lack gutter: ({x1},{y1}) vs ({x2},{y2})"
+        );
     }
 }

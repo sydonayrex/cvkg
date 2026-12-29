@@ -18,6 +18,93 @@ pub(crate) struct TessellateParams<'a> {
     pub(crate) paths: &'a mut Vec<crate::types::SvgPath>,
 }
 
+/// Build a new Lyon path containing only the "on" segments of `dasharray`.
+fn dashed_path(path: &lyon::path::Path, dasharray: &[f32], offset: f32) -> lyon::path::Path {
+    if dasharray.len() < 2 || dasharray.len() % 2 != 0 {
+        return path.clone();
+    }
+    let period: f32 = dasharray.iter().sum();
+    if !period.is_finite() || period <= 0.0 || dasharray.iter().any(|v| *v < 0.0) {
+        return path.clone();
+    }
+    let total_len = lyon::algorithms::length::approximate_length(path, 0.1);
+    let mut state = DashState {
+        array: dasharray.to_vec(),
+        period,
+        offset,
+        total_len,
+        builder: lyon::path::Path::builder(),
+        dash_start: None,
+        last_pos: None,
+    };
+    lyon::algorithms::walk::walk_along_path(
+        path.iter(),
+        0.0,
+        0.1,
+        &mut state,
+    );
+    state.finish()
+}
+
+struct DashState {
+    array: Vec<f32>,
+    period: f32,
+    offset: f32,
+    total_len: f32,
+    builder: lyon::path::Builder,
+    dash_start: Option<lyon::math::Point>,
+    last_pos: Option<lyon::math::Point>,
+}
+
+impl DashState {
+    fn phase(&self, distance: f32) -> (bool, f32) {
+        let mut p = (distance + self.offset).rem_euclid(self.period);
+        for (i, &len) in self.array.iter().enumerate() {
+            if p < len {
+                return (i % 2 == 0, (len - p).max(0.001));
+            }
+            p -= len;
+        }
+        (false, 0.001)
+    }
+
+    fn emit_dash(&mut self, end: lyon::math::Point) {
+        if let Some(start) = self.dash_start.take() {
+            self.builder.begin(start);
+            self.builder.line_to(end);
+            self.builder.end(false);
+        }
+    }
+
+    fn finish(mut self) -> lyon::path::Path {
+        if let Some(pos) = self.last_pos {
+            self.emit_dash(pos);
+        }
+        self.builder.build()
+    }
+}
+
+impl lyon::algorithms::walk::Pattern for DashState {
+    fn next(&mut self, event: lyon::algorithms::walk::WalkerEvent<'_>) -> Option<f32> {
+        let (in_dash, step) = self.phase(event.distance);
+        if in_dash {
+            if self.dash_start.is_none() {
+                self.dash_start = Some(event.position);
+            }
+        } else {
+            self.emit_dash(event.position);
+        }
+        self.last_pos = Some(event.position);
+        Some(step.min((self.total_len - event.distance).max(0.001)))
+    }
+
+    fn begin(&mut self, _distance: f32) -> Option<f32> {
+        // Do not bridge a dash across separate sub-paths.
+        self.dash_start = None;
+        Some(0.001)
+    }
+}
+
 impl GpuRenderer {
     /// load_svg -- Parses an SVG file and tessellates its paths into GPU triangles.
     pub fn load_svg(&mut self, name: &str, data: &[u8]) {
@@ -219,20 +306,18 @@ impl GpuRenderer {
                 // Miter limit
                 stroke_opts = stroke_opts.with_miter_limit(stroke.miterlimit().get());
 
-                // Dash array: Lyon's StrokeOptions does not support dash patterns
-                // natively. To render dashed strokes, the path would need to be
-                // split into dash/gap segments and tessellated per-segment, then
-                // the results merged. This is tracked as future work.
-                // Current behavior: strokes with dasharray are rendered as solid.
-                if let Some(dasharray) = stroke.dasharray() {
-                    let _ = dasharray; // Available for future dash tessellation.
-                }
+                // Split dashed strokes into dash segments before tessellation;
+                // Lyon's StrokeOptions has no native dash support.
+                let dashed = stroke.dasharray().map(|arr| {
+                    dashed_path(&lyon_path, arr, stroke.dashoffset())
+                });
+                let stroke_path = dashed.as_ref().unwrap_or(&lyon_path);
 
                 let mut buffers: VertexBuffers<Vertex, u32> = VertexBuffers::new();
                 let path_length = lyon::algorithms::length::approximate_length(&lyon_path, 0.1);
 
                 if let Err(e) = params.stroke_tessellator.tessellate_path(
-                    &lyon_path,
+                    stroke_path,
                     &stroke_opts,
                     &mut BuffersBuilder::new(
                         &mut buffers,
@@ -675,5 +760,23 @@ impl GpuRenderer {
             .iter()
             .find(|f| f.id() == filter_id)
             .map(|arc| arc.as_ref())
+    }
+}
+
+#[cfg(test)]
+mod dash_tests {
+    use super::dashed_path;
+    use lyon::path::{Path, PathEvent};
+
+    #[test]
+    fn dashed_path_emits_separate_segments() {
+        let mut b = Path::builder();
+        b.begin(lyon::math::point(0.0, 0.0));
+        b.line_to(lyon::math::point(20.0, 0.0));
+        b.end(false);
+        let solid = b.build();
+        let dashed = dashed_path(&solid, &[2.0, 2.0], 0.0);
+        let begins = dashed.iter().filter(|e| matches!(e, PathEvent::Begin { .. })).count();
+        assert!(begins >= 4 && begins <= 6, "expected ~5 dash segments, got {begins}");
     }
 }

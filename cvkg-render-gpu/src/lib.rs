@@ -85,14 +85,14 @@ mod tests {
     fn test_shelf_packer_basic() {
         let mut packer = SkylinePacker::new(100, 100);
         assert_eq!(packer.pack(10, 10), Some((0, 0)));
-        assert_eq!(packer.pack(20, 15), Some((10, 0)));
+        assert_eq!(packer.pack(20, 15), Some((10 + SkylinePacker::PADDING, 0)));
     }
 
     #[test]
     fn test_shelf_packer_wrap() {
         let mut packer = SkylinePacker::new(100, 100);
         packer.pack(60, 10);
-        assert_eq!(packer.pack(50, 20), Some((0, 10)));
+        assert_eq!(packer.pack(50, 20), Some((0, 10 + SkylinePacker::PADDING)));
     }
 
     #[test]
