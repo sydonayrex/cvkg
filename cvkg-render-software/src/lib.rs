@@ -359,50 +359,87 @@ impl Framebuffer {
     }
 }
 
-/// Bilinear RGBA blit with Porter-Duff alpha compositing into `fb`.
+/// Exact area-weighted RGBA resample (box filter when downscaling, bilinear
+/// when upscaling/1:1) with Porter-Duff alpha compositing into `fb`.
 fn blit_rgba(fb: &mut Framebuffer, img: &image::RgbaImage, target: Rect, opacity: f32) {
     let (iw, ih) = img.dimensions();
     if iw == 0 || ih == 0 {
         return;
     }
     let (iw_f, ih_f) = (iw as f32, ih as f32);
-    let max_u = (iw - 1) as f32;
-    let max_v = (ih - 1) as f32;
     let x0 = target.x.max(0.0) as u32;
     let y0 = target.y.max(0.0) as u32;
     let x1 = (target.x + target.width).min(fb.width() as f32) as u32;
     let y1 = (target.y + target.height).min(fb.height() as f32) as u32;
+    let sx = iw_f / target.width;
+    let sy = ih_f / target.height;
 
     for py in y0..y1 {
-        let v = ((py as f32 + 0.5 - target.y) / target.height * ih_f - 0.5).clamp(0.0, max_v);
-        let v0 = v.floor() as u32;
-        let v1 = (v0 + 1).min(ih - 1);
-        let fv = v - v0 as f32;
+        let (wy, ny) = axis_weights(py as f32 - target.y, sy, ih);
         for px in x0..x1 {
-            let u = ((px as f32 + 0.5 - target.x) / target.width * iw_f - 0.5).clamp(0.0, max_u);
-            let u0 = u.floor() as u32;
-            let u1 = (u0 + 1).min(iw - 1);
-            let fu = u - u0 as f32;
-            let c00 = img.get_pixel(u0, v0).0;
-            let c10 = img.get_pixel(u1, v0).0;
-            let c01 = img.get_pixel(u0, v1).0;
-            let c11 = img.get_pixel(u1, v1).0;
-            let w00 = (1.0 - fu) * (1.0 - fv);
-            let w10 = fu * (1.0 - fv);
-            let w01 = (1.0 - fu) * fv;
-            let w11 = fu * fv;
-            let mut color = [0.0_f32; 4];
-            for ch in 0..4 {
-                color[ch] = (c00[ch] as f32 * w00
-                    + c10[ch] as f32 * w10
-                    + c01[ch] as f32 * w01
-                    + c11[ch] as f32 * w11)
-                    / 255.0;
+            let (wx, nx) = axis_weights(px as f32 - target.x, sx, iw);
+            let mut sum = [0.0_f32; 4];
+            let mut alpha_w = 0.0_f32;
+            for iy in 0..ny {
+                let (ty, fy) = wy[iy];
+                for ix in 0..nx {
+                    let (tx, fx) = wx[ix];
+                    let w = fx * fy;
+                    let c = img.get_pixel(tx, ty).0;
+                    let a = c[3] as f32 / 255.0;
+                    let wa = w * a;
+                    sum[0] += c[0] as f32 / 255.0 * wa;
+                    sum[1] += c[1] as f32 / 255.0 * wa;
+                    sum[2] += c[2] as f32 / 255.0 * wa;
+                    sum[3] += wa;
+                    alpha_w += w;
+                }
             }
-            color[3] *= opacity;
-            fb.blend_pixel(px, py, color);
+            if alpha_w <= 0.0 {
+                continue;
+            }
+            let alpha = sum[3] / alpha_w;
+            let color = if sum[3] > 0.0 {
+                [sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3], alpha]
+            } else {
+                [0.0; 4]
+            };
+            fb.blend_pixel(px, py, [color[0], color[1], color[2], color[3] * opacity]);
         }
     }
+}
+
+/// Per-axis sample weights `(texel_index, weight)` for one output pixel.
+fn axis_weights(offset: f32, scale: f32, size: u32) -> ([(u32, f32); 64], usize) {
+    const MAX_TEXELS: usize = 64;
+    let mut out = [(0u32, 0.0f32); MAX_TEXELS];
+    let size_f = size as f32;
+    let n = if scale > 1.0 {
+        // Downscale: box-filter all texels covered by the output footprint.
+        let p0 = (offset * scale).clamp(0.0, size_f);
+        let p1 = ((offset + 1.0) * scale).clamp(0.0, size_f);
+        let t0 = p0.floor() as u32;
+        let t1 = (p1.ceil() as u32).min(size);
+        let mut count = 0usize;
+        for t in t0..t1 {
+            let w = (p1.min(t as f32 + 1.0) - p0.max(t as f32)).max(0.0);
+            if w > 0.0 && count < MAX_TEXELS {
+                out[count] = (t, w);
+                count += 1;
+            }
+        }
+        count
+    } else {
+        // Upscale / 1:1: bilinear between two neighboring texels.
+        let u = ((offset + 0.5) * scale - 0.5).clamp(0.0, (size - 1) as f32);
+        let u0 = u.floor() as u32;
+        let u1 = (u0 + 1).min(size - 1);
+        let fu = u - u0 as f32;
+        out[0] = (u0, 1.0 - fu);
+        out[1] = (u1, fu);
+        2
+    };
+    (out, n)
 }
 
 /// Software approximation of the GPU `heatmap_palette` (low navy -> cyan -> hot).
@@ -2403,5 +2440,17 @@ mod smoke_tests {
         assert!(low[2] > low[0], "low end should be navy: {low:?}");
         assert!(high[0] > low[0], "high end should be warmer: {high:?}");
         assert_ne!(unpack_rgba(px[3]), low);
+    }
+
+    #[test]
+    fn downscale_uses_area_averaging_not_nearest() {
+        use cvkg_core::{Rect, Renderer};
+        // 2x1 source (red, blue) drawn at 1x1 must average to purple,
+        // not pick one texel.
+        let mut r = SoftwareRenderer::new(1, 1);
+        r.register_rgba(2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]).expect("register");
+        r.draw_texture(0, Rect::new(0.0, 0.0, 1.0, 1.0));
+        let px = unpack_rgba(r.framebuffer().pixels()[0]);
+        assert!(px[0] > 0.4 && px[0] < 0.6 && px[2] > 0.4 && px[2] < 0.6, "expected averaged purple: {px:?}");
     }
 }
