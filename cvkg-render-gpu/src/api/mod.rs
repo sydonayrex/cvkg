@@ -659,6 +659,7 @@ impl cvkg_core::Renderer for GpuRenderer {
         };
         let (width, height) = img.dimensions();
 
+        let mip_levels = mip_level_count(width, height);
         let size = wgpu::Extent3d {
             width,
             height,
@@ -667,7 +668,7 @@ impl cvkg_core::Renderer for GpuRenderer {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(&format!("Texture Array Layer: {}", name)),
             size,
-            mip_level_count: 1,
+            mip_level_count: mip_levels,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
@@ -690,6 +691,39 @@ impl cvkg_core::Renderer for GpuRenderer {
             },
             size,
         );
+
+        // Full mip chain: avoids aliasing when a large PNG is drawn at a
+        // smaller rect (single-mip linear sampling skips most source texels).
+        let mut current = img;
+        for level in 1..mip_levels {
+            let nw = (current.width() / 2).max(1);
+            let nh = (current.height() / 2).max(1);
+            current = image::imageops::resize(
+                &current,
+                nw,
+                nh,
+                image::imageops::FilterType::Triangle,
+            );
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: level,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &current,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(4 * nw),
+                    rows_per_image: Some(nh),
+                },
+                wgpu::Extent3d {
+                    width: nw,
+                    height: nh,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -1658,6 +1692,12 @@ impl cvkg_core::Renderer for GpuRenderer {
 
 // ── Inherent methods on GpuRenderer (not part of the Renderer trait) ──
 
+/// Number of mip levels for a power-of-two-downscaled texture (`floor(log2(max)) + 1`).
+fn mip_level_count(width: u32, height: u32) -> u32 {
+    let max = width.max(height).max(1);
+    (32 - max.leading_zeros()).max(1)
+}
+
 impl GpuRenderer {
     /// Phase 2.1: clear the text shaping cache at the start of each frame.
     pub fn clear_text_cache(&mut self) {
@@ -1764,5 +1804,18 @@ mod transform_3d_tests {
         assert!((m.x_axis.y - 1.0).abs() < 0.001);
         assert!((m.y_axis.x + 1.0).abs() < 0.001);
         assert!((m.y_axis.y).abs() < 0.001);
+    }
+}
+
+#[cfg(test)]
+mod mip_tests {
+    use super::mip_level_count;
+
+    #[test]
+    fn mip_chain_levels() {
+        assert_eq!(mip_level_count(1, 1), 1);
+        assert_eq!(mip_level_count(2, 2), 2);
+        assert_eq!(mip_level_count(64, 32), 7);
+        assert_eq!(mip_level_count(2000, 2000), 11);
     }
 }
