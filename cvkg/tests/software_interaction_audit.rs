@@ -523,3 +523,31 @@ fn software_session_draws_registered_svg_across_rebuilds() {
         assert!(px[4 * (8 * 16 + 8) + 1] > 200, "expected green SVG fill");
     }
 }
+
+#[test]
+fn software_session_persists_textures_and_heatmaps() {
+    struct MediaView;
+    impl View for MediaView {
+        type Body = Never;
+        fn body(self) -> Self::Body { unreachable!() }
+        fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+            renderer.draw_texture(0, Rect::new(0.0, 0.0, rect.width, 4.0));
+            renderer.draw_heatmap("heat", Rect::new(0.0, 4.0, rect.width, 4.0), "default");
+        }
+    }
+
+    let mut session = SoftwareSession::new(MediaView, 4, 8);
+    let id = session.register_texture(2, 1, vec![255, 0, 0, 255, 0, 0, 255, 255]).expect("register");
+    assert_eq!(id, 0);
+    session.upload_data_texture("heat", vec![0.0, 1.0], 2, 1);
+    for _ in 0..2 {
+        session.render();
+        let px = session.rgba();
+        let c0 = &px[0..4];
+        let c3 = &px[12..16];
+        assert!(c0[0] > c3[0] && c0[2] < c3[2], "texture bilinear ramp: {c0:?} {c3:?}");
+        let low = &px[4 * (4 * 4 + 0)..4 * (4 * 4 + 0) + 4];
+        let high = &px[4 * (4 * 4 + 3)..4 * (4 * 4 + 3) + 4];
+        assert!(low[2] > low[0] && high[0] > low[0], "heatmap ramp: {low:?} {high:?}");
+    }
+}

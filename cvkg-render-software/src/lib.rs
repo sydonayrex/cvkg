@@ -56,6 +56,14 @@ fn now() -> TimeStamp {
     Instant::now()
 }
 
+/// R32F scalar texture uploaded via `Renderer::upload_data_texture`.
+#[derive(Clone, Debug)]
+struct DataTexture {
+    width: u32,
+    height: u32,
+    data: Vec<f32>,
+}
+
 // --- Framebuffer ---
 
 /// 2x2 sub-sample grid offsets (in pixel coordinates).
@@ -351,6 +359,70 @@ impl Framebuffer {
     }
 }
 
+/// Bilinear RGBA blit with Porter-Duff alpha compositing into `fb`.
+fn blit_rgba(fb: &mut Framebuffer, img: &image::RgbaImage, target: Rect, opacity: f32) {
+    let (iw, ih) = img.dimensions();
+    if iw == 0 || ih == 0 {
+        return;
+    }
+    let (iw_f, ih_f) = (iw as f32, ih as f32);
+    let max_u = (iw - 1) as f32;
+    let max_v = (ih - 1) as f32;
+    let x0 = target.x.max(0.0) as u32;
+    let y0 = target.y.max(0.0) as u32;
+    let x1 = (target.x + target.width).min(fb.width() as f32) as u32;
+    let y1 = (target.y + target.height).min(fb.height() as f32) as u32;
+
+    for py in y0..y1 {
+        let v = ((py as f32 + 0.5 - target.y) / target.height * ih_f - 0.5).clamp(0.0, max_v);
+        let v0 = v.floor() as u32;
+        let v1 = (v0 + 1).min(ih - 1);
+        let fv = v - v0 as f32;
+        for px in x0..x1 {
+            let u = ((px as f32 + 0.5 - target.x) / target.width * iw_f - 0.5).clamp(0.0, max_u);
+            let u0 = u.floor() as u32;
+            let u1 = (u0 + 1).min(iw - 1);
+            let fu = u - u0 as f32;
+            let c00 = img.get_pixel(u0, v0).0;
+            let c10 = img.get_pixel(u1, v0).0;
+            let c01 = img.get_pixel(u0, v1).0;
+            let c11 = img.get_pixel(u1, v1).0;
+            let w00 = (1.0 - fu) * (1.0 - fv);
+            let w10 = fu * (1.0 - fv);
+            let w01 = (1.0 - fu) * fv;
+            let w11 = fu * fv;
+            let mut color = [0.0_f32; 4];
+            for ch in 0..4 {
+                color[ch] = (c00[ch] as f32 * w00
+                    + c10[ch] as f32 * w10
+                    + c01[ch] as f32 * w01
+                    + c11[ch] as f32 * w11)
+                    / 255.0;
+            }
+            color[3] *= opacity;
+            fb.blend_pixel(px, py, color);
+        }
+    }
+}
+
+/// Software approximation of the GPU `heatmap_palette` (low navy -> cyan -> hot).
+fn heatmap_palette(t: f32) -> [f32; 3] {
+    let smooth = |x: f32| -> f32 {
+        let x = x.clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let low = [0.0, 0.05, 0.2];
+    let mid = [0.10, 0.80, 0.90];
+    let high = [1.0, 0.30, 0.60];
+    let a = smooth(t * 2.0);
+    let b = smooth((t - 0.5) * 2.0);
+    let mut out = [0.0; 3];
+    for ch in 0..3 {
+        out[ch] = (low[ch] + (mid[ch] - low[ch]) * a) * (1.0 - b) + high[ch] * b;
+    }
+    out
+}
+
 fn pack_rgba(c: [f32; 4]) -> u32 {
     let r = (c[0].clamp(0.0, 1.0) * 255.0) as u32;
     let g = (c[1].clamp(0.0, 1.0) * 255.0) as u32;
@@ -444,6 +516,10 @@ pub struct SoftwareRenderer {
     images: HashMap<String, image::RgbaImage>,
     /// SVG source registered via `Renderer::load_svg`.
     svgs: HashMap<String, String>,
+    /// Numeric RGBA textures registered via `register_texture`.
+    textures: Vec<image::RgbaImage>,
+    /// Scalar R32F textures uploaded via `upload_data_texture`.
+    data_textures: HashMap<String, DataTexture>,
 }
 
 fn convert_usvg_path(
@@ -608,6 +684,8 @@ impl SoftwareRenderer {
             opacity_stack: Vec::new(),
             images: HashMap::new(),
             svgs: HashMap::new(),
+            textures: Vec::new(),
+            data_textures: HashMap::new(),
         }
     }
 
@@ -629,6 +707,8 @@ impl SoftwareRenderer {
             opacity_stack: Vec::new(),
             images: HashMap::new(),
             svgs: HashMap::new(),
+            textures: Vec::new(),
+            data_textures: HashMap::new(),
         }
     }
 
@@ -653,6 +733,36 @@ impl SoftwareRenderer {
     /// True when an image with `name` has been registered via `Renderer::load_image`.
     pub fn has_image(&self, name: &str) -> bool {
         self.images.contains_key(name)
+    }
+
+    /// Decode `bytes` as an image and register it for `Renderer::draw_texture`.
+    ///
+    /// Returns the numeric texture id to pass to `draw_texture`, or `None` if
+    /// decoding failed.
+    pub fn register_texture(&mut self, bytes: &[u8]) -> Option<u32> {
+        let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+        let id = self.textures.len() as u32;
+        self.textures.push(img);
+        Some(id)
+    }
+
+    /// Register raw RGBA8 pixels for `Renderer::draw_texture`.
+    ///
+    /// Returns `None` when `rgba.len() != width * height * 4`.
+    pub fn register_rgba(&mut self, width: u32, height: u32, rgba: &[u8]) -> Option<u32> {
+        let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+        if rgba.len() != expected {
+            return None;
+        }
+        let img = image::RgbaImage::from_raw(width, height, rgba.to_vec())?;
+        let id = self.textures.len() as u32;
+        self.textures.push(img);
+        Some(id)
+    }
+
+    /// True when a numeric texture with `id` has been registered.
+    pub fn has_texture(&self, id: u32) -> bool {
+        (id as usize) < self.textures.len()
     }
 
     /// Returns the coalesced screen-space regions modified by draw calls and
@@ -1650,14 +1760,6 @@ impl Renderer for SoftwareRenderer {
         }
     }
 
-    fn draw_texture(&mut self, texture_id: u32, _rect: Rect) {
-        tracing::warn!(
-            "[SoftwareRenderer] draw_texture({}) is not implemented in software. \
-             The texture will not appear in the output.",
-            texture_id
-        );
-    }
-
     fn load_image(&mut self, name: &str, data: &[u8]) {
         match image::load_from_memory(data) {
             Ok(decoded) => {
@@ -1683,47 +1785,84 @@ impl Renderer for SoftwareRenderer {
             );
             return;
         };
-        let (iw, ih) = img.dimensions();
-        if iw == 0 || ih == 0 {
+        let opacity = self.opacity_stack.last().copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        blit_rgba(&mut self.fb, img, target, opacity);
+    }
+
+    fn draw_texture(&mut self, texture_id: u32, rect: Rect) {
+        let target = self.offset_rect(rect);
+        self.mark_dirty(target);
+        if target.width <= 0.0 || target.height <= 0.0 {
             return;
         }
+        let Some(img) = self.textures.get(texture_id as usize) else {
+            tracing::warn!(
+                "[SoftwareRenderer] draw_texture({}): texture not registered; \
+                 call register_texture or register_rgba first.",
+                texture_id
+            );
+            return;
+        };
+        let opacity = self.opacity_stack.last().copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        blit_rgba(&mut self.fb, img, target, opacity);
+    }
+
+    fn upload_data_texture(&mut self, id: &str, data: &[f32], width: u32, height: u32) {
+        let Some(expected) = (width as usize).checked_mul(height as usize) else {
+            tracing::warn!("[SoftwareRenderer] upload_data_texture('{}'): dimensions overflow", id);
+            return;
+        };
+        if data.len() != expected {
+            tracing::warn!(
+                "[SoftwareRenderer] upload_data_texture('{}'): expected {} samples, got {}",
+                id, expected, data.len()
+            );
+            return;
+        }
+        self.data_textures.insert(
+            id.to_string(),
+            DataTexture { width, height, data: data.to_vec() },
+        );
+    }
+
+    fn draw_heatmap(&mut self, texture_id: &str, rect: Rect, _palette: &str) {
+        let target = self.offset_rect(rect);
+        self.mark_dirty(target);
+        if target.width <= 0.0 || target.height <= 0.0 {
+            return;
+        }
+        let Some(tex) = self.data_textures.get(texture_id) else {
+            tracing::warn!("[SoftwareRenderer] draw_heatmap('{}'): data texture not uploaded", texture_id);
+            return;
+        };
         let opacity = self.opacity_stack.last().copied().unwrap_or(1.0).clamp(0.0, 1.0);
         let x0 = target.x.max(0.0) as u32;
         let y0 = target.y.max(0.0) as u32;
         let x1 = (target.x + target.width).min(self.fb.width() as f32) as u32;
         let y1 = (target.y + target.height).min(self.fb.height() as f32) as u32;
-        let (iw_f, ih_f) = (iw as f32, ih as f32);
-        let max_u = (iw - 1) as f32;
-        let max_v = (ih - 1) as f32;
-
+        let (tw, th) = (tex.width as f32, tex.height as f32);
+        let max_u = (tex.width.saturating_sub(1)) as f32;
+        let max_v = (tex.height.saturating_sub(1)) as f32;
         for py in y0..y1 {
-            let v = ((py as f32 + 0.5 - target.y) / target.height * ih_f - 0.5).clamp(0.0, max_v);
+            let v = ((py as f32 + 0.5 - target.y) / target.height * th - 0.5).clamp(0.0, max_v);
             let v0 = v.floor() as u32;
-            let v1 = (v0 + 1).min(ih - 1);
+            let v1 = (v0 + 1).min(tex.height - 1);
             let fv = v - v0 as f32;
             for px in x0..x1 {
-                let u = ((px as f32 + 0.5 - target.x) / target.width * iw_f - 0.5).clamp(0.0, max_u);
+                let u = ((px as f32 + 0.5 - target.x) / target.width * tw - 0.5).clamp(0.0, max_u);
                 let u0 = u.floor() as u32;
-                let u1 = (u0 + 1).min(iw - 1);
+                let u1 = (u0 + 1).min(tex.width - 1);
                 let fu = u - u0 as f32;
-                let c00 = img.get_pixel(u0, v0).0;
-                let c10 = img.get_pixel(u1, v0).0;
-                let c01 = img.get_pixel(u0, v1).0;
-                let c11 = img.get_pixel(u1, v1).0;
-                let w00 = (1.0 - fu) * (1.0 - fv);
-                let w10 = fu * (1.0 - fv);
-                let w01 = (1.0 - fu) * fv;
-                let w11 = fu * fv;
-                let mut color = [0.0_f32; 4];
-                for ch in 0..4 {
-                    color[ch] = (c00[ch] as f32 * w00
-                        + c10[ch] as f32 * w10
-                        + c01[ch] as f32 * w01
-                        + c11[ch] as f32 * w11)
-                        / 255.0;
-                }
-                color[3] *= opacity;
-                self.fb.blend_pixel(px, py, color);
+                let s00 = tex.data[(v0 * tex.width + u0) as usize];
+                let s10 = tex.data[(v0 * tex.width + u1) as usize];
+                let s01 = tex.data[(v1 * tex.width + u0) as usize];
+                let s11 = tex.data[(v1 * tex.width + u1) as usize];
+                let val = s00 * (1.0 - fu) * (1.0 - fv)
+                    + s10 * fu * (1.0 - fv)
+                    + s01 * (1.0 - fu) * fv
+                    + s11 * fu * fv;
+                let color = heatmap_palette(val.clamp(0.0, 1.0));
+                self.fb.blend_pixel(px, py, [color[0], color[1], color[2], opacity]);
             }
         }
     }
@@ -2234,5 +2373,35 @@ mod smoke_tests {
         let px = unpack_rgba(r.framebuffer().pixels()[8 * 16 + 8]);
         assert!(px[0] > 0.9 && px[3] > 0.9, "expected red SVG fill: {px:?}");
         assert!(!r.dirty_regions_mut().regions().is_empty(), "SVG draw must mark dirty");
+    }
+
+    #[test]
+    fn register_texture_and_draw_texture_bilinear() {
+        use cvkg_core::{Rect, Renderer};
+        let mut r = SoftwareRenderer::new(4, 1);
+        let id = r.register_rgba(2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]).expect("register rgba");
+        assert!(r.has_texture(id));
+        assert_eq!(r.register_rgba(2, 1, &[0; 3]), None);
+        r.draw_texture(id, Rect::new(0.0, 0.0, 4.0, 1.0));
+        let px = r.framebuffer().pixels();
+        let c0 = unpack_rgba(px[0]);
+        let c1 = unpack_rgba(px[1]);
+        let c3 = unpack_rgba(px[3]);
+        assert!(c0[0] > c1[0] && c1[0] > c3[0], "red ramp: {c0:?} {c1:?} {c3:?}");
+        assert!(c0[2] < c1[2] && c1[2] < c3[2], "blue ramp");
+    }
+
+    #[test]
+    fn upload_data_texture_and_draw_heatmap() {
+        use cvkg_core::{Rect, Renderer};
+        let mut r = SoftwareRenderer::new(8, 1);
+        r.upload_data_texture("heat", &[0.0, 1.0], 2, 1);
+        r.draw_heatmap("heat", Rect::new(0.0, 0.0, 8.0, 1.0), "default");
+        let px = r.framebuffer().pixels();
+        let low = unpack_rgba(px[0]);
+        let high = unpack_rgba(px[7]);
+        assert!(low[2] > low[0], "low end should be navy: {low:?}");
+        assert!(high[0] > low[0], "high end should be warmer: {high:?}");
+        assert_ne!(unpack_rgba(px[3]), low);
     }
 }

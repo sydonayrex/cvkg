@@ -67,6 +67,10 @@ pub struct SoftwareSession<V: View> {
     image_assets: HashMap<String, Vec<u8>>,
     /// Named SVG assets registered for `Renderer::draw_svg`.
     svg_assets: HashMap<String, Vec<u8>>,
+    /// Numeric RGBA textures registered for `Renderer::draw_texture`.
+    texture_assets: Vec<(u32, u32, Vec<u8>)>,
+    /// Scalar textures registered for `Renderer::draw_heatmap`.
+    data_texture_assets: HashMap<String, (Vec<f32>, u32, u32)>,
 }
 
 impl<V: View> SoftwareSession<V> {
@@ -88,6 +92,8 @@ impl<V: View> SoftwareSession<V> {
             png: Vec::new(),
             image_assets: HashMap::new(),
             svg_assets: HashMap::new(),
+            texture_assets: Vec::new(),
+            data_texture_assets: HashMap::new(),
         }
     }
 
@@ -133,6 +139,30 @@ impl<V: View> SoftwareSession<V> {
         self.svg_assets.insert(name.into(), bytes);
     }
 
+    /// Register raw RGBA8 pixels for `Renderer::draw_texture(texture_id, rect)`.
+    ///
+    /// Returns the numeric texture id, valid across [`Self::render`] rebuilds.
+    /// Returns `None` if `rgba.len() != width * height * 4`.
+    pub fn register_texture(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    ) -> Option<u32> {
+        let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+        if rgba.len() != expected {
+            return None;
+        }
+        let id = self.texture_assets.len() as u32;
+        self.texture_assets.push((width, height, rgba));
+        Some(id)
+    }
+
+    /// Upload scalar R32F samples for `Renderer::draw_heatmap(id, rect, ...)`.
+    pub fn upload_data_texture(&mut self, id: impl Into<String>, data: Vec<f32>, width: u32, height: u32) {
+        self.data_texture_assets.insert(id.into(), (data, width, height));
+    }
+
     /// Rebuild the VDOM and repaint the software framebuffer.
     ///
     /// Call this once before dispatching input to populate hit boxes, and once
@@ -157,6 +187,12 @@ impl<V: View> SoftwareSession<V> {
         }
         for (name, data) in &self.svg_assets {
             renderer.load_svg(name, data);
+        }
+        for (w, h, rgba) in &self.texture_assets {
+            let _ = renderer.register_rgba(*w, *h, rgba);
+        }
+        for (id, (data, w, h)) in &self.data_texture_assets {
+            renderer.upload_data_texture(id, data, *w, *h);
         }
         self.view.render(&mut renderer, rect);
 
