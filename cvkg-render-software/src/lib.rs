@@ -596,6 +596,68 @@ fn convert_usvg_path(
     builder.finish()
 }
 
+/// Convert usvg gradient stops into tiny-skia stops with fill opacity applied.
+fn svg_gradient_stops(stops: &[usvg::Stop], opacity: f32) -> Vec<tiny_skia::GradientStop> {
+    stops
+        .iter()
+        .map(|s| {
+            let c = s.color();
+            let a = ((s.opacity().get() * opacity).clamp(0.0, 1.0) * 255.0).round() as u8;
+            tiny_skia::GradientStop::new(
+                s.offset().get(),
+                tiny_skia::Color::from_rgba8(c.red, c.green, c.blue, a),
+            )
+        })
+        .collect()
+}
+
+fn svg_spread(mode: usvg::SpreadMethod) -> tiny_skia::SpreadMode {
+    match mode {
+        usvg::SpreadMethod::Pad => tiny_skia::SpreadMode::Pad,
+        usvg::SpreadMethod::Reflect => tiny_skia::SpreadMode::Reflect,
+        usvg::SpreadMethod::Repeat => tiny_skia::SpreadMode::Repeat,
+    }
+}
+
+fn map_svg_point(t: usvg::Transform, x: f32, y: f32) -> tiny_skia::Point {
+    tiny_skia::Point::from_xy(t.sx * x + t.kx * y + t.tx, t.ky * x + t.sy * y + t.ty)
+}
+
+fn svg_linear_shader(
+    g: &usvg::LinearGradient,
+    composed: usvg::Transform,
+    opacity: f32,
+) -> Option<tiny_skia::Shader<'static>> {
+    let start = map_svg_point(composed, g.x1(), g.y1());
+    let end = map_svg_point(composed, g.x2(), g.y2());
+    tiny_skia::LinearGradient::new(
+        start,
+        end,
+        svg_gradient_stops(g.stops(), opacity),
+        svg_spread(g.spread_method()),
+        tiny_skia::Transform::identity(),
+    )
+}
+
+fn svg_radial_shader(
+    g: &usvg::RadialGradient,
+    composed: usvg::Transform,
+    opacity: f32,
+) -> Option<tiny_skia::Shader<'static>> {
+    let focal = map_svg_point(composed, g.fx(), g.fy());
+    let center = map_svg_point(composed, g.cx(), g.cy());
+    let scale = (composed.sx.abs() + composed.sy.abs()) * 0.5;
+    let radius = (g.r().get() * scale).max(0.001);
+    tiny_skia::RadialGradient::new(
+        focal,
+        center,
+        radius,
+        svg_gradient_stops(g.stops(), opacity),
+        svg_spread(g.spread_method()),
+        tiny_skia::Transform::identity(),
+    )
+}
+
 fn render_usvg_node(node: &usvg::Node, fit: usvg::Transform, pixmap: &mut tiny_skia::Pixmap) {
     match node {
         usvg::Node::Group(group) => {
@@ -618,21 +680,38 @@ fn render_usvg_node(node: &usvg::Node, fit: usvg::Transform, pixmap: &mut tiny_s
                 return;
             };
             if let Some(fill) = path.fill() {
-                let paint = match fill.paint() {
-                    usvg::Paint::Color(c) => tiny_skia::Color::from_rgba8(
-                        c.red,
-                        c.green,
-                        c.blue,
-                        (fill.opacity().get() * 255.0).round() as u8,
-                    ),
-                    _ => tiny_skia::Color::TRANSPARENT,
-                };
                 let rule = match fill.rule() {
                     usvg::FillRule::NonZero => tiny_skia::FillRule::Winding,
                     usvg::FillRule::EvenOdd => tiny_skia::FillRule::EvenOdd,
                 };
                 let mut paint_sk = tiny_skia::Paint::default();
-                paint_sk.set_color(paint);
+                match fill.paint() {
+                    usvg::Paint::Color(c) => {
+                        paint_sk.set_color(tiny_skia::Color::from_rgba8(
+                            c.red,
+                            c.green,
+                            c.blue,
+                            (fill.opacity().get() * 255.0).round() as u8,
+                        ));
+                    }
+                    usvg::Paint::LinearGradient(g) => {
+                        if let Some(shader) = svg_linear_shader(g, composed, fill.opacity().get()) {
+                            paint_sk.shader = shader;
+                        } else {
+                            paint_sk.set_color(tiny_skia::Color::TRANSPARENT);
+                        }
+                    }
+                    usvg::Paint::RadialGradient(g) => {
+                        if let Some(shader) = svg_radial_shader(g, composed, fill.opacity().get()) {
+                            paint_sk.shader = shader;
+                        } else {
+                            paint_sk.set_color(tiny_skia::Color::TRANSPARENT);
+                        }
+                    }
+                    usvg::Paint::Pattern(_) => {
+                        paint_sk.set_color(tiny_skia::Color::TRANSPARENT);
+                    }
+                }
                 paint_sk.anti_alias = true;
                 pixmap.fill_path(
                     &ts_path,
@@ -669,7 +748,13 @@ fn render_usvg_node(node: &usvg::Node, fit: usvg::Transform, pixmap: &mut tiny_s
                         usvg::LineJoin::Round => tiny_skia::LineJoin::Round,
                         usvg::LineJoin::Bevel => tiny_skia::LineJoin::Bevel,
                     },
-                    dash: None,
+                    dash: stroke.dasharray().and_then(|arr| {
+                        if arr.len() >= 2 && arr.len() % 2 == 0 {
+                            tiny_skia::StrokeDash::new(arr.to_vec(), stroke.dashoffset())
+                        } else {
+                            None
+                        }
+                    }),
                 };
                 pixmap.stroke_path(
                     &ts_path,
@@ -2452,5 +2537,34 @@ mod smoke_tests {
         r.draw_texture(0, Rect::new(0.0, 0.0, 1.0, 1.0));
         let px = unpack_rgba(r.framebuffer().pixels()[0]);
         assert!(px[0] > 0.4 && px[0] < 0.6 && px[2] > 0.4 && px[2] < 0.6, "expected averaged purple: {px:?}");
+    }
+
+    #[test]
+    fn svg_gradient_fill_renders_in_software() {
+        use cvkg_core::{Rect, Renderer};
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><defs><linearGradient id="g" x1="0" y1="0" x2="16" y2="0"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="16" height="16" fill="url(#g)"/></svg>"##;
+        let mut r = SoftwareRenderer::new(16, 16);
+        r.load_svg("grad", svg);
+        r.draw_svg("grad", Rect::new(0.0, 0.0, 16.0, 16.0));
+        let px = r.framebuffer().pixels();
+        let left = unpack_rgba(px[8 * 16 + 1]);
+        let mid = unpack_rgba(px[8 * 16 + 8]);
+        let right = unpack_rgba(px[8 * 16 + 14]);
+        assert!(left[0] > 0.8 && left[2] < 0.2, "left should be red: {left:?}");
+        assert!(right[2] > 0.8 && right[0] < 0.2, "right should be blue: {right:?}");
+        assert!(mid[0] > 0.3 && mid[2] > 0.3, "middle should blend: {mid:?}");
+    }
+
+    #[test]
+    fn svg_dashed_stroke_renders_gaps() {
+        use cvkg_core::{Rect, Renderer};
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="4"><line x1="0" y1="2" x2="20" y2="2" stroke="#ffffff" stroke-width="2" stroke-dasharray="2 2"/></svg>"##;
+        let mut r = SoftwareRenderer::new(20, 4);
+        r.load_svg("dash", svg);
+        r.draw_svg("dash", Rect::new(0.0, 0.0, 20.0, 4.0));
+        let px = r.framebuffer().pixels();
+        let a_at = |x: usize| unpack_rgba(px[2 * 20 + x])[3];
+        assert!(a_at(1) > 0.5, "dash should be painted at x=1");
+        assert!(a_at(3) < 0.1, "gap should be transparent at x=3");
     }
 }
