@@ -442,6 +442,8 @@ pub struct SoftwareRenderer {
     opacity_stack: Vec<f32>,
     /// Decoded RGBA8 images registered via `Renderer::load_image`.
     images: HashMap<String, image::RgbaImage>,
+    /// SVG source registered via `Renderer::load_svg`.
+    svgs: HashMap<String, String>,
 }
 
 fn convert_usvg_path(
@@ -605,6 +607,7 @@ impl SoftwareRenderer {
             transform_stack_3d: Vec::new(),
             opacity_stack: Vec::new(),
             images: HashMap::new(),
+            svgs: HashMap::new(),
         }
     }
 
@@ -625,6 +628,7 @@ impl SoftwareRenderer {
             transform_stack_3d: Vec::new(),
             opacity_stack: Vec::new(),
             images: HashMap::new(),
+            svgs: HashMap::new(),
         }
     }
 
@@ -1728,14 +1732,23 @@ impl Renderer for SoftwareRenderer {
         self.draw_svg_with_offset(name, rect, 0.0);
     }
 
+    fn load_svg(&mut self, name: &str, svg_data: &[u8]) {
+        self.svgs
+            .insert(name.to_string(), String::from_utf8_lossy(svg_data).into_owned());
+    }
+
     fn draw_svg_with_offset(&mut self, name: &str, rect: Rect, _animation_time_offset: f32) {
         let target = self.offset_rect(rect);
+        self.mark_dirty(target);
         let width = target.width.round().max(1.0) as u32;
         let height = target.height.round().max(1.0) as u32;
         if width == 0 || height == 0 || width > 4096 || height > 4096 {
             return;
         }
-        let Ok(tree) = usvg::Tree::from_str(name, &usvg::Options::default()) else {
+        // Named assets registered via load_svg take precedence; raw SVG markup
+        // remains supported for direct draw_svg("<svg ...>") callers.
+        let source = self.svgs.get(name).map(String::as_str).unwrap_or(name);
+        let Ok(tree) = usvg::Tree::from_str(source, &usvg::Options::default()) else {
             return;
         };
         let tree_size = tree.size();
@@ -2209,5 +2222,17 @@ mod smoke_tests {
         assert!(c0[0] > c1[0] && c1[0] > c2[0] && c2[0] > c3[0], "red should ramp down: {c0:?} {c1:?} {c2:?} {c3:?}");
         assert!(c0[2] < c1[2] && c1[2] < c2[2] && c2[2] < c3[2], "blue should ramp up");
         assert!(c3[3] < 0.6, "alpha should respect source transparency: {:?}", c3[3]);
+    }
+
+    #[test]
+    fn load_svg_draws_named_asset() {
+        use cvkg_core::{Rect, Renderer};
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ff0000"/></svg>"##;
+        let mut r = SoftwareRenderer::new(16, 16);
+        r.load_svg("icon", svg);
+        r.draw_svg("icon", Rect::new(0.0, 0.0, 16.0, 16.0));
+        let px = unpack_rgba(r.framebuffer().pixels()[8 * 16 + 8]);
+        assert!(px[0] > 0.9 && px[3] > 0.9, "expected red SVG fill: {px:?}");
+        assert!(!r.dirty_regions_mut().regions().is_empty(), "SVG draw must mark dirty");
     }
 }

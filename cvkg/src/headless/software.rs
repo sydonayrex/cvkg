@@ -65,6 +65,8 @@ pub struct SoftwareSession<V: View> {
     png: Vec<u8>,
     /// Named PNG/image bytes registered for `Renderer::draw_image`.
     image_assets: HashMap<String, Vec<u8>>,
+    /// Named SVG assets registered for `Renderer::draw_svg`.
+    svg_assets: HashMap<String, Vec<u8>>,
 }
 
 impl<V: View> SoftwareSession<V> {
@@ -85,6 +87,7 @@ impl<V: View> SoftwareSession<V> {
             rgba: Vec::new(),
             png: Vec::new(),
             image_assets: HashMap::new(),
+            svg_assets: HashMap::new(),
         }
     }
 
@@ -122,6 +125,14 @@ impl<V: View> SoftwareSession<V> {
         self.image_assets.insert(name.into(), bytes);
     }
 
+    /// Register SVG bytes for `Renderer::draw_svg(name, rect)`.
+    ///
+    /// Registered assets are reloaded into the fresh `SoftwareRenderer`
+    /// constructed on every [`Self::render`].
+    pub fn load_svg(&mut self, name: impl Into<String>, bytes: Vec<u8>) {
+        self.svg_assets.insert(name.into(), bytes);
+    }
+
     /// Rebuild the VDOM and repaint the software framebuffer.
     ///
     /// Call this once before dispatching input to populate hit boxes, and once
@@ -143,6 +154,9 @@ impl<V: View> SoftwareSession<V> {
         let mut renderer = SoftwareRenderer::with_color(self.width, self.height, self.background);
         for (name, data) in &self.image_assets {
             renderer.load_image(name, data);
+        }
+        for (name, data) in &self.svg_assets {
+            renderer.load_svg(name, data);
         }
         self.view.render(&mut renderer, rect);
 

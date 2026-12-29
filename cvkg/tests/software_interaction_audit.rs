@@ -501,3 +501,25 @@ fn software_session_draws_registered_png_across_rebuilds() {
         assert!(px[4] > 0 && px[4] < 255, "bilinear midpoint expected, got {}", px[4]);
     }
 }
+
+#[test]
+fn software_session_draws_registered_svg_across_rebuilds() {
+    struct SvgIcon;
+    impl View for SvgIcon {
+        type Body = Never;
+        fn body(self) -> Self::Body { unreachable!() }
+        fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+            renderer.draw_svg("icon", rect);
+        }
+    }
+
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#00ff00"/></svg>"##;
+    let mut session = SoftwareSession::new(SvgIcon, 16, 16);
+    session.load_svg("icon", svg.to_vec());
+    for _ in 0..2 {
+        session.render();
+        let px = session.rgba();
+        // RGBA byte 1 = green channel at center pixel.
+        assert!(px[4 * (8 * 16 + 8) + 1] > 200, "expected green SVG fill");
+    }
+}
