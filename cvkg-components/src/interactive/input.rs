@@ -97,7 +97,9 @@ impl Input {
     }
 
     fn resolved_accessible_label(&self) -> &str {
-        self.accessible_label.as_deref().unwrap_or(&self.placeholder)
+        self.accessible_label
+            .as_deref()
+            .unwrap_or(&self.placeholder)
     }
 
     pub fn on_change(mut self, callback: impl Fn(String) + Send + Sync + 'static) -> Self {
@@ -848,7 +850,10 @@ impl View for Input {
                             let mut commit = false;
 
                             let sys = cvkg_core::load_system_state();
-                            let ctrl = modifiers.ctrl || modifiers.meta || sys.modifiers_ctrl || sys.modifiers_logo;
+                            let ctrl = modifiers.ctrl
+                                || modifiers.meta
+                                || sys.modifiers_ctrl
+                                || sys.modifiers_logo;
                             let shift = modifiers.shift || sys.modifiers_shift;
                             let old_text_state = if let Some(arc) =
                                 sys.get_component_state::<cvkg_core::TextInputState>(state_id)

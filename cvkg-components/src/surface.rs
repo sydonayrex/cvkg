@@ -36,9 +36,18 @@ impl SurfaceColor {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SurfaceFill {
     Solid(SurfaceColor),
-    LinearVertical { top: SurfaceColor, bottom: SurfaceColor },
-    LinearHorizontal { left: SurfaceColor, right: SurfaceColor },
-    Radial { inner: SurfaceColor, outer: SurfaceColor },
+    LinearVertical {
+        top: SurfaceColor,
+        bottom: SurfaceColor,
+    },
+    LinearHorizontal {
+        left: SurfaceColor,
+        right: SurfaceColor,
+    },
+    Radial {
+        inner: SurfaceColor,
+        outer: SurfaceColor,
+    },
 }
 
 impl SurfaceFill {
@@ -83,7 +92,11 @@ pub struct SurfaceStroke {
 
 impl SurfaceStroke {
     pub const fn new(color: SurfaceColor, width: f32) -> Self {
-        Self { color, width, inset: 0.0 }
+        Self {
+            color,
+            width,
+            inset: 0.0,
+        }
     }
     pub const fn inset(mut self, inset: f32) -> Self {
         self.inset = inset;
@@ -126,10 +139,15 @@ impl SurfaceStyle {
     ) -> Self {
         let mut style = Self::new().radius(r.radius);
         if let Some(c) = r.resolved_fill(palette) {
-            style = style.fill(SurfaceFill::Solid(SurfaceColor::rgba(c[0], c[1], c[2], c[3])));
+            style = style.fill(SurfaceFill::Solid(SurfaceColor::rgba(
+                c[0], c[1], c[2], c[3],
+            )));
         }
         if let Some((c, w)) = r.resolved_border(palette) {
-            style = style.border(SurfaceStroke::new(SurfaceColor::rgba(c[0], c[1], c[2], c[3]), w));
+            style = style.border(SurfaceStroke::new(
+                SurfaceColor::rgba(c[0], c[1], c[2], c[3]),
+                w,
+            ));
         }
         if let Some((c, w, inset)) = r.resolved_inset_hairline(palette) {
             style = style.inset_hairline(
@@ -139,18 +157,41 @@ impl SurfaceStyle {
         if let Some((c, y, blur, spread)) = r.shadow {
             style = style.shadow(SurfaceShadow {
                 color: SurfaceColor::rgba(c[0], c[1], c[2], c[3]),
-                y, blur, spread,
+                y,
+                blur,
+                spread,
             });
         }
         style
     }
-    pub fn fill(mut self, fill: SurfaceFill) -> Self { self.fill = Some(fill); self }
-    pub fn radius(mut self, radius: f32) -> Self { self.radius = radius; self }
-    pub fn border(mut self, border: SurfaceStroke) -> Self { self.border = Some(border); self }
-    pub fn inset_hairline(mut self, stroke: SurfaceStroke) -> Self { self.inset_hairline = Some(stroke); self }
-    pub fn shadow(mut self, shadow: SurfaceShadow) -> Self { self.shadow = Some(shadow); self }
-    pub fn backdrop_blur(mut self, blur: f32) -> Self { self.backdrop_blur = Some(blur); self }
-    pub fn clip(mut self, clip: SurfaceClip) -> Self { self.clip = clip; self }
+    pub fn fill(mut self, fill: SurfaceFill) -> Self {
+        self.fill = Some(fill);
+        self
+    }
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = radius;
+        self
+    }
+    pub fn border(mut self, border: SurfaceStroke) -> Self {
+        self.border = Some(border);
+        self
+    }
+    pub fn inset_hairline(mut self, stroke: SurfaceStroke) -> Self {
+        self.inset_hairline = Some(stroke);
+        self
+    }
+    pub fn shadow(mut self, shadow: SurfaceShadow) -> Self {
+        self.shadow = Some(shadow);
+        self
+    }
+    pub fn backdrop_blur(mut self, blur: f32) -> Self {
+        self.backdrop_blur = Some(blur);
+        self
+    }
+    pub fn clip(mut self, clip: SurfaceClip) -> Self {
+        self.clip = clip;
+        self
+    }
 }
 
 /// A non-interactive visual surface. Draws background/border effects for `rect`.
@@ -194,7 +235,12 @@ impl Surface {
                     let y1 = rect.y + rect.height * t1;
                     let inset = hex_row_inset(rect, (t0 + t1) * 0.5);
                     renderer.fill_rect(
-                        Rect::new(rect.x + inset, y0, (rect.width - inset * 2.0).max(0.0), (y1 - y0).ceil().max(1.0)),
+                        Rect::new(
+                            rect.x + inset,
+                            y0,
+                            (rect.width - inset * 2.0).max(0.0),
+                            (y1 - y0).ceil().max(1.0),
+                        ),
                         fill.color_at((t0 + t1) * 0.5).to_array(),
                     );
                 }
@@ -214,7 +260,12 @@ impl Surface {
                 }
             }
             SurfaceFill::LinearVertical { top, bottom } if self.style.radius <= 0.0 => {
-                renderer.draw_linear_gradient(rect, top.to_array(), bottom.to_array(), std::f32::consts::FRAC_PI_2);
+                renderer.draw_linear_gradient(
+                    rect,
+                    top.to_array(),
+                    bottom.to_array(),
+                    std::f32::consts::FRAC_PI_2,
+                );
             }
             SurfaceFill::LinearHorizontal { left, right } if self.style.radius <= 0.0 => {
                 renderer.draw_linear_gradient(rect, left.to_array(), right.to_array(), 0.0);
@@ -226,7 +277,11 @@ impl Surface {
                 // Gradient with rounded corners: N strips clipped to the rounded
                 // silhouette (renderer gradient primitives are rectangular).
                 let steps = 32i32;
-                let radius = if self.style.clip == SurfaceClip::Rect { 0.0 } else { self.style.radius };
+                let radius = if self.style.clip == SurfaceClip::Rect {
+                    0.0
+                } else {
+                    self.style.radius
+                };
                 for i in 0..steps {
                     let t0 = i as f32 / steps as f32;
                     let t1 = (i + 1) as f32 / steps as f32;
@@ -235,14 +290,26 @@ impl Surface {
                         SurfaceFill::LinearVertical { .. } | SurfaceFill::Radial { .. } => {
                             let y0 = rect.y + rect.height * t0;
                             let y1 = rect.y + rect.height * t1;
-                            let inset = rounded_row_inset(rect.height, radius, (y0 + y1) * 0.5 - rect.y);
-                            Rect::new(rect.x + inset, y0, (rect.width - inset * 2.0).max(0.0), (y1 - y0).ceil().max(1.0))
+                            let inset =
+                                rounded_row_inset(rect.height, radius, (y0 + y1) * 0.5 - rect.y);
+                            Rect::new(
+                                rect.x + inset,
+                                y0,
+                                (rect.width - inset * 2.0).max(0.0),
+                                (y1 - y0).ceil().max(1.0),
+                            )
                         }
                         SurfaceFill::LinearHorizontal { .. } => {
                             let x0 = rect.x + rect.width * t0;
                             let x1 = rect.x + rect.width * t1;
-                            let inset = rounded_col_inset(rect.width, radius, (x0 + x1) * 0.5 - rect.x);
-                            Rect::new(x0, rect.y + inset, (x1 - x0).ceil().max(1.0), (rect.height - inset * 2.0).max(0.0))
+                            let inset =
+                                rounded_col_inset(rect.width, radius, (x0 + x1) * 0.5 - rect.x);
+                            Rect::new(
+                                x0,
+                                rect.y + inset,
+                                (x1 - x0).ceil().max(1.0),
+                                (rect.height - inset * 2.0).max(0.0),
+                            )
                         }
                         _ => rect,
                     };

@@ -2,6 +2,22 @@
 
 ## v0.6.10 - 2026-12-31
 
+- **GPU SVG rendering fixes:** Fixed `SvgTransform::default()` so `scale` defaults to
+  `1.0` instead of `0.0`, preventing SVG paths with `id` attributes from collapsing
+  to zero size. Fixed `draw_svg_with_order` `index_range` capture so indexed SVG
+  paths emit their triangles. Improved world-space clip translation/intersection,
+  physical scissor clamping to the render target, SVG culling under transforms,
+  and `DrawMaterial::TopUI` routing so text/SVGs retain correct materials and
+  z-order.
+- **GPU regression tests:** Added `parity_regressions.rs` and `remaining_tests.rs`
+  covering clip/transform cases, offscreen/negative scissor clamping, material and
+  shadow-state leaks, SVG culling/ordering, atlas reclaim survival, reduced-tier
+  atlas size, GPU/software semantic parity, validation-scope checks, and
+  WGSL/shader robustness snippets.
+- **Animated SVG demo:** Added `cvkg/examples/svg_animation_demo.rs`, which renders
+  an SVG whose light follows its outer boundary via `animateMotion` through
+  `SoftwareSession` and saves frame PNGs.
+
 - **Procedural motion directing:** Added `cvkg-anim::cut` (`Shot`, `ShotFrame`,
   `ScreeningHarness`, `SoundtrackCue/Soundtrack`, `RecordingAudioSink`,
   `demo_procedural_short`, muted/audio-only screening checks) with an integer

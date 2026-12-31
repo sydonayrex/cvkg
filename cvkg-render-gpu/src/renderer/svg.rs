@@ -2,7 +2,7 @@ use crate::draw::{parse_svg_animations, usvg_to_lyon};
 use crate::renderer::GpuRenderer;
 use crate::types::{SvgAnimation, SvgModel, SvgPath};
 use crate::vertex::{CustomStrokeVertexConstructor, SceneVertexConstructor, Vertex};
-use cvkg_core::Rect;
+use cvkg_core::{Rect, Renderer};
 use lyon::tessellation::{
     BuffersBuilder, FillOptions, FillTessellator, StrokeOptions, StrokeTessellator, VertexBuffers,
 };
@@ -179,6 +179,7 @@ impl GpuRenderer {
 
     pub(crate) fn tessellate_node(&self, node: &usvg::Node, params: &mut TessellateParams<'_>) {
         let start_idx = params.vertices.len();
+        let start_idx_indices = params.indices.len();
         let node_id = match node {
             usvg::Node::Group(g) => g.id().to_string(),
             usvg::Node::Path(p) => p.id().to_string(),
@@ -358,6 +359,7 @@ impl GpuRenderer {
 
         let end_idx = params.vertices.len();
         let end_idx_indices = params.indices.len();
+        let _ = end_idx_indices;
         if !node_id.is_empty() && start_idx < end_idx {
             for anim in params.parsed_animations {
                 if anim.target_id == node_id {
@@ -370,7 +372,7 @@ impl GpuRenderer {
             params.paths.push(crate::types::SvgPath {
                 id: node_id,
                 vertex_range: start_idx..end_idx,
-                index_range: end_idx_indices..params.indices.len(),
+                index_range: start_idx_indices..params.indices.len(),
                 local_transform: Default::default(),
                 path_length: node_path_len,
             });
@@ -572,6 +574,8 @@ impl GpuRenderer {
     /// animation_time_offset shifts the animation phase for this instance,
     /// allowing multiple draws of the same SVG to animate independently.
     pub fn draw_svg(&mut self, name: &str, rect: Rect, color: Option<[f32; 4]>, material_id: u32) {
+        if let Some(m) = self.svg.model_cache.get(name) {
+        }
         self.draw_svg_with_offset(name, rect, color, material_id, 0.0);
     }
 
@@ -583,6 +587,9 @@ impl GpuRenderer {
         material_id: u32,
         animation_time_offset: f32,
     ) {
+        let maybe = self.svg.model_cache.get(name);
+        if let Some(m) = maybe {
+        }
         self.draw_svg_with_order(name, rect, color, material_id, animation_time_offset, 0);
     }
 
@@ -654,10 +661,34 @@ impl GpuRenderer {
         let screen_w = self.current_width() as f32 / scale;
         let screen_h = self.current_height() as f32 / scale;
 
-        if rect.x > clip_rect.x + clip_rect.width
-            || rect.x + rect.width < clip_rect.x
-            || rect.y > clip_rect.y + clip_rect.height
-            || rect.y + rect.height < clip_rect.y
+        // Cull in world space: `rect` is in the caller's local coordinate
+        // space and is translated/transformed by the active VNode/transform
+        // stack just like filled rects. Comparing local rect bounds against
+        // the world-space clip dropped every icon under a pushed translation
+        // (e.g. sidebar/editor panels).
+        let m = self
+            .transform_stack
+            .last()
+            .copied()
+            .unwrap_or(glam::Mat3::IDENTITY);
+        let translation = self.current_translation();
+        let transform_point = |x: f32, y: f32| {
+            let p = m * glam::Vec3::new(x + translation.x, y + translation.y, 1.0);
+            (p.x, p.y)
+        };
+        let (x0, y0) = transform_point(rect.x, rect.y);
+        let (x1, y1) = transform_point(rect.x + rect.width, rect.y + rect.height);
+        let world = cvkg_core::Rect {
+            x: x0.min(x1),
+            y: y0.min(y1),
+            width: (x1 - x0).abs(),
+            height: (y1 - y0).abs(),
+        };
+
+        if world.x > clip_rect.x + clip_rect.width
+            || world.x + world.width < clip_rect.x
+            || world.y > clip_rect.y + clip_rect.height
+            || world.y + world.height < clip_rect.y
         {
             return;
         }
@@ -669,10 +700,10 @@ impl GpuRenderer {
             self.svg.model_cache.get(name).map(|m| m.view_box)
         );
 
-        if rect.x > screen_w
-            || rect.x + rect.width < 0.0
-            || rect.y > screen_h
-            || rect.y + rect.height < 0.0
+        if world.x > screen_w
+            || world.x + world.width < 0.0
+            || world.y > screen_h
+            || world.y + world.height < 0.0
         {
             return;
         }
@@ -740,13 +771,18 @@ impl GpuRenderer {
                 clip,
                 snap,
             );
+            let z = -self.current_z;
+            for v in &mut local_vertices {
+                v.position[2] = z;
+            }
             let base_vertex = self.vertices.len() as u32;
             self.vertices.extend(local_vertices);
             let index_count = model.indices.len();
             for idx in &model.indices {
                 self.indices.push(base_vertex + *idx);
             }
-            let material = Self::resolve_material(material_id);
+            let material =
+                Self::resolve_material_with_context(material_id, &self.current_draw_material);
             let tid = self.get_texture_id("__mega_heim");
             Self::emit_draw_call(
                 self,
@@ -761,7 +797,7 @@ impl GpuRenderer {
             for path in &model.paths {
                 let mut path_verts: Vec<Vertex> =
                     model.vertices[path.vertex_range.clone()].to_vec();
-                // Apply local transform (translate, rotate, scale) in SVG space.
+                    // Apply local transform (translate, rotate, scale) in SVG space.
                 if path.local_transform.scale != 1.0
                     || path.local_transform.rotation != 0.0
                     || path.local_transform.translate != [0.0, 0.0]
@@ -917,6 +953,10 @@ impl GpuRenderer {
                     clip,
                     snap,
                 );
+                let z = -self.current_z;
+                for v in &mut path_verts {
+                    v.position[2] = z;
+                }
                 let base_vertex = self.vertices.len() as u32;
                 let index_start = self.indices.len();
                 self.vertices.extend(path_verts);
@@ -927,7 +967,8 @@ impl GpuRenderer {
                         .push(base_vertex + *idx - path_index_start as u32);
                 }
                 let index_count = path.index_range.len() as u32;
-                let material = Self::resolve_material(material_id);
+                let material =
+                    Self::resolve_material_with_context(material_id, &self.current_draw_material);
                 let tid = self.get_texture_id("__mega_heim");
                 Self::emit_draw_call(self, material, tid, clip_rect, index_count, base_vertex);
             }
@@ -964,7 +1005,7 @@ mod dash_tests {
             .filter(|e| matches!(e, PathEvent::Begin { .. }))
             .count();
         assert!(
-            begins >= 4 && begins <= 6,
+            (4..=6).contains(&begins),
             "expected ~5 dash segments, got {begins}"
         );
     }

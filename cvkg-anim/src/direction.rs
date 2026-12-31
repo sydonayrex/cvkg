@@ -163,12 +163,10 @@ impl MotionIntent {
     }
 }
 
-/// Effective duration for an animation step, collapsed under reduced motion.
-///
-/// Motion purpose is declared by the caller (`MotionGate` / `ActiveAnimation::with_intent`),
-/// not inferred from the `Animation` variant.
-
 /// Effective animation duration after applying the reduced-motion gate.
+///
+/// Motion purpose is declared by the caller (`MotionGate` /
+/// `ActiveAnimation::with_intent`), not inferred from the `Animation` variant.
 /// Returns zero when `reduced_motion` is true so animations hold their end state.
 pub fn effective_animation_duration(duration: Duration, reduced_motion: bool) -> Duration {
     if reduced_motion {

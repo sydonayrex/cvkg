@@ -43,9 +43,15 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 pub use animation::AnimationEngine;
-pub use atoms::{Atom, AtomColor, AtomId, AtomRegistry, CompiledStyle, ResolvedStyle, TokenPalette, Utility, token_hash};
+pub use atoms::{
+    Atom, AtomColor, AtomId, AtomRegistry, CompiledStyle, ResolvedStyle, TokenPalette, Utility,
+    token_hash,
+};
 pub use focus::{FocusCandidate, LayoutModality, compute_focus_order, validate_reading_order};
-pub use primitives::{AspectRatio, Breakpoints, Constrained, Padding, SafeArea, SafeAreaEdges, responsive, responsive_two};
+pub use primitives::{
+    AspectRatio, Breakpoints, Constrained, Padding, SafeArea, SafeAreaEdges, responsive,
+    responsive_two,
+};
 pub use progressive::{ProgressiveChild, ProgressiveLayoutContext};
 pub use spatial::{LayoutSpatialEntry, LayoutSpatialIndex};
 pub use taffy_engine::{

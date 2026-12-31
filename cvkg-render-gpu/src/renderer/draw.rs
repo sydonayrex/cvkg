@@ -60,6 +60,9 @@ impl GpuRenderer {
         self.shared_elements.clear();
         self.current_texture_id = None;
         self.current_panel_id = None;
+        self.current_draw_material = cvkg_core::DrawMaterial::Opaque;
+        self.current_draw_order = 0;
+        self.shadow_stack.clear();
         self.panel_stack.clear();
         self.world_space_panels.clear();
         self.opacity_stack.clear();
@@ -459,7 +462,7 @@ impl GpuRenderer {
             Self::resolve_material_with_context(material_id, &self.current_draw_material);
         let final_material_id = match material {
             cvkg_core::DrawMaterial::Opaque => material_id,
-            cvkg_core::DrawMaterial::TopUI => crate::renderer::material_id::TOP_UI,
+            cvkg_core::DrawMaterial::TopUI => material_id,
             cvkg_core::DrawMaterial::Glass { .. } => crate::renderer::material_id::GLASS,
             cvkg_core::DrawMaterial::Blend { mode } => 7 + mode,
         };
@@ -653,7 +656,7 @@ impl GpuRenderer {
             Self::resolve_material_with_context(material_id, &self.current_draw_material);
         let final_material_id = match material {
             cvkg_core::DrawMaterial::Opaque => material_id,
-            cvkg_core::DrawMaterial::TopUI => crate::renderer::material_id::TOP_UI,
+            cvkg_core::DrawMaterial::TopUI => material_id,
             cvkg_core::DrawMaterial::Glass { .. } => crate::renderer::material_id::GLASS,
             cvkg_core::DrawMaterial::Blend { mode } => 7 + mode,
         };
@@ -1626,6 +1629,10 @@ impl GpuRenderer {
             return cvkg_core::DrawMaterial::Blend { mode: *mode };
         }
 
+        // Raw material_id 6 is the glyph/text shader path, not an implicit
+        // TopUI request. TopUI routing is only entered from an explicit
+        // DrawMaterial::TopUI context above; mapping 6 to TopUI here forced
+        // all text into the overlay pass and reordered it over geometry.
         match material_id {
             GLASS => {
                 if let cvkg_core::DrawMaterial::Glass {
@@ -1647,7 +1654,6 @@ impl GpuRenderer {
                     }
                 }
             }
-            TOP_UI => cvkg_core::DrawMaterial::TopUI,
             BLEND_START..=BLEND_END => cvkg_core::DrawMaterial::Blend {
                 mode: (material_id - 7),
             },
@@ -1711,6 +1717,7 @@ impl GpuRenderer {
         snap: impl Fn(f32) -> f32,
     ) {
         for v in vertices.iter_mut() {
+            let orig = v.position[0];
             let rel_x = (v.position[0] - view_box.x) / view_box.width;
             let rel_y = (v.position[1] - view_box.y) / view_box.height;
             v.position[0] = snap(rect.x + rel_x * rect.width);
@@ -2498,5 +2505,33 @@ impl GpuRenderer {
         rpass.set_bind_group(0, &globals_bind_group, &[]);
         rpass.set_vertex_buffer(0, instance_buffer.slice(..));
         rpass.draw(0..6, 0..panels.len() as u32);
+    }
+}
+
+#[cfg(test)]
+mod material_routing_tests {
+    use super::GpuRenderer;
+    use cvkg_core::DrawMaterial;
+
+    #[test]
+    fn glyph_material_id_is_not_treated_as_top_ui() {
+        // Material id 6 is the glyph/text shader path. It must stay in the
+        // opaque geometry pass unless the caller explicitly set TopUI.
+        assert_eq!(
+            GpuRenderer::resolve_material_with_context(6, &DrawMaterial::Opaque),
+            DrawMaterial::Opaque
+        );
+    }
+
+    #[test]
+    fn explicit_top_ui_context_routes_non_glass_draws_to_overlay() {
+        assert_eq!(
+            GpuRenderer::resolve_material_with_context(0, &DrawMaterial::TopUI),
+            DrawMaterial::TopUI
+        );
+        assert_eq!(
+            GpuRenderer::resolve_material_with_context(6, &DrawMaterial::TopUI),
+            DrawMaterial::TopUI
+        );
     }
 }

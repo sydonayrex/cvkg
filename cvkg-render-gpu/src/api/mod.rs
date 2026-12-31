@@ -780,7 +780,27 @@ impl cvkg_core::Renderer for GpuRenderer {
     }
 
     fn push_clip_rect(&mut self, rect: Rect) {
-        self.clip_stack.push(rect);
+        // Match SoftwareRenderer::push_clip_rect: clip rects arrive in the
+        // caller's local coordinate space, so translate + transform them into
+        // world space and intersect with the parent clip and viewport. The
+        // previous raw push left local clips unscaled/untranslated, clipping
+        // text and icons at fixed widths under a pushed VNode translation.
+        let scale = self.current_scale_factor().max(0.001);
+        let screen = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: self.current_width() as f32 / scale,
+            height: self.current_height() as f32 / scale,
+        };
+        let m = self
+            .transform_stack
+            .last()
+            .copied()
+            .unwrap_or(glam::Mat3::IDENTITY);
+        let translation = self.current_translation();
+        let previous = self.clip_stack.last().copied().unwrap_or(screen);
+        self.clip_stack
+            .push(world_clip_rect(rect, m, translation, previous, screen));
     }
 
     fn pop_clip_rect(&mut self) {
@@ -788,12 +808,15 @@ impl cvkg_core::Renderer for GpuRenderer {
     }
 
     fn current_clip_rect(&self) -> Rect {
-        self.clip_stack.last().copied().unwrap_or(Rect::new(
-            0.0,
-            0.0,
-            self.current_width() as f32,
-            self.current_height() as f32,
-        ))
+        self.clip_stack.last().copied().unwrap_or_else(|| {
+            let scale = self.current_scale_factor().max(0.001);
+            Rect::new(
+                0.0,
+                0.0,
+                self.current_width() as f32 / scale,
+                self.current_height() as f32 / scale,
+            )
+        })
     }
 
     fn memoize(&mut self, id: u64, data_hash: u64, render_fn: &dyn Fn(&mut dyn Renderer)) {
@@ -1809,6 +1832,43 @@ impl GpuRenderer {
     }
 }
 
+/// Transform a local clip rectangle into world space via the active affine +
+/// translation, then intersect it with the parent clip and viewport.
+fn world_clip_rect(
+    rect: Rect,
+    transform: glam::Mat3,
+    translation: glam::Vec2,
+    previous: Rect,
+    screen: Rect,
+) -> Rect {
+    let transform_point = |x: f32, y: f32| {
+        let p = transform * glam::Vec3::new(x + translation.x, y + translation.y, 1.0);
+        (p.x, p.y)
+    };
+    let (x0, y0) = transform_point(rect.x, rect.y);
+    let (x1, y1) = transform_point(rect.x + rect.width, rect.y + rect.height);
+    let world = Rect {
+        x: x0.min(x1),
+        y: y0.min(y1),
+        width: (x1 - x0).abs(),
+        height: (y1 - y0).abs(),
+    };
+    let cx0 = previous.x.max(world.x).max(screen.x).max(0.0);
+    let cy0 = previous.y.max(world.y).max(screen.y).max(0.0);
+    let cx1 = (previous.x + previous.width)
+        .min(world.x + world.width)
+        .min(screen.x + screen.width);
+    let cy1 = (previous.y + previous.height)
+        .min(world.y + world.height)
+        .min(screen.y + screen.height);
+    Rect {
+        x: cx0,
+        y: cy0,
+        width: (cx1 - cx0).max(0.0),
+        height: (cy1 - cy0).max(0.0),
+    }
+}
+
 #[cfg(test)]
 mod transform_3d_tests {
     use cvkg_core::Transform3D;
@@ -1866,6 +1926,65 @@ mod transform_3d_tests {
         assert!((m.x_axis.y - 1.0).abs() < 0.001);
         assert!((m.y_axis.x + 1.0).abs() < 0.001);
         assert!((m.y_axis.y).abs() < 0.001);
+    }
+}
+
+#[cfg(test)]
+mod clip_rect_tests {
+    use super::world_clip_rect;
+    use cvkg_core::Rect;
+
+    fn screen() -> Rect {
+        Rect::new(0.0, 0.0, 1280.0, 720.0)
+    }
+
+    #[test]
+    fn translates_local_clip_into_world_space() {
+        let r = world_clip_rect(
+            Rect::new(0.0, 0.0, 200.0, 100.0),
+            glam::Mat3::IDENTITY,
+            glam::Vec2::new(320.0, 120.0),
+            screen(),
+            screen(),
+        );
+        assert_eq!(r, Rect::new(320.0, 120.0, 200.0, 100.0));
+    }
+
+    #[test]
+    fn intersects_nested_and_viewport_clips() {
+        let parent = Rect::new(10.0, 10.0, 500.0, 400.0);
+        let r = world_clip_rect(
+            Rect::new(0.0, 0.0, 200.0, 100.0),
+            glam::Mat3::IDENTITY,
+            glam::Vec2::new(100.0, 50.0),
+            parent,
+            screen(),
+        );
+        assert_eq!(r, Rect::new(100.0, 50.0, 200.0, 100.0));
+
+        // Partially offscreen clip is clamped to the viewport instead of
+        // producing an invalid negative/overflowing scissor rect.
+        let edge = world_clip_rect(
+            Rect::new(0.0, 0.0, 400.0, 400.0),
+            glam::Mat3::IDENTITY,
+            glam::Vec2::new(1100.0, 600.0),
+            screen(),
+            screen(),
+        );
+        assert_eq!(edge, Rect::new(1100.0, 600.0, 180.0, 120.0));
+    }
+
+    #[test]
+    fn fully_offscreen_clip_collapses_to_zero() {
+        let r = world_clip_rect(
+            Rect::new(0.0, 0.0, 50.0, 50.0),
+            glam::Mat3::IDENTITY,
+            glam::Vec2::new(3000.0, 1000.0),
+            screen(),
+            screen(),
+        );
+        assert_eq!(r.width, 0.0);
+        assert_eq!(r.height, 0.0);
     }
 }
 

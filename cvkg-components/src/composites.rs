@@ -4,11 +4,11 @@
 //! `Utility` declarations -> `AtomRegistry` (dedupe) -> `ResolvedStyle` ->
 //! native Taffy constraints + renderer draw primitives.
 
+use crate::HStack;
 use crate::primitive::Text;
 use crate::surface::{Surface, SurfaceStyle};
-use crate::HStack;
-use cvkg_core::{AnyView, Never, Rect, Renderer, Size, View};
 use cvkg_core::layout::SizeProposal;
+use cvkg_core::{AnyView, Never, Rect, Renderer, Size, View};
 use cvkg_layout::{AtomRegistry, CompiledStyle, TokenPalette, Utility};
 
 /// Default semantic token palette (matches `cvkg-genui::SemanticTokens::ruck_defaults`).
@@ -75,7 +75,11 @@ pub struct StatusChip {
 
 impl StatusChip {
     /// Create a chip with the given label and status variant.
-    pub fn new(registry: &mut AtomRegistry, label: impl Into<String>, variant: StatusVariant) -> Self {
+    pub fn new(
+        registry: &mut AtomRegistry,
+        label: impl Into<String>,
+        variant: StatusVariant,
+    ) -> Self {
         let (bg, line, _) = status_tokens(variant);
         let utility = Utility::new()
             .padding_x(8.0)
@@ -119,10 +123,7 @@ impl View for StatusChip {
         surface.render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
 
         let (_, _, fg_token) = status_tokens(self.variant);
-        let fg = self
-            .palette
-            .get(fg_token)
-            .unwrap_or([1.0, 1.0, 1.0, 1.0]);
+        let fg = self.palette.get(fg_token).unwrap_or([1.0, 1.0, 1.0, 1.0]);
         let p = r.padding;
         let inner = Rect::new(
             p.leading,
@@ -156,7 +157,11 @@ impl AppTopbar {
     pub const HEIGHT: f32 = 56.0;
 
     /// Create a topbar with breadcrumb, title, and no actions.
-    pub fn new(registry: &mut AtomRegistry, crumb: impl Into<String>, title: impl Into<String>) -> Self {
+    pub fn new(
+        registry: &mut AtomRegistry,
+        crumb: impl Into<String>,
+        title: impl Into<String>,
+    ) -> Self {
         let utility = Utility::new().fill_token("bg");
         Self {
             crumb: crumb.into(),
@@ -206,11 +211,11 @@ impl View for AppTopbar {
         surface.render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
 
         // Bottom hairline (inset 0.5px to sit on the pixel grid).
-        let line = self
-            .palette
-            .get("line")
-            .unwrap_or([0.2, 0.2, 0.2, 1.0]);
-        renderer.fill_rect(Rect::new(0.0, (rect.height - 1.0).max(0.0), rect.width, 1.0), line);
+        let line = self.palette.get("line").unwrap_or([0.2, 0.2, 0.2, 1.0]);
+        renderer.fill_rect(
+            Rect::new(0.0, (rect.height - 1.0).max(0.0), rect.width, 1.0),
+            line,
+        );
 
         let muted = self
             .palette
@@ -230,14 +235,20 @@ impl View for AppTopbar {
                 .font_size(18.0)
                 .color(fg)
                 .truncate(true)
-                .render(renderer, Rect::new(16.0, ((h - 24.0) / 2.0 + 6.0).min(h - 24.0), text_w, 24.0));
+                .render(
+                    renderer,
+                    Rect::new(16.0, ((h - 24.0) / 2.0 + 6.0).min(h - 24.0), text_w, 24.0),
+                );
         } else {
             // Compact mode: title only, vertically centered.
             Text::new(self.title.clone())
                 .font_size(18.0)
                 .color(fg)
                 .truncate(true)
-                .render(renderer, Rect::new(16.0, ((h - 24.0) / 2.0).max(0.0), text_w, 24.0));
+                .render(
+                    renderer,
+                    Rect::new(16.0, ((h - 24.0) / 2.0).max(0.0), text_w, 24.0),
+                );
         }
 
         if !self.actions.is_empty() {
@@ -250,7 +261,12 @@ impl View for AppTopbar {
             let w = sz.width.min((rect.width - 32.0).max(0.0));
             stack.render(
                 renderer,
-                Rect::new(rect.width - 16.0 - w, (rect.height - sz.height).max(0.0) / 2.0, w, sz.height),
+                Rect::new(
+                    rect.width - 16.0 - w,
+                    (rect.height - sz.height).max(0.0) / 2.0,
+                    w,
+                    sz.height,
+                ),
             );
         }
 
@@ -305,9 +321,15 @@ impl View for MetricTile {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "MetricTile");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
-        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let muted = self
+            .palette
+            .get("text-muted")
+            .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let accent = self
             .palette
             .get(&self.accent_token)
@@ -326,7 +348,10 @@ impl View for MetricTile {
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        Size { width: proposal.width.unwrap_or(200.0), height: 80.0 }
+        Size {
+            width: proposal.width.unwrap_or(200.0),
+            height: 80.0,
+        }
     }
 }
 
@@ -374,14 +399,23 @@ impl View for FormRow {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "FormRow");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
         let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
-        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let muted = self
+            .palette
+            .get("text-muted")
+            .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let control_w = self
             .control
             .as_ref()
-            .map(|c| c.intrinsic_size(renderer, SizeProposal::new(None, Some(rect.height))).width)
+            .map(|c| {
+                c.intrinsic_size(renderer, SizeProposal::new(None, Some(rect.height)))
+                    .width
+            })
             .unwrap_or(0.0);
         let text_w = (rect.width - 32.0 - control_w).max(0.0);
         Text::new(self.label.clone())
@@ -411,7 +445,10 @@ impl View for FormRow {
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        Size { width: proposal.width.unwrap_or(320.0), height: 56.0 }
+        Size {
+            width: proposal.width.unwrap_or(320.0),
+            height: 56.0,
+        }
     }
 }
 
@@ -453,11 +490,17 @@ impl View for SettingsCard {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "SettingsCard");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
         let p = self.compiled.resolved.padding;
         let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
-        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let muted = self
+            .palette
+            .get("text-muted")
+            .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let w = (rect.width - p.leading - p.trailing).max(0.0);
         Text::new(self.title.clone())
             .font_size(16.0)
@@ -474,7 +517,10 @@ impl View for SettingsCard {
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        Size { width: proposal.width.unwrap_or(320.0), height: 96.0 }
+        Size {
+            width: proposal.width.unwrap_or(320.0),
+            height: 96.0,
+        }
     }
 }
 
@@ -518,10 +564,16 @@ impl View for DangerCard {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "DangerCard");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
         let fg = self.palette.get("red").unwrap_or([1.0, 0.5, 0.5, 1.0]);
-        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let muted = self
+            .palette
+            .get("text-muted")
+            .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let w = (rect.width - 32.0).max(0.0);
         Text::new(self.title.clone())
             .font_size(16.0)
@@ -535,17 +587,32 @@ impl View for DangerCard {
             .render(renderer, Rect::new(16.0, 36.0, w, 30.0));
         if !self.hunk.is_empty() {
             let mono = self.palette.get("red-line").unwrap_or([0.5, 0.2, 0.2, 1.0]);
-            renderer.fill_rounded_rect(Rect::new(16.0, 72.0, w, (rect.height - 84.0).max(0.0)), 4.0, [0.0, 0.0, 0.0, 0.35]);
+            renderer.fill_rounded_rect(
+                Rect::new(16.0, 72.0, w, (rect.height - 84.0).max(0.0)),
+                4.0,
+                [0.0, 0.0, 0.0, 0.35],
+            );
             Text::new(self.hunk.clone())
                 .font_size(11.0)
                 .color(mono)
                 .line_clamp(4)
-                .render(renderer, Rect::new(24.0, 78.0, (w - 16.0).max(0.0), (rect.height - 96.0).max(0.0)));
+                .render(
+                    renderer,
+                    Rect::new(
+                        24.0,
+                        78.0,
+                        (w - 16.0).max(0.0),
+                        (rect.height - 96.0).max(0.0),
+                    ),
+                );
         }
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        Size { width: proposal.width.unwrap_or(320.0), height: 160.0 }
+        Size {
+            width: proposal.width.unwrap_or(320.0),
+            height: 160.0,
+        }
     }
 }
 
@@ -565,7 +632,10 @@ impl EmptyStatePanel {
         title: impl Into<String>,
         description: impl Into<String>,
     ) -> Self {
-        let utility = Utility::new().padding(24.0).radius(8.0).fill_token("surface");
+        let utility = Utility::new()
+            .padding(24.0)
+            .radius(8.0)
+            .fill_token("surface");
         Self {
             title: title.into(),
             description: description.into(),
@@ -582,10 +652,16 @@ impl View for EmptyStatePanel {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "EmptyStatePanel");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
         let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
-        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let muted = self
+            .palette
+            .get("text-muted")
+            .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let w = (rect.width - 48.0).max(0.0);
         let top = ((rect.height - 48.0) / 2.0).max(8.0);
         Text::new(self.title.clone())
@@ -601,7 +677,10 @@ impl View for EmptyStatePanel {
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        Size { width: proposal.width.unwrap_or(320.0), height: 120.0 }
+        Size {
+            width: proposal.width.unwrap_or(320.0),
+            height: 120.0,
+        }
     }
 }
 
@@ -644,30 +723,54 @@ impl View for PillTabs {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "PillTabs");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
         if !self.tabs.is_empty() {
             let slot = (rect.width - 8.0) / self.tabs.len() as f32;
             let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
-            let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+            let muted = self
+                .palette
+                .get("text-muted")
+                .unwrap_or([0.7, 0.7, 0.7, 1.0]);
             let gold = self.palette.get("gold-2").unwrap_or([0.9, 0.8, 0.4, 1.0]);
             for (i, label) in self.tabs.iter().enumerate() {
                 let x = 4.0 + slot * i as f32;
                 if i == self.active {
-                    renderer.fill_rounded_rect(Rect::new(x, 4.0, slot.max(0.0), (rect.height - 8.0).max(0.0)), 6.0, [0.12, 0.12, 0.14, 1.0]);
-                    renderer.fill_rect(Rect::new(x + 4.0, rect.height - 6.0, (slot - 8.0).max(0.0), 2.0), gold);
+                    renderer.fill_rounded_rect(
+                        Rect::new(x, 4.0, slot.max(0.0), (rect.height - 8.0).max(0.0)),
+                        6.0,
+                        [0.12, 0.12, 0.14, 1.0],
+                    );
+                    renderer.fill_rect(
+                        Rect::new(x + 4.0, rect.height - 6.0, (slot - 8.0).max(0.0), 2.0),
+                        gold,
+                    );
                 }
                 Text::new(label.clone())
                     .font_size(12.0)
                     .color(if i == self.active { fg } else { muted })
                     .line_clamp(1)
-                    .render(renderer, Rect::new(x + 8.0, ((rect.height - 18.0) / 2.0).max(0.0), (slot - 16.0).max(0.0), 18.0));
+                    .render(
+                        renderer,
+                        Rect::new(
+                            x + 8.0,
+                            ((rect.height - 18.0) / 2.0).max(0.0),
+                            (slot - 16.0).max(0.0),
+                            18.0,
+                        ),
+                    );
             }
         }
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        Size { width: proposal.width.unwrap_or(320.0), height: 36.0 }
+        Size {
+            width: proposal.width.unwrap_or(320.0),
+            height: 36.0,
+        }
     }
 }
 
@@ -710,31 +813,54 @@ impl View for ToggleRow {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ToggleRow");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
         let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
-        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let muted = self
+            .palette
+            .get("text-muted")
+            .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let track = if self.checked {
-            self.palette.get("green-line").unwrap_or([0.2, 0.5, 0.3, 1.0])
+            self.palette
+                .get("green-line")
+                .unwrap_or([0.2, 0.5, 0.3, 1.0])
         } else {
-            self.palette.get("line-strong").unwrap_or([0.3, 0.3, 0.3, 1.0])
+            self.palette
+                .get("line-strong")
+                .unwrap_or([0.3, 0.3, 0.3, 1.0])
         };
         let w = (rect.width - 80.0).max(0.0);
-        Text::new(self.label.clone()).font_size(14.0).color(fg).line_clamp(1)
+        Text::new(self.label.clone())
+            .font_size(14.0)
+            .color(fg)
+            .line_clamp(1)
             .render(renderer, Rect::new(16.0, 8.0, w, 18.0));
         if !self.description.is_empty() {
-            Text::new(self.description.clone()).font_size(12.0).color(muted).line_clamp(1)
+            Text::new(self.description.clone())
+                .font_size(12.0)
+                .color(muted)
+                .line_clamp(1)
                 .render(renderer, Rect::new(16.0, 28.0, w, 16.0));
         }
         let tx = rect.width - 52.0;
         let ty = ((rect.height - 20.0) / 2.0).max(0.0);
         renderer.fill_rounded_rect(Rect::new(tx, ty, 36.0, 20.0), 10.0, track);
         let kx = if self.checked { tx + 18.0 } else { tx + 2.0 };
-        renderer.fill_rounded_rect(Rect::new(kx, ty + 2.0, 16.0, 16.0), 8.0, [1.0, 1.0, 1.0, 1.0]);
+        renderer.fill_rounded_rect(
+            Rect::new(kx, ty + 2.0, 16.0, 16.0),
+            8.0,
+            [1.0, 1.0, 1.0, 1.0],
+        );
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        Size { width: proposal.width.unwrap_or(320.0), height: 52.0 }
+        Size {
+            width: proposal.width.unwrap_or(320.0),
+            height: 52.0,
+        }
     }
 }
 
@@ -754,7 +880,10 @@ impl ThemeSwatchGrid {
         swatches: Vec<(String, [f32; 4])>,
         columns: usize,
     ) -> Self {
-        let utility = Utility::new().padding(12.0).radius(8.0).fill_token("surface");
+        let utility = Utility::new()
+            .padding(12.0)
+            .radius(8.0)
+            .fill_token("surface");
         Self {
             swatches,
             columns: columns.max(1),
@@ -771,25 +900,40 @@ impl View for ThemeSwatchGrid {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "ThemeSwatchGrid");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
         let cols = self.columns as f32;
         let cell_w = (rect.width - 24.0) / cols;
-        let fg = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let fg = self
+            .palette
+            .get("text-muted")
+            .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         for (i, (name, color)) in self.swatches.iter().enumerate() {
             let col = (i as f32) % cols;
             let row = (i as f32 / cols).floor();
             let x = 12.0 + col * cell_w;
             let y = 12.0 + row * 48.0;
             renderer.fill_rounded_rect(Rect::new(x, y, (cell_w - 8.0).max(0.0), 24.0), 4.0, *color);
-            Text::new(name.clone()).font_size(10.0).color(fg).line_clamp(1)
-                .render(renderer, Rect::new(x, y + 26.0, (cell_w - 8.0).max(0.0), 14.0));
+            Text::new(name.clone())
+                .font_size(10.0)
+                .color(fg)
+                .line_clamp(1)
+                .render(
+                    renderer,
+                    Rect::new(x, y + 26.0, (cell_w - 8.0).max(0.0), 14.0),
+                );
         }
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         let rows = self.swatches.len().div_ceil(self.columns).max(1) as f32;
-        Size { width: proposal.width.unwrap_or(320.0), height: 24.0 + rows * 48.0 }
+        Size {
+            width: proposal.width.unwrap_or(320.0),
+            height: 24.0 + rows * 48.0,
+        }
     }
 }
 
@@ -831,25 +975,43 @@ impl View for SetupNav {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "SetupNav");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
         let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
-        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        let muted = self
+            .palette
+            .get("text-muted")
+            .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let gold = self.palette.get("gold-2").unwrap_or([0.9, 0.8, 0.4, 1.0]);
         for (i, label) in self.items.iter().enumerate() {
             let y = 8.0 + i as f32 * 36.0;
             if i == self.active {
-                renderer.fill_rounded_rect(Rect::new(8.0, y, (rect.width - 16.0).max(0.0), 30.0), 6.0, [0.12, 0.12, 0.14, 1.0]);
+                renderer.fill_rounded_rect(
+                    Rect::new(8.0, y, (rect.width - 16.0).max(0.0), 30.0),
+                    6.0,
+                    [0.12, 0.12, 0.14, 1.0],
+                );
                 renderer.fill_rect(Rect::new(8.0, y + 6.0, 2.0, 18.0), gold);
             }
-            Text::new(label.clone()).font_size(13.0).color(if i == self.active { fg } else { muted })
+            Text::new(label.clone())
+                .font_size(13.0)
+                .color(if i == self.active { fg } else { muted })
                 .line_clamp(1)
-                .render(renderer, Rect::new(20.0, y + 6.0, (rect.width - 32.0).max(0.0), 18.0));
+                .render(
+                    renderer,
+                    Rect::new(20.0, y + 6.0, (rect.width - 32.0).max(0.0), 18.0),
+                );
         }
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        Size { width: proposal.width.unwrap_or(180.0), height: 16.0 + self.items.len() as f32 * 36.0 }
+        Size {
+            width: proposal.width.unwrap_or(180.0),
+            height: 16.0 + self.items.len() as f32 * 36.0,
+        }
     }
 }
 
@@ -896,7 +1058,12 @@ impl KeystoneDock {
         }
         let total_w = self.items.len() as f32 * Self::TARGET + 12.0;
         let start_x = dock_rect.x + (dock_rect.width - total_w).max(0.0) / 2.0;
-        Some(Rect::new(start_x + index as f32 * Self::TARGET, dock_rect.y + 6.0, Self::TARGET, Self::TARGET))
+        Some(Rect::new(
+            start_x + index as f32 * Self::TARGET,
+            dock_rect.y + 6.0,
+            Self::TARGET,
+            Self::TARGET,
+        ))
     }
 }
 
@@ -907,16 +1074,29 @@ impl View for KeystoneDock {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "KeystoneDock");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
         let gold = self.palette.get("gold-2").unwrap_or([0.9, 0.8, 0.4, 1.0]);
-        let muted = self.palette.get("line-strong").unwrap_or([0.3, 0.3, 0.3, 1.0]);
+        let muted = self
+            .palette
+            .get("line-strong")
+            .unwrap_or([0.3, 0.3, 0.3, 1.0]);
         let total_w = self.items.len() as f32 * Self::TARGET + 12.0;
         let start_x = (rect.width - total_w).max(0.0) / 2.0;
         for (i, label) in self.items.iter().enumerate() {
             let x = start_x + i as f32 * Self::TARGET + 6.0;
-            renderer.fill_rounded_rect(Rect::new(x, 6.0, Self::TARGET - 4.0, Self::TARGET), 8.0,
-                if i == self.active { [0.18, 0.16, 0.12, 1.0] } else { [0.10, 0.10, 0.12, 1.0] });
+            renderer.fill_rounded_rect(
+                Rect::new(x, 6.0, Self::TARGET - 4.0, Self::TARGET),
+                8.0,
+                if i == self.active {
+                    [0.18, 0.16, 0.12, 1.0]
+                } else {
+                    [0.10, 0.10, 0.12, 1.0]
+                },
+            );
             renderer.register_a11y("button", label);
             if i == self.active {
                 renderer.fill_rounded_rect(Rect::new(x + 16.0, 46.0, 8.0, 3.0), 1.5, gold);
@@ -928,7 +1108,10 @@ impl View for KeystoneDock {
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         let w = self.items.len() as f32 * Self::TARGET + 24.0;
-        Size { width: proposal.width.unwrap_or(w).min(w), height: 56.0 }
+        Size {
+            width: proposal.width.unwrap_or(w).min(w),
+            height: 56.0,
+        }
     }
 }
 
@@ -992,12 +1175,17 @@ impl View for SetupShell {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "SetupShell");
         let bar_h = self.topbar.bar_height().min(rect.height);
-        self.topbar.render(renderer, Rect::new(0.0, 0.0, rect.width, bar_h));
+        self.topbar
+            .render(renderer, Rect::new(0.0, 0.0, rect.width, bar_h));
         let nav_w = self.nav_width.min(rect.width);
         let body_h = (rect.height - bar_h).max(0.0);
-        self.nav.render(renderer, Rect::new(0.0, bar_h, nav_w, body_h));
+        self.nav
+            .render(renderer, Rect::new(0.0, bar_h, nav_w, body_h));
         let bg = self.palette.get("bg").unwrap_or([0.05, 0.05, 0.06, 1.0]);
-        renderer.fill_rect(Rect::new(nav_w, bar_h, (rect.width - nav_w).max(0.0), body_h), bg);
+        renderer.fill_rect(
+            Rect::new(nav_w, bar_h, (rect.width - nav_w).max(0.0), body_h),
+            bg,
+        );
         if let Some(content) = &self.content {
             content.render(
                 renderer,
@@ -1010,7 +1198,13 @@ impl View for SetupShell {
         let content_h = self
             .content
             .as_ref()
-            .map(|c| c.intrinsic_size(renderer, SizeProposal::new(Some(proposal.width.unwrap_or(800.0) - self.nav_width), None)).height)
+            .map(|c| {
+                c.intrinsic_size(
+                    renderer,
+                    SizeProposal::new(Some(proposal.width.unwrap_or(800.0) - self.nav_width), None),
+                )
+                .height
+            })
             .unwrap_or(0.0);
         Size {
             width: proposal.width.unwrap_or(800.0),
@@ -1052,7 +1246,11 @@ pub struct CompletionPopup {
 
 impl CompletionPopup {
     /// Create a popup over `suggestions`; `ghost_text` is the inline hint.
-    pub fn new(registry: &mut AtomRegistry, suggestions: Vec<impl Into<String>>, ghost_text: impl Into<String>) -> Self {
+    pub fn new(
+        registry: &mut AtomRegistry,
+        suggestions: Vec<impl Into<String>>,
+        ghost_text: impl Into<String>,
+    ) -> Self {
         let utility = Utility::new()
             .padding(6.0)
             .radius(6.0)
@@ -1077,11 +1275,19 @@ impl CompletionPopup {
     pub fn apply_key(&mut self, key: &str) -> CompletionAction {
         let action = completion_action_for_key(key);
         if self.suggestions.is_empty() {
-            return if action == CompletionAction::Dismiss { action } else { CompletionAction::None };
+            return if action == CompletionAction::Dismiss {
+                action
+            } else {
+                CompletionAction::None
+            };
         }
         match action {
             CompletionAction::MoveUp => {
-                self.selected = if self.selected == 0 { self.suggestions.len() - 1 } else { self.selected - 1 };
+                self.selected = if self.selected == 0 {
+                    self.suggestions.len() - 1
+                } else {
+                    self.selected - 1
+                };
             }
             CompletionAction::MoveDown => {
                 self.selected = (self.selected + 1) % self.suggestions.len();
@@ -1104,32 +1310,57 @@ impl View for CompletionPopup {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "CompletionPopup");
-        Surface::new(SurfaceStyle::from_resolved(&self.compiled.resolved, &self.palette))
-            .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
-        let muted = self.palette.get("text-muted").unwrap_or([0.7, 0.7, 0.7, 1.0]);
+        Surface::new(SurfaceStyle::from_resolved(
+            &self.compiled.resolved,
+            &self.palette,
+        ))
+        .render(renderer, Rect::new(0.0, 0.0, rect.width, rect.height));
+        let muted = self
+            .palette
+            .get("text-muted")
+            .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
         let gold = self.palette.get("gold-2").unwrap_or([0.9, 0.8, 0.4, 1.0]);
         let row_h = 22.0;
         // Inline ghost text on first row.
-        Text::new(self.ghost_text.clone()).font_size(12.0).color(muted).line_clamp(1)
-            .render(renderer, Rect::new(10.0, 6.0, (rect.width - 20.0).max(0.0), row_h));
+        Text::new(self.ghost_text.clone())
+            .font_size(12.0)
+            .color(muted)
+            .line_clamp(1)
+            .render(
+                renderer,
+                Rect::new(10.0, 6.0, (rect.width - 20.0).max(0.0), row_h),
+            );
         for (i, item) in self.suggestions.iter().enumerate() {
             let y = 6.0 + (i + 1) as f32 * row_h;
             if y + row_h > rect.height {
                 break;
             }
             if i == self.selected {
-                renderer.fill_rounded_rect(Rect::new(6.0, y, (rect.width - 12.0).max(0.0), row_h), 4.0, [0.16, 0.14, 0.10, 1.0]);
+                renderer.fill_rounded_rect(
+                    Rect::new(6.0, y, (rect.width - 12.0).max(0.0), row_h),
+                    4.0,
+                    [0.16, 0.14, 0.10, 1.0],
+                );
                 renderer.fill_rect(Rect::new(6.0, y, 2.0, row_h), gold);
             }
-            Text::new(item.clone()).font_size(12.0).color(fg).line_clamp(1)
-                .render(renderer, Rect::new(12.0, y + 2.0, (rect.width - 24.0).max(0.0), row_h - 4.0));
+            Text::new(item.clone())
+                .font_size(12.0)
+                .color(fg)
+                .line_clamp(1)
+                .render(
+                    renderer,
+                    Rect::new(12.0, y + 2.0, (rect.width - 24.0).max(0.0), row_h - 4.0),
+                );
         }
         renderer.pop_vnode();
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         let rows = self.suggestions.len() + 1;
-        Size { width: proposal.width.unwrap_or(280.0), height: 12.0 + rows as f32 * 22.0 }
+        Size {
+            width: proposal.width.unwrap_or(280.0),
+            height: 12.0 + rows as f32 * 22.0,
+        }
     }
 }
 
@@ -1145,7 +1376,11 @@ mod tests {
                 StatusChip::new(
                     &mut reg,
                     format!("status-{i}"),
-                    if i % 2 == 0 { StatusVariant::Success } else { StatusVariant::Danger },
+                    if i % 2 == 0 {
+                        StatusVariant::Success
+                    } else {
+                        StatusVariant::Danger
+                    },
                 )
             })
             .collect();
@@ -1178,7 +1413,9 @@ mod tests {
         assert_eq!(compact.bar_height(), 40.0);
         let mut renderer = cvkg_render_software::SoftwareRenderer::new(400, 100);
         assert_eq!(
-            compact.intrinsic_size(&mut renderer, SizeProposal::new(Some(400.0), None)).height,
+            compact
+                .intrinsic_size(&mut renderer, SizeProposal::new(Some(400.0), None))
+                .height,
             40.0
         );
         compact.render(&mut renderer, Rect::new(0.0, 0.0, 400.0, 40.0));
@@ -1212,7 +1449,10 @@ mod tests {
         let toggle = ToggleRow::new(&mut reg, "Reduced motion", "Minimize animation", true);
         let swatches = ThemeSwatchGrid::new(
             &mut reg,
-            vec![("gold-2".into(), [0.9, 0.8, 0.4, 1.0]), ("green".into(), [0.5, 0.8, 0.6, 1.0])],
+            vec![
+                ("gold-2".into(), [0.9, 0.8, 0.4, 1.0]),
+                ("green".into(), [0.5, 0.8, 0.6, 1.0]),
+            ],
             2,
         );
         let nav = SetupNav::new(&mut reg, vec!["Appearance", "Shortcuts", "Storage"]).active(2);
@@ -1250,7 +1490,12 @@ mod tests {
             .content(popup.clone());
         let mut renderer = cvkg_render_software::SoftwareRenderer::new(600, 300);
         shell.render(&mut renderer, Rect::new(0.0, 0.0, 600.0, 300.0));
-        assert_eq!(shell.intrinsic_size(&mut renderer, SizeProposal::new(Some(600.0), None)).height, 64.0 + 100.0);
+        assert_eq!(
+            shell
+                .intrinsic_size(&mut renderer, SizeProposal::new(Some(600.0), None))
+                .height,
+            64.0 + 100.0
+        );
         assert!(renderer.framebuffer().pixels().iter().any(|&px| px != 0));
     }
 }

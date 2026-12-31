@@ -57,7 +57,7 @@ pub struct SvgPath {
 }
 
 /// A 2D affine transform for SVG path positioning.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct SvgTransform {
     /// Translation in SVG user units.
     pub translate: [f32; 2],
@@ -65,6 +65,16 @@ pub struct SvgTransform {
     pub rotation: f32,
     /// Scale factor (1.0 = no scaling).
     pub scale: f32,
+}
+
+impl Default for SvgTransform {
+    fn default() -> Self {
+        Self {
+            translate: [0.0, 0.0],
+            rotation: 0.0,
+            scale: 1.0,
+        }
+    }
 }
 
 pub use cvkg_core::svg_animation::SvgAnimation;

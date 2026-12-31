@@ -303,19 +303,34 @@ impl Breakpoints {
 }
 
 /// Selects a value by viewport width (mobile-first).
-pub fn responsive<T: Clone>(width: f32, base: T, sm: Option<T>, md: Option<T>, lg: Option<T>, xl: Option<T>) -> T {
+pub fn responsive<T: Clone>(
+    width: f32,
+    base: T,
+    sm: Option<T>,
+    md: Option<T>,
+    lg: Option<T>,
+    xl: Option<T>,
+) -> T {
     let mut out = base;
-    if width >= Breakpoints::SM {
-        if let Some(v) = sm { out = v; }
+    if width >= Breakpoints::SM
+        && let Some(v) = sm
+    {
+        out = v;
     }
-    if width >= Breakpoints::MD {
-        if let Some(v) = md { out = v; }
+    if width >= Breakpoints::MD
+        && let Some(v) = md
+    {
+        out = v;
     }
-    if width >= Breakpoints::LG {
-        if let Some(v) = lg { out = v; }
+    if width >= Breakpoints::LG
+        && let Some(v) = lg
+    {
+        out = v;
     }
-    if width >= Breakpoints::XL {
-        if let Some(v) = xl { out = v; }
+    if width >= Breakpoints::XL
+        && let Some(v) = xl
+    {
+        out = v;
     }
     out
 }
@@ -358,15 +373,42 @@ impl<V: LayoutView> Constrained<V> {
         }
     }
 
-    pub fn flex_grow(mut self, v: f32) -> Self { self.flex_grow = v; self }
-    pub fn flex_shrink(mut self, v: f32) -> Self { self.flex_shrink = v; self }
-    pub fn flex_basis(mut self, px: f32) -> Self { self.flex_basis = Some(px); self }
-    pub fn align_self(mut self, a: cvkg_core::Alignment) -> Self { self.align_self_override = Some(a); self }
-    pub fn min_width(mut self, px: f32) -> Self { self.min_w = Some(px); self }
-    pub fn min_height(mut self, px: f32) -> Self { self.min_h = Some(px); self }
-    pub fn max_width(mut self, px: f32) -> Self { self.max_w = Some(px); self }
-    pub fn max_height(mut self, px: f32) -> Self { self.max_h = Some(px); self }
-    pub fn line_clamp(mut self, lines: usize) -> Self { self.line_clamp = Some(lines.max(1)); self }
+    pub fn flex_grow(mut self, v: f32) -> Self {
+        self.flex_grow = v;
+        self
+    }
+    pub fn flex_shrink(mut self, v: f32) -> Self {
+        self.flex_shrink = v;
+        self
+    }
+    pub fn flex_basis(mut self, px: f32) -> Self {
+        self.flex_basis = Some(px);
+        self
+    }
+    pub fn align_self(mut self, a: cvkg_core::Alignment) -> Self {
+        self.align_self_override = Some(a);
+        self
+    }
+    pub fn min_width(mut self, px: f32) -> Self {
+        self.min_w = Some(px);
+        self
+    }
+    pub fn min_height(mut self, px: f32) -> Self {
+        self.min_h = Some(px);
+        self
+    }
+    pub fn max_width(mut self, px: f32) -> Self {
+        self.max_w = Some(px);
+        self
+    }
+    pub fn max_height(mut self, px: f32) -> Self {
+        self.max_h = Some(px);
+        self
+    }
+    pub fn line_clamp(mut self, lines: usize) -> Self {
+        self.line_clamp = Some(lines.max(1));
+        self
+    }
 }
 
 impl<V: LayoutView> LayoutView for Constrained<V> {
@@ -377,15 +419,31 @@ impl<V: LayoutView> LayoutView for Constrained<V> {
         cache: &mut LayoutCache,
     ) -> Size {
         let mut p = proposal;
-        if let Some(min_w) = self.min_w { p.width = Some(p.width.unwrap_or(min_w).max(min_w)); }
-        if let Some(min_h) = self.min_h { p.height = Some(p.height.unwrap_or(min_h).max(min_h)); }
-        if let Some(max_w) = self.max_w { p.width = Some(p.width.unwrap_or(max_w).min(max_w)); }
-        if let Some(max_h) = self.max_h { p.height = Some(p.height.unwrap_or(max_h).min(max_h)); }
+        if let Some(min_w) = self.min_w {
+            p.width = Some(p.width.unwrap_or(min_w).max(min_w));
+        }
+        if let Some(min_h) = self.min_h {
+            p.height = Some(p.height.unwrap_or(min_h).max(min_h));
+        }
+        if let Some(max_w) = self.max_w {
+            p.width = Some(p.width.unwrap_or(max_w).min(max_w));
+        }
+        if let Some(max_h) = self.max_h {
+            p.height = Some(p.height.unwrap_or(max_h).min(max_h));
+        }
         let mut size = self.inner.size_that_fits(p, subviews, cache);
-        if let Some(min_w) = self.min_w { size.width = size.width.max(min_w); }
-        if let Some(min_h) = self.min_h { size.height = size.height.max(min_h); }
-        if let Some(max_w) = self.max_w { size.width = size.width.min(max_w); }
-        if let Some(max_h) = self.max_h { size.height = size.height.min(max_h); }
+        if let Some(min_w) = self.min_w {
+            size.width = size.width.max(min_w);
+        }
+        if let Some(min_h) = self.min_h {
+            size.height = size.height.max(min_h);
+        }
+        if let Some(max_w) = self.max_w {
+            size.width = size.width.min(max_w);
+        }
+        if let Some(max_h) = self.max_h {
+            size.height = size.height.min(max_h);
+        }
         size
     }
 
@@ -398,17 +456,43 @@ impl<V: LayoutView> LayoutView for Constrained<V> {
         self.inner.place_subviews(bounds, subviews, cache);
     }
 
-    fn flex_weight(&self) -> f32 { self.flex_grow }
-    fn flex_shrink(&self) -> f32 { self.flex_shrink }
-    fn flex_basis(&self) -> Option<f32> { self.flex_basis }
-    fn align_self(&self) -> Option<cvkg_core::Alignment> { self.align_self_override }
-    fn min_width(&self) -> Option<f32> { self.min_w }
-    fn min_height(&self) -> Option<f32> { self.min_h }
-    fn max_width(&self) -> Option<f32> { self.max_w }
-    fn max_height(&self) -> Option<f32> { self.max_h }
-    fn line_clamp(&self) -> Option<usize> { self.line_clamp }
-    fn view_hash(&self) -> u64 { self.inner.view_hash() }
-    fn changed(&self) -> bool { self.inner.changed() }
-    fn needs_update(&self) -> bool { self.inner.needs_update() }
-    fn debug_layout(&self, indent: usize) -> String { self.inner.debug_layout(indent) }
+    fn flex_weight(&self) -> f32 {
+        self.flex_grow
+    }
+    fn flex_shrink(&self) -> f32 {
+        self.flex_shrink
+    }
+    fn flex_basis(&self) -> Option<f32> {
+        self.flex_basis
+    }
+    fn align_self(&self) -> Option<cvkg_core::Alignment> {
+        self.align_self_override
+    }
+    fn min_width(&self) -> Option<f32> {
+        self.min_w
+    }
+    fn min_height(&self) -> Option<f32> {
+        self.min_h
+    }
+    fn max_width(&self) -> Option<f32> {
+        self.max_w
+    }
+    fn max_height(&self) -> Option<f32> {
+        self.max_h
+    }
+    fn line_clamp(&self) -> Option<usize> {
+        self.line_clamp
+    }
+    fn view_hash(&self) -> u64 {
+        self.inner.view_hash()
+    }
+    fn changed(&self) -> bool {
+        self.inner.changed()
+    }
+    fn needs_update(&self) -> bool {
+        self.inner.needs_update()
+    }
+    fn debug_layout(&self, indent: usize) -> String {
+        self.inner.debug_layout(indent)
+    }
 }

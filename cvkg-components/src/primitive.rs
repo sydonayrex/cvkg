@@ -245,9 +245,7 @@ impl Text {
 
     /// Effective text content after single-line or line-clamped ellipsis truncation.
     fn display_text(&self, max_width: Option<f32>) -> String {
-        let clamp_lines = self
-            .line_clamp
-            .or_else(|| self.truncate.then_some(1));
+        let clamp_lines = self.line_clamp.or_else(|| self.truncate.then_some(1));
         let Some(max_width) = max_width.filter(|w| *w > 0.0) else {
             return self.content.clone();
         };
@@ -1098,14 +1096,19 @@ mod line_clamp_tests {
 
     #[test]
     fn line_clamp_appends_ellipsis_when_wrapped_text_overflows() {
-        let text = Text::new("alpha beta gamma delta epsilon zeta eta theta iota kappa")
-            .line_clamp(2);
+        let text =
+            Text::new("alpha beta gamma delta epsilon zeta eta theta iota kappa").line_clamp(2);
         let display = text.display_text(Some(120.0));
         assert!(display.ends_with('…'), "expected ellipsis: {display}");
         let lines = runic::with_shared_engine(|engine| {
             let span = runic::TextSpan::new(&display, text.runic_style());
             engine
-                .shape_layout(&[span], Some(120.0), runic::TextAlign::Start, runic::TextOverflow::Clip)
+                .shape_layout(
+                    &[span],
+                    Some(120.0),
+                    runic::TextAlign::Start,
+                    runic::TextOverflow::Clip,
+                )
                 .map(|s| s.lines.len())
                 .unwrap_or(0)
         });

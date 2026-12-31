@@ -55,6 +55,11 @@ name = "shatter_demo"
 path = "examples/shatter_demo.rs"
 
 [[example]]
+name = "svg_animation_demo"
+path = "examples/svg_animation_demo.rs"
+required-features = ["headless"]
+
+[[example]]
 name = "physics_3d_demo"
 path = "examples/physics_3d_demo.rs"
 

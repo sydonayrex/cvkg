@@ -71,7 +71,6 @@ pub struct ScrollView<V> {
     pub(crate) scrollbar_fade_speed: f32,
 }
 
-
 /// Programmatically set scroll offset for a `ScrollView` state id.
 pub fn set_scroll_offset(scroll_id: u64, x: f32, y: f32) {
     cvkg_core::update_system_state(move |s| {
@@ -104,7 +103,12 @@ pub fn scroll_to_bottom(scroll_id: u64) {
 
 /// Ensure a child rect `[child_y, child_y + child_height]` is visible in a
 /// `viewport_height` scroll window, adjusting the Y offset minimally.
-pub fn scroll_rect_into_view(scroll_id: u64, child_y: f32, child_height: f32, viewport_height: f32) {
+pub fn scroll_rect_into_view(
+    scroll_id: u64,
+    child_y: f32,
+    child_height: f32,
+    viewport_height: f32,
+) {
     if viewport_height <= 0.0 {
         return;
     }

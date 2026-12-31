@@ -29,8 +29,9 @@ pub(crate) mod material_id {
     pub const OPAQUE: u32 = 0;
     /// Ellipse shape (SDF circle, no blending).
     pub const ELLIPSE: u32 = 4;
-    /// Top UI layer (alpha blended, no blur).
-    pub const TOP_UI: u32 = 6;
+    /// Glyph/text shader path (also preserved as the vertex material id under
+    /// an explicit DrawMaterial::TopUI context).
+    pub const TEXT: u32 = 6;
     /// Glass / frosted blur material.
     pub const GLASS: u32 = 7;
     /// Blend modes occupy IDs 8..=22 (mapping to blend mode 1..=15).
@@ -1278,14 +1279,39 @@ impl GpuRenderer {
         self.start_time = crate::time_util::now();
     }
 
+    /// Public accessor for the Mega-Heim atlas dimensions (used by tests).
+    pub fn mega_heim_dimensions(&self) -> (u32, u32) {
+        (self.mega_heim_tex.width(), self.mega_heim_tex.height())
+    }
+
+    /// Public access to the wgpu device (for validation-scope tests).
+    pub fn device(&self) -> &std::sync::Arc<wgpu::Device> {
+        &self.device
+    }
+
+    /// Public access to the wgpu queue (for validation-scope tests).
+    pub fn queue(&self) -> &std::sync::Arc<wgpu::Queue> {
+        &self.queue
+    }
+
+    /// Public accessor for a cached image UV rect (used by tests).
+    pub fn image_uv_rect(&mut self, name: &str) -> Option<cvkg_core::Rect> {
+        self.image_uv_registry.get(name).copied()
+    }
+
     pub fn reclaim_vram(&mut self) {
         tracing::warn!("[GPU] Sundr Compaction: Compacting Mega-Heim...");
 
+        // Preserve the detected tier's atlas dimensions. Reduced tiers (iGPU /
+        // software Vulkan / llvmpipe) use 2048x2048; allocating a different
+        // size also invalidates every UV computed against the old atlas.
+        let atlas_w = self.mega_heim_tex.width();
+        let atlas_h = self.mega_heim_tex.height();
         let new_mega_heim_tex = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Sundr Mega-Heim (Compacted)"),
             size: wgpu::Extent3d {
-                width: 4096,
-                height: 4096,
+                width: atlas_w,
+                height: atlas_h,
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
@@ -1298,7 +1324,7 @@ impl GpuRenderer {
             view_formats: &[],
         });
 
-        let mut new_packer = SkylinePacker::new(4096, 4096);
+        let mut new_packer = SkylinePacker::new(atlas_w, atlas_h);
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -1314,10 +1340,10 @@ impl GpuRenderer {
             if let Some(&tex_idx) = self.texture_registry.get(&name)
                 && tex_idx == 0
             {
-                let w_px = (old_uv.width * 4096.0).round() as u32;
-                let h_px = (old_uv.height * 4096.0).round() as u32;
-                let old_x_px = (old_uv.x * 4096.0).round() as u32;
-                let old_y_px = (old_uv.y * 4096.0).round() as u32;
+                let w_px = (old_uv.width * atlas_w as f32).round() as u32;
+                let h_px = (old_uv.height * atlas_h as f32).round() as u32;
+                let old_x_px = (old_uv.x * atlas_w as f32).round() as u32;
+                let old_y_px = (old_uv.y * atlas_h as f32).round() as u32;
 
                 if let Some((new_x, new_y)) = new_packer.pack(w_px, h_px) {
                     encoder.copy_texture_to_texture(
@@ -1349,10 +1375,10 @@ impl GpuRenderer {
                     );
 
                     let new_uv = Rect {
-                        x: new_x as f32 / 4096.0,
-                        y: new_y as f32 / 4096.0,
-                        width: old_uv.width,
-                        height: old_uv.height,
+                        x: new_x as f32 / atlas_w as f32,
+                        y: new_y as f32 / atlas_h as f32,
+                        width: w_px as f32 / atlas_w as f32,
+                        height: h_px as f32 / atlas_h as f32,
                     };
                     self.image_uv_registry.put(name.clone(), new_uv);
                 }
@@ -1366,10 +1392,10 @@ impl GpuRenderer {
             .map(|(k, v)| (*k, *v))
             .collect();
         for (hash, (old_uv, w_f, h_f, x_off, y_off)) in text_entries {
-            let w_px = (old_uv.width * 4096.0).round() as u32;
-            let h_px = (old_uv.height * 4096.0).round() as u32;
-            let old_x_px = (old_uv.x * 4096.0).round() as u32;
-            let old_y_px = (old_uv.y * 4096.0).round() as u32;
+            let w_px = (old_uv.width * atlas_w as f32).round() as u32;
+            let h_px = (old_uv.height * atlas_h as f32).round() as u32;
+            let old_x_px = (old_uv.x * atlas_w as f32).round() as u32;
+            let old_y_px = (old_uv.y * atlas_h as f32).round() as u32;
 
             if let Some((new_x, new_y)) = new_packer.pack(w_px, h_px) {
                 encoder.copy_texture_to_texture(
@@ -1401,10 +1427,10 @@ impl GpuRenderer {
                 );
 
                 let new_uv = Rect {
-                    x: new_x as f32 / 4096.0,
-                    y: new_y as f32 / 4096.0,
-                    width: old_uv.width,
-                    height: old_uv.height,
+                    x: new_x as f32 / atlas_w as f32,
+                    y: new_y as f32 / atlas_h as f32,
+                    width: w_px as f32 / atlas_w as f32,
+                    height: h_px as f32 / atlas_h as f32,
                 };
                 self.text
                     .glyph_cache

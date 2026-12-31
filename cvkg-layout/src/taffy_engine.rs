@@ -245,14 +245,29 @@ pub fn compute_taffy_flex(
     );
     let stretch_cross = params.alignment == cvkg_core::Alignment::Stretch;
     for ((&hash, &c), &size) in hashes.iter().zip(&constraints).zip(&sizes) {
-        let flex_basis = c.flex_basis.map(taffy::Dimension::length).unwrap_or_else(|| {
-            if c.flex_grow > 0.0 { taffy::Dimension::percent(0.0) } else { taffy::Dimension::auto() }
-        });
+        let flex_basis = c
+            .flex_basis
+            .map(taffy::Dimension::length)
+            .unwrap_or_else(|| {
+                if c.flex_grow > 0.0 {
+                    taffy::Dimension::percent(0.0)
+                } else {
+                    taffy::Dimension::auto()
+                }
+            });
         let mut style = if c.flex_grow > 0.0 {
             taffy::Style {
                 size: taffy::Size {
-                    width: if is_row || stretch_cross { taffy::Dimension::auto() } else { taffy::Dimension::length(size.width) },
-                    height: if !is_row || stretch_cross { taffy::Dimension::auto() } else { taffy::Dimension::length(size.height) },
+                    width: if is_row || stretch_cross {
+                        taffy::Dimension::auto()
+                    } else {
+                        taffy::Dimension::length(size.width)
+                    },
+                    height: if !is_row || stretch_cross {
+                        taffy::Dimension::auto()
+                    } else {
+                        taffy::Dimension::length(size.height)
+                    },
                 },
                 flex_grow: c.flex_grow,
                 flex_shrink: c.flex_shrink,
@@ -262,19 +277,37 @@ pub fn compute_taffy_flex(
         } else {
             taffy::Style {
                 size: taffy::Size {
-                    width: if stretch_cross && !is_row { taffy::Dimension::auto() } else { taffy::Dimension::length(size.width) },
-                    height: if stretch_cross && is_row { taffy::Dimension::auto() } else { taffy::Dimension::length(size.height) },
+                    width: if stretch_cross && !is_row {
+                        taffy::Dimension::auto()
+                    } else {
+                        taffy::Dimension::length(size.width)
+                    },
+                    height: if stretch_cross && is_row {
+                        taffy::Dimension::auto()
+                    } else {
+                        taffy::Dimension::length(size.height)
+                    },
                 },
                 flex_shrink: c.flex_shrink,
                 flex_basis,
                 ..Default::default()
             }
         };
-        if let Some(v) = c.min_width { style.min_size.width = taffy::prelude::length(v); }
-        if let Some(v) = c.min_height { style.min_size.height = taffy::prelude::length(v); }
-        if let Some(v) = c.max_width { style.max_size.width = taffy::prelude::length(v); }
-        if let Some(v) = c.max_height { style.max_size.height = taffy::prelude::length(v); }
-        if let Some(a) = c.align_self { style.align_self = taffy_alignment(a); }
+        if let Some(v) = c.min_width {
+            style.min_size.width = taffy::prelude::length(v);
+        }
+        if let Some(v) = c.min_height {
+            style.min_size.height = taffy::prelude::length(v);
+        }
+        if let Some(v) = c.max_width {
+            style.max_size.width = taffy::prelude::length(v);
+        }
+        if let Some(v) = c.max_height {
+            style.max_size.height = taffy::prelude::length(v);
+        }
+        if let Some(a) = c.align_self {
+            style.align_self = taffy_alignment(a);
+        }
 
         let node = if hash != 0 {
             if let Some(&existing) = engine.node_map.get(&hash) {
@@ -314,7 +347,8 @@ pub fn compute_taffy_flex(
             },
         },
         align_items: taffy_alignment(params.alignment).unwrap_or(taffy::AlignItems::NORMAL),
-        justify_content: taffy_distribution(params.distribution).unwrap_or(taffy::JustifyContent::NORMAL),
+        justify_content: taffy_distribution(params.distribution)
+            .unwrap_or(taffy::JustifyContent::NORMAL),
         size: taffy::Size {
             width: taffy::Dimension::length(params.bounds.width),
             height: taffy::Dimension::length(params.bounds.height),
@@ -968,7 +1002,12 @@ impl Grid {
 
     /// Convenience: single-row auto grid with equal columns.
     pub fn auto_columns(count: usize, column_gap: f32) -> Self {
-        Self::new(Self::columns_fr(count, 1.0), vec![GridTrack::Auto], column_gap, 0.0)
+        Self::new(
+            Self::columns_fr(count, 1.0),
+            vec![GridTrack::Auto],
+            column_gap,
+            0.0,
+        )
     }
 
     /// Sets column gap.
@@ -1174,8 +1213,14 @@ impl Grid {
                         .position(|candidate| *candidate == node)
                     {
                         Some(index) => taffy::Size {
-                            width: known.known_dimensions.width.unwrap_or(child_sizes[index].width),
-                            height: known.known_dimensions.height.unwrap_or(child_sizes[index].height),
+                            width: known
+                                .known_dimensions
+                                .width
+                                .unwrap_or(child_sizes[index].width),
+                            height: known
+                                .known_dimensions
+                                .height
+                                .unwrap_or(child_sizes[index].height),
                         },
                         None => taffy::Size {
                             width: known.known_dimensions.width.unwrap_or(0.0),

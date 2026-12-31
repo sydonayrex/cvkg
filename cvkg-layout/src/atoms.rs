@@ -11,9 +11,9 @@
 
 use crate::primitives::Constrained;
 use crate::taffy_engine::{ChildLayoutConstraints, Grid};
+use cvkg_core::Alignment;
 use cvkg_core::LayoutView;
 use cvkg_core::layout::EdgeInsets;
-use cvkg_core::Alignment;
 use std::collections::HashMap;
 
 /// A single-purpose style declaration. Values use `u32` bit patterns so `Atom`
@@ -65,40 +65,75 @@ fn val(b: u32) -> f32 {
 
 impl Atom {
     /// Padding on all sides.
-    pub fn padding(v: f32) -> Self { Self::Padding(bits(v)) }
+    pub fn padding(v: f32) -> Self {
+        Self::Padding(bits(v))
+    }
     /// Horizontal padding.
-    pub fn padding_x(v: f32) -> Self { Self::PaddingX(bits(v)) }
+    pub fn padding_x(v: f32) -> Self {
+        Self::PaddingX(bits(v))
+    }
     /// Vertical padding.
-    pub fn padding_y(v: f32) -> Self { Self::PaddingY(bits(v)) }
+    pub fn padding_y(v: f32) -> Self {
+        Self::PaddingY(bits(v))
+    }
     /// Uniform gap.
-    pub fn gap(v: f32) -> Self { Self::Gap(bits(v)) }
+    pub fn gap(v: f32) -> Self {
+        Self::Gap(bits(v))
+    }
     /// Row gap.
-    pub fn row_gap(v: f32) -> Self { Self::RowGap(bits(v)) }
+    pub fn row_gap(v: f32) -> Self {
+        Self::RowGap(bits(v))
+    }
     /// Column gap.
-    pub fn column_gap(v: f32) -> Self { Self::ColumnGap(bits(v)) }
+    pub fn column_gap(v: f32) -> Self {
+        Self::ColumnGap(bits(v))
+    }
     /// Flex grow factor.
-    pub fn flex_grow(v: f32) -> Self { Self::FlexGrow(bits(v)) }
+    pub fn flex_grow(v: f32) -> Self {
+        Self::FlexGrow(bits(v))
+    }
     /// Flex shrink factor.
-    pub fn flex_shrink(v: f32) -> Self { Self::FlexShrink(bits(v)) }
+    pub fn flex_shrink(v: f32) -> Self {
+        Self::FlexShrink(bits(v))
+    }
     /// Flex basis in pixels.
-    pub fn flex_basis(v: f32) -> Self { Self::FlexBasis(bits(v)) }
+    pub fn flex_basis(v: f32) -> Self {
+        Self::FlexBasis(bits(v))
+    }
     /// Minimum width in pixels.
-    pub fn min_width(v: f32) -> Self { Self::MinWidth(bits(v)) }
+    pub fn min_width(v: f32) -> Self {
+        Self::MinWidth(bits(v))
+    }
     /// Minimum height in pixels.
-    pub fn min_height(v: f32) -> Self { Self::MinHeight(bits(v)) }
+    pub fn min_height(v: f32) -> Self {
+        Self::MinHeight(bits(v))
+    }
     /// Maximum width in pixels.
-    pub fn max_width(v: f32) -> Self { Self::MaxWidth(bits(v)) }
+    pub fn max_width(v: f32) -> Self {
+        Self::MaxWidth(bits(v))
+    }
     /// Maximum height in pixels.
-    pub fn max_height(v: f32) -> Self { Self::MaxHeight(bits(v)) }
+    pub fn max_height(v: f32) -> Self {
+        Self::MaxHeight(bits(v))
+    }
     /// Corner radius in pixels.
-    pub fn radius(v: f32) -> Self { Self::Radius(bits(v)) }
+    pub fn radius(v: f32) -> Self {
+        Self::Radius(bits(v))
+    }
     /// Border declaration (color, width).
     pub fn border(rgba: [f32; 4], width: f32) -> Self {
-        Self::Border(AtomColor::new(rgba[0], rgba[1], rgba[2], rgba[3]), bits(width))
+        Self::Border(
+            AtomColor::new(rgba[0], rgba[1], rgba[2], rgba[3]),
+            bits(width),
+        )
     }
     /// Inset hairline declaration (color, width, inset).
     pub fn inset_hairline(rgba: [f32; 4], width: f32, inset: f32) -> Self {
-        Self::InsetHairline(AtomColor::new(rgba[0], rgba[1], rgba[2], rgba[3]), bits(width), bits(inset))
+        Self::InsetHairline(
+            AtomColor::new(rgba[0], rgba[1], rgba[2], rgba[3]),
+            bits(width),
+            bits(inset),
+        )
     }
 }
 
@@ -214,28 +249,70 @@ impl Utility {
         &self.atoms
     }
 
-    pub fn padding(self, v: f32) -> Self { self.atom(Atom::padding(v)) }
-    pub fn padding_x(self, v: f32) -> Self { self.atom(Atom::padding_x(v)) }
-    pub fn padding_y(self, v: f32) -> Self { self.atom(Atom::padding_y(v)) }
-    pub fn gap(self, v: f32) -> Self { self.atom(Atom::gap(v)) }
-    pub fn row_gap(self, v: f32) -> Self { self.atom(Atom::row_gap(v)) }
-    pub fn column_gap(self, v: f32) -> Self { self.atom(Atom::column_gap(v)) }
-    pub fn columns(self, n: usize) -> Self { self.atom(Atom::Columns(n)) }
-    pub fn rows(self, n: usize) -> Self { self.atom(Atom::Rows(n)) }
-    pub fn col_span(self, n: usize) -> Self { self.atom(Atom::ColumnSpan(n)) }
-    pub fn row_span(self, n: usize) -> Self { self.atom(Atom::RowSpan(n)) }
-    pub fn grow(self, v: f32) -> Self { self.atom(Atom::flex_grow(v)) }
-    pub fn shrink(self, v: f32) -> Self { self.atom(Atom::flex_shrink(v)) }
-    pub fn basis(self, v: f32) -> Self { self.atom(Atom::flex_basis(v)) }
-    pub fn align_self(self, a: Alignment) -> Self { self.atom(Atom::AlignSelf(alignment_to_byte(a))) }
-    pub fn min_width(self, v: f32) -> Self { self.atom(Atom::min_width(v)) }
-    pub fn min_height(self, v: f32) -> Self { self.atom(Atom::min_height(v)) }
-    pub fn max_width(self, v: f32) -> Self { self.atom(Atom::max_width(v)) }
-    pub fn max_height(self, v: f32) -> Self { self.atom(Atom::max_height(v)) }
-    pub fn line_clamp(self, lines: usize) -> Self { self.atom(Atom::LineClamp(lines)) }
-    pub fn radius(self, v: f32) -> Self { self.atom(Atom::radius(v)) }
+    pub fn padding(self, v: f32) -> Self {
+        self.atom(Atom::padding(v))
+    }
+    pub fn padding_x(self, v: f32) -> Self {
+        self.atom(Atom::padding_x(v))
+    }
+    pub fn padding_y(self, v: f32) -> Self {
+        self.atom(Atom::padding_y(v))
+    }
+    pub fn gap(self, v: f32) -> Self {
+        self.atom(Atom::gap(v))
+    }
+    pub fn row_gap(self, v: f32) -> Self {
+        self.atom(Atom::row_gap(v))
+    }
+    pub fn column_gap(self, v: f32) -> Self {
+        self.atom(Atom::column_gap(v))
+    }
+    pub fn columns(self, n: usize) -> Self {
+        self.atom(Atom::Columns(n))
+    }
+    pub fn rows(self, n: usize) -> Self {
+        self.atom(Atom::Rows(n))
+    }
+    pub fn col_span(self, n: usize) -> Self {
+        self.atom(Atom::ColumnSpan(n))
+    }
+    pub fn row_span(self, n: usize) -> Self {
+        self.atom(Atom::RowSpan(n))
+    }
+    pub fn grow(self, v: f32) -> Self {
+        self.atom(Atom::flex_grow(v))
+    }
+    pub fn shrink(self, v: f32) -> Self {
+        self.atom(Atom::flex_shrink(v))
+    }
+    pub fn basis(self, v: f32) -> Self {
+        self.atom(Atom::flex_basis(v))
+    }
+    pub fn align_self(self, a: Alignment) -> Self {
+        self.atom(Atom::AlignSelf(alignment_to_byte(a)))
+    }
+    pub fn min_width(self, v: f32) -> Self {
+        self.atom(Atom::min_width(v))
+    }
+    pub fn min_height(self, v: f32) -> Self {
+        self.atom(Atom::min_height(v))
+    }
+    pub fn max_width(self, v: f32) -> Self {
+        self.atom(Atom::max_width(v))
+    }
+    pub fn max_height(self, v: f32) -> Self {
+        self.atom(Atom::max_height(v))
+    }
+    pub fn line_clamp(self, lines: usize) -> Self {
+        self.atom(Atom::LineClamp(lines))
+    }
+    pub fn radius(self, v: f32) -> Self {
+        self.atom(Atom::radius(v))
+    }
     pub fn fill(self, rgba: [f32; 4]) -> Self {
-        self.atom(Atom::Fill(AtomColor::new(rgba[0], rgba[1], rgba[2], rgba[3])))
+        self.atom(Atom::Fill(AtomColor::new(
+            rgba[0], rgba[1], rgba[2], rgba[3],
+        )))
     }
     pub fn fill_token(self, name: &str) -> Self {
         self.atom(Atom::FillToken(token_hash(name)))
@@ -247,15 +324,21 @@ impl Utility {
         self.atom(Atom::BorderToken(token_hash(name), bits(width)))
     }
     pub fn inset_hairline(self, rgba: [f32; 4], width: f32, inset: f32) -> Self {
-self.atom(Atom::inset_hairline(rgba, width, inset))
+        self.atom(Atom::inset_hairline(rgba, width, inset))
     }
     pub fn inset_hairline_token(self, name: &str, width: f32, inset: f32) -> Self {
-        self.atom(Atom::InsetHairlineToken(token_hash(name), bits(width), bits(inset)))
+        self.atom(Atom::InsetHairlineToken(
+            token_hash(name),
+            bits(width),
+            bits(inset),
+        ))
     }
     pub fn shadow(self, rgba: [f32; 4], y: f32, blur: f32, spread: f32) -> Self {
         self.atom(Atom::Shadow(
             AtomColor::new(rgba[0], rgba[1], rgba[2], rgba[3]),
-            bits(y), bits(blur), bits(spread),
+            bits(y),
+            bits(blur),
+            bits(spread),
         ))
     }
 
@@ -307,8 +390,16 @@ impl ResolvedStyle {
     pub fn apply(&mut self, atom: Atom) {
         match atom {
             Atom::Padding(v) => self.padding = EdgeInsets::all(val(v)),
-            Atom::PaddingX(v) => { let x = val(v); self.padding.leading = x; self.padding.trailing = x; }
-            Atom::PaddingY(v) => { let y = val(v); self.padding.top = y; self.padding.bottom = y; }
+            Atom::PaddingX(v) => {
+                let x = val(v);
+                self.padding.leading = x;
+                self.padding.trailing = x;
+            }
+            Atom::PaddingY(v) => {
+                let y = val(v);
+                self.padding.top = y;
+                self.padding.bottom = y;
+            }
             Atom::Gap(v) => self.gap = val(v),
             Atom::RowGap(v) => self.row_gap = Some(val(v)),
             Atom::ColumnGap(v) => self.column_gap = Some(val(v)),
@@ -328,7 +419,10 @@ impl ResolvedStyle {
             Atom::Radius(v) => self.radius = val(v),
             Atom::Fill(c) => self.fill = Some(c.to_array()),
             Atom::FillToken(h) => self.fill_token = Some(h),
-            Atom::Border(c, w) => { self.border = Some((c.to_array(), val(w))); self.border_token = None; }
+            Atom::Border(c, w) => {
+                self.border = Some((c.to_array(), val(w)));
+                self.border_token = None;
+            }
             Atom::BorderToken(h, w) => self.border_token = Some((h, val(w))),
             Atom::InsetHairline(c, w, inset) => {
                 self.inset_hairline = Some((c.to_array(), val(w), val(inset)));
@@ -379,18 +473,31 @@ impl ResolvedStyle {
             .flex_grow(c.flex_grow)
             .flex_shrink(c.flex_shrink)
             .align_self(c.align_self.unwrap_or(cvkg_core::Alignment::Stretch));
-        if let Some(v) = c.flex_basis { out = out.flex_basis(v); }
-        if let Some(v) = c.min_width { out = out.min_width(v); }
-        if let Some(v) = c.min_height { out = out.min_height(v); }
-        if let Some(v) = c.max_width { out = out.max_width(v); }
-        if let Some(v) = c.max_height { out = out.max_height(v); }
-        if let Some(n) = self.line_clamp { out = out.line_clamp(n); }
+        if let Some(v) = c.flex_basis {
+            out = out.flex_basis(v);
+        }
+        if let Some(v) = c.min_width {
+            out = out.min_width(v);
+        }
+        if let Some(v) = c.min_height {
+            out = out.min_height(v);
+        }
+        if let Some(v) = c.max_width {
+            out = out.max_width(v);
+        }
+        if let Some(v) = c.max_height {
+            out = out.max_height(v);
+        }
+        if let Some(n) = self.line_clamp {
+            out = out.line_clamp(n);
+        }
         out
     }
 
     /// Resolve a `FillToken` against `palette` (explicit `Fill` wins).
     pub fn resolved_fill(&self, palette: &TokenPalette) -> Option<[f32; 4]> {
-        self.fill.or_else(|| self.fill_token.and_then(|h| palette.get_by_hash(h)))
+        self.fill
+            .or_else(|| self.fill_token.and_then(|h| palette.get_by_hash(h)))
     }
 
     /// Resolve a `BorderToken` against `palette` (explicit `Border` wins).
@@ -512,10 +619,24 @@ mod tests {
 
         struct Fixed;
         impl LayoutView for Fixed {
-            fn size_that_fits(&self, _p: SizeProposal, _s: &[&dyn LayoutView], _c: &mut LayoutCache) -> Size {
-                Size { width: 200.0, height: 20.0 }
+            fn size_that_fits(
+                &self,
+                _p: SizeProposal,
+                _s: &[&dyn LayoutView],
+                _c: &mut LayoutCache,
+            ) -> Size {
+                Size {
+                    width: 200.0,
+                    height: 20.0,
+                }
             }
-            fn place_subviews(&self, _b: Rect, _s: &mut [&mut dyn LayoutView], _c: &mut LayoutCache) {}
+            fn place_subviews(
+                &self,
+                _b: Rect,
+                _s: &mut [&mut dyn LayoutView],
+                _c: &mut LayoutCache,
+            ) {
+            }
         }
 
         let u = Utility::new().columns(3).gap(8.0).min_width(0.0).grow(1.0);
@@ -523,9 +644,26 @@ mod tests {
         let c = u.to_constrained(Fixed);
         assert_eq!(c.flex_weight(), 1.0);
         assert_eq!(<Constrained<Fixed> as LayoutView>::min_width(&c), Some(0.0));
-        assert_eq!(c.size_that_fits(SizeProposal::new(Some(80.0), None), &[], &mut LayoutCache::new()).width, 200.0);
+        assert_eq!(
+            c.size_that_fits(
+                SizeProposal::new(Some(80.0), None),
+                &[],
+                &mut LayoutCache::new()
+            )
+            .width,
+            200.0
+        );
         let bounded = Utility::new().max_width(120.0).to_constrained(Fixed);
-        assert_eq!(bounded.size_that_fits(SizeProposal::new(Some(80.0), None), &[], &mut LayoutCache::new()).width, 120.0);
+        assert_eq!(
+            bounded
+                .size_that_fits(
+                    SizeProposal::new(Some(80.0), None),
+                    &[],
+                    &mut LayoutCache::new()
+                )
+                .width,
+            120.0
+        );
     }
 
     #[test]

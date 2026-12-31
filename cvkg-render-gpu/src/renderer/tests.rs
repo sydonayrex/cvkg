@@ -852,7 +852,11 @@ fn headless_deferred_skinned_scene_has_no_validation_errors() {
         let pixels =
             pollster::block_on(renderer.capture_frame()).unwrap_or_else(|e| panic!("capture: {e}"));
         assert!(
-            pixels.chunks_exact(4).any(|p| p != [5, 5, 13, 255]),
+            pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| *p != [5, 5, 13, 255]),
             "3D mesh did not render visibly (deferred={deferred})"
         );
     }
@@ -967,7 +971,7 @@ fn gpu_color_space_scroll_camera_and_fixed_step_wiring() {
         perspective: true,
         aspect: 1.0,
     };
-    let keys = vec![
+    let keys = [
         Camera3D {
             position: Vec3::new(0.0, 0.0, 5.0),
             ..base

@@ -54,6 +54,10 @@ path = "tests/advanced_engine_scenarios.rs"
 name = "filter_primitive_tests"
 path = "tests/filter_primitive_tests.rs"
 
+[[test]]
+name = "remaining_tests"
+path = "tests/remaining_tests.rs"
+
 [[bench]]
 name = "large_tree"
 path = "benches/large_tree.rs"
@@ -168,6 +172,10 @@ features = [
     "wgsl-in",
     "spv-out",
 ]
+
+[dev-dependencies.cvkg-render-software]
+path = "../cvkg-render-software"
+version = "0.6.10"
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "openbsd", target_os = "netbsd"))'.dependencies.accesskit_unix]
 version = "0.22"

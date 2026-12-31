@@ -11,5 +11,8 @@ pub use modal::{
     DialogAction, DialogActionStyle, GeriDialog, GraniSheet, SheetModifier, SheetPosition,
 };
 pub use navigation::{NavigationSplitView, NavigationStack};
-pub use scroll::{ScrollState, ScrollView, get_scroll_offset, scroll_rect_into_view, scroll_to_bottom, set_scroll_offset};
+pub use scroll::{
+    ScrollState, ScrollView, get_scroll_offset, scroll_rect_into_view, scroll_to_bottom,
+    set_scroll_offset,
+};
 pub use stacks::{HStack, LazyVStack, VStack};
