@@ -29,6 +29,27 @@ struct FontConfig {
 
 static CONFIG: OnceLock<Mutex<FontConfig>> = OnceLock::new();
 static ENGINE: OnceLock<Mutex<(u64, TextEngine)>> = OnceLock::new();
+static BUNDLED_REGISTERED: OnceLock<()> = OnceLock::new();
+
+
+/// Register every font bundled in `cvkg-runic-text/Fonts` into the global
+/// registry. Idempotent and called automatically by [`with_shared_engine`], so
+/// applications have all bundled families (Crimson Pro, G.I. 400/530/750,
+/// Jupiteroid, Lanix Ox, Lato, Napalm, Noto, Oserif, Oswald) by default
+/// without calling any setup function.
+pub fn register_bundled_fonts() {
+    BUNDLED_REGISTERED.get_or_init(|| {
+        let mut cfg = config().lock().unwrap_or_else(|e| e.into_inner());
+        for (_, bytes) in crate::engine::bundled_fonts() {
+            cfg.fonts.push(bytes.to_vec());
+        }
+        cfg.revision += 1;
+    });
+}
+
+fn ensure_bundled_fonts() {
+    register_bundled_fonts();
+}
 
 fn config() -> &'static Mutex<FontConfig> {
     CONFIG.get_or_init(|| Mutex::new(FontConfig::default()))
@@ -110,6 +131,7 @@ pub fn effective_default_family() -> String {
 /// The lock is held for the duration of `f`; callers should not perform
 /// recursive calls into the registry from inside the closure.
 pub fn with_shared_engine<R>(f: impl FnOnce(&mut TextEngine) -> R) -> R {
+    ensure_bundled_fonts();
     let cfg = config().lock().unwrap_or_else(|e| e.into_inner()).clone();
     let mut slot = engine_slot().lock().unwrap_or_else(|e| e.into_inner());
     if slot.0 != cfg.revision {

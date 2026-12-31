@@ -208,26 +208,86 @@ pub struct TextEngine {
     pub(crate) bg_db: Option<std::sync::Arc<std::sync::Mutex<Option<Database>>>>,
 }
 
-/// Bundled UI fonts: a neutral sans family (regular/bold) plus a monospace face.
-/// Loaded synchronously by `new()` and `new_light()` so deterministic renders
-/// (headless, software, wasm) have a readable modern font without system fonts.
-pub(crate) const BUNDLED_NOTO_REGULAR: &[u8] = include_bytes!("../Fonts/NotoSans-Regular.ttf");
-pub(crate) const BUNDLED_NOTO_BOLD: &[u8] = include_bytes!("../Fonts/NotoSans-Bold.ttf");
-pub(crate) const BUNDLED_NOTO_MONO: &[u8] = include_bytes!("../Fonts/NotoSansMono-Regular.ttf");
-pub(crate) const BUNDLED_NOTO_SERIF: &[u8] = include_bytes!("../Fonts/NotoSerif-Regular.ttf");
-pub(crate) const BUNDLED_GI_400: &[u8] = include_bytes!("../Fonts/G.I.-400.ttf");
-pub(crate) const BUNDLED_GI_530: &[u8] = include_bytes!("../Fonts/G.I.-530.ttf");
-pub(crate) const BUNDLED_GI_750: &[u8] = include_bytes!("../Fonts/G.I.-750.ttf");
+/// Every font shipped in `cvkg-runic-text/Fonts`, registered by default in
+/// CVKG so applications never fall back to OS fonts for bundled families.
+macro_rules! bundled_fonts {
+    ($($file:literal),* $(,)?) => {
+        &[ $( ($file, include_bytes!(concat!("../Fonts/", $file)) as &[u8]), )* ]
+    };
+}
 
-const BUNDLED_UI_FONTS: &[&[u8]] = &[
-    BUNDLED_NOTO_REGULAR,
-    BUNDLED_NOTO_BOLD,
-    BUNDLED_NOTO_MONO,
-    BUNDLED_NOTO_SERIF,
-    BUNDLED_GI_400,
-    BUNDLED_GI_530,
-    BUNDLED_GI_750,
-];
+/// All bundled `(file_name, ttf_bytes)` pairs.
+pub const BUNDLED_FONTS: &[(&str, &[u8])] = bundled_fonts!(
+    "CrimsonPro-Black.ttf",
+    "CrimsonPro-BlackItalic.ttf",
+    "CrimsonPro-Bold.ttf",
+    "CrimsonPro-BoldItalic.ttf",
+    "CrimsonPro-ExtraBold.ttf",
+    "CrimsonPro-ExtraBoldItalic.ttf",
+    "CrimsonPro-ExtraLight.ttf",
+    "CrimsonPro-ExtraLightItalic.ttf",
+    "CrimsonPro-Italic.ttf",
+    "CrimsonPro-Light.ttf",
+    "CrimsonPro-LightItalic.ttf",
+    "CrimsonPro-Medium.ttf",
+    "CrimsonPro-MediumItalic.ttf",
+    "CrimsonPro-Regular.ttf",
+    "CrimsonPro-SemiBold.ttf",
+    "CrimsonPro-SemiBoldItalic.ttf",
+    "G.I.-400.ttf",
+    "G.I.-530.ttf",
+    "G.I.-750.ttf",
+    "Jupiteroid.ttf",
+    "LanixOx.ttf",
+    "Lato-Black.ttf",
+    "Lato-BlackItalic.ttf",
+    "Lato-Bold.ttf",
+    "Lato-BoldItalic.ttf",
+    "Lato-Italic.ttf",
+    "Lato-Light.ttf",
+    "Lato-LightItalic.ttf",
+    "Lato-Regular.ttf",
+    "Lato-Thin.ttf",
+    "Lato-ThinItalic.ttf",
+    "Napalm.ttf",
+    "NotoSans-Bold.ttf",
+    "NotoSans-Regular.ttf",
+    "NotoSansMono-Regular.ttf",
+    "NotoSerif-Regular.ttf",
+    "Oserif.ttf",
+    "Oswald-Bold.ttf",
+    "Oswald-ExtraLight.ttf",
+    "Oswald-Light.ttf",
+    "Oswald-Medium.ttf",
+    "Oswald-Regular.ttf",
+    "Oswald-SemiBold.ttf",
+);
+
+/// All bundled `(file_name, ttf_bytes)` pairs.
+pub fn bundled_fonts() -> &'static [(&'static str, &'static [u8])] {
+    BUNDLED_FONTS
+}
+
+/// Normalize common short aliases (e.g. `GI750`) to the exact family name
+/// embedded in the bundled TTF (`G.I. 750`).
+///
+/// Without this, `fontdb` fails to find `GI750` on macOS and callers fall back
+/// to system fonts.
+pub fn canonical_font_family(name: &str) -> &str {
+    let trimmed = name.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    match lower.as_str() {
+        "gi750" | "gi-750" | "gi 750" | "g.i.750" | "g.i.-750" => "G.I. 750",
+        "gi530" | "gi-530" | "gi 530" | "g.i.530" | "g.i.-530" => "G.I. 530",
+        "gi400" | "gi-400" | "gi 400" | "g.i.400" | "g.i.-400" => "G.I. 400",
+        "notosans" | "noto sans" => "Noto Sans",
+        "notosansmono" | "noto sans mono" => "Noto Sans Mono",
+        "notoserif" | "noto serif" => "Noto Serif",
+        "lanixox" | "lanix ox" => "Lanix Ox",
+        "napalm" | "operation napalm" => "Operation Napalm",
+        _ => trimmed,
+    }
+}
 
 impl TextEngine {
     /// Create a new text engine with system fonts and user fonts loaded asynchronously.
@@ -257,12 +317,11 @@ impl TextEngine {
         engine
     }
 
-    /// Load the built-in bundled UI fonts.
+    /// Load all bundled fonts from `cvkg-runic-text/Fonts`.
     pub fn load_bundled_ui_fonts(&mut self) {
-        for bytes in BUNDLED_UI_FONTS {
+        for (_, bytes) in bundled_fonts() {
             self.load_font_bytes(bytes);
         }
-        self.load_font_bytes(include_bytes!("../Fonts/Jupiteroid.ttf"));
     }
 
     /// Load a font from owned bytes (convenience wrapper for [`load_font_data`]).
@@ -380,8 +439,9 @@ impl TextEngine {
     pub(crate) fn resolve_font(&mut self, style: &TextStyle) -> Result<ResolvedFont, ShapingError> {
         self.check_bg_db();
         for family_name in std::iter::once(&style.family).chain(style.fallback_families.iter()) {
+            let canonical = canonical_font_family(family_name);
             let query = Query {
-                families: &[Family::Name(family_name)],
+                families: &[Family::Name(canonical), Family::Name(family_name)],
                 weight: style.weight,
                 stretch: style.stretch,
                 style: style.style,

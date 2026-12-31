@@ -752,3 +752,50 @@ fn multi_span_layout_offsets_runs_for_wrapping() {
         second_line_starts
     );
 }
+
+#[test]
+fn all_font_folder_files_are_bundled_and_loadable() {
+    use crate::{BUNDLED_FONTS, register_font_bytes};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Fonts");
+    let mut disk_names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("Fonts dir")
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.ends_with(".ttf"))
+        .collect();
+    disk_names.sort();
+    let mut bundled_names: Vec<String> = BUNDLED_FONTS.iter().map(|(n, _)| (*n).to_string()).collect();
+    bundled_names.sort();
+    assert_eq!(disk_names, bundled_names, "Fonts/ and BUNDLED_FONTS differ");
+    assert_eq!(BUNDLED_FONTS.len(), 43);
+    for (name, bytes) in BUNDLED_FONTS {
+        register_font_bytes(bytes).unwrap_or_else(|e| panic!("failed to register {name}: {e}"));
+    }
+}
+
+#[test]
+fn gi750_alias_resolves_to_bundled_family() {
+    use crate::TextStyle;
+    use crate::engine::{TextEngine, canonical_font_family};
+    assert_eq!(canonical_font_family("GI750"), "G.I. 750");
+    let mut engine = TextEngine::new_light();
+    let aliased = engine
+        .resolve_font(&TextStyle::new("GI750", 14.0))
+        .expect("GI750 should resolve without system fonts");
+    let exact = engine
+        .resolve_font(&TextStyle::new("G.I. 750", 14.0))
+        .expect("G.I. 750 should resolve");
+    assert_eq!(aliased.cache_key, exact.cache_key, "GI750 must map to bundled G.I. 750");
+}
+
+#[test]
+fn shared_engine_has_bundled_families_by_default() {
+    use crate::{TextStyle, with_shared_engine};
+    with_shared_engine(|engine| {
+        for family in ["GI750", "Crimson Pro", "Lato", "Oswald", "Lanix Ox", "Noto Sans Mono"] {
+            engine
+                .resolve_font(&TextStyle::new(family, 14.0))
+                .unwrap_or_else(|e| panic!("bundled family '{family}' unavailable: {e}"));
+        }
+    });
+}

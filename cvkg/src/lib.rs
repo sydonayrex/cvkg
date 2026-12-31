@@ -48,8 +48,9 @@ pub use cvkg_layout as layout;
 /// cvkg::set_default_font_family("MyFont");
 /// ```
 pub use cvkg_runic_text::{
-    clear_default_font_family, clear_fonts, register_font_bytes, register_font_file,
-    register_fonts, set_default_font_family, set_load_system_fonts,
+    BUNDLED_FONTS, bundled_fonts, canonical_font_family, clear_default_font_family, clear_fonts,
+    register_bundled_fonts, register_font_bytes, register_font_file, register_fonts,
+    set_default_font_family, set_load_system_fonts,
 };
 pub use cvkg_scene as scene;
 pub use cvkg_themes as themes;
