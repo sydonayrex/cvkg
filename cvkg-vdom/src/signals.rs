@@ -134,20 +134,17 @@ impl<T: Clone> Signal<T> {
             .affected_components(self.id)
             .collect();
 
-        // OR onto each subscriber's accumulated mask, then dispatch.
-        let subs = self
-            .subscribers
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
+        // Snapshot subscribers, then compact stale entries (subscribers whose
+        // dependency edge for this signal was unregistered).
+        let subs = {
+            let mut subs_guard = self.subscribers.write().unwrap_or_else(|e| e.into_inner());
+            subs_guard.retain(|sub| affected.contains(&sub.runner.id()));
+            subs_guard.clone()
+        };
+
         for sub in &subs {
-            // Only re-run the subscriber if the DependencyGraph says it's affected.
-            // (If the graph is empty or unpopulated, no dispatch will occur, which matches
-            // the expected behavior if no component has read this signal in a tracking block).
-            if affected.contains(&sub.runner.id()) {
-                sub.accumulated.fetch_or(flags.0, Ordering::Relaxed);
-                sub.runner.clone().run();
-            }
+            sub.accumulated.fetch_or(flags.0, Ordering::Relaxed);
+            sub.runner.clone().run();
         }
     }
 }
@@ -174,7 +171,8 @@ impl EffectRunner for ClosureEffect {
     }
 
     fn run(self: Arc<Self>) {
-        // Unregister previous dependencies before re-running
+        // Unregister previous dependencies before re-running so stale
+        // signal->component edges don't keep this effect subscribed.
         dependency_graph()
             .write()
             .unwrap_or_else(|e| e.into_inner())
@@ -185,11 +183,20 @@ impl EffectRunner for ClosureEffect {
                 Some(self.clone() as Arc<dyn EffectRunner>);
         });
 
-        (self.func)();
+        // Restore CURRENT_EFFECT even if the effect panics; otherwise a
+        // poisoned/stale effect context leaks into later signal reads on this
+        // thread and causes incorrect auto-subscriptions.
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            (self.func)();
+        }));
 
         CURRENT_EFFECT.with(|current| {
             *current.write().unwrap_or_else(|e| e.into_inner()) = None;
         });
+
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
+        }
     }
 }
 
@@ -207,6 +214,8 @@ where
     effect.run();
 }
 
+/// Begin tracking signal reads for a component/node render pass.
+/// Previous dependency edges for `node_id` are cleared first.
 pub fn begin_tracking(node_id: u64) {
     dependency_graph()
         .write()
@@ -217,14 +226,29 @@ pub fn begin_tracking(node_id: u64) {
     });
 }
 
+/// End tracking and register read signal IDs as dependencies of the tracked node.
+/// Returns the deduplicated signal IDs that were read.
 pub fn end_tracking() -> Vec<u64> {
-    COMPONENT_TRACKING.with(|tracker| {
-        if let Some((_, reads)) = tracker.write().unwrap_or_else(|e| e.into_inner()).take() {
-            reads
-        } else {
-            Vec::new()
+    let tracked = COMPONENT_TRACKING
+        .with(|tracker| tracker.write().unwrap_or_else(|e| e.into_inner()).take());
+
+    if let Some((node_id, reads)) = tracked {
+        let mut deduped = Vec::new();
+        if !reads.is_empty() {
+            let mut graph = dependency_graph()
+                .write()
+                .unwrap_or_else(|e| e.into_inner());
+            for signal_id in reads {
+                if !deduped.contains(&signal_id) {
+                    graph.register(node_id, signal_id);
+                    deduped.push(signal_id);
+                }
+            }
         }
-    })
+        deduped
+    } else {
+        Vec::new()
+    }
 }
 
 /// Creates a new Signal, returning a getter and a setter closure.
@@ -239,4 +263,59 @@ pub fn create_signal<T: Clone + 'static>(initial: T) -> (impl Fn() -> T, impl Fn
         move |v| s.set(v)
     };
     (getter, setter)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+
+    #[test]
+    fn create_signal_get_set_roundtrip() {
+        let (get, set) = create_signal(1_u32);
+        assert_eq!(get(), 1);
+        set(7);
+        assert_eq!(get(), 7);
+    }
+
+    #[test]
+    fn effect_reacts_to_signal_changes() {
+        let sig = Signal::new(0_i32);
+        let seen = Arc::new(AtomicUsize::new(0));
+        let seen_for_effect = Arc::clone(&seen);
+        let sig_for_effect = sig.clone();
+
+        create_effect(move || {
+            let _ = sig_for_effect.get();
+            seen_for_effect.fetch_add(1, AtomicOrdering::Relaxed);
+        });
+
+        let initial = seen.load(AtomicOrdering::Relaxed);
+        assert!(initial >= 1, "effect should run once on creation");
+        sig.set(1);
+        assert!(
+            seen.load(AtomicOrdering::Relaxed) > initial,
+            "effect should rerun after signal change"
+        );
+    }
+
+    #[test]
+    fn tracking_registers_dependencies_in_graph() {
+        let node_id = NEXT_SIGNAL_ID.fetch_add(1, Ordering::Relaxed) + 1_000_000;
+        let sig = Signal::new(10_u32);
+        begin_tracking(node_id);
+        let _ = sig.get();
+        let reads = end_tracking();
+
+        assert!(reads.contains(&sig.id), "tracked read should be returned");
+        let affected: Vec<u64> = dependency_graph()
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .affected_components(sig.id)
+            .collect();
+        assert!(
+            affected.contains(&node_id),
+            "end_tracking should register node dependency in graph"
+        );
+    }
 }

@@ -1680,12 +1680,12 @@ impl cvkg_core::Renderer for GpuRenderer {
     }
 
     fn svg_accessible_name(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
-        if let Some(model) = self.svg.model_cache.peek(name) {
-            if let Some(src) = &model.source_xml {
-                let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(src.as_bytes());
-                if title.is_some() || desc.is_some() {
-                    return Some((title, desc));
-                }
+        if let Some(model) = self.svg.model_cache.peek(name)
+            && let Some(src) = &model.source_xml
+        {
+            let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(src.as_bytes());
+            if title.is_some() || desc.is_some() {
+                return Some((title, desc));
             }
         }
         let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(name.as_bytes());

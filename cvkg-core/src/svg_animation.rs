@@ -188,20 +188,16 @@ impl SvgAnimation {
     pub fn normalized_progress_at(&self, time_secs: f32) -> f32 {
         let t = time_secs - self.begin;
         if t < 0.0 {
-            return if self.fill_freeze && self.begin <= 0.0 {
-                0.0
-            } else {
-                0.0
-            };
+            return 0.0;
         }
         if self.duration.is_infinite() || self.duration <= 0.0 {
             return 0.0;
         }
         let total = self.duration * self.repeat_count.unwrap_or(u32::MAX) as f32;
-        if let Some(_n) = self.repeat_count {
-            if t >= total - f32::EPSILON {
-                return if self.fill_freeze { 1.0 } else { 0.0 };
-            }
+        if let Some(_n) = self.repeat_count
+            && t >= total - f32::EPSILON
+        {
+            return if self.fill_freeze { 1.0 } else { 0.0 };
         }
         let local = if self.repeat_count.is_none() && t >= self.duration - f32::EPSILON {
             self.duration
@@ -251,7 +247,7 @@ impl SvgAnimation {
                 self.motion_key_points[0]
             } else {
                 // When keyTimes matches keyPoints, pace each keyPoints segment temporally.
-                let u = if self.motion_key_times.len() == n {
+                if self.motion_key_times.len() == n {
                     let mut idx = 0usize;
                     for (i, kt) in self.motion_key_times.iter().enumerate() {
                         if norm + 1e-6 >= *kt {
@@ -273,8 +269,7 @@ impl SvgAnimation {
                     let seg = scaled - idx as f32;
                     self.motion_key_points[idx]
                         + (self.motion_key_points[idx + 1] - self.motion_key_points[idx]) * seg
-                };
-                u
+                }
             }
         } else {
             norm
@@ -633,10 +628,10 @@ pub fn parse_motion_path_points(d: &str) -> Vec<(f32, f32)> {
             num.push(ch);
         }
     }
-    if !num.is_empty() {
-        if let Ok(v) = num.parse::<f32>() {
-            vals.push(v);
-        }
+    if !num.is_empty()
+        && let Ok(v) = num.parse::<f32>()
+    {
+        vals.push(v);
     }
     flush(cmd, &mut vals, &mut pts, &mut cx, &mut cy, &mut prev_ctrl);
     if pts.is_empty() {

@@ -57,21 +57,6 @@ pub fn linear_rgba_to_srgb(c: [f32; 4]) -> [f32; 4] {
     ]
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn roundtrip_and_endpoints() {
-        assert!((srgb_to_linear(0.0) - 0.0).abs() < 1e-6);
-        assert!((srgb_to_linear(1.0) - 1.0).abs() < 1e-6);
-        for c in [0.05f32, 0.25, 0.5, 0.8] {
-            assert!((linear_to_srgb(srgb_to_linear(c)) - c).abs() < 1e-4);
-        }
-        let lin = srgb_rgba_to_linear([0.5, 0.25, 1.0, 0.7]);
-        assert!((lin[3] - 0.7).abs() < 1e-6);
-    }
-}
-
 /// Policy for choosing a texture format for authored byte data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TextureColorPolicy {
@@ -94,5 +79,20 @@ impl TextureColorPolicy {
             Self::SrgbColor => srgb_to_linear(v),
             Self::LinearData => v,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn roundtrip_and_endpoints() {
+        assert!((srgb_to_linear(0.0) - 0.0).abs() < 1e-6);
+        assert!((srgb_to_linear(1.0) - 1.0).abs() < 1e-6);
+        for c in [0.05f32, 0.25, 0.5, 0.8] {
+            assert!((linear_to_srgb(srgb_to_linear(c)) - c).abs() < 1e-4);
+        }
+        let lin = srgb_rgba_to_linear([0.5, 0.25, 1.0, 0.7]);
+        assert!((lin[3] - 0.7).abs() < 1e-6);
     }
 }

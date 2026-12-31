@@ -130,13 +130,13 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
         if let Some(graph) = &self.dep_graph {
             let graph = graph.read().unwrap_or_else(|e| e.into_inner());
             if graph.has_dependents(self.state_key) {
-                // narrow fan-out: only affected components
-                let ids: Vec<u64> = graph.affected_components(self.state_key).collect();
-                invoke_subscribers_by_id(&self.subscribers, value, &ids);
-                return;
+                // Conservative correctness: subscribers are anonymous callbacks, but
+                // DependencyGraph stores component IDs. Without an ID->subscriber map,
+                // narrow fan-out can miss/target wrong callbacks. Fall back to full
+                // fan-out until subscriber registration is identity-aware.
+                let _ids: Vec<u64> = graph.affected_components(self.state_key).collect();
             }
         }
-        // fallback: full fan-out when no graph is attached
         invoke_subscribers_safely(&self.subscribers, value);
     }
 

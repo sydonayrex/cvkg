@@ -48,7 +48,7 @@ mod tests {
         let mut n = 0;
         let alpha = c.advance(1.0 / 30.0, |_| n += 1);
         assert_eq!(n, 2);
-        assert!(alpha >= 0.0 && alpha <= 1.0);
+        assert!((0.0..=1.0).contains(&alpha));
     }
 
     #[test]

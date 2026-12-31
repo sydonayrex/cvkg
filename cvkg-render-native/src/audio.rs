@@ -63,13 +63,15 @@ impl cvkg_core::AudioEngine for RodioAudioEngine {
     }
 
     fn play_buffer(&self, data: &[u8], _volume: f32) {
-        // P0-2: detect violations of the thread-confinement invariant that the
-        // unsafe `Send`/`Sync` impls above rely on. Warn rather than panic so a
-        // late misuse degrades to missing audio, not a crash.
+        // Invariant: RodioAudioEngine is confined to the thread that created it.
+        // The unsafe Send/Sync impls exist only to satisfy trait bounds; using the
+        // sink off-thread is UB on some backends, so refuse instead of touching it.
         if std::thread::current().id() != self.created_on {
-            tracing::warn!(
-                "[Native] Audio engine used from a foreign thread; this violates its Send/Sync contract"
+            tracing::error!(
+                "[Native] Audio engine used from a foreign thread; refusing playback to preserve Send/Sync invariant"
             );
+            debug_assert!(false, "RodioAudioEngine used off creating thread");
+            return;
         }
         use std::io::Cursor;
         let cursor = Cursor::new(data.to_vec());

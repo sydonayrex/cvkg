@@ -60,10 +60,8 @@ impl ComponentErrorState {
 pub struct ErrorBoundary<V: View> {
     /// The child view to render safely.
     child: V,
-    /// Whether a panic was caught during the last render pass.
-    has_error: std::sync::atomic::AtomicBool,
-    /// The last panic message, if any.
-    last_error: std::sync::Mutex<Option<String>>,
+    /// Shared error state (also exposed as `ComponentErrorState`).
+    state: std::sync::Mutex<ComponentErrorState>,
     /// Fallback background color when an error is caught.
     pub(crate) fallback_color: [f32; 4],
     /// Optional label to display in the error fallback.
@@ -77,8 +75,7 @@ impl<V: View> ErrorBoundary<V> {
     pub fn new(child: V) -> Self {
         Self {
             child,
-            has_error: std::sync::atomic::AtomicBool::new(false),
-            last_error: std::sync::Mutex::new(None),
+            state: std::sync::Mutex::new(ComponentErrorState::default()),
             fallback_color: [1.0, 0.2, 0.2, 0.9],
             fallback_label: None,
         }
@@ -98,20 +95,23 @@ impl<V: View> ErrorBoundary<V> {
 
     /// Returns `true` if a panic was caught during the last render pass.
     pub fn has_error(&self) -> bool {
-        self.has_error.load(std::sync::atomic::Ordering::Relaxed)
+        self.state.lock().map(|s| s.has_error).unwrap_or(false)
     }
 
     /// Returns the last captured panic message, if any.
     pub fn last_error(&self) -> Option<String> {
-        self.last_error.lock().ok().and_then(|guard| guard.clone())
+        self.state.lock().ok().and_then(|s| s.error_message.clone())
+    }
+
+    /// Snapshot the current boundary error state.
+    pub fn state(&self) -> ComponentErrorState {
+        self.state.lock().map(|s| s.clone()).unwrap_or_default()
     }
 
     /// Clear the error state, allowing the child to render again on the next pass.
     pub fn clear_error(&self) {
-        self.has_error
-            .store(false, std::sync::atomic::Ordering::Relaxed);
-        if let Ok(mut guard) = self.last_error.lock() {
-            *guard = None;
+        if let Ok(mut guard) = self.state.lock() {
+            *guard = ComponentErrorState::default();
         }
     }
 
@@ -157,18 +157,14 @@ impl<V: View> View for ErrorBoundary<V> {
 
         match result {
             Ok(()) => {
-                // Child rendered successfully -- clear any prior error state.
-                self.has_error
-                    .store(false, std::sync::atomic::Ordering::Relaxed);
+                if let Ok(mut guard) = self.state.lock() {
+                    *guard = ComponentErrorState::default();
+                }
             }
             Err(panic) => {
                 // Pop any items pushed beyond the snapshot point so sibling
                 // views drawn later in this frame start from a clean slate.
                 renderer.restore_render_state(snap);
-
-                // Child panicked -- capture the error and render fallback.
-                self.has_error
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
 
                 let msg = if let Some(s) = panic.downcast_ref::<&str>() {
                     s.to_string()
@@ -178,8 +174,8 @@ impl<V: View> View for ErrorBoundary<V> {
                     "unknown panic".to_string()
                 };
 
-                if let Ok(mut guard) = self.last_error.lock() {
-                    *guard = Some(msg.clone());
+                if let Ok(mut guard) = self.state.lock() {
+                    *guard = ComponentErrorState::error(msg.clone(), "render");
                 }
 
                 tracing::error!("ErrorBoundary caught panic: {msg}");
@@ -198,9 +194,6 @@ impl<V: View> View for ErrorBoundary<V> {
         match result {
             Ok(size) => size,
             Err(panic) => {
-                self.has_error
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
-
                 let msg = if let Some(s) = panic.downcast_ref::<&str>() {
                     s.to_string()
                 } else if let Some(s) = panic.downcast_ref::<String>() {
@@ -209,8 +202,8 @@ impl<V: View> View for ErrorBoundary<V> {
                     "unknown panic in intrinsic_size".to_string()
                 };
 
-                if let Ok(mut guard) = self.last_error.lock() {
-                    *guard = Some(msg.clone());
+                if let Ok(mut guard) = self.state.lock() {
+                    *guard = ComponentErrorState::error(msg.clone(), "intrinsic_size");
                 }
 
                 tracing::error!("ErrorBoundary caught panic in intrinsic_size: {msg}");

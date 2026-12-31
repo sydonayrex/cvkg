@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.6.10 - 2026-12-31
+
+- **Signal/effect correctness:** `ClosureEffect::run()` restores `CURRENT_EFFECT` on panic,
+  `end_tracking()` registers deduped read dependencies in `DependencyGraph`, and
+  `set_with_flags()` compacts stale subscriber entries before dispatch. `State::notify`
+  now uses conservative full fan-out when subscriber callbacks are anonymous (ID-based
+  narrow fan-out could miss or mis-target), and dead `invoke_subscribers_by_id` was removed.
+- **Dependency graph deduplication:** `cvkg_core::virtual_list::DependencyGraph` is now a
+  re-export of the canonical `cvkg_core::dependency::DependencyGraph`, removing the duplicate
+  implementation and drift risk.
+- **Error boundaries and diagnostics:** `ErrorBoundary` uses `ComponentErrorState` as canonical
+  state, records panic location (`render`/`intrinsic_size`), and restores renderer state on
+  render panic. VDOM handler panics now log event/node/component/message while remaining caught.
+- **Unsafe/invariant hardening:** removed `unsafe` from `XpbdSolver::get_three_mut` using
+  validated disjoint `split_at_mut` borrows (with a regression test); native audio playback
+  now refuses off-thread calls to preserve its `Send`/`Sync` confinement invariant.
+- **Lints and manifests:** resolved blocking clippy lints across core/vdom/physics/scene/gpu
+  and cleaned unused/misplaced dependencies in `cvkg-components` and `cvkg-test`.
+- **Release maintenance:** bumped all workspace and internal dependency versions to `0.6.10`;
+  `rust-version` remains `1.101`.
+
 ## v0.6.9 - 2026-12-30
 
 - **VDOM hit-test coordinate fix:** `VNodeRenderer` now normalizes incoming

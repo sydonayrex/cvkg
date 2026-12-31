@@ -586,6 +586,7 @@ impl GpuRenderer {
         self.draw_svg_with_order(name, rect, color, material_id, animation_time_offset, 0);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn draw_svg_fit(
         &mut self,
         name: &str,

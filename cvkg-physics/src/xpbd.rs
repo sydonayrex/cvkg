@@ -564,31 +564,46 @@ impl XpbdSolver {
         }
     }
 
-    // Helper to get three mutable references safely
-    // Uses checked index access + split_at_mut pattern for safe disjoint borrowing
+    // Helper to get three mutable references safely.
+    //
+    // Invariant: indices must be distinct and in-bounds. We validate that,
+    // then use disjoint slice splits (no unsafe) to produce three &mut refs.
     fn get_three_mut(
         particles: &mut [Particle],
         a: usize,
         b: usize,
         c: usize,
     ) -> Option<[&mut Particle; 3]> {
-        if a == b || a == c || b == c {
-            return None;
-        }
         let len = particles.len();
-        if a >= len || b >= len || c >= len {
+        if a == b || a == c || b == c || a >= len || b >= len || c >= len {
             return None;
         }
-        // Safe: we verify all indices are disjoint and in bounds above.
-        // Use raw pointer only after validation -- this is the same safety
-        // contract as get_disjoint_mut but works on all Rust versions.
-        //
-        // SAFETY: a, b, c are distinct and < len, so ptr.add(a), ptr.add(b),
-        // ptr.add(c) are non-overlapping valid references.
-        Some(unsafe {
-            let ptr = particles.as_mut_ptr();
-            [&mut *ptr.add(a), &mut *ptr.add(b), &mut *ptr.add(c)]
-        })
+
+        let mut refs: [Option<&mut Particle>; 3] = [None, None, None];
+        let mut indices = [a, b, c];
+        indices.sort_unstable();
+        let [i0, i1, i2] = indices;
+
+        let (left, right) = particles.split_at_mut(i1);
+        let (mid, tail) = right.split_at_mut(i2 - i1);
+        let p0 = &mut left[i0];
+        let p1 = &mut mid[0];
+        let p2 = &mut tail[0];
+
+        for (idx, r) in [(i0, p0), (i1, p1), (i2, p2)] {
+            if idx == a {
+                refs[0] = Some(r);
+            } else if idx == b {
+                refs[1] = Some(r);
+            } else {
+                refs[2] = Some(r);
+            }
+        }
+
+        match refs {
+            [Some(ra), Some(rb), Some(rc)] => Some([ra, rb, rc]),
+            _ => None, // unreachable given distinctness checks
+        }
     }
 }
 
@@ -931,5 +946,29 @@ mod tests {
             start_y,
             end_y
         );
+    }
+
+    #[test]
+    fn get_three_mut_returns_disjoint_refs_and_rejects_invalid() {
+        let mut particles = vec![
+            Particle::new(Vec2::new(1.0, 0.0), 1.0),
+            Particle::new(Vec2::new(2.0, 0.0), 1.0),
+            Particle::new(Vec2::new(3.0, 0.0), 1.0),
+            Particle::new(Vec2::new(4.0, 0.0), 1.0),
+        ];
+
+        assert!(XpbdSolver::get_three_mut(&mut particles, 1, 1, 2).is_none());
+        assert!(XpbdSolver::get_three_mut(&mut particles, 0, 2, 9).is_none());
+
+        {
+            let [a, b, c] = XpbdSolver::get_three_mut(&mut particles, 2, 0, 3).expect("disjoint");
+            a.position.x += 10.0;
+            b.position.x += 20.0;
+            c.position.x += 30.0;
+        }
+
+        assert_eq!(particles[0].position.x, 21.0);
+        assert_eq!(particles[2].position.x, 13.0);
+        assert_eq!(particles[3].position.x, 34.0);
     }
 }

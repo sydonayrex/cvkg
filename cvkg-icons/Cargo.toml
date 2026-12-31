@@ -1,11 +1,11 @@
 [package]
 rust-version.workspace = true
 name = "cvkg-icons"
-version = "0.6.9"
+version = "0.6.10"
 edition = "2024"
 license = "MPL-2.0"
 repository = "https://github.com/sydonayrex/cvkg"
 description = "SVG icon registry and Icon component for CVKG."
 
 [dependencies]
-cvkg-core = { path = "../cvkg-core", version = "0.6.9" }
+cvkg-core = { path = "../cvkg-core", version = "0.6.10" }

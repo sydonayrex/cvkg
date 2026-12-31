@@ -45,7 +45,6 @@ impl SkylinePacker {
     }
 
     fn pack_raw(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
-
         let mut best_idx = None;
         let mut best_y = u32::MAX;
         let mut best_w = u32::MAX;

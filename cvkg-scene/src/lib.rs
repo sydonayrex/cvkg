@@ -468,7 +468,7 @@ impl SceneGraph {
 
     /// Apply a retained scene graph patch.
     /// Section 3.2: "Retained tree of rendered nodes for efficient differential updates."
-
+    ///
     /// Remove a node and all descendants, detaching from parents/root and
     /// recording dirty regions for removed bounds.
     fn remove_subtree(&mut self, id: NodeId) {

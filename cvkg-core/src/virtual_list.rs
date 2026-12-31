@@ -5,7 +5,6 @@
 //! P1-43: FrameBudget tests
 //! P2-36: InputLatencyTracker tests
 
-use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 // =============================================================================
@@ -127,62 +126,8 @@ pub fn compute_virtual_list_window_variable(
 // P1-42: DependencyGraph
 // =============================================================================
 
-/// Tracks fine-grained dependencies between components (subscribers) and the
-/// state keys they depend on.
-///
-/// P1-42: A single `State<T>` mutation currently fans out to every subscriber,
-/// even those that do not depend on the changed value.  `DependencyGraph`
-/// enables callers to register which state keys a component depends on, then
-/// query only the components that are actually affected by a given change.
-#[derive(Debug, Clone, Default)]
-pub struct DependencyGraph {
-    deps: HashMap<u64, std::collections::HashSet<u64>>,
-    reverse: HashMap<u64, Vec<u64>>,
-}
-
-impl DependencyGraph {
-    pub fn new() -> Self {
-        Self {
-            deps: HashMap::new(),
-            reverse: HashMap::new(),
-        }
-    }
-
-    pub fn register(&mut self, component_id: u64, state_key: u64) {
-        let is_new = self.deps.entry(state_key).or_default().insert(component_id);
-        if is_new {
-            self.reverse
-                .entry(component_id)
-                .or_default()
-                .push(state_key);
-        }
-    }
-
-    pub fn unregister(&mut self, component_id: u64) {
-        if let Some(keys) = self.reverse.remove(&component_id) {
-            for key in keys {
-                if let Some(set) = self.deps.get_mut(&key) {
-                    set.remove(&component_id);
-                }
-            }
-        }
-    }
-
-    pub fn affected_components(&self, state_key: u64) -> impl Iterator<Item = u64> + '_ {
-        self.deps
-            .get(&state_key)
-            .into_iter()
-            .flat_map(|set| set.iter().copied())
-    }
-
-    pub fn has_dependents(&self, state_key: u64) -> bool {
-        self.deps.get(&state_key).is_some_and(|set| !set.is_empty())
-    }
-
-    pub fn edge_count(&self) -> usize {
-        self.deps.values().map(|s| s.len()).sum()
-    }
-}
+/// Canonical dependency graph (single source of truth).
+pub use crate::dependency::DependencyGraph;
 
 // =============================================================================
 // P1-43: Subsystem Budget

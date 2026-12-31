@@ -483,23 +483,23 @@ impl VDom {
                 VDomPatch::Remove(id) => {
                     // Clear focus/capture/hover if they point at the removed subtree.
                     if let Ok(mut capture) = self.captured_node.lock()
-                        && capture
-                            .as_ref()
-                            .is_some_and(|c| *c == id || self.collect_subtree_nodes_contains(id, *c))
+                        && capture.as_ref().is_some_and(|c| {
+                            *c == id || self.collect_subtree_nodes_contains(id, *c)
+                        })
                     {
                         *capture = None;
                     }
                     if let Ok(mut focus) = self.focused_node.lock()
-                        && focus
-                            .as_ref()
-                            .is_some_and(|f| *f == id || self.collect_subtree_nodes_contains(id, *f))
+                        && focus.as_ref().is_some_and(|f| {
+                            *f == id || self.collect_subtree_nodes_contains(id, *f)
+                        })
                     {
                         *focus = None;
                     }
                     if let Ok(mut hover) = self.hovered_node.lock()
-                        && hover
-                            .as_ref()
-                            .is_some_and(|h| *h == id || self.collect_subtree_nodes_contains(id, *h))
+                        && hover.as_ref().is_some_and(|h| {
+                            *h == id || self.collect_subtree_nodes_contains(id, *h)
+                        })
                     {
                         *hover = None;
                     }
@@ -979,11 +979,29 @@ impl VDom {
             if let Some(handlers) = self.event_handlers.get(&current_id)
                 && let Some(handler) = handlers.get(event_name)
             {
-                // ponytail: a panicking handler should not crash the render pass.
-                // Log the panic and continue bubbling to the parent.
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                // Error boundary for handlers: a panicking handler must not crash the UI.
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     handler(event.clone());
                 }));
+                if let Err(payload) = result {
+                    let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+                        (*s).to_string()
+                    } else if let Some(s) = payload.downcast_ref::<String>() {
+                        s.clone()
+                    } else {
+                        "unknown panic".to_string()
+                    };
+                    tracing::error!(
+                        "[VDOM] Event handler panicked (event={}, node={:?}, component={}): {}",
+                        event_name,
+                        current_id,
+                        self.nodes
+                            .get(&current_id)
+                            .map(|n| n.component_type.as_str())
+                            .unwrap_or("UNKNOWN"),
+                        msg
+                    );
+                }
                 processed = true;
             }
 
@@ -1016,10 +1034,28 @@ impl VDom {
                         event_name,
                         current_id
                     );
-                    // ponytail: panicking handler should not crash the render pass
-                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         handler(event.clone());
                     }));
+                    if let Err(payload) = result {
+                        let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+                            (*s).to_string()
+                        } else if let Some(s) = payload.downcast_ref::<String>() {
+                            s.clone()
+                        } else {
+                            "unknown panic".to_string()
+                        };
+                        tracing::error!(
+                            "[VDOM] Event handler panicked (event={}, node={:?}, component={}): {}",
+                            event_name,
+                            current_id,
+                            self.nodes
+                                .get(&current_id)
+                                .map(|n| n.component_type.as_str())
+                                .unwrap_or("UNKNOWN"),
+                            msg
+                        );
+                    }
                     processed = true;
                 }
             }
@@ -1222,8 +1258,6 @@ impl VDom {
             }
         }
     }
-
-
 }
 
 /// A specialized renderer that captures the component hierarchy as a Virtual DOM.
@@ -1280,9 +1314,11 @@ impl VNodeRenderer {
     }
 
     fn apply_svg_a11y(&mut self, name: &str) {
-        if self.svg_a11y.get(name).is_none() {
-            let (t,d)=cvkg_core::svg_animation::parse_svg_metadata(name.as_bytes());
-            if t.is_some() || d.is_some() { self.register_svg_a11y(name,t,d); }
+        if !self.svg_a11y.contains_key(name) {
+            let (t, d) = cvkg_core::svg_animation::parse_svg_metadata(name.as_bytes());
+            if t.is_some() || d.is_some() {
+                self.register_svg_a11y(name, t, d);
+            }
         }
         self.set_aria_role("img");
         let label = if let Some((title, desc)) = self.svg_a11y.get(name).cloned() {
@@ -1296,11 +1332,11 @@ impl VNodeRenderer {
             name.to_string()
         };
         self.set_aria_label(&label);
-        if let Some(id) = self.stack.last() {
-            if let Some(node) = self.nodes.get_mut(id) {
-                node.aria_role = "img".to_string();
-                node.aria_props.label = Some(label);
-            }
+        if let Some(id) = self.stack.last()
+            && let Some(node) = self.nodes.get_mut(id)
+        {
+            node.aria_role = "img".to_string();
+            node.aria_props.label = Some(label);
         }
     }
 
@@ -1953,17 +1989,35 @@ impl cvkg_core::Renderer for VNodeRenderer {
         self.begin_decorative(rect);
         self.apply_svg_a11y(name);
         let mut props = HashMap::new();
-        props.insert("src".to_string(), serde_json::to_value(name).unwrap_or_default());
+        props.insert(
+            "src".to_string(),
+            serde_json::to_value(name).unwrap_or_default(),
+        );
         self.push_decorative_cmd("draw_svg", rect, props);
     }
 
-    fn draw_svg_fit(&mut self, name: &str, rect: cvkg_core::Rect, fit: cvkg_core::SvgFit, animation_time_offset: f32) {
+    fn draw_svg_fit(
+        &mut self,
+        name: &str,
+        rect: cvkg_core::Rect,
+        fit: cvkg_core::SvgFit,
+        animation_time_offset: f32,
+    ) {
         self.begin_decorative(rect);
         self.apply_svg_a11y(name);
         let mut props = HashMap::new();
-        props.insert("src".to_string(), serde_json::to_value(name).unwrap_or_default());
-        props.insert("fit".to_string(), serde_json::to_value(format!("{:?}", fit)).unwrap_or_default());
-        props.insert("animation_time_offset".to_string(), serde_json::to_value(animation_time_offset).unwrap_or_default());
+        props.insert(
+            "src".to_string(),
+            serde_json::to_value(name).unwrap_or_default(),
+        );
+        props.insert(
+            "fit".to_string(),
+            serde_json::to_value(format!("{:?}", fit)).unwrap_or_default(),
+        );
+        props.insert(
+            "animation_time_offset".to_string(),
+            serde_json::to_value(animation_time_offset).unwrap_or_default(),
+        );
         self.push_decorative_cmd("draw_svg", rect, props);
     }
 
@@ -2452,7 +2506,10 @@ fn is_backdrop_overlay(component_type: &str) -> bool {
 /// Modal backdrops must block interaction with underlying content.
 fn is_blocking_backdrop(component_type: &str) -> bool {
     let name = component_type.to_ascii_lowercase();
-    name.contains("dialog") || name.contains("modal") || name.contains("sheet") || name.contains("drawer")
+    name.contains("dialog")
+        || name.contains("modal")
+        || name.contains("sheet")
+        || name.contains("drawer")
 }
 
 #[cfg(test)]
@@ -2604,6 +2661,9 @@ mod tests {
         let has_a11y = vdom.nodes.values().any(|n| {
             n.aria_role == "img" && n.aria_props.label.as_deref() == Some("Gauge: Shows pressure")
         });
-        assert!(has_a11y, "expected VDOM node with img role and SVG title/desc label");
+        assert!(
+            has_a11y,
+            "expected VDOM node with img role and SVG title/desc label"
+        );
     }
 }

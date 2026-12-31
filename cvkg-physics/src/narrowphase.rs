@@ -222,6 +222,7 @@ pub fn collide(
 
 /// 2D narrow-phase collision test using explicit world poses. This lets callers
 /// include collider local offsets and rotation offsets.
+#[allow(clippy::too_many_arguments)]
 pub fn collide_at(
     ia: usize,
     sa: &Shape,
@@ -775,6 +776,7 @@ pub fn collide_3d(
 
 /// 3D narrow-phase collision test using explicit world poses. This lets callers
 /// include collider local offsets and rotation offsets.
+#[allow(clippy::too_many_arguments)]
 pub fn collide_3d_at(
     ia: usize,
     sa: &Shape,
