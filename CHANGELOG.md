@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.6.9 - 2026-12-30
+
+- **VDOM hit-test coordinate fix:** `VNodeRenderer` now normalizes incoming
+  absolute/world rects into local `VNode.layout` offsets (with a local-rect
+  fallback), matching `world_rect()`/hit-test composition and preventing nested
+  click/hit boxes from drifting by accumulated ancestor offsets.
+- **Overlay hit policy:** modal/dialog/sheet/drawer backdrops remain blocking;
+  non-modal dismiss backdrops (popover/dropdown/context menu/date picker) keep
+  empty-area dismiss fallback without click-through to the menu-bar chrome.
+- **Event-state cleanup:** pointer dispatch falls back to hit-test when a
+  captured node is stale/missing, and node removal clears hovered/focus-trap
+  state for removed subtrees.
+
 ## v0.6.8 - 2026-12-28
 
 - **Filtered image downscaling:** software `draw_image`/`draw_texture` now use

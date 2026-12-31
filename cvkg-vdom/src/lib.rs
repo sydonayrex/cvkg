@@ -481,20 +481,35 @@ impl VDom {
                     }
                 }
                 VDomPatch::Remove(id) => {
-                    // Clear focus/capture if they point at the removed subtree.
+                    // Clear focus/capture/hover if they point at the removed subtree.
                     if let Ok(mut capture) = self.captured_node.lock()
-                        && capture.as_ref().is_some_and(|c| {
-                            *c == id || self.collect_subtree_nodes_contains(id, *c)
-                        })
+                        && capture
+                            .as_ref()
+                            .is_some_and(|c| *c == id || self.collect_subtree_nodes_contains(id, *c))
                     {
                         *capture = None;
                     }
                     if let Ok(mut focus) = self.focused_node.lock()
-                        && focus.as_ref().is_some_and(|f| {
-                            *f == id || self.collect_subtree_nodes_contains(id, *f)
-                        })
+                        && focus
+                            .as_ref()
+                            .is_some_and(|f| *f == id || self.collect_subtree_nodes_contains(id, *f))
                     {
                         *focus = None;
+                    }
+                    if let Ok(mut hover) = self.hovered_node.lock()
+                        && hover
+                            .as_ref()
+                            .is_some_and(|h| *h == id || self.collect_subtree_nodes_contains(id, *h))
+                    {
+                        *hover = None;
+                    }
+                    if let Ok(mut traps) = self.focus_traps.lock() {
+                        traps.retain_mut(|trap| {
+                            trap.retain(|node_id| {
+                                *node_id != id && !self.collect_subtree_nodes_contains(id, *node_id)
+                            });
+                            !trap.is_empty()
+                        });
                     }
                     self.remove_subtree(id);
                 }
@@ -718,13 +733,19 @@ impl VDom {
                 child_cumulative_x,
                 child_cumulative_y,
             ) {
-                let is_backdrop = self
+                let node_is_backdrop = self
                     .nodes
                     .get(&hit)
                     .is_some_and(|n| is_backdrop_overlay(&n.component_type));
-                // Within the menu-bar chrome the backdrop keeps priority (it
-                // dismisses the open menu); below it, controls win.
-                if is_backdrop && y >= MENU_BAR_HEIGHT {
+                let node_is_blocking = self
+                    .nodes
+                    .get(&hit)
+                    .is_some_and(|n| is_blocking_backdrop(&n.component_type));
+                // Non-modal dismiss backdrops yield to controls beneath (except
+                // inside top menu-bar chrome where the backdrop dismisses the
+                // open menu). Modal/dialog/sheet/drawer backdrops remain
+                // blocking so background controls cannot be click-through.
+                if node_is_backdrop && !node_is_blocking && y >= MENU_BAR_HEIGHT {
                     if overlay_fallback
                         .as_ref()
                         .is_none_or(|(_, best_prox)| hit_prox > *best_prox)
@@ -793,13 +814,30 @@ impl VDom {
                 ) && captured_target.is_some();
 
                 let (id, proximity) = if use_capture {
-                    let captured = captured_target;
-                    tracing::trace!(
-                        "[VDOM] Using captured target for {}: {:?}",
-                        event_name,
-                        captured
-                    );
-                    (captured, 1.0)
+                    let captured = captured_target.filter(|id| self.nodes.contains_key(id));
+                    if captured.is_some() {
+                        tracing::trace!(
+                            "[VDOM] Using captured target for {}: {:?}",
+                            event_name,
+                            captured
+                        );
+                        (captured, 1.0)
+                    } else {
+                        // Stale capture (node removed or missing) must not hijack events.
+                        if let Ok(mut cap) = self.captured_node.lock() {
+                            *cap = None;
+                        }
+                        let (id, proximity) = match self.hit_test(x, y, event.pointer_precision()) {
+                            Some((i, p)) => (Some(i), p),
+                            None => (None, 0.0),
+                        };
+                        tracing::trace!(
+                            "[VDOM] Stale capture cleared; hit test result: {:?}, proximity: {}",
+                            id,
+                            proximity
+                        );
+                        (id, proximity)
+                    }
                 } else {
                     tracing::trace!(
                         "[VDOM] Hit testing at ({}, {}) with precision {}",
@@ -1184,6 +1222,8 @@ impl VDom {
             }
         }
     }
+
+
 }
 
 /// A specialized renderer that captures the component hierarchy as a Virtual DOM.
@@ -1223,6 +1263,8 @@ pub struct VNodeRenderer {
     /// top-level VNodes. All siblings become children of this node so
     /// hit-testing/bubbling can reach every branch.
     implicit_root: Option<NodeId>,
+    /// SVG accessible-name metadata (title, desc) keyed by source/name.
+    svg_a11y: HashMap<String, (Option<String>, Option<String>)>,
 }
 
 impl Default for VNodeRenderer {
@@ -1232,6 +1274,36 @@ impl Default for VNodeRenderer {
 }
 
 impl VNodeRenderer {
+    /// Register SVG accessible metadata (title, desc) for a loaded SVG name.
+    pub fn register_svg_a11y(&mut self, name: &str, title: Option<String>, desc: Option<String>) {
+        self.svg_a11y.insert(name.to_string(), (title, desc));
+    }
+
+    fn apply_svg_a11y(&mut self, name: &str) {
+        if self.svg_a11y.get(name).is_none() {
+            let (t,d)=cvkg_core::svg_animation::parse_svg_metadata(name.as_bytes());
+            if t.is_some() || d.is_some() { self.register_svg_a11y(name,t,d); }
+        }
+        self.set_aria_role("img");
+        let label = if let Some((title, desc)) = self.svg_a11y.get(name).cloned() {
+            match (title, desc) {
+                (Some(t), Some(d)) => format!("{t}: {d}"),
+                (Some(t), None) => t,
+                (None, Some(d)) => d,
+                (None, None) => name.to_string(),
+            }
+        } else {
+            name.to_string()
+        };
+        self.set_aria_label(&label);
+        if let Some(id) = self.stack.last() {
+            if let Some(node) = self.nodes.get_mut(id) {
+                node.aria_role = "img".to_string();
+                node.aria_props.label = Some(label);
+            }
+        }
+    }
+
     /// Create a new VNodeRenderer.
     pub fn new() -> Self {
         Self::with_viewport(cvkg_core::Rect::new(0.0, 0.0, 1920.0, 1080.0))
@@ -1256,6 +1328,7 @@ impl VNodeRenderer {
             forced_delta: None,
             viewport,
             implicit_root: None,
+            svg_a11y: HashMap::new(),
         }
     }
 
@@ -1582,22 +1655,41 @@ impl cvkg_core::Renderer for VNodeRenderer {
 
     /// Push a VNode for the given rect and component name onto the VNode stack.
     ///
-    /// # Translation stack contract
-    /// Mirrors `NativeRenderer::push_vnode`: accumulates `translation_stack` by
-    /// composing `parent_offset + vec2(rect.x, rect.y)`.  This ensures that
-    /// `current_translation()` returns the true cumulative world offset during
-    /// the `VDom::build` capture pass, so closures that call
-    /// `renderer.current_translation()` before calling `register_handler` capture
-    /// the correct screen-space position rather than always `Vec2::ZERO`.
+    /// # Coordinate contract (nodal/local rects)
+    /// VDOM layout is local (offset from parent content origin). Hit-testing and
+    /// `world_rect()` compose these local offsets up the parent chain.
+    ///
+    /// Legacy component producers still pass absolute/world rects. To keep hit
+    /// boxes aligned with drawn geometry during the migration, accept both:
+    /// - absolute rect (legacy, common): store `local = rect - parent_world`,
+    ///   track translation as the node's world origin (`rect`).
+    /// - local rect (new): store as-is, track translation as `parent + rect`.
     fn push_vnode(&mut self, rect: cvkg_core::Rect, name: &'static str) {
-        // Accumulate translation: compose parent world offset with this node's
-        // local rect origin, matching NativeRenderer::push_vnode semantics.
-        let new_top = if let Some(parent) = self.translation_stack.last() {
-            glam::Vec2::new(parent[0] + rect.x, parent[1] + rect.y)
+        let parent_offset = self.translation_stack.last().copied().unwrap_or([0.0, 0.0]);
+        let (local_x, local_y, world_top) = if self.translation_stack.is_empty() {
+            (rect.x, rect.y, [rect.x, rect.y])
         } else {
-            glam::Vec2::new(rect.x, rect.y)
+            let lx = rect.x - parent_offset[0];
+            let ly = rect.y - parent_offset[1];
+            // Heuristic: absolute rects (legacy) produce non-negative local offsets
+            // in normal layout. If subtracting parent yields a result that's clearly
+            // more "local-looking" than the original, use it. If the original is
+            // already small/local (e.g. 0,0 within a parent at 500,500), keep it.
+            let looks_absolute = rect.x >= parent_offset[0] - 0.5
+                && rect.y >= parent_offset[1] - 0.5
+                && (lx.abs() <= rect.x.abs() + 0.5 || ly.abs() <= rect.y.abs() + 0.5);
+            if looks_absolute {
+                (lx, ly, [rect.x, rect.y])
+            } else {
+                // Already local
+                (
+                    rect.x,
+                    rect.y,
+                    [parent_offset[0] + rect.x, parent_offset[1] + rect.y],
+                )
+            }
         };
-        self.translation_stack.push([new_top.x, new_top.y]);
+        self.translation_stack.push(world_top);
 
         let id = self.next_id();
         let role = match name {
@@ -1613,8 +1705,8 @@ impl cvkg_core::Renderer for VNodeRenderer {
             props: HashMap::new(),
             state: None,
             layout: LayoutRect {
-                x: rect.x,
-                y: rect.y,
+                x: local_x,
+                y: local_y,
                 width: rect.width,
                 height: rect.height,
             },
@@ -1634,20 +1726,33 @@ impl cvkg_core::Renderer for VNodeRenderer {
 
     /// Push a VNode with companion state objects onto the VNode stack.
     ///
-    /// Translation stack is accumulated identically to `push_vnode`.
+    /// Uses the same local/absolute normalization as `push_vnode`.
     fn push_vnode_with_companions(
         &mut self,
         rect: cvkg_core::Rect,
         name: &'static str,
         companions: Vec<Box<dyn cvkg_core::Companion>>,
     ) {
-        // Accumulate translation — same contract as push_vnode.
-        let new_top = if let Some(parent) = self.translation_stack.last() {
-            glam::Vec2::new(parent[0] + rect.x, parent[1] + rect.y)
+        let parent_offset = self.translation_stack.last().copied().unwrap_or([0.0, 0.0]);
+        let (local_x, local_y, world_top) = if self.translation_stack.is_empty() {
+            (rect.x, rect.y, [rect.x, rect.y])
         } else {
-            glam::Vec2::new(rect.x, rect.y)
+            let lx = rect.x - parent_offset[0];
+            let ly = rect.y - parent_offset[1];
+            let looks_absolute = rect.x >= parent_offset[0] - 0.5
+                && rect.y >= parent_offset[1] - 0.5
+                && (lx.abs() <= rect.x.abs() + 0.5 || ly.abs() <= rect.y.abs() + 0.5);
+            if looks_absolute {
+                (lx, ly, [rect.x, rect.y])
+            } else {
+                (
+                    rect.x,
+                    rect.y,
+                    [parent_offset[0] + rect.x, parent_offset[1] + rect.y],
+                )
+            }
         };
-        self.translation_stack.push([new_top.x, new_top.y]);
+        self.translation_stack.push(world_top);
 
         // Convert companions Vec to HashMap
         let mut companion_map: HashMap<String, Box<dyn cvkg_core::Companion>> = HashMap::new();
@@ -1671,8 +1776,8 @@ impl cvkg_core::Renderer for VNodeRenderer {
             props: HashMap::new(),
             state: None,
             layout: LayoutRect {
-                x: rect.x,
-                y: rect.y,
+                x: local_x,
+                y: local_y,
                 width: rect.width,
                 height: rect.height,
             },
@@ -1690,19 +1795,17 @@ impl cvkg_core::Renderer for VNodeRenderer {
         self.flush_decorative_batch();
     }
 
-    /// Pop the current VNode from the stack, also restoring the translation
-    /// stack so `current_translation()` reflects the parent's world offset.
+    /// Compatibility shim: legacy "untranslated" push.
+    ///
+    /// Normalization now keeps layout local and translation world-correct, so
+    /// the old translation-reset hack is no longer needed.
     fn push_vnode_with_companions_untranslated(
         &mut self,
         rect: cvkg_core::Rect,
         name: &'static str,
         companions: Vec<Box<dyn cvkg_core::Companion>>,
     ) {
-        let parent = self.translation_stack.last().copied();
         self.push_vnode_with_companions(rect, name, companions);
-        if let Some(top) = self.translation_stack.last_mut() {
-            *top = parent.unwrap_or([0.0, 0.0]);
-        }
     }
 
     fn pop_vnode(&mut self) {
@@ -1838,6 +1941,35 @@ impl cvkg_core::Renderer for VNodeRenderer {
     }
 
     fn load_image(&mut self, _name: &str, _data: &[u8]) {}
+
+    fn load_svg(&mut self, name: &str, svg_data: &[u8]) {
+        let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(svg_data);
+        if title.is_some() || desc.is_some() {
+            self.register_svg_a11y(name, title, desc);
+        }
+    }
+
+    fn draw_svg(&mut self, name: &str, rect: cvkg_core::Rect) {
+        self.begin_decorative(rect);
+        self.apply_svg_a11y(name);
+        let mut props = HashMap::new();
+        props.insert("src".to_string(), serde_json::to_value(name).unwrap_or_default());
+        self.push_decorative_cmd("draw_svg", rect, props);
+    }
+
+    fn draw_svg_fit(&mut self, name: &str, rect: cvkg_core::Rect, fit: cvkg_core::SvgFit, animation_time_offset: f32) {
+        self.begin_decorative(rect);
+        self.apply_svg_a11y(name);
+        let mut props = HashMap::new();
+        props.insert("src".to_string(), serde_json::to_value(name).unwrap_or_default());
+        props.insert("fit".to_string(), serde_json::to_value(format!("{:?}", fit)).unwrap_or_default());
+        props.insert("animation_time_offset".to_string(), serde_json::to_value(animation_time_offset).unwrap_or_default());
+        self.push_decorative_cmd("draw_svg", rect, props);
+    }
+
+    fn svg_accessible_name(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
+        self.svg_a11y.get(name).cloned()
+    }
     fn push_clip_rect(&mut self, rect: cvkg_core::Rect) {
         self.clip_stack.push(rect);
     }
@@ -2311,15 +2443,16 @@ pub fn use_state<T: Clone + Send + Sync + 'static>(
 /// treated as part of the bar; below it, the backdrop is a dismiss fallback.
 const MENU_BAR_HEIGHT: f32 = 28.0;
 
-/// Whether a component type names a backdrop overlay (a dismiss layer).
-///
-/// Backdrops are hit-test fallbacks: controls under the pointer win, and the
-/// backdrop only receives clicks that hit nothing else. Matching on the
-/// conventional `*Overlay` / `*Backdrop` suffix keeps the policy generic
-/// without hardcoding one component or a menu-bar height.
+/// Whether a component type names a backdrop/overlay layer.
 fn is_backdrop_overlay(component_type: &str) -> bool {
     let name = component_type.to_ascii_lowercase();
     name.ends_with("overlay") || name.ends_with("backdrop")
+}
+
+/// Modal backdrops must block interaction with underlying content.
+fn is_blocking_backdrop(component_type: &str) -> bool {
+    let name = component_type.to_ascii_lowercase();
+    name.contains("dialog") || name.contains("modal") || name.contains("sheet") || name.contains("drawer")
 }
 
 #[cfg(test)]
@@ -2458,5 +2591,19 @@ mod tests {
             }
             other => panic!("expected world-space, got {other:?}"),
         }
+    }
+    #[test]
+    fn svg_title_desc_autopropagates_to_vdom_node_a11y() {
+        let mut r = VNodeRenderer::with_viewport(cvkg_core::Rect::new(0.0, 0.0, 100.0, 100.0));
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Gauge</title><desc>Shows pressure</desc><rect id=\"r\" width=\"10\" height=\"10\"/></svg>";
+        r.load_svg("gauge", svg.as_bytes());
+        r.push_vnode(cvkg_core::Rect::new(0.0, 0.0, 20.0, 20.0), "Icon");
+        cvkg_core::Renderer::draw_svg(&mut r, "gauge", cvkg_core::Rect::new(0.0, 0.0, 20.0, 20.0));
+        r.pop_vnode();
+        let vdom = r.into_vdom();
+        let has_a11y = vdom.nodes.values().any(|n| {
+            n.aria_role == "img" && n.aria_props.label.as_deref() == Some("Gauge: Shows pressure")
+        });
+        assert!(has_a11y, "expected VDOM node with img role and SVG title/desc label");
     }
 }
