@@ -49,7 +49,9 @@ impl View for RunestoneDecoder {
         );
         let font_size = (rect.height * 0.36).clamp(14.0, 26.0);
         let text_y = rect.y + rect.height * 0.48;
-        let progress = if cvkg_core::is_reduced_motion() {
+        let progress = if crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState)
+            .suppresses_motion()
+        {
             1.0
         } else {
             let t = renderer.elapsed_time();
@@ -67,7 +69,9 @@ impl View for RunestoneDecoder {
             2.0,
             theme::accent(),
         );
-        if cvkg_core::is_reduced_motion() {
+        if crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState)
+            .suppresses_motion()
+        {
             // Reduced motion: snap directly to the fully deciphered text.
             renderer.draw_text_raw(&self.text, rect.x + 8.0, text_y, font_size, theme::text());
             renderer.pop_vnode();

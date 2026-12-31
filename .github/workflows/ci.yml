@@ -61,6 +61,12 @@ jobs:
     - name: Verify no new prod unwrap/expect
       run: python3 scripts/check_no_new_unwraps.py
 
+    - name: Verify procedural motion gate integration
+      run: python3 scripts/check_motion_gate.py
+
+    - name: Run procedural short demo
+      run: cargo run -p cvkg-anim --example procedural_short_demo
+
     - name: cargo check --workspace
       run: cargo check --workspace
 

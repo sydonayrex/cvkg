@@ -43,7 +43,9 @@ impl FluxState {
         let mut prev = self.previous_rects.borrow_mut();
         let mut prog = self.progress.borrow_mut();
 
-        let result = if cvkg_core::is_reduced_motion() {
+        let result = if crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::PreserveContinuity)
+            .suppresses_motion()
+        {
             new_rect
         } else if let Some(&old_rect) = prev.get(&child_idx) {
             if (old_rect.x - new_rect.x).abs() > 0.5 || (old_rect.y - new_rect.y).abs() > 0.5 {

@@ -737,7 +737,9 @@ impl Map {
 
     /// Sonar sweep angle in radians at `elapsed` seconds.
     pub fn sonar_angle_at(&self, elapsed: f32) -> f32 {
-        if cvkg_core::is_reduced_motion() {
+        if crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState)
+            .suppresses_motion()
+        {
             return self.sonar_sweep_angle.unwrap_or(0.0);
         }
         self.sonar_sweep_angle

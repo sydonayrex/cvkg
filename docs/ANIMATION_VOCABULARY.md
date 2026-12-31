@@ -134,6 +134,35 @@ When `AccessibilityOverrides.reduce_motion` is true:
 
 ---
 
+## Motion Gate (enforced)
+
+Every animated component must declare a `cvkg_anim::MotionIntent` at the call site:
+
+| Intent | Job |
+|---|---|
+| `GuideAttention` | Direct the viewer's attention to a key action or affordance |
+| `CommunicateState` | Communicate loading, success, error, press, open/closed |
+| `PreserveContinuity` | Preserve spatial continuity across layout or navigation changes |
+| `Decorative` | Fails the gate — removes the motion (snaps to end value) |
+
+- Components in `cvkg-components` use `spring_hook::motion_gate(intent)`, which consults `MotionIntent::is_justified()` and backs `MotionGate::suppresses_motion()`, `effective_duration()`, and `tick_gated_spring()`. Direct `cvkg_core::is_reduced_motion()` calls in component production code are rejected by `scripts/check_motion_gate.py` in CI.
+- `cvkg_anim::ActiveAnimation::with_intent(animation, intent)` enforces the same gate when an animation is evaluated: unjustified or reduced-motion animations snap to `end_val`.
+- `Animation::effective_duration(reduced_motion)` returns zero under reduced motion.
+
+---
+
+## Procedural Shorts / Beat Clock
+
+For code-rendered procedural shorts, `cvkg-anim::direction` and `cvkg-anim::cut`
+provide the directing clock:
+
+- `Beat` records an observable change (`actor`, `verb`, `object`, `visible_change`) with integer `start_frame..end_frame` bounds; `BeatTable::validate()` rejects empty fields, zero-length, overlapping or out-of-order beats.
+- `Shot` binds a `BeatTable`, an `Animation` and a declared `MotionIntent` to a local integer frame clock; `evaluate_frame()` seeks the animation deterministically from the beat's local progress.
+- `ScreeningHarness` places shots on a global integer frame clock, fires `Soundtrack` cues via `cvkg_core::play_sound`, and supports `ScreeningMode::{Normal, Muted, AudioOnly}` for screening.
+- See `docs/procedural-motion-design.md` for the full directing method and QA checklist.
+
+---
+
 ## How to Add a New Preset
 
 1. Add variant to `MotionScale` struct in `cvkg-themes/src/lib.rs`
@@ -144,4 +173,4 @@ When `AccessibilityOverrides.reduce_motion` is true:
 
 ---
 
-*Last updated: 2026-12-25*
+*Last updated: 2026-12-31*

@@ -2,6 +2,18 @@
 
 ## v0.6.10 - 2026-12-31
 
+- **Procedural motion directing:** Added `cvkg-anim::cut` (`Shot`, `ShotFrame`,
+  `ScreeningHarness`, `SoundtrackCue/Soundtrack`, `RecordingAudioSink`,
+  `demo_procedural_short`, muted/audio-only screening checks) with an integer
+  global cut clock and beat-local animation evaluation.
+- **Motion gate hardening:** `MotionIntent` is now caller-declared
+  (`ActiveAnimation::with_intent`, `MotionGate`/`motion_gate`), not inferred
+  from `Animation` variants. Component motion paths route through the shared
+  gate (`tick_gated_spring`/`use_gated_spring`), and
+  `scripts/check_motion_gate.py` + CI prevent direct `is_reduced_motion()` bypasses.
+- **Runnable demo evidence:** Added `cvkg-anim/examples/procedural_short_demo.rs`
+  and a CI step that runs it; docs updated (`docs/ANIMATION_VOCABULARY.md`,
+  `docs/procedural-motion-design.md`).
 - **Signal/effect correctness:** `ClosureEffect::run()` restores `CURRENT_EFFECT` on panic,
   `end_tracking()` registers deduped read dependencies in `DependencyGraph`, and
   `set_with_flags()` compacts stale subscriber entries before dispatch. `State::notify`

@@ -52,7 +52,7 @@ impl OrbPalette {
 ///
 /// `activity` (`0.0..=1.0`) controls pulse amplitude and shard orbit speed.
 /// `run_state` supplies a text status cue and semantic color role so state is
-/// never conveyed by animation or color alone. When `cvkg_core::is_reduced_motion()`
+/// never conveyed by animation or color alone. When `crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState).suppresses_motion()`
 /// or `NO_ANIMATIONS` is set, the orb snaps to a static frame.
 #[doc(alias = "Orb")]
 pub struct OracleOrb {
@@ -119,7 +119,8 @@ impl View for OracleOrb {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "OracleOrb");
         let p = self.palette.clone().unwrap_or_default();
-        let reduced = cvkg_core::is_reduced_motion();
+        let reduced = crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState)
+            .suppresses_motion();
         let t = if reduced {
             0.0
         } else {

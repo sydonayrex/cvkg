@@ -199,11 +199,7 @@ impl View for MaterialSurface {
 // ── Reduced motion ─────────────────────────────────────────────────────────
 
 pub(crate) fn reduce_motion() -> bool {
-    cvkg_core::is_reduced_motion()
-        || matches!(
-            std::env::var("NO_ANIMATIONS").as_deref(),
-            Ok("1" | "true" | "TRUE" | "True")
-        )
+    crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState).suppresses_motion()
 }
 
 /// Nominal brightness / contrast for every canonical material (sheet values).

@@ -9,8 +9,8 @@ use crate::ide_extras::interaction::{read_bool, register_focus_gate};
 use crate::ide_project_panel::truncate_text;
 use crate::theme;
 use cvkg_core::{
-    AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, is_reduced_motion,
-    load_system_state, update_system_state,
+    AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, load_system_state,
+    update_system_state,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -172,11 +172,14 @@ impl View for ReasoningAccordion {
                 2.0,
             );
             renderer.fill_rect(bar_rect, theme::border());
-            let sweep = if is_reduced_motion() {
-                0.0
-            } else {
-                (renderer.elapsed_time() * 0.35).fract()
-            };
+            let sweep =
+                if crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState)
+                    .suppresses_motion()
+                {
+                    0.0
+                } else {
+                    (renderer.elapsed_time() * 0.35).fract()
+                };
             let w = (bar_rect.width * 0.25).max(12.0);
             let sx = bar_rect.x + sweep * (bar_rect.width - w);
             renderer.fill_rect(Rect::new(sx, bar_rect.y, w, 2.0), theme::accent());

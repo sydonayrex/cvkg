@@ -50,3 +50,7 @@ features = ["wasm_js"]
 [[test]]
 name = "english_aliases"
 path = "tests/english_aliases.rs"
+
+[[example]]
+name = "procedural_short_demo"
+path = "examples/procedural_short_demo.rs"

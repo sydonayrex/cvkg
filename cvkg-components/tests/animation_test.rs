@@ -242,3 +242,63 @@ fn vnode_renderer_reports_deterministic_delta() {
     let r = frame(&view, 1.0 / 60.0);
     assert_eq!(r.delta_time(), 1.0 / 60.0);
 }
+
+#[test]
+fn motion_gate_interaction_snaps_decorative_and_reduced_motion() {
+    use cvkg_anim::MotionIntent;
+    use cvkg_components::spring_hook::{MotionGate, tick_gated_spring};
+
+    let id = spring_hash(0xCAFE, "gate_interaction");
+    let mut r = VNodeRenderer::new();
+    r.set_forced_delta(1.0 / 60.0);
+    init_spring(id, SpringParams::fluid(), 0.0, 1.0);
+
+    // Justified + full motion animates normally.
+    let open = MotionGate {
+        intent: MotionIntent::CommunicateState,
+        reduced_motion: false,
+    };
+    let moving = tick_gated_spring(id, SpringParams::fluid(), 1.0, 1.0 / 60.0, &mut r, open);
+    assert!(moving.value < 1.0);
+
+    // Reduced motion and decorative intent both snap to target.
+    for gate in [
+        MotionGate {
+            intent: MotionIntent::CommunicateState,
+            reduced_motion: true,
+        },
+        MotionGate {
+            intent: MotionIntent::Decorative,
+            reduced_motion: false,
+        },
+    ] {
+        let snapped = tick_gated_spring(id, SpringParams::fluid(), 1.0, 1.0 / 60.0, &mut r, gate);
+        assert_eq!(snapped.value, 1.0);
+        assert!(!snapped.animating);
+        assert_eq!(
+            gate.effective_duration(std::time::Duration::from_millis(200)),
+            std::time::Duration::ZERO
+        );
+    }
+}
+
+#[test]
+fn beat_clock_screening_and_component_motion_agree_on_reduced_motion() {
+    use cvkg_anim::{MotionIntent, ScreeningMode, demo_procedural_short};
+    use cvkg_components::spring_hook::motion_gate;
+
+    let mut normal = demo_procedural_short(ScreeningMode::Normal, false).unwrap();
+    let normal_frames = normal.screen();
+    assert_eq!(normal_frames.len(), 84);
+    assert!(normal_frames[0].animation_value < 1.0);
+
+    let mut reduced = demo_procedural_short(ScreeningMode::Normal, true).unwrap();
+    let reduced_frames = reduced.screen();
+    assert!(reduced_frames.iter().all(|f| f.animation_value == 1.0));
+
+    // The same gate used by components suppresses motion under reduced motion.
+    let gate = motion_gate(MotionIntent::CommunicateState);
+    assert_eq!(gate.reduced_motion, motion_reduced());
+    assert_eq!(gate.suppresses_motion(), motion_reduced());
+    assert_eq!(gate.intent, MotionIntent::CommunicateState);
+}

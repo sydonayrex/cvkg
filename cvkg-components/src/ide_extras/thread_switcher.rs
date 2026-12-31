@@ -13,8 +13,8 @@ use crate::ide_project_panel::truncate_text;
 use crate::theme;
 use cvkg_core::virtual_list::compute_virtual_list_window_variable;
 use cvkg_core::{
-    AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, is_reduced_motion,
-    load_system_state, update_system_state,
+    AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, load_system_state,
+    update_system_state,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -225,7 +225,11 @@ impl View for ThreadSwitcher {
 
                     let mut meta_x = rect.x + rect.width - 192.0;
                     if entry.is_running_background {
-                        let pulse = if is_reduced_motion() {
+                        let pulse = if crate::spring_hook::motion_gate(
+                            cvkg_anim::MotionIntent::CommunicateState,
+                        )
+                        .suppresses_motion()
+                        {
                             1.0
                         } else {
                             0.6 + 0.4 * (renderer.elapsed_time() * 1.5).sin().abs()

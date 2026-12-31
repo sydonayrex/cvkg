@@ -1,3 +1,4 @@
+#[derive(Debug, Clone)]
 pub struct DecaySolver {
     pub velocity: f32,
     pub friction: f32,

@@ -36,7 +36,7 @@ impl HologramPalette {
 ///
 /// Purely decorative display view: float, scanline flicker and multi-layer
 /// projection animate from `renderer.elapsed_time()` and snap to the static
-/// center frame when `cvkg_core::is_reduced_motion()` or `NO_ANIMATIONS` is set.
+/// center frame when `crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState).suppresses_motion()` or `NO_ANIMATIONS` is set.
 #[doc(alias = "HolographicDisplay")]
 pub struct HolographicRunestone {
     pub rune: char,
@@ -69,7 +69,8 @@ impl View for HolographicRunestone {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "HolographicRunestone");
         let p = self.palette.clone().unwrap_or_default();
-        let reduced = cvkg_core::is_reduced_motion();
+        let reduced = crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState)
+            .suppresses_motion();
         let t = if reduced {
             0.0
         } else {

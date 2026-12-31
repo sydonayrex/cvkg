@@ -68,7 +68,10 @@ impl<V: View> View for Morphed<V> {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        if self.morph_id == 0 || cvkg_core::is_reduced_motion() {
+        if self.morph_id == 0
+            || crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState)
+                .suppresses_motion()
+        {
             self.content.render(renderer, rect);
             return;
         }

@@ -144,7 +144,8 @@ impl View for WyrdHUD {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "WyrdHUD");
         let p = self.palette.clone().unwrap_or_default();
-        let reduced = cvkg_core::is_reduced_motion();
+        let reduced = crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState)
+            .suppresses_motion();
         let t = if reduced {
             0.0
         } else {

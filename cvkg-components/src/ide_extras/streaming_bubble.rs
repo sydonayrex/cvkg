@@ -8,7 +8,7 @@
 //! indicates active generation without relying on color alone.
 
 use crate::theme;
-use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View, is_reduced_motion};
+use cvkg_core::{AriaProperties, AriaRole, Event, Never, Rect, Renderer, View};
 use std::sync::Arc;
 
 /// Lifecycle state of a streamed assistant message.
@@ -147,11 +147,14 @@ impl View for StreamingMessageBubble {
         if matches!(self.state, BubbleState::Streaming) {
             let tail_x = rect.x + 10.0 + shown.chars().count() as f32 * 7.2;
             // A visible caret plus the "streaming" label marks active generation.
-            let blink = if is_reduced_motion() {
-                1.0
-            } else {
-                (renderer.elapsed_time() * 2.0).fract()
-            };
+            let blink =
+                if crate::spring_hook::motion_gate(cvkg_anim::MotionIntent::CommunicateState)
+                    .suppresses_motion()
+                {
+                    1.0
+                } else {
+                    (renderer.elapsed_time() * 2.0).fract()
+                };
             if blink > 0.25 {
                 renderer.fill_rect(Rect::new(tail_x, rect.y + 27.0, 2.0, 14.0), theme::accent());
             }

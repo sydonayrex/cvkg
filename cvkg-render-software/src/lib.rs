@@ -389,10 +389,8 @@ fn blit_rgba(fb: &mut Framebuffer, img: &image::RgbaImage, target: Rect, opacity
             let (wx, nx) = axis_weights(px as f32 - target.x, sx, iw);
             let mut sum = [0.0_f32; 4];
             let mut alpha_w = 0.0_f32;
-            for iy in 0..ny {
-                let (ty, fy) = wy[iy];
-                for ix in 0..nx {
-                    let (tx, fx) = wx[ix];
+            for &(ty, fy) in &wy[..ny] {
+                for &(tx, fx) in &wx[..nx] {
                     let w = fx * fy;
                     let c = img.get_pixel(tx, ty).0;
                     let a = c[3] as f32 / 255.0;
@@ -2323,14 +2321,14 @@ impl Renderer for SoftwareRenderer {
                     (None, Some(d)) => Some(format!("SVG {name}: {d}")),
                     (None, None) => None,
                 };
-                if let Some(msg) = a11y {
-                    if self.announced_svg_a11y.insert(name.to_string()) {
-                        cvkg_core::Renderer::announce(
-                            self,
-                            &msg,
-                            cvkg_core::AnnouncementPriority::Polite,
-                        );
-                    }
+                if let Some(msg) = a11y
+                    && self.announced_svg_a11y.insert(name.to_string())
+                {
+                    cvkg_core::Renderer::announce(
+                        self,
+                        &msg,
+                        cvkg_core::AnnouncementPriority::Polite,
+                    );
                 }
                 self.svgs.insert(
                     name.to_string(),

@@ -47,6 +47,14 @@ pub mod momentum;
 pub mod morph;
 pub mod physics;
 
+pub mod cut;
+pub use cut::{
+    RecordingAudioSink, ScreeningEvent, ScreeningHarness, ScreeningMode, Shot, ShotFrame,
+    Soundtrack, SoundtrackCue, demo_procedural_short, screening_check_audio_only,
+    screening_check_muted,
+};
+pub mod direction;
+pub use direction::{Beat, BeatTable, MotionIntent, effective_animation_duration};
 pub mod easing;
 pub use easing::Easing;
 pub mod spring_snap;
@@ -131,7 +139,7 @@ pub struct Keyframe {
 }
 
 /// High-level Animation Primitive
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub enum Animation {
     /// No animation (instant)
     Ginnungagap,
@@ -168,6 +176,45 @@ pub enum Animation {
         initial_velocity: f32,
         friction: f32,
     },
+}
+
+impl Animation {
+    /// Effective duration after the reduced-motion gate (zero when reduced).
+    ///
+    /// Motion purpose is not inferred from the variant; use
+    /// [`ActiveAnimation::with_intent`] / [`MotionIntent`] at the call site.
+    pub fn effective_duration(&self, reduced_motion: bool) -> Duration {
+        let base = match self {
+            Animation::Ginnungagap | Animation::Sleipnir(_) | Animation::Momentum { .. } => {
+                Duration::ZERO
+            }
+            Animation::Linear { duration }
+            | Animation::BifrostFade { duration }
+            | Animation::MjolnirSlice { duration }
+            | Animation::MjolnirShatter { duration, .. } => *duration,
+            Animation::Hybrid { keyframes, .. } => {
+                keyframes.last().map_or(Duration::ZERO, |k| k.time)
+            }
+            Animation::Parallel(parts) | Animation::Sequence(parts) => parts
+                .iter()
+                .map(|p| p.effective_duration(reduced_motion))
+                .max()
+                .unwrap_or(Duration::ZERO),
+            Animation::Stagger {
+                animations,
+                interval,
+            } => {
+                let n = animations.len().saturating_sub(1) as u32;
+                let max_part = animations
+                    .iter()
+                    .map(|p| p.effective_duration(reduced_motion))
+                    .max()
+                    .unwrap_or(Duration::ZERO);
+                max_part.saturating_add(interval.saturating_mul(n))
+            }
+        };
+        direction::effective_animation_duration(base, reduced_motion)
+    }
 }
 
 /// Abstract driver for animation progress (Time-based or Scroll/Scalar-based)
@@ -349,12 +396,18 @@ impl SpringSolver {
         }
     }
 
+    /// Current spring position; useful for frame-indexed deterministic seeking.
+    pub fn position(&self) -> f32 {
+        self.state.x
+    }
+
     pub fn is_settled(&self) -> bool {
         (self.state.x - self.target).abs() < 0.001 && self.state.v.abs() < 0.001
     }
 }
 
 /// Active animation state tracker
+#[derive(Debug, Clone)]
 pub struct ActiveAnimation {
     pub animation: Animation,
     pub elapsed: Duration,
@@ -369,6 +422,10 @@ pub struct ActiveAnimation {
     decay: Option<crate::momentum::DecaySolver>,
     child_states: Vec<ActiveAnimation>,
     current_index: usize,
+    /// Caller-declared purpose; when set, unjustified motion snaps to its end value.
+    intent: Option<MotionIntent>,
+    /// When true, effective animation duration collapses to zero.
+    reduced_motion: bool,
 }
 
 impl ActiveAnimation {
@@ -382,11 +439,45 @@ impl ActiveAnimation {
             decay: None,
             child_states: Vec::new(),
             current_index: 0,
+            intent: None,
+            reduced_motion: false,
+        }
+    }
+
+    /// Create an animation bound to a caller-declared motion purpose.
+    ///
+    /// Unjustified (`MotionIntent::Decorative`) motion is rejected by snapping
+    /// immediately to `end_val` instead of animating.
+    pub fn with_intent(animation: Animation, intent: MotionIntent) -> Self {
+        let mut active = Self::new(animation);
+        active.intent = Some(intent);
+        active
+    }
+
+    /// Apply the reduced-motion gate to this animation and its children.
+    pub fn set_reduced_motion(&mut self, reduced_motion: bool) {
+        self.reduced_motion = reduced_motion;
+        for child in &mut self.child_states {
+            child.set_reduced_motion(reduced_motion);
+        }
+    }
+
+    /// Effective duration under the caller's intent and reduced-motion gate.
+    pub fn effective_duration(&self) -> Duration {
+        if self.reduced_motion || self.intent.is_some_and(|i| !i.is_justified()) {
+            Duration::ZERO
+        } else {
+            self.animation.effective_duration(false)
         }
     }
 
     pub fn update(&mut self, dt: ProgressDriver, start_val: f32, end_val: f32) -> f32 {
         if self.is_finished {
+            return end_val;
+        }
+        if self.reduced_motion || self.intent.is_some_and(|i| !i.is_justified()) {
+            self.is_finished = true;
+            self.current_value = end_val;
             return end_val;
         }
 
