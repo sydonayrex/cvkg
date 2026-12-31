@@ -273,17 +273,17 @@ pub mod tool_call_card;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod terminal;
 pub use radial_menu::RadialMenu;
+pub mod composites;
 pub mod scribing_stone;
 pub mod semantic_memory_explorer;
 pub mod session_list;
 pub mod shapes;
 pub mod shield_wall;
+pub mod surface;
 pub mod valkyrie_indicator;
 pub mod virtual_list;
 pub mod visual;
 pub mod window;
-pub mod composites;
-pub mod surface;
 pub mod wyrd_hud;
 
 pub mod asset_browser;
@@ -327,7 +327,8 @@ pub type BifrostLauncher = Launcher;
 pub use container::{
     Collapsible, DialogAction, FlexBox, GeriDialog, GjallarSplitter, GraniSheet, HStack,
     LazyVStack, NavigationSplitView, NavigationStack, SagaAccordion, ScrollView, SettingsForm,
-    SheetModifier, SheetPosition, VStack, get_scroll_offset, scroll_rect_into_view, scroll_to_bottom, set_scroll_offset,
+    SheetModifier, SheetPosition, VStack, get_scroll_offset, scroll_rect_into_view,
+    scroll_to_bottom, set_scroll_offset,
 };
 pub use data_grid::RunesTable;
 pub use devtools::*;
@@ -410,6 +411,7 @@ pub mod font_axis_panel;
 pub mod form_validation;
 pub use font_axis_panel::FontAxisPanel;
 pub mod a11y_beacon;
+pub mod animated_svg;
 pub mod await_veil;
 pub mod computed_signal;
 pub mod consent_gate;
@@ -426,6 +428,7 @@ pub mod phasegate;
 pub mod popover;
 pub mod prompt_forge;
 pub mod radio_group;
+pub mod scroll_conductor;
 pub mod streaming;
 pub mod sync_weave;
 pub mod text_editor;
@@ -613,13 +616,15 @@ pub use motion::{Motion, MotionPreset};
 
 // ── P4.3 Skeleton loading component ──
 pub mod skeleton;
-pub use skeleton::Skeleton;
 pub use composites::{
     AppTopbar, CompletionAction, CompletionPopup, DangerCard, EmptyStatePanel, FormRow,
     KeystoneDock, MetricTile, PillTabs, SettingsCard, SetupNav, SetupShell, StatusChip,
     StatusVariant, ThemeSwatchGrid, ToggleRow, completion_action_for_key, ruck_palette,
 };
-pub use surface::{Surface, SurfaceClip, SurfaceColor, SurfaceFill, SurfaceShadow, SurfaceStroke, SurfaceStyle};
+pub use skeleton::Skeleton;
+pub use surface::{
+    Surface, SurfaceClip, SurfaceColor, SurfaceFill, SurfaceShadow, SurfaceStroke, SurfaceStyle,
+};
 
 // ── P5.1 Game UI primitives ──
 pub mod game;

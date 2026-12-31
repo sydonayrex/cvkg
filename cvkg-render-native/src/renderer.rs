@@ -460,6 +460,19 @@ impl cvkg_core::Renderer for NativeRenderer {
     fn draw_image(&mut self, image_name: &str, rect: Rect) {
         self.gpu_ref().draw_image(image_name, rect);
     }
+    fn load_image_with_color_space(
+        &mut self,
+        name: &str,
+        data: &[u8],
+        color_space: cvkg_core::color_space::ColorSpace,
+    ) {
+        cvkg_core::Renderer::load_image_with_color_space(
+            &mut *self.gpu_ref(),
+            name,
+            data,
+            color_space,
+        );
+    }
     fn load_image(&mut self, name: &str, data: &[u8]) {
         self.gpu_ref().load_image(name, data);
     }
@@ -614,6 +627,45 @@ impl cvkg_core::Renderer for NativeRenderer {
     fn draw_svg_with_offset(&mut self, name: &str, rect: Rect, animation_time_offset: f32) {
         self.gpu_ref()
             .draw_svg_with_offset(name, rect, None, 0, animation_time_offset);
+    }
+    fn draw_svg_fit(
+        &mut self,
+        name: &str,
+        rect: Rect,
+        fit: cvkg_core::SvgFit,
+        animation_time_offset: f32,
+    ) {
+        self.gpu_ref()
+            .draw_svg_fit(name, rect, None, 0, animation_time_offset, 0, fit);
+    }
+    fn current_camera_3d(&self) -> Option<cvkg_core::Camera3D> {
+        cvkg_core::Renderer::current_camera_3d(&*self.gpu_ref_shared())
+    }
+    fn set_camera_3d(&mut self, camera: &cvkg_core::Camera3D) {
+        cvkg_core::Renderer::set_camera_3d(&mut *self.gpu_ref(), camera);
+    }
+    fn animation_time(&self) -> f32 {
+        cvkg_core::Renderer::animation_time(&*self.gpu_ref_shared())
+    }
+    fn advance_fixed_step(&mut self, dt: f32, step: f32) -> f32 {
+        cvkg_core::Renderer::advance_fixed_step(&mut *self.gpu_ref(), dt, step)
+    }
+    fn render_scale_factor(&self) -> f32 {
+        cvkg_core::Renderer::render_scale_factor(&*self.gpu_ref_shared())
+    }
+    fn set_render_scale_factor(&mut self, scale: f32) {
+        cvkg_core::Renderer::set_render_scale_factor(&mut *self.gpu_ref(), scale);
+    }
+
+    fn svg_accessible_name(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
+        self.gpu_ref_shared().svg_metadata(name).or_else(|| {
+            let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(name.as_bytes());
+            if title.is_some() || desc.is_some() {
+                Some((title, desc))
+            } else {
+                None
+            }
+        })
     }
     fn get_telemetry(&self) -> TelemetryData {
         self.gpu_ref_shared().telemetry.clone()

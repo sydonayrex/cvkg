@@ -12,6 +12,23 @@
 - **Event-state cleanup:** pointer dispatch falls back to hit-test when a
   captured node is stale/missing, and node removal clears hovered/focus-trap
   state for removed subtrees.
+- **SVG/animation parity:** shared SMIL evaluator (`cvkg-core::svg_animation`)
+  with keyTimes/spline/discrete pacing, `<mpath>` resolution, `animateMotion`
+  path flattening (lines, Béziers, arcs), `keyPoints`/`origin`/`rotate=auto`
+  and arc-length distance sampling. Both software and GPU renderers apply
+  deterministic per-id XML snapshot updates; GPU caches quantized animated
+  frames and invalidates them via `mark_source_dirty`. Added `SvgFit`
+  (`Meet`/`Slice`/`Stretch`) viewBox placement, gradient-stop/path-morph/stroke
+  paint mutations, and `<title>`/`<desc>` accessibility propagation (live-region
+  announcement plus VDOM `img` role/label in `VNodeRenderer` and
+  `SoftwareSession`).
+- **3D/scene wiring:** color-space discipline (`ColorSpace::Srgb`/`Linear`
+  texture format selection), `FixedStepClock` deterministic advancement on
+  software/GPU/native/Session surfaces, `ScrollConductor::camera_3d` wired to
+  `Renderer::set_camera_3d`, and a DPR policy hook
+  (`render_scale_factor`/`set_render_scale_factor`).
+- **Release maintenance:** bumped all workspace and internal dependency versions
+  to `0.6.9`; `rust-version` remains `1.101`.
 
 ## v0.6.8 - 2026-12-28
 

@@ -231,6 +231,18 @@ impl Renderer for MockRenderer {
     fn announce(&mut self, message: &str, priority: AnnouncementPriority) {
         self.announcements.push((message.to_string(), priority));
     }
+    fn load_svg(&mut self, name: &str, svg_data: &[u8]) {
+        let (title, desc) = crate::svg_animation::parse_svg_metadata(svg_data);
+        if title.is_some() || desc.is_some() {
+            let msg = match (&title, &desc) {
+                (Some(t), Some(d)) => format!("SVG {name}: {t} — {d}"),
+                (Some(t), None) => format!("SVG {name}: {t}"),
+                (None, Some(d)) => format!("SVG {name}: {d}"),
+                (None, None) => String::new(),
+            };
+            self.announcements.push((msg, AnnouncementPriority::Polite));
+        }
+    }
 
     fn fill_rect(&mut self, rect: Rect, color: [f32; 4]) {
         self.calls.push(DrawCall::FillRect { rect, color });
@@ -366,7 +378,14 @@ impl Renderer for MockRenderer {
     fn load_image(&mut self, _n: &str, _d: &[u8]) {}
     fn upload_data_texture(&mut self, _id: &str, _d: &[f32], _w: u32, _h: u32) {}
     fn draw_heatmap(&mut self, _id: &str, _r: Rect, _p: &str) {}
-    fn load_svg(&mut self, _n: &str, _d: &[u8]) {}
+    fn svg_accessible_name(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
+        let (title, desc) = crate::svg_animation::parse_svg_metadata(name.as_bytes());
+        if title.is_some() || desc.is_some() {
+            Some((title, desc))
+        } else {
+            None
+        }
+    }
     fn draw_svg(&mut self, _n: &str, _r: Rect) {}
     fn draw_linear_gradient(&mut self, _r: Rect, _sc: [f32; 4], _ec: [f32; 4], _a: f32) {}
     fn draw_radial_gradient(&mut self, _r: Rect, _ic: [f32; 4], _oc: [f32; 4]) {}

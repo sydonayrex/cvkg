@@ -32,8 +32,8 @@ use cvkg_core::{
     Transform3D,
 };
 use glam::{Mat4, Vec3};
-use std::collections::HashMap;
 use pbr3d::{PbrSurface, ScreenVertex, edge, shade_fragment, to_screen};
+use std::collections::HashMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
@@ -62,6 +62,15 @@ struct DataTexture {
     width: u32,
     height: u32,
     data: Vec<f32>,
+}
+
+#[derive(Clone)]
+struct SvgAsset {
+    tree: usvg::Tree,
+    source_xml: String,
+    animations: Vec<cvkg_core::svg_animation::SvgAnimation>,
+    title: Option<String>,
+    desc: Option<String>,
 }
 
 // --- Framebuffer ---
@@ -552,11 +561,15 @@ pub struct SoftwareRenderer {
     /// Decoded RGBA8 images registered via `Renderer::load_image`.
     images: HashMap<String, image::RgbaImage>,
     /// Parsed SVG trees registered via `Renderer::load_svg` (avoid re-parsing per draw).
-    svgs: HashMap<String, usvg::Tree>,
+    svgs: HashMap<String, SvgAsset>,
     /// Numeric RGBA textures registered via `register_texture`.
     textures: Vec<image::RgbaImage>,
     /// Scalar R32F textures uploaded via `upload_data_texture`.
     data_textures: HashMap<String, DataTexture>,
+    /// Deterministic animation seek time (seconds).
+    animation_time: f32,
+    /// SVG names whose a11y metadata has been announced.
+    announced_svg_a11y: std::collections::HashSet<String>,
 }
 
 fn convert_usvg_path(
@@ -658,6 +671,244 @@ fn svg_radial_shader(
     )
 }
 
+fn parse_key_splines_software(s: Option<&str>) -> Vec<[f32; 4]> {
+    let Some(s) = s else {
+        return Vec::new();
+    };
+    s.split(';')
+        .filter_map(|seg| {
+            let nums: Vec<f32> = seg
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .filter(|p| !p.is_empty())
+                .filter_map(|p| p.parse().ok())
+                .collect();
+            if nums.len() == 4 {
+                Some([nums[0], nums[1], nums[2], nums[3]])
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn parse_svg_animations_software(data: &[u8]) -> Vec<cvkg_core::svg_animation::SvgAnimation> {
+    let Ok(xml) = std::str::from_utf8(data) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(pos) = xml[i..].find("<animate").or_else(|| xml[i..].find("<set ")) {
+        let start = i + pos;
+        let Some(end_rel) = xml[start..].find('>') else {
+            break;
+        };
+        let end = start + end_rel;
+        let tag = &xml[start..=end];
+        let is_motion = tag.starts_with("<animateMotion");
+        let is_set = tag.starts_with("<set ");
+        let attr = |k: &str| -> Option<String> {
+            let needle = format!("{k}=\"");
+            let p = tag.find(&needle)? + needle.len();
+            let rest = &tag[p..];
+            let q = rest.find('"')?;
+            Some(rest[..q].to_string())
+        };
+        let target_id = attr("href")
+            .or_else(|| attr("xlink:href"))
+            .unwrap_or_default()
+            .trim_start_matches('#')
+            .to_string();
+        let target_id = if target_id.is_empty() {
+            let before = &xml[..start];
+            if let Some(idp) = before.rfind(" id=\"") {
+                let rest = &before[idp + 5..];
+                rest.find('"')
+                    .map(|q| rest[..q].to_string())
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            }
+        } else {
+            target_id
+        };
+        if !target_id.is_empty() {
+            let attribute_name = if is_motion {
+                "motion".to_string()
+            } else {
+                attr("attributeName").unwrap_or_else(|| "transform".to_string())
+            };
+            let dur_s = attr("dur").unwrap_or_else(|| "1s".to_string());
+            let duration = if dur_s.ends_with("ms") {
+                dur_s
+                    .trim_end_matches("ms")
+                    .parse::<f32>()
+                    .unwrap_or(1000.0)
+                    / 1000.0
+            } else if dur_s == "indefinite" {
+                f32::INFINITY
+            } else {
+                dur_s.trim_end_matches('s').parse::<f32>().unwrap_or(1.0)
+            };
+            let begin_s = attr("begin").unwrap_or_else(|| "0s".to_string());
+            let begin = if begin_s.ends_with("ms") {
+                begin_s.trim_end_matches("ms").parse::<f32>().unwrap_or(0.0) / 1000.0
+            } else {
+                begin_s.trim_end_matches('s').parse::<f32>().unwrap_or(0.0)
+            };
+            let fill_freeze = attr("fill").map(|v| v == "freeze").unwrap_or(false);
+            let repeat_count = attr("repeatCount").and_then(|v| {
+                if v == "indefinite" {
+                    None
+                } else {
+                    v.parse::<f32>().ok().map(|n| n.floor() as u32)
+                }
+            });
+            let is_numeric = !matches!(
+                attribute_name.as_str(),
+                "d" | "stop-color" | "fill" | "stroke" | "motion"
+            );
+            let (keyframe_values, keyframe_strings) = if let Some(values) = attr("values") {
+                if is_numeric {
+                    (
+                        values
+                            .split(';')
+                            .filter_map(|p| p.trim().parse::<f32>().ok())
+                            .collect(),
+                        Vec::new(),
+                    )
+                } else {
+                    (
+                        Vec::new(),
+                        values
+                            .split(';')
+                            .map(|p| p.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect(),
+                    )
+                }
+            } else if is_set {
+                let to_s = attr("to").unwrap_or_default();
+                if is_numeric {
+                    (vec![to_s.parse::<f32>().unwrap_or(0.0)], Vec::new())
+                } else {
+                    (Vec::new(), vec![to_s])
+                }
+            } else {
+                let from_s = attr("from");
+                let to_s = attr("to");
+                if is_numeric {
+                    let from = from_s
+                        .unwrap_or_else(|| {
+                            if attribute_name == "stroke-dashoffset" {
+                                "1".into()
+                            } else {
+                                "0".into()
+                            }
+                        })
+                        .parse::<f32>()
+                        .unwrap_or(0.0);
+                    let to = to_s
+                        .unwrap_or_else(|| match attribute_name.as_str() {
+                            "stroke-dashoffset" => "0".into(),
+                            "opacity" => "1".into(),
+                            _ => "360".into(),
+                        })
+                        .parse::<f32>()
+                        .unwrap_or(0.0);
+                    (vec![from, to], Vec::new())
+                } else {
+                    (
+                        Vec::new(),
+                        vec![from_s.unwrap_or_default(), to_s.unwrap_or_default()]
+                            .into_iter()
+                            .filter(|s| !s.is_empty())
+                            .collect(),
+                    )
+                }
+            };
+            let motion_path = if is_motion {
+                attr("path")
+                    .or_else(|| {
+                        attr("href").or_else(|| attr("xlink:href")).and_then(|h| {
+                            cvkg_core::svg_animation::parse_mpath_data(
+                                xml,
+                                h.trim_start_matches('#'),
+                            )
+                        })
+                    })
+                    .map(|p| cvkg_core::svg_animation::parse_motion_path_points(&p))
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let motion_rotate = if is_motion {
+                attr("rotate").unwrap_or_default()
+            } else {
+                String::new()
+            };
+            let motion_key_points = if is_motion {
+                attr("keyPoints")
+                    .map(|s| {
+                        s.split(';')
+                            .filter_map(|p| p.trim().parse::<f32>().ok())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let motion_origin = if is_motion {
+                attr("origin").unwrap_or_default()
+            } else {
+                String::new()
+            };
+            let motion_key_times = if is_motion {
+                attr("keyTimes")
+                    .map(|s| {
+                        s.split(';')
+                            .filter_map(|p| p.trim().parse::<f32>().ok())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            out.push(cvkg_core::svg_animation::SvgAnimation {
+                target_id,
+                attribute_name,
+                keyframe_values,
+                keyframe_strings,
+                key_times: attr("keyTimes")
+                    .map(|s| {
+                        s.split(';')
+                            .filter_map(|p| p.trim().parse::<f32>().ok())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                key_splines: parse_key_splines_software(attr("keySplines").as_deref()),
+                calc_mode: match attr("calcMode").as_deref() {
+                    Some("spline") => cvkg_core::svg_animation::CalcMode::Spline,
+                    Some("discrete") => cvkg_core::svg_animation::CalcMode::Discrete,
+                    _ => cvkg_core::svg_animation::CalcMode::Linear,
+                },
+                begin,
+                duration,
+                repeat_count,
+                fill_freeze,
+                transform_type: attr("type").unwrap_or_default(),
+                vertex_range: 0..0,
+                path_length: 0.0,
+                motion_path,
+                motion_rotate,
+                motion_key_points,
+                motion_origin,
+                motion_key_times,
+            });
+        }
+        i = end + 1;
+    }
+    out
+}
 fn render_usvg_node(node: &usvg::Node, fit: usvg::Transform, pixmap: &mut tiny_skia::Pixmap) {
     match node {
         usvg::Node::Group(group) => {
@@ -808,6 +1059,8 @@ impl SoftwareRenderer {
             svgs: HashMap::new(),
             textures: Vec::new(),
             data_textures: HashMap::new(),
+            animation_time: 0.0,
+            announced_svg_a11y: std::collections::HashSet::new(),
         }
     }
 
@@ -831,7 +1084,42 @@ impl SoftwareRenderer {
             svgs: HashMap::new(),
             textures: Vec::new(),
             data_textures: HashMap::new(),
+            animation_time: 0.0,
+            announced_svg_a11y: std::collections::HashSet::new(),
         }
+    }
+
+    /// Set deterministic animation time for SVG evaluation.
+    pub fn set_animation_time(&mut self, secs: f32) {
+        self.animation_time = secs;
+    }
+    /// Fixed-step clock for deterministic frame advancement.
+    pub fn fixed_step_clock(&self) -> cvkg_core::timing::FixedStepClock {
+        cvkg_core::timing::FixedStepClock::new(1.0 / 60.0)
+    }
+
+    /// Dispose cached SVG assets.
+    pub fn clear_svg_assets(&mut self) {
+        self.svgs.clear();
+        self.announced_svg_a11y.clear();
+    }
+    /// Dispose cached image assets.
+    pub fn clear_image_assets(&mut self) {
+        self.images.clear();
+    }
+    /// Dispose all cached assets/textures.
+    pub fn clear_assets(&mut self) {
+        self.svgs.clear();
+        self.images.clear();
+        self.textures.clear();
+        self.data_textures.clear();
+    }
+
+    /// Return SVG `<title>`/`<desc>` metadata for a loaded asset.
+    pub fn svg_metadata(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
+        self.svgs
+            .get(name)
+            .map(|a| (a.title.clone(), a.desc.clone()))
     }
 
     /// Clears both color and Z-buffer for a new frame.
@@ -872,7 +1160,9 @@ impl SoftwareRenderer {
     ///
     /// Returns `None` when `rgba.len() != width * height * 4`.
     pub fn register_rgba(&mut self, width: u32, height: u32, rgba: &[u8]) -> Option<u32> {
-        let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+        let expected = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
         if rgba.len() != expected {
             return None;
         }
@@ -1907,7 +2197,12 @@ impl Renderer for SoftwareRenderer {
             );
             return;
         };
-        let opacity = self.opacity_stack.last().copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        let opacity = self
+            .opacity_stack
+            .last()
+            .copied()
+            .unwrap_or(1.0)
+            .clamp(0.0, 1.0);
         blit_rgba(&mut self.fb, img, target, opacity);
     }
 
@@ -1925,25 +2220,39 @@ impl Renderer for SoftwareRenderer {
             );
             return;
         };
-        let opacity = self.opacity_stack.last().copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        let opacity = self
+            .opacity_stack
+            .last()
+            .copied()
+            .unwrap_or(1.0)
+            .clamp(0.0, 1.0);
         blit_rgba(&mut self.fb, img, target, opacity);
     }
 
     fn upload_data_texture(&mut self, id: &str, data: &[f32], width: u32, height: u32) {
         let Some(expected) = (width as usize).checked_mul(height as usize) else {
-            tracing::warn!("[SoftwareRenderer] upload_data_texture('{}'): dimensions overflow", id);
+            tracing::warn!(
+                "[SoftwareRenderer] upload_data_texture('{}'): dimensions overflow",
+                id
+            );
             return;
         };
         if data.len() != expected {
             tracing::warn!(
                 "[SoftwareRenderer] upload_data_texture('{}'): expected {} samples, got {}",
-                id, expected, data.len()
+                id,
+                expected,
+                data.len()
             );
             return;
         }
         self.data_textures.insert(
             id.to_string(),
-            DataTexture { width, height, data: data.to_vec() },
+            DataTexture {
+                width,
+                height,
+                data: data.to_vec(),
+            },
         );
     }
 
@@ -1954,10 +2263,18 @@ impl Renderer for SoftwareRenderer {
             return;
         }
         let Some(tex) = self.data_textures.get(texture_id) else {
-            tracing::warn!("[SoftwareRenderer] draw_heatmap('{}'): data texture not uploaded", texture_id);
+            tracing::warn!(
+                "[SoftwareRenderer] draw_heatmap('{}'): data texture not uploaded",
+                texture_id
+            );
             return;
         };
-        let opacity = self.opacity_stack.last().copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        let opacity = self
+            .opacity_stack
+            .last()
+            .copied()
+            .unwrap_or(1.0)
+            .clamp(0.0, 1.0);
         let x0 = target.x.max(0.0) as u32;
         let y0 = target.y.max(0.0) as u32;
         let x1 = (target.x + target.width).min(self.fb.width() as f32) as u32;
@@ -1984,7 +2301,8 @@ impl Renderer for SoftwareRenderer {
                     + s01 * (1.0 - fu) * fv
                     + s11 * fu * fv;
                 let color = heatmap_palette(val.clamp(0.0, 1.0));
-                self.fb.blend_pixel(px, py, [color[0], color[1], color[2], opacity]);
+                self.fb
+                    .blend_pixel(px, py, [color[0], color[1], color[2], opacity]);
             }
         }
     }
@@ -1997,55 +2315,164 @@ impl Renderer for SoftwareRenderer {
         let text = String::from_utf8_lossy(svg_data);
         match usvg::Tree::from_str(&text, &usvg::Options::default()) {
             Ok(tree) => {
-                self.svgs.insert(name.to_string(), tree);
+                let animations = parse_svg_animations_software(svg_data);
+                let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(svg_data);
+                let a11y = match (&title, &desc) {
+                    (Some(t), Some(d)) => Some(format!("SVG {name}: {t} — {d}")),
+                    (Some(t), None) => Some(format!("SVG {name}: {t}")),
+                    (None, Some(d)) => Some(format!("SVG {name}: {d}")),
+                    (None, None) => None,
+                };
+                if let Some(msg) = a11y {
+                    if self.announced_svg_a11y.insert(name.to_string()) {
+                        cvkg_core::Renderer::announce(
+                            self,
+                            &msg,
+                            cvkg_core::AnnouncementPriority::Polite,
+                        );
+                    }
+                }
+                self.svgs.insert(
+                    name.to_string(),
+                    SvgAsset {
+                        tree,
+                        source_xml: text.to_string(),
+                        animations,
+                        title,
+                        desc,
+                    },
+                );
             }
             Err(e) => {
-                tracing::warn!("[SoftwareRenderer] load_svg('{}') parse failed: {}", name, e);
+                tracing::warn!(
+                    "[SoftwareRenderer] load_svg('{}') parse failed: {}",
+                    name,
+                    e
+                );
                 self.svgs.remove(name);
             }
         }
     }
 
-    fn draw_svg_with_offset(&mut self, name: &str, rect: Rect, _animation_time_offset: f32) {
+    fn draw_svg_with_offset(&mut self, name: &str, rect: Rect, animation_time_offset: f32) {
+        self.draw_svg_fit(
+            name,
+            rect,
+            cvkg_core::SvgFit::Stretch,
+            animation_time_offset,
+        );
+    }
+
+    fn svg_accessible_name(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
+        self.svgs
+            .get(name)
+            .map(|a| (a.title.clone(), a.desc.clone()))
+    }
+    fn render_scale_factor(&self) -> f32 {
+        1.0
+    }
+    fn set_render_scale_factor(&mut self, _scale: f32) {}
+    fn animation_time(&self) -> f32 {
+        self.animation_time
+    }
+    fn advance_fixed_step(&mut self, dt: f32, step: f32) -> f32 {
+        let mut clock = cvkg_core::timing::FixedStepClock::new(step);
+        let mut elapsed = self.animation_time;
+        let alpha = clock.advance(dt, |s| elapsed += s);
+        self.animation_time = elapsed;
+        alpha
+    }
+
+    fn draw_svg_fit(
+        &mut self,
+        name: &str,
+        rect: Rect,
+        fit: cvkg_core::SvgFit,
+        animation_time_offset: f32,
+    ) {
         let target = self.offset_rect(rect);
         self.mark_dirty(target);
+        let (asset, _raw_name) = match self.svgs.get(name) {
+            Some(cached) => (cached.clone(), false),
+            None => {
+                let Ok(parsed) = usvg::Tree::from_str(name, &usvg::Options::default()) else {
+                    return;
+                };
+                let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(name.as_bytes());
+                (
+                    SvgAsset {
+                        tree: parsed,
+                        source_xml: name.to_string(),
+                        animations: parse_svg_animations_software(name.as_bytes()),
+                        title,
+                        desc,
+                    },
+                    true,
+                )
+            }
+        };
+        let t = if animation_time_offset != 0.0 {
+            animation_time_offset
+        } else {
+            self.animation_time
+        };
+        let tree = if !asset.animations.is_empty() {
+            let xml = cvkg_core::svg_animation::apply_svg_animations_to_xml(
+                &asset.source_xml,
+                &asset.animations,
+                t,
+            );
+            usvg::Tree::from_str(&xml, &usvg::Options::default())
+                .unwrap_or_else(|_| asset.tree.clone())
+        } else {
+            asset.tree.clone()
+        };
+        let tree_size = tree.size();
+        let (vw, vh) = (tree_size.width().max(0.001), tree_size.height().max(0.001));
+        let (sx, sy, ox0, oy0) = match fit {
+            cvkg_core::SvgFit::Stretch => (target.width / vw, target.height / vh, 0.0, 0.0),
+            cvkg_core::SvgFit::Meet => {
+                let s = (target.width / vw).min(target.height / vh);
+                (
+                    s,
+                    s,
+                    (target.width - vw * s) * 0.5,
+                    (target.height - vh * s) * 0.5,
+                )
+            }
+            cvkg_core::SvgFit::Slice => {
+                let s = (target.width / vw).max(target.height / vh);
+                (
+                    s,
+                    s,
+                    (target.width - vw * s) * 0.5,
+                    (target.height - vh * s) * 0.5,
+                )
+            }
+        };
         let width = target.width.round().max(1.0) as u32;
         let height = target.height.round().max(1.0) as u32;
         if width == 0 || height == 0 || width > 4096 || height > 4096 {
             return;
         }
-        // Named assets registered via load_svg are cached parsed trees; raw SVG
-        // markup remains supported for direct draw_svg("<svg ...>") callers.
-        let tree = match self.svgs.get(name) {
-            Some(cached) => cached.clone(),
-            None => {
-                let Ok(parsed) = usvg::Tree::from_str(name, &usvg::Options::default()) else {
-                    return;
-                };
-                parsed
-            }
-        };
-        let tree_size = tree.size();
-        let sx = target.width / tree_size.width().max(0.001);
-        let sy = target.height / tree_size.height().max(0.001);
-        let fit = usvg::Transform::from_row(sx, 0.0, 0.0, sy, 0.0, 0.0);
+        let fit_transform = usvg::Transform::from_row(sx, 0.0, 0.0, sy, ox0, oy0);
+        let global_alpha: f32 = 1.0;
         let Some(mut pixmap) = tiny_skia::Pixmap::new(width, height) else {
             return;
         };
         for child in tree.root().children() {
-            render_usvg_node(child, fit, &mut pixmap);
+            render_usvg_node(child, fit_transform, &mut pixmap);
         }
         let (ox, oy) = (target.x.round() as i32, target.y.round() as i32);
         let pixels = pixmap.pixels();
         for py in 0..height {
             for px in 0..width {
-                let color = pixels[(py * width + px) as usize];
-                let premul = color;
+                let premul = pixels[(py * width + px) as usize];
                 let alpha = premul.alpha();
                 if alpha == 0 {
                     continue;
                 }
-                let sa = alpha as f32 / 255.0;
+                let sa = (alpha as f32 / 255.0) * global_alpha;
                 let sr = premul.red() as f32 / 255.0;
                 let sg = premul.green() as f32 / 255.0;
                 let sb = premul.blue() as f32 / 255.0;
@@ -2064,8 +2491,6 @@ impl Renderer for SoftwareRenderer {
                     continue;
                 }
                 let idx = (fy * self.fb.width() + fx) as usize;
-                // tiny-skia outputs premultiplied RGBA; un-premultiply before
-                // compositing onto both the visible pixels and the 3D backdrop.
                 let straight = if sa > 0.001 {
                     [sr / sa, sg / sa, sb / sa, sa]
                 } else {
@@ -2478,10 +2903,15 @@ mod smoke_tests {
 
         // 2x2 source: left opaque red, right semi-transparent blue.
         let src = RgbaImage::from_fn(2, 2, |x, _| {
-            if x == 0 { Rgba([255, 0, 0, 255]) } else { Rgba([0, 0, 255, 128]) }
+            if x == 0 {
+                Rgba([255, 0, 0, 255])
+            } else {
+                Rgba([0, 0, 255, 128])
+            }
         });
         let mut png = std::io::Cursor::new(Vec::new());
-        src.write_to(&mut png, ImageFormat::Png).expect("encode png");
+        src.write_to(&mut png, ImageFormat::Png)
+            .expect("encode png");
         let mut r = SoftwareRenderer::new(4, 1);
         r.load_image("logo", &png.into_inner());
         assert!(r.has_image("logo"));
@@ -2493,9 +2923,19 @@ mod smoke_tests {
         let c1 = unpack_rgba(px[1]);
         let c2 = unpack_rgba(px[2]);
         let c3 = unpack_rgba(px[3]);
-        assert!(c0[0] > c1[0] && c1[0] > c2[0] && c2[0] > c3[0], "red should ramp down: {c0:?} {c1:?} {c2:?} {c3:?}");
-        assert!(c0[2] < c1[2] && c1[2] < c2[2] && c2[2] < c3[2], "blue should ramp up");
-        assert!(c3[3] < 0.6, "alpha should respect source transparency: {:?}", c3[3]);
+        assert!(
+            c0[0] > c1[0] && c1[0] > c2[0] && c2[0] > c3[0],
+            "red should ramp down: {c0:?} {c1:?} {c2:?} {c3:?}"
+        );
+        assert!(
+            c0[2] < c1[2] && c1[2] < c2[2] && c2[2] < c3[2],
+            "blue should ramp up"
+        );
+        assert!(
+            c3[3] < 0.6,
+            "alpha should respect source transparency: {:?}",
+            c3[3]
+        );
     }
 
     #[test]
@@ -2507,14 +2947,19 @@ mod smoke_tests {
         r.draw_svg("icon", Rect::new(0.0, 0.0, 16.0, 16.0));
         let px = unpack_rgba(r.framebuffer().pixels()[8 * 16 + 8]);
         assert!(px[0] > 0.9 && px[3] > 0.9, "expected red SVG fill: {px:?}");
-        assert!(!r.dirty_regions_mut().regions().is_empty(), "SVG draw must mark dirty");
+        assert!(
+            !r.dirty_regions_mut().regions().is_empty(),
+            "SVG draw must mark dirty"
+        );
     }
 
     #[test]
     fn register_texture_and_draw_texture_bilinear() {
         use cvkg_core::{Rect, Renderer};
         let mut r = SoftwareRenderer::new(4, 1);
-        let id = r.register_rgba(2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]).expect("register rgba");
+        let id = r
+            .register_rgba(2, 1, &[255, 0, 0, 255, 0, 0, 255, 255])
+            .expect("register rgba");
         assert!(r.has_texture(id));
         assert_eq!(r.register_rgba(2, 1, &[0; 3]), None);
         r.draw_texture(id, Rect::new(0.0, 0.0, 4.0, 1.0));
@@ -2522,7 +2967,10 @@ mod smoke_tests {
         let c0 = unpack_rgba(px[0]);
         let c1 = unpack_rgba(px[1]);
         let c3 = unpack_rgba(px[3]);
-        assert!(c0[0] > c1[0] && c1[0] > c3[0], "red ramp: {c0:?} {c1:?} {c3:?}");
+        assert!(
+            c0[0] > c1[0] && c1[0] > c3[0],
+            "red ramp: {c0:?} {c1:?} {c3:?}"
+        );
         assert!(c0[2] < c1[2] && c1[2] < c3[2], "blue ramp");
     }
 
@@ -2546,10 +2994,14 @@ mod smoke_tests {
         // 2x1 source (red, blue) drawn at 1x1 must average to purple,
         // not pick one texel.
         let mut r = SoftwareRenderer::new(1, 1);
-        r.register_rgba(2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]).expect("register");
+        r.register_rgba(2, 1, &[255, 0, 0, 255, 0, 0, 255, 255])
+            .expect("register");
         r.draw_texture(0, Rect::new(0.0, 0.0, 1.0, 1.0));
         let px = unpack_rgba(r.framebuffer().pixels()[0]);
-        assert!(px[0] > 0.4 && px[0] < 0.6 && px[2] > 0.4 && px[2] < 0.6, "expected averaged purple: {px:?}");
+        assert!(
+            px[0] > 0.4 && px[0] < 0.6 && px[2] > 0.4 && px[2] < 0.6,
+            "expected averaged purple: {px:?}"
+        );
     }
 
     #[test]
@@ -2563,8 +3015,14 @@ mod smoke_tests {
         let left = unpack_rgba(px[8 * 16 + 1]);
         let mid = unpack_rgba(px[8 * 16 + 8]);
         let right = unpack_rgba(px[8 * 16 + 14]);
-        assert!(left[0] > 0.8 && left[2] < 0.2, "left should be red: {left:?}");
-        assert!(right[2] > 0.8 && right[0] < 0.2, "right should be blue: {right:?}");
+        assert!(
+            left[0] > 0.8 && left[2] < 0.2,
+            "left should be red: {left:?}"
+        );
+        assert!(
+            right[2] > 0.8 && right[0] < 0.2,
+            "right should be blue: {right:?}"
+        );
         assert!(mid[0] > 0.3 && mid[2] > 0.3, "middle should blend: {mid:?}");
     }
 

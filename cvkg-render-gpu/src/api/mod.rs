@@ -646,6 +646,17 @@ impl cvkg_core::Renderer for GpuRenderer {
     /// load_image -- Proactively pushes a raw asset into the Mega-Heim.
     /// load_image -- Proactively pushes a raw asset into the Texture Array.
     fn load_image(&mut self, name: &str, data: &[u8]) {
+        self.load_image_with_color_space(name, data, cvkg_core::color_space::ColorSpace::Srgb);
+    }
+
+    /// Load an image with explicit color-space discipline (`Srgb` for color/albedo,
+    /// `Linear` for normal/roughness/data textures).
+    fn load_image_with_color_space(
+        &mut self,
+        name: &str,
+        data: &[u8],
+        color_space: cvkg_core::color_space::ColorSpace,
+    ) {
         if self.image_uv_registry.contains(name) {
             return;
         }
@@ -673,7 +684,10 @@ impl cvkg_core::Renderer for GpuRenderer {
             mip_level_count: mip_levels,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: match color_space {
+                cvkg_core::color_space::ColorSpace::Srgb => wgpu::TextureFormat::Rgba8UnormSrgb,
+                cvkg_core::color_space::ColorSpace::Linear => wgpu::TextureFormat::Rgba8Unorm,
+            },
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -700,12 +714,8 @@ impl cvkg_core::Renderer for GpuRenderer {
         for level in 1..mip_levels {
             let nw = (current.width() / 2).max(1);
             let nh = (current.height() / 2).max(1);
-            current = image::imageops::resize(
-                &current,
-                nw,
-                nh,
-                image::imageops::FilterType::Triangle,
-            );
+            current =
+                image::imageops::resize(&current, nw, nh, image::imageops::FilterType::Triangle);
             self.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture: &texture,
@@ -1340,6 +1350,7 @@ impl cvkg_core::Renderer for GpuRenderer {
     }
 
     fn set_camera_3d(&mut self, camera: &cvkg_core::Camera3D) {
+        self.active_camera_3d = Some(*camera);
         self.current_scene.proj = camera.projection_matrix();
         self.current_scene.view = camera.view_matrix();
         self.current_scene.camera_pos = camera.position.into();
@@ -1629,11 +1640,60 @@ impl cvkg_core::Renderer for GpuRenderer {
     fn draw_svg_with_offset(&mut self, name: &str, rect: Rect, animation_time_offset: f32) {
         GpuRenderer::draw_svg_with_offset(self, name, rect, None, 0, animation_time_offset);
     }
+    fn draw_svg_fit(
+        &mut self,
+        name: &str,
+        rect: Rect,
+        fit: cvkg_core::SvgFit,
+        animation_time_offset: f32,
+    ) {
+        GpuRenderer::draw_svg_fit(self, name, rect, None, 0, animation_time_offset, 0, fit);
+    }
 
     /// Draw SVG content with explicit draw_order for z-sorting within the same pass.
     /// Use draw_order=200 for SVG content that should render above UI chrome (draw_order=0).
     fn draw_svg_with_order(&mut self, name: &str, rect: Rect, draw_order: i32) {
         GpuRenderer::draw_svg_with_order(self, name, rect, None, 0, 0.0, draw_order);
+    }
+
+    fn announce(&mut self, message: &str, priority: cvkg_core::AnnouncementPriority) {
+        self.svg.announcements.push((message.to_string(), priority));
+    }
+    fn render_scale_factor(&self) -> f32 {
+        GpuRenderer::current_scale_factor(self)
+    }
+    fn set_render_scale_factor(&mut self, scale: f32) {
+        self.dpr_override = Some(scale.clamp(0.5, 4.0));
+    }
+    fn current_camera_3d(&self) -> Option<cvkg_core::Camera3D> {
+        self.active_camera_3d
+    }
+    fn animation_time(&self) -> f32 {
+        self.current_scene.time
+    }
+    fn advance_fixed_step(&mut self, dt: f32, step: f32) -> f32 {
+        let mut clock = cvkg_core::timing::FixedStepClock::new(step);
+        let mut time = self.current_scene.time;
+        let alpha = clock.advance(dt, |s| time += s);
+        self.current_scene.time = time;
+        alpha
+    }
+
+    fn svg_accessible_name(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
+        if let Some(model) = self.svg.model_cache.peek(name) {
+            if let Some(src) = &model.source_xml {
+                let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(src.as_bytes());
+                if title.is_some() || desc.is_some() {
+                    return Some((title, desc));
+                }
+            }
+        }
+        let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(name.as_bytes());
+        if title.is_some() || desc.is_some() {
+            Some((title, desc))
+        } else {
+            None
+        }
     }
 
     fn serialize_svg(&mut self, name: &str) -> Result<String, String> {

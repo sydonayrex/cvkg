@@ -29,10 +29,10 @@
 //! double-pass renderer tooling.
 
 use cvkg_core::{Event, EventResponse, KeyModifiers, Rect, Renderer, View};
-use std::collections::HashMap;
 use cvkg_render_software::SoftwareRenderer;
 use cvkg_vdom::{NodeId, VDom, VNodeRenderer};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 /// A snapshot of one interactive/accessible VDOM node in world coordinates.
 #[derive(Debug, Clone)]
@@ -71,6 +71,8 @@ pub struct SoftwareSession<V: View> {
     texture_assets: Vec<(u32, u32, Vec<u8>)>,
     /// Scalar textures registered for `Renderer::draw_heatmap`.
     data_texture_assets: HashMap<String, (Vec<f32>, u32, u32)>,
+    /// Deterministic animation seek time (seconds) for SVG/animated views.
+    animation_time: f32,
 }
 
 impl<V: View> SoftwareSession<V> {
@@ -94,7 +96,26 @@ impl<V: View> SoftwareSession<V> {
             svg_assets: HashMap::new(),
             texture_assets: Vec::new(),
             data_texture_assets: HashMap::new(),
+            animation_time: 0.0,
         }
+    }
+
+    /// Advance the deterministic SVG animation clock using a fixed-step accumulator.
+    pub fn advance_fixed_step(&mut self, dt: f32, step: f32) -> f32 {
+        let mut clock = cvkg_core::timing::FixedStepClock::new(step);
+        let mut elapsed = self.animation_time;
+        let alpha = clock.advance(dt, |s| elapsed += s);
+        self.animation_time = elapsed;
+        alpha
+    }
+
+    pub fn set_animation_time(&mut self, secs: f32) {
+        self.animation_time = secs;
+    }
+
+    /// Current deterministic animation time (seconds).
+    pub fn animation_time(&self) -> f32 {
+        self.animation_time
     }
 
     /// Access the underlying view.
@@ -143,13 +164,10 @@ impl<V: View> SoftwareSession<V> {
     ///
     /// Returns the numeric texture id, valid across [`Self::render`] rebuilds.
     /// Returns `None` if `rgba.len() != width * height * 4`.
-    pub fn register_texture(
-        &mut self,
-        width: u32,
-        height: u32,
-        rgba: Vec<u8>,
-    ) -> Option<u32> {
-        let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+    pub fn register_texture(&mut self, width: u32, height: u32, rgba: Vec<u8>) -> Option<u32> {
+        let expected = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
         if rgba.len() != expected {
             return None;
         }
@@ -158,9 +176,45 @@ impl<V: View> SoftwareSession<V> {
         Some(id)
     }
 
+    /// Advance deterministic simulation with a fixed-step callback and keep the
+    /// SVG animation clock in lockstep; returns the interpolation alpha.
+    pub fn step_with<F: FnMut(f32)>(&mut self, dt: f32, step: f32, mut simulate: F) -> f32 {
+        let mut clock = cvkg_core::timing::FixedStepClock::new(step);
+        let mut elapsed = self.animation_time;
+        let alpha = clock.advance(dt, |fixed_dt| {
+            simulate(fixed_dt);
+            elapsed += fixed_dt;
+        });
+        self.animation_time = elapsed;
+        alpha
+    }
+
+    /// Return SVG `<title>`/`<desc>` metadata for a registered SVG asset.
+    pub fn svg_metadata(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
+        let bytes = self.svg_assets.get(name)?;
+        Some(cvkg_core::svg_animation::parse_svg_metadata(bytes))
+    }
+
+    /// Return the VDOM accessible name/role recorded for a drawn SVG asset, if any.
+    pub fn svg_vdom_a11y(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
+        let meta = self.svg_metadata(name)?;
+        if meta.0.is_some() || meta.1.is_some() {
+            Some(meta)
+        } else {
+            None
+        }
+    }
+
     /// Upload scalar R32F samples for `Renderer::draw_heatmap(id, rect, ...)`.
-    pub fn upload_data_texture(&mut self, id: impl Into<String>, data: Vec<f32>, width: u32, height: u32) {
-        self.data_texture_assets.insert(id.into(), (data, width, height));
+    pub fn upload_data_texture(
+        &mut self,
+        id: impl Into<String>,
+        data: Vec<f32>,
+        width: u32,
+        height: u32,
+    ) {
+        self.data_texture_assets
+            .insert(id.into(), (data, width, height));
     }
 
     /// Rebuild the VDOM and repaint the software framebuffer.
@@ -175,6 +229,10 @@ impl<V: View> SoftwareSession<V> {
         let focused_sig = self.vdom.focused_signature();
 
         let mut vdom_renderer = VNodeRenderer::with_viewport(rect);
+        for (name, data) in &self.svg_assets {
+            let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(data);
+            vdom_renderer.register_svg_a11y(name, title, desc);
+        }
         self.view.render(&mut vdom_renderer, rect);
         self.vdom = vdom_renderer.into_vdom();
         if let Some(sig) = focused_sig {
@@ -182,6 +240,7 @@ impl<V: View> SoftwareSession<V> {
         }
 
         let mut renderer = SoftwareRenderer::with_color(self.width, self.height, self.background);
+        renderer.set_animation_time(self.animation_time);
         for (name, data) in &self.image_assets {
             renderer.load_image(name, data);
         }
@@ -797,22 +856,50 @@ mod tests {
 
     #[test]
     fn blocked_system_shortcuts_are_ignored() {
-        assert!(SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
-            "Delete",
-            KeyModifiers { ctrl: true, alt: true, shift: false, meta: false }
-        ));
-        assert!(SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
-            "Backspace",
-            KeyModifiers { ctrl: true, alt: true, shift: false, meta: false }
-        ));
-        assert!(SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
-            "F4",
-            KeyModifiers { ctrl: true, alt: true, shift: false, meta: false }
-        ));
-        assert!(!SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
-            "a",
-            KeyModifiers { ctrl: true, alt: false, shift: false, meta: false }
-        ));
+        assert!(
+            SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
+                "Delete",
+                KeyModifiers {
+                    ctrl: true,
+                    alt: true,
+                    shift: false,
+                    meta: false
+                }
+            )
+        );
+        assert!(
+            SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
+                "Backspace",
+                KeyModifiers {
+                    ctrl: true,
+                    alt: true,
+                    shift: false,
+                    meta: false
+                }
+            )
+        );
+        assert!(
+            SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
+                "F4",
+                KeyModifiers {
+                    ctrl: true,
+                    alt: true,
+                    shift: false,
+                    meta: false
+                }
+            )
+        );
+        assert!(
+            !SoftwareSession::<OffsetButtonView>::is_blocked_system_shortcut(
+                "a",
+                KeyModifiers {
+                    ctrl: true,
+                    alt: false,
+                    shift: false,
+                    meta: false
+                }
+            )
+        );
     }
 
     #[test]
@@ -873,5 +960,39 @@ mod tests {
         };
         assert_eq!(lines.lines().count(), 2);
         assert!(matches!(lines.lines().next(), Some(line) if line.contains("\"ok\":true")));
+    }
+
+    struct SvgA11yView;
+
+    impl View for SvgA11yView {
+        type Body = cvkg_core::Never;
+        fn body(self) -> Self::Body {
+            unreachable!()
+        }
+        fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+            renderer.push_vnode(rect, "Icon");
+            cvkg_core::Renderer::draw_svg(renderer, "speed", rect);
+            renderer.pop_vnode();
+        }
+    }
+
+    #[test]
+    fn software_session_svg_title_desc_flows_to_vdom_a11y() {
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Speed</title><desc>Current velocity</desc><rect id=\"r\" width=\"10\" height=\"10\"/></svg>";
+        let mut session = SoftwareSession::new(SvgA11yView, 64, 64);
+        session.load_svg("speed", svg.as_bytes().to_vec());
+        session.render();
+        let meta = session.svg_metadata("speed").expect("svg metadata");
+        assert_eq!(meta.0.as_deref(), Some("Speed"));
+        assert_eq!(meta.1.as_deref(), Some("Current velocity"));
+        let a11y = session.svg_vdom_a11y("speed").expect("vdom a11y");
+        assert_eq!(a11y.0.as_deref(), Some("Speed"));
+        let has_label = session.vdom.nodes.values().any(|n| {
+            n.aria_role == "img" && n.aria_props.label.as_deref() == Some("Speed: Current velocity")
+        });
+        assert!(
+            has_label,
+            "expected VDOM node with img role and SVG title/desc label"
+        );
     }
 }

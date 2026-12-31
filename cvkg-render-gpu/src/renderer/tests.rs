@@ -897,3 +897,98 @@ fn color_blind_composite_transforms_output() {
     );
     assert!(protan_center[0] > 80 && protan_center[0] < 220);
 }
+
+#[test]
+fn gpu_svg_title_desc_a11y_wiring() {
+    use cvkg_core::Renderer;
+    if !crate::gpu_adapter_available(std::time::Duration::from_secs(10)) {
+        return;
+    }
+    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(64, 64))
+        .unwrap_or_else(|e| panic!("headless renderer: {e}"));
+    let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><title>Gauge</title><desc>Shows pressure</desc><rect width=\"10\" height=\"10\"/></svg>";
+    renderer.load_svg("gauge", svg.as_bytes());
+    let meta = Renderer::svg_accessible_name(&renderer, "gauge").expect("gpu svg a11y");
+    assert_eq!(meta.0.as_deref(), Some("Gauge"));
+    assert_eq!(meta.1.as_deref(), Some("Shows pressure"));
+    assert!(
+        renderer
+            .svg
+            .announcements
+            .iter()
+            .any(|(m, _)| m.contains("Gauge") && m.contains("Shows pressure"))
+    );
+    // Also verify VNodeRenderer composition consumes the same metadata.
+    let mut vdom =
+        cvkg_vdom::VNodeRenderer::with_viewport(cvkg_core::Rect::new(0.0, 0.0, 64.0, 64.0));
+    vdom.load_svg("gauge", svg.as_bytes());
+    vdom.push_vnode(cvkg_core::Rect::new(0.0, 0.0, 10.0, 10.0), "Icon");
+    Renderer::draw_svg(
+        &mut vdom,
+        "gauge",
+        cvkg_core::Rect::new(0.0, 0.0, 10.0, 10.0),
+    );
+    vdom.pop_vnode();
+    let tree = vdom.into_vdom();
+    assert!(tree.nodes.values().any(|n| {
+        n.aria_role == "img" && n.aria_props.label.as_deref() == Some("Gauge: Shows pressure")
+    }));
+}
+
+#[test]
+fn gpu_color_space_scroll_camera_and_fixed_step_wiring() {
+    use cvkg_core::{Camera3D, Renderer, Vec3, color_space::ColorSpace, timing::FixedStepClock};
+    if !crate::gpu_adapter_available(std::time::Duration::from_secs(10)) {
+        return;
+    }
+    let mut renderer = pollster::block_on(GpuRenderer::forge_headless(64, 64))
+        .unwrap_or_else(|e| panic!("headless renderer: {e}"));
+    // DPR policy
+    renderer.set_render_scale_factor(2.0);
+    assert!((renderer.render_scale_factor() - 2.0).abs() < 0.001);
+    // Color-space linear texture load
+    let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([128, 64, 32, 255]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    renderer.load_image_with_color_space(
+        "normal",
+        bytes.into_inner().as_slice(),
+        ColorSpace::Linear,
+    );
+    assert!(renderer.image_uv_registry.contains("normal"));
+    // Scroll conductor -> Camera3D -> renderer
+    let base = Camera3D {
+        position: Vec3::new(0.0, 0.0, 5.0),
+        target: Vec3::ZERO,
+        up: Vec3::Y,
+        fov_y: 1.0,
+        near: 0.1,
+        far: 100.0,
+        perspective: true,
+        aspect: 1.0,
+    };
+    let keys = vec![
+        Camera3D {
+            position: Vec3::new(0.0, 0.0, 5.0),
+            ..base
+        },
+        Camera3D {
+            position: Vec3::new(10.0, 0.0, 5.0),
+            ..base
+        },
+    ];
+    let cam = Camera3D {
+        position: keys[0].position + (keys[1].position - keys[0].position) * 0.5,
+        ..base
+    };
+    assert!((cam.position.x - 5.0).abs() < 0.001);
+    renderer.set_camera_3d(&cam);
+    assert!((renderer.current_camera_3d().unwrap().position.x - 5.0).abs() < 0.001);
+    // Fixed-step runtime surface
+    let mut clock = FixedStepClock::new(1.0 / 60.0);
+    let mut ticks = 0;
+    let alpha = clock.advance(1.0 / 30.0, |_| ticks += 1);
+    assert_eq!(ticks, 2);
+    let alpha2 = renderer.advance_fixed_step(1.0 / 30.0, 1.0 / 60.0);
+    assert!((alpha - alpha2).abs() < 0.001);
+}

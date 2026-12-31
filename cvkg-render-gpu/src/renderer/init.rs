@@ -1160,6 +1160,8 @@ impl GpuRenderer {
             skinning_morph_positions,
             skinning_morph_weights,
             registry,
+            dpr_override: None,
+            active_camera_3d: None,
             ai_material_rx: None,
             active_offscreens: Vec::new(),
             effect_pipelines: std::collections::HashMap::new(),

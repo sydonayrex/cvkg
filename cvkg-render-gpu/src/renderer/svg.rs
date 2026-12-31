@@ -37,12 +37,7 @@ fn dashed_path(path: &lyon::path::Path, dasharray: &[f32], offset: f32) -> lyon:
         dash_start: None,
         last_pos: None,
     };
-    lyon::algorithms::walk::walk_along_path(
-        path.iter(),
-        0.0,
-        0.1,
-        &mut state,
-    );
+    lyon::algorithms::walk::walk_along_path(path.iter(), 0.0, 0.1, &mut state);
     state.finish()
 }
 
@@ -106,40 +101,23 @@ impl lyon::algorithms::walk::Pattern for DashState {
 }
 
 impl GpuRenderer {
-    /// load_svg -- Parses an SVG file and tessellates its paths into GPU triangles.
-    pub fn load_svg(&mut self, name: &str, data: &[u8]) {
-        if self.svg.model_cache.contains(name) {
-            return;
-        }
-
+    fn build_svg_model(&self, data: &[u8]) -> Option<(SvgModel, usvg::Tree)> {
         let mut opt = usvg::Options::default();
         opt.fontdb_mut().load_system_fonts();
-        let tree = match usvg::Tree::from_data(data, &opt) {
-            Ok(t) => t,
-            Err(e) => {
-                tracing::error!("Failed to parse SVG '{}': {:?}, skipping load", name, e);
-                return;
-            }
-        };
-
-        // The viewBox is applied as the root group's transform.
-        // Use the tree size as the viewBox (which is the SVG's width/height).
+        let tree = usvg::Tree::from_data(data, &opt).ok()?;
         let view_box = Rect {
             x: 0.0,
             y: 0.0,
             width: tree.size().width(),
             height: tree.size().height(),
         };
-
         let parsed_animations = parse_svg_animations(data);
-
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
         let mut fill_tessellator = FillTessellator::new();
         let mut stroke_tessellator = StrokeTessellator::new();
         let mut finalized_animations = Vec::new();
         let mut paths = Vec::new();
-
         for child in tree.root().children() {
             let mut tess_params = TessellateParams {
                 fill_tessellator: &mut fill_tessellator,
@@ -152,17 +130,50 @@ impl GpuRenderer {
             };
             self.tessellate_node(child, &mut tess_params);
         }
-
-        self.svg.model_cache.put(
-            name.to_string(),
+        Some((
             SvgModel {
                 vertices,
                 indices,
                 view_box,
                 paths,
                 animations: finalized_animations,
+                source_xml: Some(String::from_utf8_lossy(data).to_string()),
             },
-        );
+            tree,
+        ))
+    }
+
+    /// Return `<title>`/`<desc>` metadata for a loaded SVG model.
+    pub fn svg_metadata(&self, name: &str) -> Option<(Option<String>, Option<String>)> {
+        let src = self.svg.model_cache.peek(name)?.source_xml.as_deref()?;
+        let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(src.as_bytes());
+        if title.is_some() || desc.is_some() {
+            Some((title, desc))
+        } else {
+            None
+        }
+    }
+
+    /// load_svg -- Parses an SVG file and tessellates its paths into GPU triangles.
+    pub fn load_svg(&mut self, name: &str, data: &[u8]) {
+        if self.svg.model_cache.contains(name) {
+            return;
+        }
+        let Some((model, tree)) = self.build_svg_model(data) else {
+            tracing::error!("Failed to parse SVG '{}', skipping load", name);
+            return;
+        };
+        let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(data);
+        if title.is_some() || desc.is_some() {
+            let msg = match (&title, &desc) {
+                (Some(t), Some(d)) => format!("SVG {name}: {t} — {d}"),
+                (Some(t), None) => format!("SVG {name}: {t}"),
+                (None, Some(d)) => format!("SVG {name}: {d}"),
+                (None, None) => String::new(),
+            };
+            cvkg_core::Renderer::announce(self, &msg, cvkg_core::AnnouncementPriority::Polite);
+        }
+        self.svg.model_cache.put(name.to_string(), model);
         self.svg.tree_cache.put(name.to_string(), tree);
     }
 
@@ -173,6 +184,7 @@ impl GpuRenderer {
             usvg::Node::Path(p) => p.id().to_string(),
             _ => String::new(),
         };
+        let mut node_path_len: f32 = 0.0;
 
         if let usvg::Node::Group(ref group) = *node {
             for child in group.children() {
@@ -198,6 +210,7 @@ impl GpuRenderer {
             }
 
             let lyon_path = usvg_to_lyon(path, node.abs_transform());
+            node_path_len = lyon::algorithms::length::approximate_length(&lyon_path, 0.1);
             let clip = [-f32::INFINITY, -f32::INFINITY, f32::INFINITY, f32::INFINITY]; // Default clip
 
             // Tessellate fill if present
@@ -308,9 +321,9 @@ impl GpuRenderer {
 
                 // Split dashed strokes into dash segments before tessellation;
                 // Lyon's StrokeOptions has no native dash support.
-                let dashed = stroke.dasharray().map(|arr| {
-                    dashed_path(&lyon_path, arr, stroke.dashoffset())
-                });
+                let dashed = stroke
+                    .dasharray()
+                    .map(|arr| dashed_path(&lyon_path, arr, stroke.dashoffset()));
                 let stroke_path = dashed.as_ref().unwrap_or(&lyon_path);
 
                 let mut buffers: VertexBuffers<Vertex, u32> = VertexBuffers::new();
@@ -359,6 +372,7 @@ impl GpuRenderer {
                 vertex_range: start_idx..end_idx,
                 index_range: end_idx_indices..params.indices.len(),
                 local_transform: Default::default(),
+                path_length: node_path_len,
             });
         }
     }
@@ -572,6 +586,54 @@ impl GpuRenderer {
         self.draw_svg_with_order(name, rect, color, material_id, animation_time_offset, 0);
     }
 
+    pub fn draw_svg_fit(
+        &mut self,
+        name: &str,
+        rect: Rect,
+        color: Option<[f32; 4]>,
+        material_id: u32,
+        animation_time_offset: f32,
+        draw_order: i32,
+        fit: cvkg_core::SvgFit,
+    ) {
+        if self.svg.model_cache.get(name).is_none() {
+            self.load_svg(name, name.as_bytes());
+        }
+        let fitted = if let Some(model) = self.svg.model_cache.get(name) {
+            let vb = model.view_box;
+            let (vw, vh) = (vb.width.max(0.001), vb.height.max(0.001));
+            let (sx, sy) = match fit {
+                cvkg_core::SvgFit::Stretch => (rect.width / vw, rect.height / vh),
+                cvkg_core::SvgFit::Meet => {
+                    let s = (rect.width / vw).min(rect.height / vh);
+                    (s, s)
+                }
+                cvkg_core::SvgFit::Slice => {
+                    let s = (rect.width / vw).max(rect.height / vh);
+                    (s, s)
+                }
+            };
+            let w = vw * sx;
+            let h = vh * sy;
+            Rect {
+                x: rect.x + (rect.width - w) * 0.5,
+                y: rect.y + (rect.height - h) * 0.5,
+                width: w,
+                height: h,
+            }
+        } else {
+            rect
+        };
+        self.draw_svg_with_order(
+            name,
+            fitted,
+            color,
+            material_id,
+            animation_time_offset,
+            draw_order,
+        );
+    }
+
     pub fn draw_svg_with_order(
         &mut self,
         name: &str,
@@ -621,9 +683,38 @@ impl GpuRenderer {
         if self.svg.model_cache.get(name).is_none() {
             self.load_svg(name, name.as_bytes());
         }
-        let model = match self.svg.model_cache.get(name) {
+        let base_model = match self.svg.model_cache.get(name) {
             Some(m) => m.clone(),
             None => return,
+        };
+        let effective_time = self.current_scene.time + animation_time_offset;
+        let (model, used_snapshot) = if !base_model.animations.is_empty() {
+            if let Some(src) = &base_model.source_xml {
+                // Quantize time to 60Hz frames so repeated draws in the same frame reuse
+                // the tessellated snapshot; mark_source_dirty invalidates all frames.
+                let tick = (effective_time * 60.0).round().max(0.0) as u32;
+                let key = (name.to_string(), tick);
+                if let Some(m) = self.svg.animated_frame_cache.get(&key).cloned() {
+                    (m, true)
+                } else {
+                    let xml = cvkg_core::svg_animation::apply_svg_animations_to_xml(
+                        src,
+                        &base_model.animations,
+                        effective_time,
+                    );
+                    match self.build_svg_model(xml.as_bytes()) {
+                        Some((m, _)) => {
+                            self.svg.animated_frame_cache.put(key, m.clone());
+                            (m, true)
+                        }
+                        None => (base_model, false),
+                    }
+                }
+            } else {
+                (base_model, false)
+            }
+        } else {
+            (base_model, false)
         };
 
         let base_idx = self.vertices.len() as u32;
@@ -687,41 +778,132 @@ impl GpuRenderer {
                         v.position[1] = px * sn + py * c + ty;
                     }
                 }
-                // Apply animations targeting this path.
-                for anim in &model.animations {
-                    if anim.target_id == path.id {
-                        let effective_time = self.current_scene.time + animation_time_offset;
-                        let t = (effective_time % anim.duration) / anim.duration;
-                        let val = anim.evaluate(t);
-                        if anim.attribute_name == "transform" {
-                            let mut min_x = f32::MAX;
-                            let mut min_y = f32::MAX;
-                            let mut max_x = f32::MIN;
-                            let mut max_y = f32::MIN;
-                            for v in &path_verts {
-                                min_x = min_x.min(v.position[0]);
-                                min_y = min_y.min(v.position[1]);
-                                max_x = max_x.max(v.position[0]);
-                                max_y = max_y.max(v.position[1]);
+                // Apply animations targeting this path (shared SMIL evaluator).
+                if !used_snapshot {
+                    for anim in &model.animations {
+                        if anim.target_id != path.id {
+                            continue;
+                        }
+                        match anim.attribute_name.as_str() {
+                            "motion" => {
+                                if !anim.motion_path.is_empty() {
+                                    let (mut mx, mut my, ang) =
+                                        cvkg_core::svg_animation::sample_motion_path_by_distance(
+                                            &anim.motion_path,
+                                            anim.motion_distance_at(effective_time),
+                                        );
+                                    if anim.motion_origin.eq_ignore_ascii_case("default") {
+                                        let min_x = anim
+                                            .motion_path
+                                            .iter()
+                                            .map(|p| p.0)
+                                            .fold(f32::MAX, f32::min);
+                                        let max_x = anim
+                                            .motion_path
+                                            .iter()
+                                            .map(|p| p.0)
+                                            .fold(f32::MIN, f32::max);
+                                        let min_y = anim
+                                            .motion_path
+                                            .iter()
+                                            .map(|p| p.1)
+                                            .fold(f32::MAX, f32::min);
+                                        let max_y = anim
+                                            .motion_path
+                                            .iter()
+                                            .map(|p| p.1)
+                                            .fold(f32::MIN, f32::max);
+                                        mx -= (min_x + max_x) * 0.5;
+                                        my -= (min_y + max_y) * 0.5;
+                                    }
+                                    let rot = match anim.motion_rotate.as_str() {
+                                        "auto" => Some(ang),
+                                        "auto-reverse" => Some(ang + 180.0),
+                                        s => s.parse::<f32>().ok(),
+                                    };
+                                    let rad = rot.unwrap_or(0.0).to_radians();
+                                    let c = rad.cos();
+                                    let sn = rad.sin();
+                                    for v in &mut path_verts {
+                                        let px = v.position[0];
+                                        let py = v.position[1];
+                                        v.position[0] = px * c - py * sn + mx;
+                                        v.position[1] = px * sn + py * c + my;
+                                    }
+                                }
                             }
-                            let cx = (min_x + max_x) * 0.5;
-                            let cy = (min_y + max_y) * 0.5;
-                            let c = val.to_radians().cos();
-                            let s = val.to_radians().sin();
-                            for v in &mut path_verts {
-                                let dx = v.position[0] - cx;
-                                let dy = v.position[1] - cy;
-                                v.position[0] = cx + dx * c - dy * s;
-                                v.position[1] = cy + dx * s + dy * c;
+                            "transform" => {
+                                let Some(val) = anim.evaluate_at(effective_time) else {
+                                    continue;
+                                };
+                                let mut min_x = f32::MAX;
+                                let mut min_y = f32::MAX;
+                                let mut max_x = f32::MIN;
+                                let mut max_y = f32::MIN;
+                                for v in &path_verts {
+                                    min_x = min_x.min(v.position[0]);
+                                    min_y = min_y.min(v.position[1]);
+                                    max_x = max_x.max(v.position[0]);
+                                    max_y = max_y.max(v.position[1]);
+                                }
+                                let cx = (min_x + max_x) * 0.5;
+                                let cy = (min_y + max_y) * 0.5;
+                                match anim.transform_type.as_str() {
+                                    "translate" => {
+                                        for v in &mut path_verts {
+                                            v.position[0] += val;
+                                            v.position[1] += 0.0;
+                                        }
+                                    }
+                                    "scale" => {
+                                        for v in &mut path_verts {
+                                            let dx = v.position[0] - cx;
+                                            let dy = v.position[1] - cy;
+                                            v.position[0] = cx + dx * val;
+                                            v.position[1] = cy + dy * val;
+                                        }
+                                    }
+                                    _ => {
+                                        let c = val.to_radians().cos();
+                                        let s = val.to_radians().sin();
+                                        for v in &mut path_verts {
+                                            let dx = v.position[0] - cx;
+                                            let dy = v.position[1] - cy;
+                                            v.position[0] = cx + dx * c - dy * s;
+                                            v.position[1] = cy + dx * s + dy * c;
+                                        }
+                                    }
+                                }
                             }
-                        } else if anim.attribute_name == "opacity" {
-                            for v in &mut path_verts {
-                                v.color[3] = val;
+                            "opacity" => {
+                                let Some(val) = anim.evaluate_at(effective_time) else {
+                                    continue;
+                                };
+                                for v in &mut path_verts {
+                                    v.color[3] *= val.clamp(0.0, 1.0);
+                                }
                             }
-                        } else if anim.attribute_name == "stroke-dashoffset" {
-                            for v in &mut path_verts {
-                                v.slice[3] = 1.0 - val;
+                            "stroke-dashoffset" => {
+                                let Some(val) = anim.evaluate_at(effective_time) else {
+                                    continue;
+                                };
+                                // Values <= 1.0 are treated as normalized fractions (legacy/default);
+                                // larger values are treated as SVG user-unit lengths.
+                                let norm = if val.abs() <= 1.0 {
+                                    val.clamp(0.0, 1.0)
+                                } else {
+                                    let len = if path.path_length > 0.0 {
+                                        path.path_length
+                                    } else {
+                                        1.0
+                                    };
+                                    (val / len).clamp(0.0, 1.0)
+                                };
+                                for v in &mut path_verts {
+                                    v.slice[3] = 1.0 - norm;
+                                }
                             }
+                            _ => {}
                         }
                     }
                 }
@@ -776,7 +958,13 @@ mod dash_tests {
         b.end(false);
         let solid = b.build();
         let dashed = dashed_path(&solid, &[2.0, 2.0], 0.0);
-        let begins = dashed.iter().filter(|e| matches!(e, PathEvent::Begin { .. })).count();
-        assert!(begins >= 4 && begins <= 6, "expected ~5 dash segments, got {begins}");
+        let begins = dashed
+            .iter()
+            .filter(|e| matches!(e, PathEvent::Begin { .. }))
+            .count();
+        assert!(
+            begins >= 4 && begins <= 6,
+            "expected ~5 dash segments, got {begins}"
+        );
     }
 }

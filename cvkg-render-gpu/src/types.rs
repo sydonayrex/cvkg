@@ -34,6 +34,8 @@ pub struct SvgModel {
     pub paths: Vec<SvgPath>,
     /// Animations parsed from SVG `<animate>` elements.
     pub animations: Vec<SvgAnimation>,
+    /// Original SVG source for animated snapshot re-tessellation.
+    pub source_xml: Option<String>,
 }
 
 /// A single path within an SVG model, with its own vertex range and local transform.
@@ -50,6 +52,8 @@ pub struct SvgPath {
     /// Local transform offset applied when drawing this path.
     /// This allows per-path positioning, rotation, and scaling.
     pub local_transform: SvgTransform,
+    /// Approximate path length in SVG user units (used for stroke-draw animations).
+    pub path_length: f32,
 }
 
 /// A 2D affine transform for SVG path positioning.
@@ -63,64 +67,7 @@ pub struct SvgTransform {
     pub scale: f32,
 }
 
-#[derive(Clone, Debug)]
-pub struct SvgAnimation {
-    pub target_id: String,
-    pub attribute_name: String,
-    /// Keyframe values. For 2-value animations, this is [from, to].
-    /// For multi-keyframe animations (values="v0;v1;..."), this stores all values.
-    pub keyframe_values: Vec<f32>,
-    /// Optional keyTimes (normalized 0..1). If empty, uniform spacing is assumed.
-    pub key_times: Vec<f32>,
-    pub duration: f32,
-    pub vertex_range: std::ops::Range<usize>,
-}
-
-impl SvgAnimation {
-    /// Get the interpolated value at normalized time t (0..1).
-    pub fn evaluate(&self, t: f32) -> f32 {
-        let vals = &self.keyframe_values;
-        if vals.is_empty() {
-            return 0.0;
-        }
-        if vals.len() == 1 {
-            return vals[0];
-        }
-        if vals.len() == 2 {
-            return vals[0] + (vals[1] - vals[0]) * t;
-        }
-        // Multi-keyframe: find the active segment
-        let times = if self.key_times.len() == vals.len() {
-            &self.key_times
-        } else {
-            // Uniform spacing
-            return self.evaluate_uniform(t);
-        };
-        // Find the segment containing t
-        let t = t.clamp(0.0, 1.0);
-        for i in 0..times.len() - 1 {
-            if t >= times[i] && t <= times[i + 1] {
-                let seg_t = (t - times[i]) / (times[i + 1] - times[i]);
-                return vals[i] + (vals[i + 1] - vals[i]) * seg_t;
-            }
-        }
-        vals[vals.len() - 1]
-    }
-
-    fn evaluate_uniform(&self, t: f32) -> f32 {
-        let vals = &self.keyframe_values;
-        let n = vals.len() - 1;
-        let t = t.clamp(0.0, 1.0);
-        let idx_f = t * n as f32;
-        let idx = idx_f.floor() as usize;
-        let frac = idx_f - idx as f32;
-        if idx >= n {
-            vals[n]
-        } else {
-            vals[idx] + (vals[idx + 1] - vals[idx]) * frac
-        }
-    }
-}
+pub use cvkg_core::svg_animation::SvgAnimation;
 
 /// Represents a single batched GPU draw call.
 /// Batches are broken whenever the active texture or primitive mode changes.
@@ -579,6 +526,11 @@ pub struct SvgSubsystem {
     pub model_cache: LruCache<String, SvgModel>,
     /// LRU cache for parsed usvg::Tree (source representation).
     pub tree_cache: LruCache<String, usvg::Tree>,
+    /// Live-region announcements captured for GPU headless a11y assertions.
+    pub announcements: Vec<(String, cvkg_core::AnnouncementPriority)>,
+    /// Quantized-time cache of animated snapshot models keyed by (name, time_tick).
+    /// Bounds repeated re-tessellation when the same animated frame is drawn many times.
+    pub animated_frame_cache: LruCache<(String, u32), SvgModel>,
     /// SVG filter engine. Optional because it may fail to create.
     pub filter_engine: Option<cvkg_svg_filters::FilterEngine>,
     /// Pending filter operations for the current frame.
@@ -608,6 +560,8 @@ impl SvgSubsystem {
         Self {
             model_cache: LruCache::new(model_cache_capacity),
             tree_cache: LruCache::new(tree_cache_capacity),
+            animated_frame_cache: LruCache::new(model_cache_capacity),
+            announcements: Vec::new(),
             filter_engine,
             filter_batches: Vec::new(),
             dirty_elements: std::collections::HashSet::new(),
@@ -631,8 +585,10 @@ impl SvgSubsystem {
     /// Mark an entire SVG source as dirty (all elements need retessellation).
     pub fn mark_source_dirty(&mut self, source_name: &str) {
         self.dirty_sources.insert(source_name.to_string());
-        // Evict cached model for this source
+        // Evict cached model and animated frames for this source
         self.model_cache.pop(source_name);
+        self.animated_frame_cache
+            .retain(|(n, _), _| n != source_name);
     }
 
     /// Check if a specific element is dirty.

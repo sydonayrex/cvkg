@@ -176,6 +176,44 @@ pub struct WorldSpacePanelFullParams<'a> {
     pub world_size: (f32, f32),
 }
 
+/// How an SVG viewBox maps into a destination rect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SvgFit {
+    /// Preserve aspect ratio and fit fully inside rect (default; like `xMidYMid meet`).
+    #[default]
+    Meet,
+    /// Preserve aspect ratio and cover rect (like `slice`).
+    Slice,
+    /// Stretch to fill rect (legacy behavior).
+    Stretch,
+}
+
+/// Compute destination rect for a square intrinsic view (`1:1`) when only fit mode
+/// is known. Renderers with actual viewBox should override `draw_svg_fit` for exact mapping.
+pub fn svg_fit_rect(rect: Rect, fit: SvgFit) -> Rect {
+    match fit {
+        SvgFit::Stretch => rect,
+        SvgFit::Meet => {
+            let s = rect.width.min(rect.height);
+            Rect {
+                x: rect.x + (rect.width - s) * 0.5,
+                y: rect.y + (rect.height - s) * 0.5,
+                width: s,
+                height: s,
+            }
+        }
+        SvgFit::Slice => {
+            let s = rect.width.max(rect.height);
+            Rect {
+                x: rect.x - (s - rect.width) * 0.5,
+                y: rect.y - (s - rect.height) * 0.5,
+                width: s,
+                height: s,
+            }
+        }
+    }
+}
+
 pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
     /// Requests that the renderer redraws as soon as possible.
     /// Used for continuous animations.
@@ -552,7 +590,10 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
 
     /// Draw a 3D mesh with full material and transform support.
     fn draw_mesh_3d(&mut self, _mesh: &Mesh, _material: &Material3D, _transform: &Transform3D) {}
-
+    /// Active 3D camera used for mesh/3D passes (default: None).
+    fn current_camera_3d(&self) -> Option<Camera3D> {
+        None
+    }
     /// Set the 3D camera for perspective/orthographic projection.
     /// If not called, rendering defaults to the 2D orthographic projection.
     fn set_camera_3d(&mut self, _camera: &Camera3D) {}
@@ -880,6 +921,15 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
 
     // ── Vector Graphics ──────────────────────────────────────────────────
     fn load_svg(&mut self, _name: &str, _svg_data: &[u8]) {}
+    /// Load an image with explicit color-space policy (default: sRGB).
+    fn load_image_with_color_space(
+        &mut self,
+        name: &str,
+        data: &[u8],
+        _color_space: crate::color_space::ColorSpace,
+    ) {
+        self.load_image(name, data);
+    }
     /// Draw a pre-loaded SVG model.
     fn draw_svg(&mut self, _name: &str, _rect: Rect) {}
     /// Draw a pre-loaded SVG model with a per-instance animation time offset.
@@ -888,10 +938,35 @@ pub trait Renderer: ElapsedTime + Send + RendererErrorHandler {
     fn draw_svg_with_offset(&mut self, name: &str, rect: Rect, _animation_time_offset: f32) {
         Renderer::draw_svg(self, name, rect);
     }
+    /// Draw a pre-loaded SVG model preserving aspect ratio (`meet`) by default.
+    fn draw_svg_fit(&mut self, name: &str, rect: Rect, fit: SvgFit, animation_time_offset: f32) {
+        let target = svg_fit_rect(rect, fit);
+        self.draw_svg_with_offset(name, target, animation_time_offset);
+    }
     /// Draw a pre-loaded SVG model with explicit draw_order for z-sorting.
     /// draw_order=200 renders above UI chrome (draw_order=0).
     fn draw_svg_with_order(&mut self, name: &str, rect: Rect, _draw_order: i32) {
         Renderer::draw_svg(self, name, rect);
+    }
+    /// Return accessible name/description for a loaded SVG (`title`, `desc`).
+    fn svg_accessible_name(&self, _name: &str) -> Option<(Option<String>, Option<String>)> {
+        None
+    }
+    /// Return the active device-pixel-ratio / render scale for this renderer.
+    fn render_scale_factor(&self) -> f32 {
+        1.0
+    }
+    /// Set the device-pixel-ratio / render scale (DPR policy hook).
+    fn set_render_scale_factor(&mut self, _scale: f32) {}
+    /// Current scene animation time in seconds (for fixed-step runtime surfaces).
+    fn animation_time(&self) -> f32 {
+        0.0
+    }
+    /// Advance simulation by a variable frame delta using a fixed-step accumulator.
+    /// Returns interpolation alpha in `[0,1]`. Default simply sets animation time.
+    fn advance_fixed_step(&mut self, dt: f32, step: f32) -> f32 {
+        let _ = (dt, step);
+        0.0
     }
     /// Serialize a pre-loaded SVG model back to SVG XML markup.
     /// Returns the serialized SVG string, or an error if the model is not loaded

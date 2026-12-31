@@ -81,6 +81,10 @@ pub struct GpuRenderer {
 
     // Kvasir resource registry -- tracks GPU resource lifetimes
     pub(crate) registry: crate::kvasir::registry::ResourceRegistry,
+    /// Explicit DPR override for headless / DPR-policy control.
+    pub(crate) dpr_override: Option<f32>,
+    /// Active 3D camera for scene/scroll-conductor wiring.
+    pub(crate) active_camera_3d: Option<cvkg_core::Camera3D>,
 
     pub(crate) active_offscreens: Vec<crate::types::OffscreenEffectConfig>,
     pub(crate) world_space_panels: Vec<(u64, cvkg_vdom::WorldSpacePanel)>,
@@ -821,6 +825,7 @@ impl GpuRenderer {
         self.svg.model_cache.clear();
         cleared += self.svg.tree_cache.len();
         self.svg.tree_cache.clear();
+        self.svg.animated_frame_cache.clear();
         self.svg.clear_filter_batches();
         cleared
     }
@@ -1472,7 +1477,11 @@ impl GpuRenderer {
         }
     }
 
+    /// Return the active render scale (DPR override, surface, or headless).
     pub(crate) fn current_scale_factor(&self) -> f32 {
+        if let Some(dpr) = self.dpr_override {
+            return dpr.clamp(0.5, 4.0);
+        }
         if let Some(id) = self.current_window {
             self.surfaces
                 .get(&id)
