@@ -14,7 +14,9 @@ struct SvgAnimationDemo;
 
 impl View for SvgAnimationDemo {
     type Body = cvkg_core::Never;
-    fn body(self) -> Self::Body { unreachable!() }
+    fn body(self) -> Self::Body {
+        unreachable!()
+    }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.fill_rect(rect, [0.08, 0.08, 0.12, 1.0]);

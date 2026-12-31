@@ -31,7 +31,6 @@ static CONFIG: OnceLock<Mutex<FontConfig>> = OnceLock::new();
 static ENGINE: OnceLock<Mutex<(u64, TextEngine)>> = OnceLock::new();
 static BUNDLED_REGISTERED: OnceLock<()> = OnceLock::new();
 
-
 /// Register every font bundled in `cvkg-runic-text/Fonts` into the global
 /// registry. Idempotent and called automatically by [`with_shared_engine`], so
 /// applications have all bundled families (Crimson Pro, G.I. 400/530/750,

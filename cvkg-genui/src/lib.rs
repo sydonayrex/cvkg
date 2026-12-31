@@ -26,9 +26,9 @@
 //! 4. [`message`] / [`a2ui`] — response envelope and generative UI protocol projection.
 
 pub mod a2ui;
-pub mod composites;
 pub mod ast;
 pub mod builtins;
+pub mod composites;
 pub mod evaluator;
 pub mod expressions;
 pub mod library;
@@ -40,6 +40,7 @@ pub mod prompt;
 pub mod query;
 pub mod registry;
 pub mod runtime;
+pub mod semantic_tokens;
 pub mod serialize;
 pub mod state;
 pub mod statements;
@@ -49,7 +50,6 @@ pub mod types;
 pub mod validation;
 pub mod validation_rules;
 pub mod value;
-pub mod semantic_tokens;
 
 pub use library::{GenUiLibrary, ParamMap, compile_schema};
 pub use parser::{Parser, StreamParser, create_parser, create_streaming_parser, parse};

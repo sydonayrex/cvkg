@@ -624,7 +624,7 @@ impl VDom {
     /// WHY: Looks up node at coordinates.
     /// CONTRACT: Uses pointer_precision to define the maximum expansion radius for hit matching.
     pub fn hit_test(&self, x: f32, y: f32, pointer_precision: f32) -> Option<(NodeId, f32)> {
-        self.root.and_then(|root_id| {
+        let r = self.root.and_then(|root_id| {
             // The offset parameter is a node's own world origin; the root's is
             // its layout position (its parent is the world at the origin).
             let (origin_x, origin_y) = self
@@ -633,7 +633,9 @@ impl VDom {
                 .map(|node| (node.layout.x, node.layout.y))
                 .unwrap_or((0.0, 0.0));
             self.hit_test_recursive(root_id, x, y, pointer_precision, origin_x, origin_y)
-        })
+        });
+        eprintln!("HIT_TEST_RESULT x={} y={} -> {:?}", x, y, r);
+        r
     }
 
     /// Perform recursive hit-testing down the VDOM tree.

@@ -27,9 +27,7 @@ pub fn rifle_progress_bar(progress: f32, width: usize) -> String {
 
     let mut lane = vec!['·'; width];
     if p >= 1.0 {
-        for slot in &mut lane {
-            *slot = '═';
-        }
+        lane.fill('═');
     } else if filled > 0 {
         for slot in lane.iter_mut().take(filled.saturating_sub(1)) {
             *slot = '─';

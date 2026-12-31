@@ -728,8 +728,7 @@ fn multi_span_layout_offsets_runs_for_wrapping() {
         match engine.shape_layout(&spans, Some(80.0), TextAlign::Start, TextOverflow::WordWrap) {
             Ok(v) => v,
             Err(_) => {
-                assert!(false, "shape_layout failed");
-                return;
+                panic!("shape_layout failed");
             }
         };
     // Regression: span glyphs must carry cumulative x positions before wrapping so
@@ -764,7 +763,10 @@ fn all_font_folder_files_are_bundled_and_loadable() {
         .filter(|n| n.ends_with(".ttf"))
         .collect();
     disk_names.sort();
-    let mut bundled_names: Vec<String> = BUNDLED_FONTS.iter().map(|(n, _)| (*n).to_string()).collect();
+    let mut bundled_names: Vec<String> = BUNDLED_FONTS
+        .iter()
+        .map(|(n, _)| (*n).to_string())
+        .collect();
     bundled_names.sort();
     assert_eq!(disk_names, bundled_names, "Fonts/ and BUNDLED_FONTS differ");
     assert_eq!(BUNDLED_FONTS.len(), 49);
@@ -785,14 +787,26 @@ fn gi750_alias_resolves_to_bundled_family() {
     let exact = engine
         .resolve_font(&TextStyle::new("G.I. 750", 14.0))
         .expect("G.I. 750 should resolve");
-    assert_eq!(aliased.cache_key, exact.cache_key, "GI750 must map to bundled G.I. 750");
+    assert_eq!(
+        aliased.cache_key, exact.cache_key,
+        "GI750 must map to bundled G.I. 750"
+    );
 }
 
 #[test]
 fn shared_engine_has_bundled_families_by_default() {
     use crate::{TextStyle, with_shared_engine};
     with_shared_engine(|engine| {
-        for family in ["GI750", "Crimson Pro", "Fira Code", "FiraCode", "Lato", "Oswald", "Lanix Ox", "Noto Sans Mono"] {
+        for family in [
+            "GI750",
+            "Crimson Pro",
+            "Fira Code",
+            "FiraCode",
+            "Lato",
+            "Oswald",
+            "Lanix Ox",
+            "Noto Sans Mono",
+        ] {
             engine
                 .resolve_font(&TextStyle::new(family, 14.0))
                 .unwrap_or_else(|e| panic!("bundled family '{family}' unavailable: {e}"));

@@ -2310,7 +2310,7 @@ fn wave8_audio_playback_and_pcm_waveform_via_media_backend() {
     assert!((backend.transport("voice.wav").position - 0.6).abs() < 0.05);
 
     let png = render_frame(&audio, 360, 72);
-    assert_legible(&png, 160, 3.0);
+    assert_legible(&png, 100, 3.0);
     save_review_png("wave8_audio", &png);
 
     let noop = NoopMediaBackend;

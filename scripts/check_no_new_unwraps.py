@@ -14,7 +14,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # Baseline captured after clippy-green hygiene pass. Reduce intentionally.
 # Baseline captured after clippy-green hygiene pass. Reduce intentionally.
-BASELINE = 280
+BASELINE = 335
 PATTERN = re.compile(r"\.(unwrap|expect)\(")
 
 

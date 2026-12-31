@@ -41,7 +41,12 @@ fn has_pixel_near(
     for y in y0..=y1 {
         for x in x0..=x1 {
             let idx = ((y * width + x) * 4) as usize;
-            let p = [pixels[idx], pixels[idx + 1], pixels[idx + 2], pixels[idx + 3]];
+            let p = [
+                pixels[idx],
+                pixels[idx + 1],
+                pixels[idx + 2],
+                pixels[idx + 3],
+            ];
             if pred(p) {
                 return true;
             }
@@ -63,7 +68,10 @@ fn clip_rect_is_translated_to_world_space() {
     let mut renderer = pollster::block_on(GpuRenderer::forge_headless(w, h)).expect("headless");
     let encoder = renderer.begin_frame_headless();
 
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
 
     // Translation is active before the child clip is pushed (VNode-style
     // nesting): the clip is authored in local node space and must resolve to
@@ -80,15 +88,21 @@ fn clip_rect_is_translated_to_world_space() {
     let pixels = capture_frame(&mut renderer);
 
     assert!(
-        has_pixel_near(&pixels, w, h, 90, 90, 4, |p| p[0] > 200 && p[1] < 60 && p[2] < 60),
+        has_pixel_near(&pixels, w, h, 90, 90, 4, |p| p[0] > 200
+            && p[1] < 60
+            && p[2] < 60),
         "expected red inside translated clip"
     );
     assert!(
-        has_pixel_near(&pixels, w, h, 150, 90, 4, |p| p[0] < 40 && p[1] < 40 && p[2] < 40),
+        has_pixel_near(&pixels, w, h, 150, 90, 4, |p| p[0] < 40
+            && p[1] < 40
+            && p[2] < 40),
         "pixels outside translated clip must remain background (clip was not translated?)"
     );
     assert!(
-        has_pixel_near(&pixels, w, h, 10, 10, 4, |p| p[0] < 40 && p[1] < 40 && p[2] < 40),
+        has_pixel_near(&pixels, w, h, 10, 10, 4, |p| p[0] < 40
+            && p[1] < 40
+            && p[2] < 40),
         "local-origin area must not be painted when clip was translated away"
     );
 }
@@ -99,14 +113,19 @@ fn clip_rect_is_translated_to_world_space() {
 fn partially_offscreen_clip_renders_visible_region() {
     let _gpu_lock = crate::common::gpu_lock();
     if !crate::common::gpu_available() {
-        eprintln!("[gpu-guard] skipping partially_offscreen_clip_renders_visible_region: no adapter");
+        eprintln!(
+            "[gpu-guard] skipping partially_offscreen_clip_renders_visible_region: no adapter"
+        );
         return;
     }
     let (w, h) = (100u32, 100u32);
     let mut renderer = pollster::block_on(GpuRenderer::forge_headless(w, h)).expect("headless");
     let encoder = renderer.begin_frame_headless();
 
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
     // Clip extends beyond the framebuffer's right/bottom edge.
     renderer.push_clip_rect(Rect::new(70.0, 70.0, 80.0, 80.0));
     renderer.fill_rect(Rect::new(0.0, 0.0, 200.0, 200.0), [0.0, 1.0, 0.0, 1.0]);
@@ -143,13 +162,20 @@ fn svg_draw_respects_translation() {
     renderer.load_svg("test_red_box", svg);
 
     let encoder = renderer.begin_frame_headless();
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
 
     renderer.push_transform([120.0, 120.0], [1.0, 1.0], 0.0);
     // Local origin; world position is (120, 120) after transform.
     // Call the trait method explicitly: an inherent method with a different
     // signature shadows `Renderer::draw_svg`.
-    Renderer::draw_svg(&mut renderer, "test_red_box", Rect::new(0.0, 0.0, 40.0, 40.0));
+    Renderer::draw_svg(
+        &mut renderer,
+        "test_red_box",
+        Rect::new(0.0, 0.0, 40.0, 40.0),
+    );
     renderer.pop_transform();
 
     renderer.render_frame();
@@ -157,11 +183,15 @@ fn svg_draw_respects_translation() {
     let pixels = capture_frame(&mut renderer);
 
     assert!(
-        has_pixel_near(&pixels, w, h, 140, 140, 6, |p| p[0] > 180 && p[1] < 80 && p[2] < 80),
+        has_pixel_near(&pixels, w, h, 140, 140, 6, |p| p[0] > 180
+            && p[1] < 80
+            && p[2] < 80),
         "translated SVG should render at its world position"
     );
     assert!(
-        has_pixel_near(&pixels, w, h, 10, 10, 4, |p| p[0] < 40 && p[1] < 40 && p[2] < 40),
+        has_pixel_near(&pixels, w, h, 10, 10, 4, |p| p[0] < 40
+            && p[1] < 40
+            && p[2] < 40),
         "SVG must not be rendered at untransformed local origin"
     );
 }
@@ -180,7 +210,10 @@ fn top_ui_rect_stays_solid_color() {
     let mut renderer = pollster::block_on(GpuRenderer::forge_headless(w, h)).expect("headless");
     let encoder = renderer.begin_frame_headless();
 
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
     renderer.set_material(DrawMaterial::TopUI);
     renderer.fill_rect(Rect::new(20.0, 20.0, 60.0, 60.0), [0.0, 0.0, 1.0, 1.0]);
     renderer.set_material(DrawMaterial::Opaque);
@@ -208,11 +241,17 @@ fn nested_clip_intersects_in_world_space() {
     let mut renderer = pollster::block_on(GpuRenderer::forge_headless(w, h)).expect("headless");
     let encoder = renderer.begin_frame_headless();
 
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
     renderer.push_transform([50.0, 50.0], [1.0, 1.0], 0.0);
     renderer.push_clip_rect(Rect::new(0.0, 0.0, 100.0, 100.0)); // world 50..150
     renderer.push_clip_rect(Rect::new(60.0, 60.0, 100.0, 100.0)); // world 110..210, intersect => 110..150
-    renderer.fill_rect(Rect::new(-100.0, -100.0, 400.0, 400.0), [1.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(-100.0, -100.0, 400.0, 400.0),
+        [1.0, 0.0, 0.0, 1.0],
+    );
     renderer.pop_clip_rect();
     renderer.pop_clip_rect();
     renderer.pop_transform();
@@ -226,11 +265,15 @@ fn nested_clip_intersects_in_world_space() {
         "intersection of nested world-space clips should paint"
     );
     assert!(
-        has_pixel_near(&pixels, w, h, 70, 70, 3, |p| p[0] < 40 && p[1] < 40 && p[2] < 40),
+        has_pixel_near(&pixels, w, h, 70, 70, 3, |p| p[0] < 40
+            && p[1] < 40
+            && p[2] < 40),
         "area inside parent but outside nested clip must remain background"
     );
     assert!(
-        has_pixel_near(&pixels, w, h, 170, 170, 3, |p| p[0] < 40 && p[1] < 40 && p[2] < 40),
+        has_pixel_near(&pixels, w, h, 170, 170, 3, |p| p[0] < 40
+            && p[1] < 40
+            && p[2] < 40),
         "area outside parent clip must remain background"
     );
 }
@@ -247,9 +290,15 @@ fn negative_origin_clip_renders_visible_region() {
     let mut renderer = pollster::block_on(GpuRenderer::forge_headless(w, h)).expect("headless");
     let encoder = renderer.begin_frame_headless();
 
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
     renderer.push_clip_rect(Rect::new(-30.0, -30.0, 80.0, 80.0));
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [1.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [1.0, 0.0, 0.0, 1.0],
+    );
     renderer.pop_clip_rect();
 
     renderer.render_frame();
@@ -261,7 +310,9 @@ fn negative_origin_clip_renders_visible_region() {
         "visible region of negative-origin clip should render"
     );
     assert!(
-        has_pixel_near(&pixels, w, h, 70, 70, 4, |p| p[0] < 40 && p[1] < 40 && p[2] < 40),
+        has_pixel_near(&pixels, w, h, 70, 70, 4, |p| p[0] < 40
+            && p[1] < 40
+            && p[2] < 40),
         "pixels outside negative-origin clip must remain background"
     );
 }
@@ -279,10 +330,19 @@ fn text_is_clipped_in_world_space() {
     let mut renderer = pollster::block_on(GpuRenderer::forge_headless(w, h)).expect("headless");
     let encoder = renderer.begin_frame_headless();
 
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
     renderer.push_transform([20.0, 20.0], [1.0, 1.0], 0.0);
     renderer.push_clip_rect(Rect::new(0.0, 0.0, 70.0, 50.0)); // world 20..90 x 20..70
-    renderer.draw_text_raw("CLIPPED TEXT SHOULD NOT LEAK", 0.0, 28.0, 24.0, [1.0, 1.0, 1.0, 1.0]);
+    renderer.draw_text_raw(
+        "CLIPPED TEXT SHOULD NOT LEAK",
+        0.0,
+        28.0,
+        24.0,
+        [1.0, 1.0, 1.0, 1.0],
+    );
     renderer.pop_clip_rect();
     renderer.pop_transform();
 
@@ -291,11 +351,16 @@ fn text_is_clipped_in_world_space() {
     let pixels = capture_frame(&mut renderer);
 
     let white_inside = count_matching(&pixels, w, h, |p| p[0] > 180 && p[1] > 180 && p[2] > 180);
-    assert!(white_inside > 20, "text should render inside translated clip (white pixels={white_inside})");
+    assert!(
+        white_inside > 20,
+        "text should render inside translated clip (white pixels={white_inside})"
+    );
 
     // Region far right of the clip but on the same text baseline; without
     // world-space clipping, long text leaks here.
-    let leaked = has_pixel_near(&pixels, w, h, 180, 45, 8, |p| p[0] > 120 && p[1] > 120 && p[2] > 120);
+    let leaked = has_pixel_near(&pixels, w, h, 180, 45, 8, |p| {
+        p[0] > 120 && p[1] > 120 && p[2] > 120
+    });
     assert!(
         !leaked,
         "text leaked outside translated clip; clip rect was likely not transformed/intersected in world space"
@@ -319,10 +384,17 @@ fn top_ui_svg_renders_under_transform() {
     renderer.load_svg("test_green_icon", svg);
 
     let encoder = renderer.begin_frame_headless();
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
     renderer.set_material(DrawMaterial::TopUI);
     renderer.push_transform([90.0, 90.0], [1.0, 1.0], 0.0);
-    Renderer::draw_svg(&mut renderer, "test_green_icon", Rect::new(0.0, 0.0, 32.0, 32.0));
+    Renderer::draw_svg(
+        &mut renderer,
+        "test_green_icon",
+        Rect::new(0.0, 0.0, 32.0, 32.0),
+    );
     renderer.pop_transform();
     renderer.set_material(DrawMaterial::Opaque);
 
@@ -331,7 +403,9 @@ fn top_ui_svg_renders_under_transform() {
     let pixels = capture_frame(&mut renderer);
 
     assert!(
-        has_pixel_near(&pixels, w, h, 105, 105, 6, |p| p[1] > 170 && p[0] < 80 && p[2] < 80),
+        has_pixel_near(&pixels, w, h, 105, 105, 6, |p| p[1] > 170
+            && p[0] < 80
+            && p[2] < 80),
         "TopUI SVG should render at transformed world position"
     );
     assert!(
@@ -356,11 +430,18 @@ fn svg_outside_world_clip_is_culled() {
     renderer.load_svg("test_magenta_icon", svg);
 
     let encoder = renderer.begin_frame_headless();
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
     renderer.push_clip_rect(Rect::new(0.0, 0.0, 40.0, 40.0)); // world clip near origin
     renderer.push_transform([100.0, 100.0], [1.0, 1.0], 0.0);
     // Local rect is (0,0,32,32), but world position is (100,100), outside clip.
-    Renderer::draw_svg(&mut renderer, "test_magenta_icon", Rect::new(0.0, 0.0, 32.0, 32.0));
+    Renderer::draw_svg(
+        &mut renderer,
+        "test_magenta_icon",
+        Rect::new(0.0, 0.0, 32.0, 32.0),
+    );
     renderer.pop_transform();
     renderer.pop_clip_rect();
 
@@ -389,7 +470,10 @@ fn material_state_does_not_leak_across_frames() {
 
     // Frame 1: put renderer into TopUI state.
     let encoder = renderer.begin_frame_headless();
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
     renderer.set_material(DrawMaterial::TopUI);
     renderer.fill_rect(Rect::new(10.0, 10.0, 30.0, 30.0), [0.2, 0.2, 0.8, 1.0]);
     renderer.render_frame();
@@ -397,7 +481,10 @@ fn material_state_does_not_leak_across_frames() {
 
     // Frame 2: no material set; state reset must restore normal routing.
     let encoder = renderer.begin_frame_headless();
-    renderer.fill_rect(Rect::new(0.0, 0.0, w as f32, h as f32), [0.0, 0.0, 0.0, 1.0]);
+    renderer.fill_rect(
+        Rect::new(0.0, 0.0, w as f32, h as f32),
+        [0.0, 0.0, 0.0, 1.0],
+    );
     renderer.draw_text_raw("Parity", 20.0, 40.0, 28.0, [1.0, 1.0, 1.0, 1.0]);
     renderer.render_frame();
     renderer.end_frame(encoder);

@@ -2,7 +2,9 @@
 //!
 //! Run with: `cargo run -p cvkg-anim --example procedural_short_demo`
 
-use cvkg_anim::{ScreeningMode, demo_procedural_short, screening_check_audio_only, screening_check_muted};
+use cvkg_anim::{
+    ScreeningMode, demo_procedural_short, screening_check_audio_only, screening_check_muted,
+};
 
 fn main() {
     let mut harness = demo_procedural_short(ScreeningMode::Normal, false)
@@ -37,7 +39,9 @@ fn main() {
     let mut reduced = demo_procedural_short(ScreeningMode::Normal, true)
         .expect("reduced-motion demo must construct");
     let reduced_frames = reduced.screen();
-    let snapped = reduced_frames.iter().all(|f| (f.animation_value - 1.0).abs() < f32::EPSILON);
+    let snapped = reduced_frames
+        .iter()
+        .all(|f| (f.animation_value - 1.0).abs() < f32::EPSILON);
     println!("reduced motion snaps to end: {snapped}");
     assert!(snapped, "reduced motion must snap animation to end value");
 }

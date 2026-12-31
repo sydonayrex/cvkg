@@ -39,8 +39,7 @@ pub use engine::{BUNDLED_FONTS, CacheKey, TextEngine, bundled_fonts, canonical_f
 pub use font_registry::{
     clear_default_font_family, clear_fonts, default_font_family, effective_default_family,
     register_bundled_fonts, register_font_bytes, register_font_file, register_fonts,
-    set_default_font_family,
-    set_load_system_fonts, with_shared_engine,
+    set_default_font_family, set_load_system_fonts, with_shared_engine,
 };
 pub use layout::ShapedText;
 pub use path::{LayoutBoundary, TextPath};

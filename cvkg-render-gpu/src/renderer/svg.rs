@@ -574,8 +574,7 @@ impl GpuRenderer {
     /// animation_time_offset shifts the animation phase for this instance,
     /// allowing multiple draws of the same SVG to animate independently.
     pub fn draw_svg(&mut self, name: &str, rect: Rect, color: Option<[f32; 4]>, material_id: u32) {
-        if let Some(m) = self.svg.model_cache.get(name) {
-        }
+        if let Some(m) = self.svg.model_cache.get(name) {}
         self.draw_svg_with_offset(name, rect, color, material_id, 0.0);
     }
 
@@ -588,8 +587,7 @@ impl GpuRenderer {
         animation_time_offset: f32,
     ) {
         let maybe = self.svg.model_cache.get(name);
-        if let Some(m) = maybe {
-        }
+        if let Some(m) = maybe {}
         self.draw_svg_with_order(name, rect, color, material_id, animation_time_offset, 0);
     }
 
@@ -797,7 +795,7 @@ impl GpuRenderer {
             for path in &model.paths {
                 let mut path_verts: Vec<Vertex> =
                     model.vertices[path.vertex_range.clone()].to_vec();
-                    // Apply local transform (translate, rotate, scale) in SVG space.
+                // Apply local transform (translate, rotate, scale) in SVG space.
                 if path.local_transform.scale != 1.0
                     || path.local_transform.rotation != 0.0
                     || path.local_transform.translate != [0.0, 0.0]

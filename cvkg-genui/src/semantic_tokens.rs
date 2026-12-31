@@ -59,7 +59,12 @@ impl RgbaToken {
             ),
             _ => return None,
         };
-        Some(Self::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0))
+        Some(Self::new(
+            r as f32 / 255.0,
+            g as f32 / 255.0,
+            b as f32 / 255.0,
+            a as f32 / 255.0,
+        ))
     }
 
     pub fn to_array(self) -> [f32; 4] {
@@ -114,33 +119,62 @@ impl SemanticTokens {
     pub fn ruck_defaults() -> Self {
         let mut t = Self::new();
         // Gold
-        t.colors.insert("gold".into(), RgbaToken::from_hex("#c9a24d").unwrap());
-        t.colors.insert("gold-2".into(), RgbaToken::from_hex("#e2c36f").unwrap());
-        t.colors.insert("on-gold".into(), RgbaToken::from_hex("#1a1408").unwrap());
+        t.colors
+            .insert("gold".into(), RgbaToken::from_hex("#c9a24d").unwrap());
+        t.colors
+            .insert("gold-2".into(), RgbaToken::from_hex("#e2c36f").unwrap());
+        t.colors
+            .insert("on-gold".into(), RgbaToken::from_hex("#1a1408").unwrap());
         // Neutrals / lines
-        t.colors.insert("bg".into(), RgbaToken::from_hex("#0e0f12").unwrap());
-        t.colors.insert("surface".into(), RgbaToken::from_hex("#17191d").unwrap());
-        t.colors.insert("line".into(), RgbaToken::from_hex("#2a2d33").unwrap());
-        t.colors.insert("line-strong".into(), RgbaToken::from_hex("#4a4f59").unwrap());
-        t.colors.insert("text".into(), RgbaToken::from_hex("#f3f1ea").unwrap());
-        t.colors.insert("text-muted".into(), RgbaToken::from_hex("#a7a39a").unwrap());
+        t.colors
+            .insert("bg".into(), RgbaToken::from_hex("#0e0f12").unwrap());
+        t.colors
+            .insert("surface".into(), RgbaToken::from_hex("#17191d").unwrap());
+        t.colors
+            .insert("line".into(), RgbaToken::from_hex("#2a2d33").unwrap());
+        t.colors.insert(
+            "line-strong".into(),
+            RgbaToken::from_hex("#4a4f59").unwrap(),
+        );
+        t.colors
+            .insert("text".into(), RgbaToken::from_hex("#f3f1ea").unwrap());
+        t.colors
+            .insert("text-muted".into(), RgbaToken::from_hex("#a7a39a").unwrap());
         // Status pairs (bg + line + fg)
-        t.colors.insert("green-bg".into(), RgbaToken::from_hex("#132418").unwrap());
-        t.colors.insert("green-line".into(), RgbaToken::from_hex("#2f7a4a").unwrap());
-        t.colors.insert("green".into(), RgbaToken::from_hex("#7bd39a").unwrap());
-        t.colors.insert("red-bg".into(), RgbaToken::from_hex("#2a1414").unwrap());
-        t.colors.insert("red-line".into(), RgbaToken::from_hex("#8a3a3a").unwrap());
-        t.colors.insert("red".into(), RgbaToken::from_hex("#f08a8a").unwrap());
-        t.colors.insert("blue-bg".into(), RgbaToken::from_hex("#132033").unwrap());
-        t.colors.insert("blue-line".into(), RgbaToken::from_hex("#3d6ea8").unwrap());
-        t.colors.insert("blue".into(), RgbaToken::from_hex("#8cb8ff").unwrap());
+        t.colors
+            .insert("green-bg".into(), RgbaToken::from_hex("#132418").unwrap());
+        t.colors
+            .insert("green-line".into(), RgbaToken::from_hex("#2f7a4a").unwrap());
+        t.colors
+            .insert("green".into(), RgbaToken::from_hex("#7bd39a").unwrap());
+        t.colors
+            .insert("red-bg".into(), RgbaToken::from_hex("#2a1414").unwrap());
+        t.colors
+            .insert("red-line".into(), RgbaToken::from_hex("#8a3a3a").unwrap());
+        t.colors
+            .insert("red".into(), RgbaToken::from_hex("#f08a8a").unwrap());
+        t.colors
+            .insert("blue-bg".into(), RgbaToken::from_hex("#132033").unwrap());
+        t.colors
+            .insert("blue-line".into(), RgbaToken::from_hex("#3d6ea8").unwrap());
+        t.colors
+            .insert("blue".into(), RgbaToken::from_hex("#8cb8ff").unwrap());
 
         // Typography roles
-        t.typography.insert("display".into(), TypographyRole::new("Inter", 32.0, 700, 1.2));
-        t.typography.insert("title".into(), TypographyRole::new("Inter", 20.0, 600, 1.3));
-        t.typography.insert("body".into(), TypographyRole::new("Inter", 14.0, 400, 1.5));
-        t.typography.insert("label".into(), TypographyRole::new("Inter", 12.0, 600, 1.4));
-        t.typography.insert("mono".into(), TypographyRole::new("JetBrains Mono", 13.0, 400, 1.5));
+        t.typography.insert(
+            "display".into(),
+            TypographyRole::new("Inter", 32.0, 700, 1.2),
+        );
+        t.typography
+            .insert("title".into(), TypographyRole::new("Inter", 20.0, 600, 1.3));
+        t.typography
+            .insert("body".into(), TypographyRole::new("Inter", 14.0, 400, 1.5));
+        t.typography
+            .insert("label".into(), TypographyRole::new("Inter", 12.0, 600, 1.4));
+        t.typography.insert(
+            "mono".into(),
+            TypographyRole::new("JetBrains Mono", 13.0, 400, 1.5),
+        );
         t
     }
 
@@ -189,7 +223,9 @@ impl SemanticTokens {
                 Some(c) => Value::Array(c.iter().map(|v| Value::Number(*v as f64)).collect()),
                 None => value.clone(),
             },
-            Value::Array(items) => Value::Array(items.iter().map(|v| self.resolve_value(v)).collect()),
+            Value::Array(items) => {
+                Value::Array(items.iter().map(|v| self.resolve_value(v)).collect())
+            }
             Value::Object(entries) => Value::Object(
                 entries
                     .iter()
@@ -221,8 +257,16 @@ mod tests {
     fn ruck_defaults_contain_requested_tokens() {
         let t = SemanticTokens::ruck_defaults();
         for name in [
-            "gold-2", "green-bg", "green-line", "red-bg", "red-line", "blue-bg",
-            "blue-line", "line", "line-strong", "on-gold",
+            "gold-2",
+            "green-bg",
+            "green-line",
+            "red-bg",
+            "red-line",
+            "blue-bg",
+            "blue-line",
+            "line",
+            "line-strong",
+            "on-gold",
         ] {
             assert!(t.color(name).is_some(), "missing token {name}");
         }

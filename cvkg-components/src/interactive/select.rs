@@ -303,9 +303,7 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
         // Toggle on click + popover item commit.
         // World origin includes the component's own rect origin because the
         // VNode is positioned without shifting absolute draw coordinates.
-        let mut world_offset = renderer.current_translation();
-        world_offset.x += rect.x;
-        world_offset.y += rect.y;
+        let world_offset = renderer.current_translation();
         let id_hash = self.id_hash;
         let on_change = self.on_change.clone();
         let options = self.options.clone();
@@ -453,9 +451,7 @@ impl<V: Clone + Send + Sync + 'static> View for Select<V> {
             );
             renderer.register_handler("pointerclick", Arc::new(|_| {}));
             renderer.pop_vnode();
-            let mut hover_world = renderer.current_translation();
-            hover_world.x += rect.x;
-            hover_world.y += rect.y;
+            let hover_world = renderer.current_translation();
 
             // Pointer hover tracking — convert to world space for hit-testing
             let id_hash_hover = self.id_hash.wrapping_add(1);
@@ -646,9 +642,7 @@ impl View for Dropdown {
 
         let options_count = self.options.len();
         let on_change = self.on_change.clone();
-        let mut drop_world = renderer.current_translation();
-        drop_world.x += rect.x;
-        drop_world.y += rect.y;
+        let drop_world = renderer.current_translation();
 
         renderer.register_handler(
             "pointerclick",
@@ -797,7 +791,12 @@ impl View for Picker {
         let count = self.options.len();
 
         let origin = renderer.current_translation();
-        let world = rect.offset(origin.x, origin.y);
+        let world = Rect {
+            x: origin.x,
+            y: origin.y,
+            width: rect.width,
+            height: rect.height,
+        };
         renderer.register_handler(
             "pointerclick",
             std::sync::Arc::new(move |event| {
@@ -903,7 +902,7 @@ impl View for ColorPicker {
 
             // Interaction — convert the drawn cell rect to world space.
             let on_change = self.on_change.clone();
-            let world_cell = cell_rect.offset(cp_world.x, cp_world.y);
+            let world_cell = cell_rect.offset(cp_world.x - rect.x, cp_world.y - rect.y);
             renderer.register_handler(
                 "pointerclick",
                 std::sync::Arc::new(move |event| {

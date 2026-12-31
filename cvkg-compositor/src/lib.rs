@@ -175,9 +175,9 @@ mod smoke_tests {
         engine.create_layer(draw_layer(LayerId(1), Material::Opaque));
         engine.create_layer(draw_layer(LayerId(2), Material::Opaque));
         engine.create_layer(draw_layer(LayerId(3), Material::Opaque));
-        engine.layer_tree_mut().get_layer_mut(LayerId(1)).map(|l| {
+        if let Some(l) = engine.layer_tree_mut().get_layer_mut(LayerId(1)) {
             l.children = vec![LayerId(2), LayerId(3)];
-        });
+        }
         engine.set_roots(vec![LayerId(1)]);
 
         let buckets = engine.flatten_and_route();

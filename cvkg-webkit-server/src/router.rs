@@ -210,10 +210,11 @@ fn sanitize_html(html: &str) -> String {
         &*RE_EVENTS_SINGLE,
         &*RE_JAVASCRIPT_DOUBLE,
         &*RE_JAVASCRIPT_SINGLE,
-    ] {
-        if let Some(pattern) = pattern {
-            cleaned = pattern.replace_all(&cleaned, "").into_owned();
-        }
+    ]
+    .into_iter()
+    .flatten()
+    {
+        cleaned = pattern.replace_all(&cleaned, "").into_owned();
     }
     cleaned
 }

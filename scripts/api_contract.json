@@ -52,12 +52,7 @@
       "cvkg-physics",
       "cvkg-accessibility",
       "cvkg-reflect",
-      "cvkg-telemetry",
-      "adele-web-demo",
-      "niflheim-wasi-demo",
-      "niflheim-web-demo",
-      "berserker",
-      "ui-replicas"
+      "cvkg-telemetry"
     ]
   },
   "stable_symbols": [

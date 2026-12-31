@@ -1098,6 +1098,12 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "AnimatedSvg",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "AnomalyCalloutLayer",
             "Advanced",
             "Part of the CVKG component library.",
@@ -1105,6 +1111,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "ApprovalCard",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "AppTopbar",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1266,6 +1278,12 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "CompletionPopup",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "ComponentErrorBoundary",
             "Advanced",
             "ComponentErrorBoundary provides fault isolation for a component subtree.",
@@ -1291,6 +1309,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "CrossFilterBar",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "DangerCard",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1357,6 +1381,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "Editable",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "EmptyStatePanel",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1435,6 +1465,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "FontAxisPanel",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "FormRow",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1662,6 +1698,12 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "KeystoneDock",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "LayerSystem",
             "Advanced",
             "Display-only [`View`] with no event handlers; state is driven by its constructor or fields.",
@@ -1741,6 +1783,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "Messenger",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "MetricTile",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -1885,6 +1933,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "PhoneInput",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "PillTabs",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -2058,6 +2112,24 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "SettingsCard",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SetupNav",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "SetupShell",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "ShimmerButton",
             "Advanced",
             "Part of the CVKG component library.",
@@ -2095,6 +2167,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "StatefulButton",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "StatusChip",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,
@@ -2154,6 +2232,12 @@ pub fn entries() -> Vec<ComponentMeta> {
             docs_only,
         ),
         ComponentMeta::docs_only(
+            "ThemeSwatchGrid",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
             "ThreadSwitcher",
             "Advanced",
             "Part of the CVKG component library.",
@@ -2173,6 +2257,12 @@ pub fn entries() -> Vec<ComponentMeta> {
         ),
         ComponentMeta::docs_only(
             "ToggleGroup",
+            "Advanced",
+            "Part of the CVKG component library.",
+            docs_only,
+        ),
+        ComponentMeta::docs_only(
+            "ToggleRow",
             "Advanced",
             "Part of the CVKG component library.",
             docs_only,

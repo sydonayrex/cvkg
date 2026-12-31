@@ -453,7 +453,11 @@ fn composition_composites_render_in_software_session() {
     let dock = KeystoneDock::new(&mut reg, vec!["Home", "Setup"]).active(1);
     assert_eq!(reg.unique_atom_count(), 17);
     assert!(!chip.compiled().atoms.is_empty());
-    assert_eq!(dock.hit_target(0, Rect::new(0.0, 0.0, 300.0, 56.0)).map(|r| r.width), Some(44.0));
+    assert_eq!(
+        dock.hit_target(0, Rect::new(0.0, 0.0, 300.0, 56.0))
+            .map(|r| r.width),
+        Some(44.0)
+    );
 
     let mut session = SoftwareSession::new(shell, 640, 360);
     session.render();
@@ -479,17 +483,24 @@ fn software_session_draws_registered_png_across_rebuilds() {
     struct PngLogo;
     impl View for PngLogo {
         type Body = Never;
-        fn body(self) -> Self::Body { unreachable!() }
+        fn body(self) -> Self::Body {
+            unreachable!()
+        }
         fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
             renderer.draw_image("logo", rect);
         }
     }
 
     let src = RgbaImage::from_fn(2, 2, |x, _| {
-        if x == 0 { Rgba([255, 0, 0, 255]) } else { Rgba([0, 0, 255, 255]) }
+        if x == 0 {
+            Rgba([255, 0, 0, 255])
+        } else {
+            Rgba([0, 0, 255, 255])
+        }
     });
     let mut png = std::io::Cursor::new(Vec::new());
-    src.write_to(&mut png, ImageFormat::Png).expect("encode png");
+    src.write_to(&mut png, ImageFormat::Png)
+        .expect("encode png");
 
     let mut session = SoftwareSession::new(PngLogo, 4, 1);
     session.load_image("logo", png.into_inner());
@@ -498,7 +509,11 @@ fn software_session_draws_registered_png_across_rebuilds() {
         let px = session.rgba();
         assert!(px[0] > px[4], "left should be redder: {:?}", &px[0..8]);
         assert!(px[10] < px[14], "right should be bluer");
-        assert!(px[4] > 0 && px[4] < 255, "bilinear midpoint expected, got {}", px[4]);
+        assert!(
+            px[4] > 0 && px[4] < 255,
+            "bilinear midpoint expected, got {}",
+            px[4]
+        );
     }
 }
 
@@ -507,7 +522,9 @@ fn software_session_draws_registered_svg_across_rebuilds() {
     struct SvgIcon;
     impl View for SvgIcon {
         type Body = Never;
-        fn body(self) -> Self::Body { unreachable!() }
+        fn body(self) -> Self::Body {
+            unreachable!()
+        }
         fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
             renderer.draw_svg("icon", rect);
         }
@@ -529,7 +546,9 @@ fn software_session_persists_textures_and_heatmaps() {
     struct MediaView;
     impl View for MediaView {
         type Body = Never;
-        fn body(self) -> Self::Body { unreachable!() }
+        fn body(self) -> Self::Body {
+            unreachable!()
+        }
         fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
             renderer.draw_texture(0, Rect::new(0.0, 0.0, rect.width, 4.0));
             renderer.draw_heatmap("heat", Rect::new(0.0, 4.0, rect.width, 4.0), "default");
@@ -537,7 +556,9 @@ fn software_session_persists_textures_and_heatmaps() {
     }
 
     let mut session = SoftwareSession::new(MediaView, 4, 8);
-    let id = session.register_texture(2, 1, vec![255, 0, 0, 255, 0, 0, 255, 255]).expect("register");
+    let id = session
+        .register_texture(2, 1, vec![255, 0, 0, 255, 0, 0, 255, 255])
+        .expect("register");
     assert_eq!(id, 0);
     session.upload_data_texture("heat", vec![0.0, 1.0], 2, 1);
     for _ in 0..2 {
@@ -545,9 +566,15 @@ fn software_session_persists_textures_and_heatmaps() {
         let px = session.rgba();
         let c0 = &px[0..4];
         let c3 = &px[12..16];
-        assert!(c0[0] > c3[0] && c0[2] < c3[2], "texture bilinear ramp: {c0:?} {c3:?}");
-        let low = &px[4 * (4 * 4 + 0)..4 * (4 * 4 + 0) + 4];
+        assert!(
+            c0[0] > c3[0] && c0[2] < c3[2],
+            "texture bilinear ramp: {c0:?} {c3:?}"
+        );
+        let low = &px[4 * (4 * 4)..4 * (4 * 4) + 4];
         let high = &px[4 * (4 * 4 + 3)..4 * (4 * 4 + 3) + 4];
-        assert!(low[2] > low[0] && high[0] > low[0], "heatmap ramp: {low:?} {high:?}");
+        assert!(
+            low[2] > low[0] && high[0] > low[0],
+            "heatmap ramp: {low:?} {high:?}"
+        );
     }
 }
