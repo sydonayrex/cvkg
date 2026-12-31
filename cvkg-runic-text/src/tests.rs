@@ -767,7 +767,7 @@ fn all_font_folder_files_are_bundled_and_loadable() {
     let mut bundled_names: Vec<String> = BUNDLED_FONTS.iter().map(|(n, _)| (*n).to_string()).collect();
     bundled_names.sort();
     assert_eq!(disk_names, bundled_names, "Fonts/ and BUNDLED_FONTS differ");
-    assert_eq!(BUNDLED_FONTS.len(), 43);
+    assert_eq!(BUNDLED_FONTS.len(), 49);
     for (name, bytes) in BUNDLED_FONTS {
         register_font_bytes(bytes).unwrap_or_else(|e| panic!("failed to register {name}: {e}"));
     }
@@ -792,7 +792,7 @@ fn gi750_alias_resolves_to_bundled_family() {
 fn shared_engine_has_bundled_families_by_default() {
     use crate::{TextStyle, with_shared_engine};
     with_shared_engine(|engine| {
-        for family in ["GI750", "Crimson Pro", "Lato", "Oswald", "Lanix Ox", "Noto Sans Mono"] {
+        for family in ["GI750", "Crimson Pro", "Fira Code", "FiraCode", "Lato", "Oswald", "Lanix Ox", "Noto Sans Mono"] {
             engine
                 .resolve_font(&TextStyle::new(family, 14.0))
                 .unwrap_or_else(|e| panic!("bundled family '{family}' unavailable: {e}"));
