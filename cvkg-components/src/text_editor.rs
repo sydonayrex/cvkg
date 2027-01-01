@@ -1583,9 +1583,13 @@ impl View for TextEditor {
                             .is_rtl(line_text);
                         let line_w = (content_rect.width).max(0.0);
                         for run in cvkg_core::split_runs(&sel) {
-                            let prefix = &sel[..run.start];
-                            let rx = renderer.measure_text(prefix, 13.0).0;
-                            let rw = renderer.measure_text(&sel[run.start..run.end], 13.0).0;
+                            // Position/width from prefix measurements of the
+                            // same string (difference of two prefixes), not
+                            // isolated run widths — avoids the same drift
+                            // class as the syntax-token paint loop.
+                            let rx = renderer.measure_text(&sel[..run.start], 13.0).0;
+                            let rw =
+                                (renderer.measure_text(&sel[..run.end], 13.0).0 - rx).max(2.0);
                             let (x, w) = if rtl {
                                 let mirrored = cvkg_core::mirror_rect(
                                     Rect {
@@ -1619,13 +1623,24 @@ impl View for TextEditor {
                 }
 
                 if !line_text.is_empty() {
-                    let mut xspan = content_rect.x - state.scroll_x;
                     if self.highlight.is_some() {
                         // Provider-driven painting: gaps between spans render
                         // as Normal text.
                         let line_start = line_starts.get(line_idx).copied().unwrap_or(0);
                         let line_end = line_start + line_text.len();
                         let mut cursor_byte = line_start;
+                        // Position every segment by prefix measurement
+                        // (measure_text of the line prefix up to the
+                        // segment start), never by accumulating
+                        // independently measured segment widths: isolated
+                        // shaping/estimation differs from in-context width
+                        // (kerning, ligatures, crude monospace estimate on
+                        // the software backend), so accumulation drifts.
+                        let seg_x = |renderer: &mut dyn Renderer, off: usize| -> f32 {
+                            content_rect.x
+                                + renderer.measure_text(&state.text[line_start..off], 13.0).0
+                                - state.scroll_x
+                        };
                         for &(start, end, role) in hl_spans.iter() {
                             if end <= line_start || start >= line_end {
                                 continue;
@@ -1634,47 +1649,51 @@ impl View for TextEditor {
                             if s > cursor_byte {
                                 let gap = &state.text[cursor_byte..s.min(line_end)];
                                 if !gap.is_empty() {
-                                    let w = renderer.measure_text(gap, 13.0).0;
+                                    let gx = seg_x(renderer, cursor_byte);
                                     renderer.draw_text_raw(
                                         gap,
-                                        xspan,
+                                        gx,
                                         y + 3.0,
                                         13.0,
                                         theme::text(),
                                     );
-                                    xspan += w;
                                 }
                             }
                             let e = end.min(line_end);
                             if e > s {
                                 let seg = &state.text[s..e];
-                                let w = renderer.measure_text(seg, 13.0).0;
+                                let sx = seg_x(renderer, s);
                                 renderer.draw_text_raw(
                                     seg,
-                                    xspan,
+                                    sx,
                                     y + 3.0,
                                     13.0,
                                     crate::highlight::role_color_in(role, &highlight_palette),
                                 );
-                                xspan += w;
                                 cursor_byte = e;
                             }
                         }
                         if cursor_byte < line_end {
                             let tail = &state.text[cursor_byte..line_end];
-                            renderer.draw_text_raw(tail, xspan, y + 3.0, 13.0, theme::text());
+                            let tx = seg_x(renderer, cursor_byte);
+                            renderer.draw_text_raw(tail, tx, y + 3.0, 13.0, theme::text());
                         }
                     } else {
+                        // Position each token by prefix measurement, not by
+                        // accumulating isolated token widths (see above).
+                        let mut tok_offset = 0usize;
                         for (tok, kind) in syntax_spans(line_text) {
-                            let w = renderer.measure_text(&tok, 13.0).0;
+                            let tx = content_rect.x
+                                + renderer.measure_text(&line_text[..tok_offset], 13.0).0
+                                - state.scroll_x;
                             renderer.draw_text_raw(
                                 &tok,
-                                xspan,
+                                tx,
                                 y + 3.0,
                                 13.0,
                                 syntax_color_in(kind, &highlight_palette),
                             );
-                            xspan += w;
+                            tok_offset += tok.len();
                         }
                     }
                 }
@@ -2779,6 +2798,30 @@ mod highlight_mapping_tests {
         ];
         for (kind, expected) in cases {
             assert_eq!(syn_kind_to_role(kind), expected, "kind {kind:?}");
+        }
+    }
+
+    #[test]
+    fn syntax_spans_cover_line_without_gaps() {
+        // Spans partition the line exactly: concatenating them reproduces
+        // the input and every token starts where the previous one ended.
+        // The paint loop relies on this to compute each token's x from the
+        // measured line prefix instead of accumulating isolated widths.
+        for line in [
+            "pub fn Foo(x: Vec<String>) -> usize { x.len() + 1 } // note",
+            "let x = \"a\\n\" + 42;",
+            "if a && b || !c { return; }",
+            "héllo wörld — üñïcode",
+        ] {
+            let spans = syntax_spans(line);
+            let joined: String = spans.iter().map(|(t, _)| t.as_str()).collect();
+            assert_eq!(joined, line, "spans must cover {line:?} exactly");
+            let mut offset = 0usize;
+            for (tok, _) in &spans {
+                assert_eq!(&line[offset..offset + tok.len()], tok.as_str());
+                offset += tok.len();
+            }
+            assert_eq!(offset, line.len());
         }
     }
 
