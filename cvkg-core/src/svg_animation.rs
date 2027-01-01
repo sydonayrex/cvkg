@@ -687,6 +687,91 @@ pub fn sample_motion_path(points: &[(f32, f32)], t: f32) -> (f32, f32, f32) {
     (last.0, last.1, 0.0)
 }
 
+/// Inject deterministic synthetic `id`s onto the parent elements of
+/// id-less SMIL animation elements (`<animate>`, `<animateTransform>`,
+/// `<set>`, `<animateMotion>`) so the id-keyed animation pipeline can
+/// apply them.
+///
+/// SMIL animations commonly live as children of the element they animate
+/// with no `href` and no parent `id` (e.g. `<circle><animate .../></circle>`).
+/// Both animation parsers and [`apply_svg_animations_to_xml`] key on element
+/// ids, so such animations were silently dropped. This pass walks the XML
+/// with an open-element stack, finds each animation's structural parent, and
+/// inserts `id="__cvkg_anim_N"` (in document order) when the parent has no
+/// `id` attribute. Parents that already carry an `id` are untouched, and
+/// re-running the pass is a no-op (idempotent).
+pub fn synthesize_animation_ids(xml: &str) -> String {
+    const ANIM_TAGS: [&str; 4] = ["<animate", "<animateTransform", "<animateMotion", "<set"];
+    let mut edits: Vec<(usize, usize)> = Vec::new(); // (parent tag '<', parent tag '>')
+    let mut stack: Vec<(String, usize, usize)> = Vec::new();
+    let mut i = 0usize;
+    while let Some(rel) = xml[i..].find('<') {
+        let start = i + rel;
+        let Some(end_rel) = xml[start..].find('>') else {
+            break;
+        };
+        let end = start + end_rel;
+        let tag = &xml[start..=end];
+        i = end + 1;
+        if tag.starts_with("<!--") {
+            if let Some(cend) = xml[start + 4..].find("-->") {
+                i = start + 4 + cend + 3;
+            }
+            continue;
+        }
+        if tag.starts_with("?<") || tag.starts_with("<!") {
+            continue;
+        }
+        if let Some(name) = tag.strip_prefix("</") {
+            let name = name.trim_end_matches('/').trim();
+            if let Some(pos) = stack.iter().rposition(|(n, _, _)| n == name) {
+                stack.truncate(pos);
+            }
+            continue;
+        }
+        let self_closing = tag.trim_end().ends_with("/>");
+        let name_end = tag[1..]
+            .find(|c: char| c.is_whitespace() || c == '/' || c == '>')
+            .map(|p| p + 1)
+            .unwrap_or(tag.len() - 1);
+        let name = &tag[1..name_end];
+        let is_animation = ANIM_TAGS.iter().any(|a| {
+            tag.starts_with(a)
+                && tag[a.len()..].starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>')
+        });
+        if is_animation {
+            if let Some((_, pstart, pend)) = stack.last() {
+                if !xml[*pstart..*pend].contains(" id=\"")
+                    && !edits.iter().any(|(s, _)| *s == *pstart)
+                {
+                    edits.push((*pstart, *pend));
+                }
+            }
+        }
+        if !self_closing {
+            stack.push((name.to_string(), start, end));
+        }
+    }
+    if edits.is_empty() {
+        return xml.to_string();
+    }
+    let mut out = String::with_capacity(xml.len() + edits.len() * 24);
+    let mut cursor = 0usize;
+    for (idx, (tag_start, tag_end)) in edits.iter().enumerate() {
+        out.push_str(&xml[cursor..*tag_start]);
+        let name_len = xml[*tag_start + 1..*tag_end]
+            .find(|c: char| c.is_whitespace() || c == '/' || c == '>')
+            .map(|p| p + 1)
+            .unwrap_or(*tag_end - *tag_start);
+        out.push_str(&xml[*tag_start..*tag_start + name_len]);
+        out.push_str(&format!(" id=\"__cvkg_anim_{idx}\""));
+        out.push_str(&xml[*tag_start + name_len..*tag_end]);
+        cursor = *tag_end;
+    }
+    out.push_str(&xml[cursor..]);
+    out
+}
+
 /// Apply animations to an SVG XML string at `time_secs` (deterministic snapshot).
 /// Supports per-element/id attribute mutation for numeric attributes and discrete
 /// string attributes (`d`, `stop-color`) by rewriting the source XML.
@@ -894,6 +979,31 @@ pub fn parse_svg_metadata(svg_data: &[u8]) -> (Option<String>, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn synthesize_ids_makes_idless_animation_apply() {
+        let xml = "<svg><circle cx=\"1\" cy=\"1\" r=\"4\"><animate attributeName=\"r\" values=\"4;6\" dur=\"1s\"/></circle></svg>";
+        let rewritten = synthesize_animation_ids(xml);
+        assert!(rewritten.contains("id=\"__cvkg_anim_0\""), "{rewritten}");
+        let anim = SvgAnimation {
+            target_id: "__cvkg_anim_0".into(),
+            attribute_name: "r".into(),
+            keyframe_values: vec![4.0, 6.0],
+            duration: 1.0,
+            ..Default::default()
+        };
+        let out = apply_svg_animations_to_xml(&rewritten, &[anim], 0.5);
+        assert!(out.contains("r=\"5.0000\""), "{out}");
+    }
+
+    #[test]
+    fn synthesize_ids_skips_existing_ids_and_is_idempotent() {
+        let xml = "<svg><circle id=\"keep\" r=\"4\"><animate attributeName=\"r\" values=\"4;6\" dur=\"1s\"/></circle><rect><animate attributeName=\"opacity\" values=\"0;1\" dur=\"1s\"/></rect></svg>";
+        let once = synthesize_animation_ids(xml);
+        assert!(once.contains("id=\"keep\""), "{once}");
+        assert!(once.contains("id=\"__cvkg_anim_0\""), "{once}");
+        assert_eq!(once, synthesize_animation_ids(&once));
+    }
 
     #[test]
     fn motion_path_sampling_and_rotation() {

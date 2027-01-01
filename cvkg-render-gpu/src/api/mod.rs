@@ -260,6 +260,77 @@ impl cvkg_core::Renderer for GpuRenderer {
         );
     }
 
+    /// Volumetric core parity for the software path. The GPU volumetric
+    /// *pass* (`VolumetricNode`) is a hologram-only placeholder shader that
+    /// emits transparent black, so immediate-mode callers get a layered
+    /// radial glow from concentric ellipses (rim halo → bright core,
+    /// alpha scaled by density) instead of the trait no-op.
+    fn draw_volumetric_core(
+        &mut self,
+        center: [f32; 2],
+        radius: f32,
+        core_color: [f32; 4],
+        rim_color: [f32; 4],
+        density: f32,
+    ) {
+        if radius <= 0.0 {
+            return;
+        }
+        let density = density.clamp(0.0, 1.0);
+        // Outer halo first so the bright core lands on top.
+        for (frac, color) in [
+            (1.0, rim_color),
+            (0.7, rim_color),
+            (0.45, core_color),
+            (0.25, core_color),
+        ] {
+            let r = radius * frac;
+            let alpha = (color[3] * (0.25 + 0.75 * density) * (1.0 - frac * 0.6)).clamp(0.0, 1.0);
+            self.fill_ellipse(
+                Rect::new(center[0] - r, center[1] - r, 2.0 * r, 2.0 * r),
+                [color[0], color[1], color[2], alpha],
+            );
+        }
+    }
+
+    /// Volumetric caustic ribbon parity for the software path: a sine-wave
+    /// polyline down the rect's vertical center, drawn as a wide faint
+    /// glow pass followed by a narrow bright core pass.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_volumetric_ribbon(
+        &mut self,
+        rect: [f32; 4],
+        amplitude: f32,
+        frequency: f32,
+        phase: f32,
+        core_color: [f32; 3],
+        glow_color: [f32; 3],
+        intensity: f32,
+    ) {
+        let (x, y, w, h) = (rect[0], rect[1], rect[2], rect[3]);
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let intensity = intensity.clamp(0.0, 1.0);
+        let mut path = |width: f32, color: [f32; 4]| {
+            let mut prev: Option<(f32, f32)> = None;
+            for i in 0..=24usize {
+                let t = i as f32 / 24.0;
+                let px = x + t * w;
+                let py = y
+                    + h * 0.5
+                    + amplitude
+                        * (2.0 * std::f32::consts::PI * frequency * t + phase).sin();
+                if let Some((ax, ay)) = prev {
+                    self.draw_line(ax, ay, px, py, color, width);
+                }
+                prev = Some((px, py));
+            }
+        };
+        path(6.0, [glow_color[0], glow_color[1], glow_color[2], 0.35 * intensity]);
+        path(2.0, [core_color[0], core_color[1], core_color[2], 0.9 * intensity]);
+    }
+
     fn draw_3d_cube(&mut self, rect: Rect, color: [f32; 4], rotation: [f32; 3]) {
         self.fill_rect_with_full_params_and_slice(
             rect,

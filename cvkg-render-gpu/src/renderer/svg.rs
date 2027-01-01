@@ -106,14 +106,19 @@ impl GpuRenderer {
         let font_resolver = usvg::FontdbResolver::system();
         let mut resolvers = usvg::Resolvers::default();
         resolvers.font = &font_resolver;
-        let tree = usvg::Tree::from_data(data, &opt, &resolvers).ok()?;
+        // Give id-less animation parents synthetic ids first so the parser
+        // and the XML rewriter can target them (see synthesize_animation_ids).
+        let xml = cvkg_core::svg_animation::synthesize_animation_ids(
+            &String::from_utf8_lossy(data),
+        );
+        let tree = usvg::Tree::from_str(&xml, &opt, &resolvers).ok()?;
         let view_box = Rect {
             x: 0.0,
             y: 0.0,
             width: tree.size().width(),
             height: tree.size().height(),
         };
-        let parsed_animations = parse_svg_animations(data);
+        let parsed_animations = parse_svg_animations(xml.as_bytes());
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
         let mut fill_tessellator = FillTessellator::new();
@@ -139,7 +144,7 @@ impl GpuRenderer {
                 view_box,
                 paths,
                 animations: finalized_animations,
-                source_xml: Some(String::from_utf8_lossy(data).to_string()),
+                source_xml: Some(xml),
             },
             tree,
         ))
@@ -960,11 +965,14 @@ impl GpuRenderer {
                 let base_vertex = self.vertices.len() as u32;
                 let index_start = self.indices.len();
                 self.vertices.extend(path_verts);
-                // Remap indices for this path's vertex offset.
-                let path_index_start = path.index_range.start;
+                // Remap indices for this path's vertex offset. `model.indices`
+                // stores absolute indices into `model.vertices`, so local
+                // indices are relative to the path's *vertex* range start
+                // (not its index-buffer offset).
+                let path_vertex_start = path.vertex_range.start as u32;
                 for idx in &model.indices[path.index_range.clone()] {
                     self.indices
-                        .push(base_vertex + *idx - path_index_start as u32);
+                        .push(base_vertex + idx.saturating_sub(path_vertex_start));
                 }
                 let index_count = path.index_range.len() as u32;
                 let material =

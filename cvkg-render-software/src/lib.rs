@@ -2310,10 +2310,14 @@ impl Renderer for SoftwareRenderer {
     }
 
     fn load_svg(&mut self, name: &str, svg_data: &[u8]) {
-        let text = String::from_utf8_lossy(svg_data);
+        // Give id-less animation parents synthetic ids first so the parser
+        // and the XML rewriter can target them (see synthesize_animation_ids).
+        let text = cvkg_core::svg_animation::synthesize_animation_ids(
+            &String::from_utf8_lossy(svg_data),
+        );
         match usvg::Tree::from_str(&text, &usvg::Options::default(), &usvg::Resolvers::default()) {
             Ok(tree) => {
-                let animations = parse_svg_animations_software(svg_data);
+                let animations = parse_svg_animations_software(text.as_bytes());
                 let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(svg_data);
                 let a11y = match (&title, &desc) {
                     (Some(t), Some(d)) => Some(format!("SVG {name}: {t} — {d}")),
@@ -2393,15 +2397,20 @@ impl Renderer for SoftwareRenderer {
         let (asset, _raw_name) = match self.svgs.get(name) {
             Some(cached) => (cached.clone(), false),
             None => {
-                let Ok(parsed) = usvg::Tree::from_str(name, &usvg::Options::default(), &usvg::Resolvers::default()) else {
+                let source_xml = cvkg_core::svg_animation::synthesize_animation_ids(name);
+                let Ok(parsed) = usvg::Tree::from_str(
+                    &source_xml,
+                    &usvg::Options::default(),
+                    &usvg::Resolvers::default()
+                ) else {
                     return;
                 };
                 let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(name.as_bytes());
                 (
                     SvgAsset {
                         tree: parsed,
-                        source_xml: name.to_string(),
-                        animations: parse_svg_animations_software(name.as_bytes()),
+                        animations: parse_svg_animations_software(source_xml.as_bytes()),
+                        source_xml,
                         title,
                         desc,
                     },
