@@ -634,7 +634,6 @@ impl VDom {
                 .unwrap_or((0.0, 0.0));
             self.hit_test_recursive(root_id, x, y, pointer_precision, origin_x, origin_y)
         });
-        eprintln!("HIT_TEST_RESULT x={} y={} -> {:?}", x, y, r);
         r
     }
 

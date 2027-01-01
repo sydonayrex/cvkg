@@ -4,6 +4,29 @@
 
 use crate::identity::KvasirId;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Global reactive generation counter.
+///
+/// Bumped by every reactive state mutation (`State::set`, `Signal::set`,
+/// `Binding::set`, ...). Render loops snapshot the generation at each
+/// `VDom::build` and rebuild when it has moved, instead of relying on
+/// `View::changed()` — which defaults to `false` and is rarely overridden,
+/// so click-driven state changes used to leave the interactive (hit-test)
+/// tree stale until some unrelated rebuild happened.
+static REACTIVE_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Current global reactive generation.
+#[inline]
+pub fn reactive_generation() -> u64 {
+    REACTIVE_GENERATION.load(Ordering::Acquire)
+}
+
+/// Bump the global reactive generation. Call from every state-mutation path.
+#[inline]
+pub fn bump_reactive_generation() {
+    REACTIVE_GENERATION.fetch_add(1, Ordering::Release);
+}
 
 /// Bitmask encoding which pipeline layers are dirty for a given object.
 ///

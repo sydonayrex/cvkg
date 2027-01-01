@@ -309,8 +309,17 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                     let view_changed = self.view.changed();
 
                     let bounds_changed = state.last_bounds.map_or(true, |b| b != rect);
-                    let new_vdom: Option<cvkg_vdom::VDom> = if view_changed || bounds_changed {
-                        state.last_bounds = Some(rect);
+                    // A reactive state mutation (Signal/State set from a click
+                    // handler) bumps the global generation. `View::changed()`
+                    // defaults to false and is rarely overridden, so without
+                    // this the VDOM — and therefore hit-testing — kept the
+                    // pre-click tree until an unrelated rebuild happened.
+                    let generation_changed =
+                        cvkg_core::reactive_generation() != state.last_built_generation;
+                    let new_vdom: Option<cvkg_vdom::VDom> =
+                        if view_changed || bounds_changed || generation_changed {
+                            state.last_bounds = Some(rect);
+                            state.last_built_generation = cvkg_core::reactive_generation();
                         let vdom_start = std::time::Instant::now();
                         let vdom = cvkg_vdom::VDom::build(&self.view, rect);
                         let vdom_elapsed = vdom_start.elapsed();
@@ -1396,14 +1405,22 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                     if let Some(vdom) = &state.vdom
                         && let Some(adapter) = &mut state.accesskit_adapter
                     {
-                        let tree_start = std::time::Instant::now();
-                        adapter.update_if_active(|| vdom.build_accesskit_tree());
-                        let tree_elapsed = tree_start.elapsed();
-                        if tree_elapsed > std::time::Duration::from_millis(1) {
-                            tracing::warn!(
-                                "[A11y] build_accesskit_tree took {:?} for initial tree request",
-                                tree_elapsed
-                            );
+                        // Only rebuild the full tree when state actually moved
+                        // since the last build; repeated initial-tree requests
+                        // against an unchanged tree are no-ops.
+                        if cvkg_core::reactive_generation() != state.last_built_generation
+                            || state.last_bounds.is_none()
+                        {
+                            state.last_built_generation = cvkg_core::reactive_generation();
+                            let tree_start = std::time::Instant::now();
+                            adapter.update_if_active(|| vdom.build_accesskit_tree());
+                            let tree_elapsed = tree_start.elapsed();
+                            if tree_elapsed > std::time::Duration::from_millis(1) {
+                                tracing::warn!(
+                                    "[A11y] build_accesskit_tree took {:?} for initial tree request",
+                                    tree_elapsed
+                                );
+                            }
                         }
                     }
                 }
@@ -1445,8 +1462,17 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
 
         if now.duration_since(self.last_frame_time) >= target_interval {
             self.last_frame_time = now;
-            let needs_redraw =
-                self.view.changed() || self.view.needs_update() || cvkg_core::has_active_springs();
+            // A generation move means a click handler mutated state; the
+            // frame loop must run so the VDOM rebuilds against the new
+            // generation. Without this, the tree only refreshed on the
+            // next input event.
+            let generation_moved = self.window_manager.windows.values().any(|state| {
+                cvkg_core::reactive_generation() != state.last_built_generation
+            });
+            let needs_redraw = generation_moved
+                || self.view.changed()
+                || self.view.needs_update()
+                || cvkg_core::has_active_springs();
             if needs_redraw {
                 for window_state in self.window_manager.windows.values() {
                     window_state.window.request_redraw();

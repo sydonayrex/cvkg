@@ -124,6 +124,7 @@ impl<T: Clone> Signal<T> {
 
         *self.value.write().unwrap_or_else(|e| e.into_inner()) = new_value;
         self.version.fetch_add(1, Ordering::Relaxed);
+        cvkg_core::bump_reactive_generation();
 
         // OR into the frame-level accumulator.
         FRAME_DIRTY_FLAGS.with(|f| f.fetch_or(flags.0, Ordering::Relaxed));
@@ -296,6 +297,29 @@ mod tests {
         assert!(
             seen.load(AtomicOrdering::Relaxed) > initial,
             "effect should rerun after signal change"
+        );
+    }
+
+    #[test]
+    fn signal_set_bumps_global_reactive_generation() {
+        let before = cvkg_core::reactive_generation();
+        let sig = Signal::new(0_i32);
+        // Construction alone must not count as a mutation.
+        assert_eq!(
+            cvkg_core::reactive_generation(),
+            before,
+            "Signal::new must not bump the global generation"
+        );
+        sig.set(1);
+        assert!(
+            cvkg_core::reactive_generation() > before,
+            "Signal::set must bump the global reactive generation so the native loop rebuilds the VDOM after a click"
+        );
+        let mid = cvkg_core::reactive_generation();
+        sig.set(2);
+        assert!(
+            cvkg_core::reactive_generation() > mid,
+            "every Signal::set must bump the global generation"
         );
     }
 

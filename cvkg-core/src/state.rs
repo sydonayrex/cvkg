@@ -114,6 +114,7 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
         }
         self.swap.store(Arc::new(value.clone()));
         let _version = self.version.fetch_add(1, Ordering::Release) + 1;
+        crate::bump_reactive_generation();
         self.notify(&value);
     }
 
@@ -173,6 +174,7 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
     pub fn set_direct(&self, value: T) {
         self.swap.store(Arc::new(value.clone()));
         let _version = self.version.fetch_add(1, Ordering::Release) + 1;
+        crate::bump_reactive_generation();
         // Bypass TVar: direct mode does not update the transactional storage.
         // This means compound transactions won't see this value.
         self.notify(&value);
@@ -188,6 +190,7 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
         self.swap.store(Arc::new(value.clone()));
         self.metadata_swap.store(Arc::new(Some(meta)));
         let _version = self.version.fetch_add(1, Ordering::Release) + 1;
+        crate::bump_reactive_generation();
         #[cfg(not(target_arch = "wasm32"))]
         {
             let tvar = &*self.tvar;
@@ -222,6 +225,7 @@ impl<T: Clone + Send + Sync + 'static> Binding<T> {
     pub fn set(&self, value: T) {
         self.swap.store(Arc::new(value));
         self.version.fetch_add(1, Ordering::Release);
+        crate::bump_reactive_generation();
     }
 }
 

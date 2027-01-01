@@ -400,6 +400,7 @@ impl WindowManager {
             focused_node_id: None,
             last_touch_time: None,
             last_bounds: None,
+            last_built_generation: cvkg_core::reactive_generation(),
         };
 
         self.windows.insert(winit_id, data);
@@ -474,6 +475,11 @@ pub struct WindowData {
     pub(crate) focused_node_id: Option<cvkg_vdom::NodeId>,
     pub(crate) last_touch_time: Option<std::time::Instant>,
     pub(crate) last_bounds: Option<cvkg_core::Rect>,
+    /// Reactive generation captured at the last `VDom::build` for this
+    /// window. When `cvkg_core::reactive_generation()` moves past it, a
+    /// click-driven state change has happened and the interactive tree must
+    /// be rebuilt even if `View::changed()` reports false.
+    pub(crate) last_built_generation: u64,
 }
 
 // =============================================================================
