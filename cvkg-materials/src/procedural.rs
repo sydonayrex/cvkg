@@ -16,7 +16,7 @@ pub enum ProceduralMaterial {
     LiquidPorcelain,
     LiquidMetal,
     LiquidWater,
-    // Solids (13)
+    // Solids (14)
     Clay,
     Rust,
     Mud,
@@ -30,6 +30,7 @@ pub enum ProceduralMaterial {
     CowLeather,
     PebbledBisonLeather,
     PatentLeather,
+    SolidResin,
 }
 
 /// Complete procedural PBR parameters for a material preset.
@@ -367,12 +368,31 @@ impl ProceduralPbrSpec {
                 ripple_amp: 0.0,
                 ripple_freq: 0.0,
             },
+            ProceduralMaterial::SolidResin => Self {
+                kind,
+                // Warm amber base with a dark cognac/mahogany deep core,
+                // matching the Beer-Lambert absorption reference.
+                base_color: [0.95, 0.52, 0.06],
+                secondary_color: [0.32, 0.08, 0.01],
+                metallic: 0.0,
+                roughness: 0.10, // polished cast surface
+                ior: 1.54,      // cured epoxy/acrylic resin
+                clearcoat: 1.0,
+                sss: 0.55, // warm internal scatter
+                pattern_id: 17, // amber depth gradient + trapped micro-inclusions
+                pattern_scale: 4.0,
+                normal_strength: 0.10,
+                anisotropy: 0.0,
+                iridescence: 0.0,
+                ripple_amp: 0.0,
+                ripple_freq: 0.0,
+            },
         }
     }
 
     /// All procedural material kinds in stable order.
     #[must_use]
-    pub const fn all() -> [ProceduralMaterial; 18] {
+    pub const fn all() -> [ProceduralMaterial; 19] {
         [
             ProceduralMaterial::LiquidResin,
             ProceduralMaterial::LiquidPlastic,
@@ -392,6 +412,7 @@ impl ProceduralPbrSpec {
             ProceduralMaterial::CowLeather,
             ProceduralMaterial::PebbledBisonLeather,
             ProceduralMaterial::PatentLeather,
+            ProceduralMaterial::SolidResin,
         ]
     }
 }
@@ -407,7 +428,7 @@ mod tests {
     #[test]
     fn presets_cover_all_materials() {
         let all = ProceduralPbrSpec::all();
-        assert_eq!(all.len(), 18);
+        assert_eq!(all.len(), 19);
         for (i, kind) in all.iter().copied().enumerate() {
             assert!(!all[..i].contains(&kind));
             let spec = ProceduralPbrSpec::preset(kind);
@@ -430,7 +451,7 @@ mod tests {
             assert!(in_unit(s.sss));
             assert!(in_unit(s.anisotropy));
             assert!(s.iridescence >= 0.0);
-            assert!(s.pattern_id >= 1 && s.pattern_id <= 16);
+            assert!(s.pattern_id >= 1 && s.pattern_id <= 17);
             assert!(s.pattern_scale > 0.0);
             assert!(s.normal_strength >= 0.0);
             assert!(s.ripple_amp >= 0.0);
@@ -446,5 +467,14 @@ mod tests {
         let leather = ProceduralPbrSpec::preset(ProceduralMaterial::PatentLeather);
         assert!(leather.clearcoat >= 1.0);
         assert!(leather.roughness <= 0.1);
+        let resin = ProceduralPbrSpec::preset(ProceduralMaterial::SolidResin);
+        assert_eq!(resin.pattern_id, 17);
+        assert!((resin.ior - 1.54).abs() < 1e-6);
+        assert!(resin.roughness >= 0.06 && resin.roughness <= 0.14);
+        assert!(resin.sss >= 0.35 && resin.sss <= 0.75);
+        // Amber base must be warm (red-dominant, green next) and the deep
+        // core strictly darker in every channel.
+        assert!(resin.base_color[0] > resin.base_color[1] && resin.base_color[1] > resin.base_color[2]);
+        assert!(resin.secondary_color.iter().zip(resin.base_color).all(|(d, b)| *d < b));
     }
 }

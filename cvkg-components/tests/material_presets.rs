@@ -28,7 +28,7 @@ fn ink(c: Color, a: f32) -> [f32; 4] {
     cvkg_components::theme::with_alpha(rgba(c), a)
 }
 
-const ALL_KINDS: [MaterialKind; 13] = [
+const ALL_KINDS: [MaterialKind; 14] = [
     MaterialKind::Liquid(LiquidKind::LiquidGlass),
     MaterialKind::Liquid(LiquidKind::LiquidMetal),
     MaterialKind::Liquid(LiquidKind::LiquidCeramic),
@@ -42,6 +42,7 @@ const ALL_KINDS: [MaterialKind; 13] = [
     MaterialKind::Solid(SolidKind::MachinedMetal),
     MaterialKind::Solid(SolidKind::Clay),
     MaterialKind::Solid(SolidKind::PrismaticMetal),
+    MaterialKind::Solid(SolidKind::SolidResin),
 ];
 
 trait MaterialLabel {
@@ -66,6 +67,7 @@ impl MaterialLabel for MaterialKind {
             MaterialKind::Solid(SolidKind::MachinedMetal) => "11 | MACHINED METAL",
             MaterialKind::Solid(SolidKind::Clay) => "12 | CLAY",
             MaterialKind::Solid(SolidKind::PrismaticMetal) => "13 | PRISMATIC METAL",
+            MaterialKind::Solid(SolidKind::SolidResin) => "14 | SOLID RESIN",
         }
     }
 
@@ -110,6 +112,9 @@ impl MaterialLabel for MaterialKind {
             MaterialKind::Solid(SolidKind::PrismaticMetal) => {
                 "ROUGHNESS: 0.12 | FACET: 3.0 mm | IRIDESCENCE: 100% | B: 92% | C: 96%"
             }
+            MaterialKind::Solid(SolidKind::SolidResin) => {
+                "IOR: 1.54 | ROUGHNESS: 0.10 | SSS: 0.55 | THICKNESS: 2.2 | HUE: 42 | B: 86% | C: 88%"
+            }
         }
     }
 
@@ -128,6 +133,7 @@ impl MaterialLabel for MaterialKind {
             MaterialKind::Solid(SolidKind::MachinedMetal) => "material_machined_metal",
             MaterialKind::Solid(SolidKind::Clay) => "material_clay",
             MaterialKind::Solid(SolidKind::PrismaticMetal) => "material_prismatic_metal",
+            MaterialKind::Solid(SolidKind::SolidResin) => "material_solid_resin",
         }
     }
 }
@@ -437,7 +443,7 @@ fn renders_prismatic_metal() {
 }
 
 #[test]
-fn all_thirteen_surfaces_are_visually_distinct() {
+fn all_fourteen_surfaces_are_visually_distinct() {
     let unique: Vec<MaterialKind> = ALL_KINDS.to_vec();
     let frames: Vec<Vec<u8>> = unique.iter().copied().map(render_kind).collect();
     for i in 0..frames.len() {
@@ -746,7 +752,7 @@ fn reduced_motion_suppresses_ripple_contribution_in_surface_samples() {
 // ── Canonical 3D GPU MaterialGraph compilation ─────────────────────────────
 
 #[test]
-fn all_thirteen_materials_compile_to_valid_wgsl_material_graphs() {
+fn all_fourteen_materials_compile_to_valid_wgsl_material_graphs() {
     use cvkg_components::material_presets::material_graph::physical_params;
     use cvkg_render_gpu::{MaterialCompiler, MaterialOp};
 

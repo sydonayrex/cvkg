@@ -879,6 +879,20 @@ fn micro_texture_factor(s: &SurfaceSample, spec: &MaterialSpec) -> [f32; 3] {
             let v = 0.96 + 0.08 * value_noise(s.u * 52.0, s.v * 40.0);
             [v, v, v]
         }
+        MaterialKind::Solid(cvkg_materials::SolidMaterial::SolidResin) => {
+            // Cast resin micro-texture: a faint warm speckle from trapped
+            // air specks/dust, scaled by the spec's inclusion density. With
+            // density 0.0 the factor is unity, so the surface stays clean.
+            let cell_hash = hash2((s.u * 140.0) as i32, (s.v * 140.0) as i32);
+            let threshold = (1.0 - spec.inclusion_density.clamp(0.0, 1.0) * 0.08).max(0.9);
+            let speck = if cell_hash > threshold {
+                0.06 + 0.06 * cell_hash
+            } else {
+                0.0
+            };
+            let v = 0.97 + speck;
+            [v, v * 0.99, v * 0.97]
+        }
         MaterialKind::Solid(cvkg_materials::SolidMaterial::SolidGlass) => {
             let v = 0.95 + 0.07 * (s.u * 24.0 + s.v * 18.0).sin();
             [v, v, v * 1.02]
@@ -938,6 +952,7 @@ impl MaterialPipeline {
                 | MaterialKind::Solid(S::SolidGlass)
                 | MaterialKind::Solid(S::SolidPorcelain)
                 | MaterialKind::Solid(S::StainedGlass)
+                | MaterialKind::Solid(S::SolidResin)
         );
         let subsurface = matches!(
             kind,
@@ -946,6 +961,7 @@ impl MaterialPipeline {
                 | MaterialKind::Liquid(L::LiquidResin)
                 | MaterialKind::Solid(S::SolidPorcelain)
                 | MaterialKind::Solid(S::StainedGlass)
+                | MaterialKind::Solid(S::SolidResin)
         );
         if optical {
             stages.push(Stage::FresnelRim);
@@ -1143,6 +1159,19 @@ fn height_field(
         MaterialKind::Liquid(L::LiquidResin) => {
             let swirl = (u * 7.0 + (v * 5.0).sin() * 1.3).sin() * 0.16;
             h += swirl + 0.08 * value_noise(u * 12.0, v * 10.0) + ripple * 1.05;
+        }
+        MaterialKind::Solid(S::SolidResin) => {
+            // Polished cast amber resin: a smooth convex dome with a soft
+            // cast skin. Trapped micro-inclusions appear as faint bright
+            // specks via the hash gate; their density comes from the spec so
+            // a pure cast (0.0) stays perfectly clean.
+            h += 0.12 * bevel + 0.06 * dome;
+            let inclusion = hash2((u * 140.0) as i32, (v * 140.0) as i32);
+            let threshold = (1.0 - spec.inclusion_density.clamp(0.0, 1.0) * 0.08).max(0.9);
+            if inclusion > threshold {
+                h += 0.012;
+            }
+            h += 0.015 * (u * 9.0 + v * 5.0).sin() * bevel;
         }
         MaterialKind::Solid(S::SolidGlass) => {
             // 1.4 mm hard chamfer plus two internal refracting ridges.

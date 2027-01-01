@@ -1,11 +1,11 @@
 //! Next-gen design materials: physics-based liquids and tactile 3D solids.
 //!
-//! The thirteen canonical materials are split into two families:
+//! The fourteen canonical materials are split into two families:
 //! - [`LiquidMaterial`]: dynamic viscosity, pointer-reactive wave deformation,
 //!   and volumetric optics (glass, metal, ceramic, porcelain, resin).
 //! - [`SolidMaterial`]: tactile micro-textures and physical depth with **no**
 //!   viscosity or pointer physics (solid glass, ceramic, porcelain, stained
-//!   glass, leather, machined metal, clay, prismatic metal).
+//!   glass, leather, machined metal, clay, prismatic metal, solid resin).
 //!
 //! [`MaterialSpec`] carries both the sheet's exact physical constants and
 //! common tunable color controls (hue offset, brightness, contrast, tint).
@@ -46,6 +46,9 @@ pub enum SolidMaterial {
     Clay,
     /// 13 — Dichroic holographic faceted metal.
     PrismaticMetal,
+    /// 14 — Polished cast amber resin: Beer-Lambert depth absorption, warm
+    /// subsurface scatter, and trapped micro-inclusions; no viscosity.
+    SolidResin,
 }
 
 /// Two-family material taxonomy used by presets and surface renderers.
@@ -164,7 +167,7 @@ impl LiquidRippleState {
     }
 }
 
-/// Full physical and tunable color specification for one of the thirteen materials.
+/// Full physical and tunable color specification for one of the fourteen materials.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MaterialSpec {
     /// Material family and variant.
@@ -229,6 +232,12 @@ pub struct MaterialSpec {
     pub lead_bevel_mm: f32,
     /// Hammered glass micro-texture enabled (stained glass).
     pub hammered_texture: bool,
+    /// Optical depth scale for Beer-Lambert absorption (solid resin 2.2);
+    /// the local `thickness_sample` in `[0, 1]` multiplies this.
+    pub thickness: f32,
+    /// Density of trapped micro-inclusions (air specks / dust) in `[0, 1]`
+    /// for cast resin; `0.0` means a pure solid cast.
+    pub inclusion_density: f32,
 }
 
 impl MaterialSpec {
@@ -272,6 +281,8 @@ impl MaterialSpec {
             glaze_gloss: 0.0,
             lead_bevel_mm: 0.0,
             hammered_texture: false,
+            thickness: 0.0,
+            inclusion_density: 0.0,
         };
 
         match kind {
@@ -425,6 +436,24 @@ impl MaterialSpec {
                 specular: 0.98,
                 ..base
             },
+            MaterialKind::Solid(SolidMaterial::SolidResin) => MaterialSpec {
+                // Polished cast amber resin: warm base hue 42, cured-epoxy
+                // IOR 1.54, low roughness for crisp GGX highlights, and
+                // strong warm subsurface scatter through a thick optical
+                // path. No viscosity, pointer force, or self-healing.
+                base_hue: Some(42.0),
+                brightness: 0.86,
+                contrast: 0.88,
+                refraction: 1.54,
+                roughness: 0.10,
+                sss: 0.55,
+                thickness: 2.2,
+                inclusion_density: 0.12,
+                depth_mm: 2.2,
+                translucency: 0.45,
+                specular: 0.92,
+                ..base
+            },
         }
     }
 
@@ -551,6 +580,14 @@ impl MaterialSpec {
                 "warning",
                 "text",
             ],
+            MaterialKind::Solid(SolidMaterial::SolidResin) => &[
+                "background",
+                "surface",
+                "text",
+                "warning",
+                "primary",
+                "success",
+            ],
         }
     }
 }
@@ -566,7 +603,7 @@ mod tests {
         LiquidMaterial::LiquidPorcelain,
         LiquidMaterial::LiquidResin,
     ];
-    const SOLIDS: [SolidMaterial; 8] = [
+    const SOLIDS: [SolidMaterial; 9] = [
         SolidMaterial::SolidGlass,
         SolidMaterial::SolidCeramic,
         SolidMaterial::SolidPorcelain,
@@ -575,6 +612,7 @@ mod tests {
         SolidMaterial::MachinedMetal,
         SolidMaterial::Clay,
         SolidMaterial::PrismaticMetal,
+        SolidMaterial::SolidResin,
     ];
 
     fn approx(actual: f32, expected: f32) {
@@ -585,14 +623,14 @@ mod tests {
     }
 
     #[test]
-    fn all_thirteen_variants_exist_and_are_distinct() {
+    fn all_fourteen_variants_exist_and_are_distinct() {
         let all: Vec<MaterialKind> = LIQUIDS
             .iter()
             .copied()
             .map(MaterialKind::Liquid)
             .chain(SOLIDS.iter().copied().map(MaterialKind::Solid))
             .collect();
-        assert_eq!(all.len(), 13);
+        assert_eq!(all.len(), 14);
         for (i, kind) in all.iter().enumerate() {
             assert!(
                 !all[..i].contains(kind),
@@ -608,7 +646,7 @@ mod tests {
             assert!(!spec.accent_roles().is_empty());
         }
         assert_eq!(LIQUIDS.len(), 5);
-        assert_eq!(SOLIDS.len(), 8);
+        assert_eq!(SOLIDS.len(), 9);
     }
 
     #[test]
@@ -762,6 +800,25 @@ mod tests {
     }
 
     #[test]
+    fn solid_resin_contract() {
+        let s = MaterialSpec::preset(MaterialKind::Solid(SolidMaterial::SolidResin));
+        approx(s.refraction, 1.54);
+        approx(s.roughness, 0.10);
+        approx(s.sss, 0.55);
+        approx(s.thickness, 2.2);
+        approx(s.inclusion_density, 0.12);
+        approx(s.translucency, 0.45);
+        approx(s.specular, 0.92);
+        approx(s.base_hue.unwrap(), 42.0);
+        approx(s.brightness, 0.86);
+        approx(s.contrast, 0.88);
+        assert!(!s.is_liquid());
+        assert_eq!(s.viscosity_mpas, None);
+        assert!(!s.self_healing, "solid cast must not self-heal");
+        assert!(!s.accent_roles().is_empty());
+    }
+
+    #[test]
     fn solids_have_no_viscosity_or_pointer_physics() {
         for solid in SOLIDS {
             let s = MaterialSpec::preset(MaterialKind::Solid(solid));
@@ -798,7 +855,7 @@ mod tests {
             .map(MaterialKind::Liquid)
             .chain(SOLIDS.iter().copied().map(MaterialKind::Solid))
             .collect();
-        assert_eq!(all.len(), 13);
+        assert_eq!(all.len(), 14);
         for kind in all {
             let s = MaterialSpec::preset(kind)
                 .with_hue(30.0)

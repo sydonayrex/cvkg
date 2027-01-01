@@ -218,6 +218,7 @@ fn nominal_brightness_contrast(kind: MaterialKind) -> (f32, f32) {
         MaterialKind::Solid(SolidKind::MachinedMetal) => (0.50, 0.85),
         MaterialKind::Solid(SolidKind::Clay) => (0.70, 0.65),
         MaterialKind::Solid(SolidKind::PrismaticMetal) => (0.92, 0.96),
+        MaterialKind::Solid(SolidKind::SolidResin) => (0.86, 0.88),
     }
 }
 

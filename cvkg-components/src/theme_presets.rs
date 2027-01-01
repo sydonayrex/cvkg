@@ -461,6 +461,7 @@ fn nominal_contrast_baseline(kind: MaterialKind) -> (f32, f32) {
         MaterialKind::Solid(SolidKind::SolidCeramic) => (0.72, 0.80),
         MaterialKind::Solid(SolidKind::SolidPorcelain) => (0.84, 0.82),
         MaterialKind::Solid(SolidKind::StainedGlass) => (0.80, 0.92),
+        MaterialKind::Solid(SolidKind::SolidResin) => (0.86, 0.88),
     }
 }
 

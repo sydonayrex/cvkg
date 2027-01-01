@@ -235,9 +235,9 @@ async fn png_rasterizes_on_gpu() {
     assert!(pixels[i + 2] > 120 && pixels[i] < 90, "GPU pixel (2,0) should be blue: {:?}", &pixels[i..i + 4]);
 }
 
-// ── Materials: all 13 canonical surfaces on software ─────────────────────────
+// ── Materials: all 14 canonical surfaces on software ─────────────────────────
 
-const ALL_KINDS: [MaterialKind; 13] = [
+const ALL_KINDS: [MaterialKind; 14] = [
     MaterialKind::Liquid(LiquidKind::LiquidGlass),
     MaterialKind::Liquid(LiquidKind::LiquidMetal),
     MaterialKind::Liquid(LiquidKind::LiquidCeramic),
@@ -251,6 +251,7 @@ const ALL_KINDS: [MaterialKind; 13] = [
     MaterialKind::Solid(SolidKind::MachinedMetal),
     MaterialKind::Solid(SolidKind::Clay),
     MaterialKind::Solid(SolidKind::PrismaticMetal),
+    MaterialKind::Solid(SolidKind::SolidResin),
 ];
 
 #[test]
@@ -277,8 +278,9 @@ fn all_canonical_materials_render_distinctly_on_software() {
 
 #[test]
 fn procedural_only_materials_have_physical_presets() {
-    // Mud, brushed metal, pebbled bison leather, water puddles, solid resin
-    // have PBR data presets but no canonical surface; validate the data.
+    // Mud, brushed metal, pebbled bison leather, and water puddles have PBR
+    // data presets but no canonical surface; validate the data. (Solid resin
+    // now has a full canonical surface — see ALL_KINDS above.)
     let kinds = [
         ProceduralMaterial::Mud,
         ProceduralMaterial::BrushedMetal,
@@ -289,6 +291,7 @@ fn procedural_only_materials_have_physical_presets() {
         ProceduralMaterial::PrismaticMetal,
         ProceduralMaterial::LiquidMetal,
         ProceduralMaterial::LiquidPorcelain,
+        ProceduralMaterial::SolidResin,
     ];
     let mut bases = Vec::new();
     for kind in kinds {
