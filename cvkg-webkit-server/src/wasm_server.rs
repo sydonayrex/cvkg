@@ -18,7 +18,7 @@ pub struct HostState {
 }
 
 /// A server-side WASM host for executing CVKG logic natively.
-/// Supporting Wasmtime v44.0.0 with hardened lifecycle and WASI wiring.
+/// Supporting Wasmtime v52.0.1 with hardened lifecycle and WASI wiring.
 #[derive(Clone)]
 pub struct NativeWasmServer {
     engine: Engine,
@@ -84,12 +84,7 @@ impl NativeWasmServer {
         );
 
         wasi_builder
-            .preopened_dir(
-                &safe_root,
-                ".",
-                wasmtime_wasi::DirPerms::READ,
-                wasmtime_wasi::FilePerms::READ,
-            )
+            .preopened_dir(&safe_root, ".", wasmtime_wasi::FsPerms::ReadOnly)
             .map_err(|e| anyhow::anyhow!("Failed to preopen directory: {:?}", e))?;
 
         let wasi = wasi_builder.build_p1();

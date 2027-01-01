@@ -13,7 +13,7 @@
 rust-version.workspace = true
 edition = "2024"
 name = "cvkg-webkit-server"
-version = "0.6.12"
+version = "0.6.13"
 build = false
 autolib = false
 autobins = false
@@ -67,7 +67,7 @@ features = [
 ]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.cvkg-cli]
-version = "0.6.12"
+version = "0.6.13"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.dotenvy]
 version = "0.15.7"
@@ -146,7 +146,7 @@ version = "0.10.2"
 features = ["std", "sys_rng"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.wasmtime]
-version = "46"
+version = "52"
 features = [
     "cranelift",
     "runtime",
@@ -154,7 +154,7 @@ features = [
 ]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.wasmtime-wasi]
-version = "46"
+version = "52"
 features = ["p1"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies.reqwest]
