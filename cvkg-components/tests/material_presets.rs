@@ -11,7 +11,7 @@ use cvkg_components::{
     LiquidKind, MaterialKind, MaterialPreset, MaterialSurface, SolidKind, draw_material_surface,
     material_presets::material_pipeline::{
         ALL_STAGES, LightRig, MaterialPipeline, Stage, beer_lambert, f0_from_ior, ggx,
-        kelvin_to_rgb, oren_nayar, sample_at, schlick_fresnel,
+        kelvin_to_rgb, oren_nayar, sample_at, sample_at_timed, schlick_fresnel,
     },
 };
 use cvkg_core::{Color, Rect, Renderer, View};
@@ -640,6 +640,219 @@ fn beer_lambert_ggx_and_oren_nayar_match_reference_values() {
     let cool = kelvin_to_rgb(9000.0);
     assert!(warm[0] > warm[2]);
     assert!(cool[2] > cool[0]);
+}
+
+#[test]
+fn absorption_optical_depth_scales_with_thickness() {
+    // Gap closed: `spec.thickness` now feeds Stage::Absorption. Deeper
+    // optical paths attenuate more (monotonic in thickness), the SolidResin
+    // preset (thickness 2.2) reproduces the legacy depth exactly, and
+    // thickness 0.0 keeps the legacy `depth * 1.6` path for other materials.
+    let kind = MaterialKind::Solid(SolidKind::SolidResin);
+    let preset = MaterialPreset::for_kind(kind);
+    let rig = LightRig::default();
+    let hero = Rect::new(0.0, 0.0, 300.0, 220.0);
+    let sample = sample_at(0.5, 0.5, &preset.spec, hero, None, true);
+    let thin = Stage::Absorption.evaluate(
+        &sample,
+        &rig,
+        &preset.spec.with_thickness(1.2),
+        &preset.palette,
+    );
+    let thick = Stage::Absorption.evaluate(
+        &sample,
+        &rig,
+        &preset.spec.with_thickness(3.5),
+        &preset.palette,
+    );
+    let legacy = Stage::Absorption.evaluate(&sample, &rig, &preset.spec, &preset.palette);
+    assert!(
+        thick[0] < thin[0] && thick[1] < thin[1] && thick[2] < thin[2],
+        "deeper optical path must attenuate every channel: thin={thin:?} thick={thick:?}"
+    );
+    // Preset thickness 2.2 is the identity scale: same output as the
+    // unmodified preset evaluation (self-consistency guard).
+    let preset_again = Stage::Absorption.evaluate(
+        &sample,
+        &rig,
+        &preset.spec.with_thickness(2.2),
+        &preset.palette,
+    );
+    for ch in 0..3 {
+        approx(preset_again[ch], legacy[ch], 1e-6);
+    }
+    // A material without a thickness scale keeps the legacy depth path.
+    let glass = MaterialKind::Solid(SolidKind::SolidGlass);
+    let glass_preset = MaterialPreset::for_kind(glass);
+    let glass_sample = sample_at(0.5, 0.5, &glass_preset.spec, hero, None, true);
+    let no_thickness = Stage::Absorption.evaluate(
+        &glass_sample,
+        &rig,
+        &glass_preset.spec.with_thickness(0.0),
+        &glass_preset.palette,
+    );
+    let default = Stage::Absorption.evaluate(
+        &glass_sample,
+        &rig,
+        &glass_preset.spec,
+        &glass_preset.palette,
+    );
+    for ch in 0..3 {
+        approx(no_thickness[ch], default[ch], 1e-6);
+    }
+}
+
+#[test]
+fn stage_time_is_pure_and_zero_reproduces_legacy_frame() {
+    // Gap closed: caustic drift reads the caller-supplied sample time, never
+    // a wall clock. time == 0.0 reproduces the legacy frame exactly, and
+    // re-evaluating with the same time is bit-identical (purity).
+    let kind = MaterialKind::Solid(SolidKind::SolidGlass);
+    let preset = MaterialPreset::for_kind(kind);
+    let rig = LightRig::default();
+    let hero = Rect::new(0.0, 0.0, 300.0, 220.0);
+    let legacy = sample_at(0.35, 0.40, &preset.spec, hero, None, true);
+    assert_eq!(legacy.time, 0.0);
+    let timed = sample_at_timed(0.35, 0.40, &preset.spec, hero, None, true, 1.5);
+    assert_eq!(timed.time, 1.5);
+    let timed_again = sample_at_timed(0.35, 0.40, &preset.spec, hero, None, true, 1.5);
+    let a = Stage::Absorption.evaluate(&timed, &rig, &preset.spec, &preset.palette);
+    let b = Stage::Absorption.evaluate(&timed_again, &rig, &preset.spec, &preset.palette);
+    assert_eq!(a, b, "same time must reproduce identical radiance");
+    // Negative and NaN clocks clamp to the legacy frame.
+    let clamped = sample_at_timed(0.35, 0.40, &preset.spec, hero, None, true, -2.0);
+    assert_eq!(clamped.time, 0.0);
+    let nan = sample_at_timed(0.35, 0.40, &preset.spec, hero, None, true, f32::NAN);
+    assert_eq!(nan.time, 0.0);
+    // With the caustics flag on (SolidGlass preset), drifting time moves
+    // the caustic band, so radiance must differ somewhere on the surface.
+    let mut differs = false;
+    for (u, v) in [
+        (0.35, 0.40),
+        (0.50, 0.50),
+        (0.65, 0.30),
+        (0.30, 0.65),
+        (0.55, 0.60),
+    ] {
+        let at_zero = sample_at_timed(u, v, &preset.spec, hero, None, true, 0.0);
+        let at_time = sample_at_timed(u, v, &preset.spec, hero, None, true, 1.5);
+        let c0 = Stage::Absorption.evaluate(&at_zero, &rig, &preset.spec, &preset.palette);
+        let c1 = Stage::Absorption.evaluate(&at_time, &rig, &preset.spec, &preset.palette);
+        if c0[0..3] != c1[0..3] {
+            differs = true;
+        }
+    }
+    assert!(
+        differs,
+        "caustic drift must change Absorption output at some UV for time > 0"
+    );
+}
+
+#[test]
+fn inclusion_density_gates_resin_surfaces_and_zero_is_clean() {
+    // Gap closed: `inclusion_density` now gates all three resin consumers
+    // (height field, micro-texture, subsurface) through one mask, and 0.0
+    // produces a clean surface everywhere.
+    let kind = MaterialKind::Solid(SolidKind::SolidResin);
+    let preset = MaterialPreset::for_kind(kind);
+    let rig = LightRig::default();
+    let hero = Rect::new(0.0, 0.0, 300.0, 220.0);
+    let pure = preset.spec.with_inclusion_density(0.0);
+    let laden = preset.spec.with_inclusion_density(1.0);
+    // Height field: at maximum density, some sample must show the +0.012
+    // inclusion bump over the pure cast at the same UV.
+    let mut bump_found = false;
+    for (u, v) in (0..10).flat_map(|i| (0..10).map(move |j| (i as f32 * 0.1, j as f32 * 0.1))) {
+        let h_pure = sample_at(u, v, &pure, hero, None, true).height;
+        let h_laden = sample_at(u, v, &laden, hero, None, true).height;
+        if (h_laden - h_pure - 0.012).abs() < 1e-6 {
+            bump_found = true;
+        }
+    }
+    assert!(
+        bump_found,
+        "inclusion_density 1.0 must raise some height-field cells by 0.012"
+    );
+    // Micro-texture: pure cast is the constant 0.97 factor; laden varies.
+    let mut varied = false;
+    for (u, v) in (0..10).flat_map(|i| (0..10).map(move |j| (i as f32 * 0.1, j as f32 * 0.1))) {
+        let pure_sample = sample_at(u, v, &pure, hero, None, true);
+        let laden_sample = sample_at(u, v, &laden, hero, None, true);
+        let p = Stage::MicroTexture.evaluate(&pure_sample, &rig, &pure, &preset.palette);
+        let l = Stage::MicroTexture.evaluate(&laden_sample, &rig, &laden, &preset.palette);
+        assert_eq!(p[0], 0.97, "density 0.0 must be the constant clean factor");
+        if l[0] != p[0] {
+            varied = true;
+        }
+    }
+    assert!(varied, "density 1.0 must speckle some micro-texture cells");
+    // Subsurface: inclusion cells glow brighter at higher density.
+    let mut brighter = false;
+    for (u, v) in (0..10).flat_map(|i| (0..10).map(move |j| (i as f32 * 0.1, j as f32 * 0.1))) {
+        let p = Stage::Subsurface.evaluate(
+            &sample_at(u, v, &pure, hero, None, true),
+            &rig,
+            &pure,
+            &preset.palette,
+        );
+        let l = Stage::Subsurface.evaluate(
+            &sample_at(u, v, &laden, hero, None, true),
+            &rig,
+            &laden,
+            &preset.palette,
+        );
+        if l[0] > p[0] {
+            brighter = true;
+        }
+    }
+    assert!(
+        brighter,
+        "inclusion cells must boost subsurface scatter at high density"
+    );
+}
+
+#[test]
+fn rasterize_timed_drifts_caustics_and_reduced_motion_freezes_it() {
+    use cvkg_components::material_presets::material_pipeline::rasterize_timed;
+    let kind = MaterialKind::Solid(SolidKind::SolidGlass);
+    let preset = MaterialPreset::for_kind(kind);
+    let pipeline = MaterialPipeline::for_kind(kind);
+    let rig = LightRig::for_palette(&preset.palette);
+    let bg = ide_visual::IDE_BACKGROUND;
+    let width = 160u32;
+    let height = 140u32;
+    let panel = Rect::new(10.0, 10.0, 140.0, 120.0);
+    let render = |time: f32, reduced: bool| -> Vec<u8> {
+        let mut renderer = cvkg_render_software::SoftwareRenderer::with_color(width, height, bg);
+        rasterize_timed(
+            &mut renderer,
+            panel,
+            &preset.spec,
+            &preset.palette,
+            &rig,
+            &pipeline,
+            None,
+            reduced,
+            time,
+        );
+        renderer
+            .framebuffer()
+            .pixels()
+            .iter()
+            .flat_map(|&p| [p as u8, (p >> 8) as u8, (p >> 16) as u8, (p >> 24) as u8])
+            .collect()
+    };
+    let at_zero = render(0.0, false);
+    let at_time = render(1.5, false);
+    assert_ne!(
+        at_zero, at_time,
+        "rasterize_timed must drift caustics when time advances"
+    );
+    let frozen = render(1.5, true);
+    assert_eq!(
+        at_zero, frozen,
+        "reduced motion must freeze time at 0.0, matching the legacy frame"
+    );
 }
 
 #[test]

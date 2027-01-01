@@ -503,6 +503,33 @@ impl MaterialSpec {
         self
     }
 
+    /// Set the Beer-Lambert optical-depth scale (clamped to `[0.0, 3.5]`;
+    /// non-finite values fall back to `0.0`). The pipeline scales the local
+    /// `thickness_sample` depth by `thickness / 2.2`, so `0.0` disables the
+    /// thickness term and preserves the legacy depth path.
+    #[must_use]
+    pub fn with_thickness(mut self, thickness: f32) -> Self {
+        self.thickness = if thickness.is_finite() {
+            thickness.clamp(0.0, 3.5)
+        } else {
+            0.0
+        };
+        self
+    }
+
+    /// Set the trapped micro-inclusion density in `[0, 1]` (non-finite
+    /// values fall back to `0.0`). `0.0` means a pure solid cast with no
+    /// inclusions; the pipeline's inclusion gate never passes at `0.0`.
+    #[must_use]
+    pub fn with_inclusion_density(mut self, density: f32) -> Self {
+        self.inclusion_density = if density.is_finite() {
+            density.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self
+    }
+
     /// True for the five physics-based liquid materials.
     #[must_use]
     pub fn is_liquid(&self) -> bool {
@@ -816,6 +843,30 @@ mod tests {
         assert_eq!(s.viscosity_mpas, None);
         assert!(!s.self_healing, "solid cast must not self-heal");
         assert!(!s.accent_roles().is_empty());
+        // Builders clamp to the reference ranges and fall back on NaN.
+        approx(s.with_thickness(4.4).thickness, 3.5);
+        approx(s.with_thickness(f32::NAN).thickness, 0.0);
+        approx(s.with_inclusion_density(1.7).inclusion_density, 1.0);
+        approx(s.with_inclusion_density(-0.2).inclusion_density, 0.0);
+    }
+
+    #[test]
+    fn thickness_and_inclusions_default_off_outside_solid_resin() {
+        // Only the SolidResin preset carries an optical-depth scale and
+        // inclusion density; every other preset keeps the legacy `0.0`.
+        for kind in LIQUIDS
+            .iter()
+            .copied()
+            .map(MaterialKind::Liquid)
+            .chain(SOLIDS.iter().copied().map(MaterialKind::Solid))
+        {
+            if kind == MaterialKind::Solid(SolidMaterial::SolidResin) {
+                continue;
+            }
+            let s = MaterialSpec::preset(kind);
+            approx(s.thickness, 0.0);
+            approx(s.inclusion_density, 0.0);
+        }
     }
 
     #[test]

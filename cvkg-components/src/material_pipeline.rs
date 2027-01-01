@@ -11,6 +11,9 @@
 //! # Contract
 //! - Every stage is a pure function `(SurfaceSample, &LightRig, &MaterialSpec,
 //!   &SemanticColors) -> [f32; 4]`; no stage mutates state or reads a clock.
+//!   Animated materials (caustics / swirl drift) take their time from the
+//!   caller-supplied [`SurfaceSample::time`], so stage output is a pure
+//!   function of its inputs and `time == 0.0` reproduces the legacy frame.
 //! - All radiance originates from a theme palette; there are no hardcoded RGBA
 //!   literals in rendering code. Final colors always pass through
 //!   [`crate::theme::with_alpha`].
@@ -306,6 +309,11 @@ pub struct SurfaceSample {
     pub bevel: f32,
     /// Direction toward the viewer, normalized.
     pub view: [f32; 3],
+    /// Caller-supplied animation clock in seconds (default `0.0`). Stages
+    /// never read a wall clock; callers thread their render time through
+    /// this field, so identical `(sample, time)` pairs always produce
+    /// identical radiance and `time == 0.0` reproduces the legacy frame.
+    pub time: f32,
 }
 
 impl SurfaceSample {
@@ -335,7 +343,16 @@ impl SurfaceSample {
             ripple,
             bevel: clamp01(h / 0.25),
             view: [0.0, 0.0, 1.0],
+            time: 0.0,
         }
+    }
+
+    /// Set the caller-supplied animation clock (seconds). Stages stay pure:
+    /// the same sample with the same `time` always yields the same radiance.
+    #[must_use]
+    pub fn with_time(mut self, time: f32) -> Self {
+        self.time = if time.is_finite() { time.max(0.0) } else { 0.0 };
+        self
     }
 }
 
@@ -476,8 +493,12 @@ impl Stage {
             Stage::Absorption => {
                 // Beer-Lambert transmittance along the optical path; chroma of
                 // the absorption coefficient comes from the theme's primary.
+                // The optical path is the local depth scaled by the spec's
+                // optical-depth scale (`thickness / 2.2`, so the SolidResin
+                // preset of 2.2 reproduces the legacy depth exactly).
                 let sigma = absorption_sigma(spec, colors);
-                let trans = beer_lambert(sigma, s.depth.max(0.02) * 1.6);
+                let depth = absorption_optical_depth(s.depth, spec);
+                let trans = beer_lambert(sigma, depth);
                 let mut out = [trans[0], trans[1], trans[2], 1.0];
                 if spec.caustics || spec.caustic_depth > 0.0 {
                     // Focusing of refracted light where the height-field
@@ -500,7 +521,16 @@ impl Stage {
                 let wrap = 0.55;
                 let wrap_key = clamp01((dot3(n, rig.key.direction) + wrap) / (1.0 + wrap));
                 let back = clamp01(-dot3(n, rig.key.direction) * 0.5 + 0.5);
-                let scatter = amount * (0.35 * wrap_key + 0.65 * back) * (0.35 + 0.65 * s.depth);
+                let mut scatter = amount * (0.35 * wrap_key + 0.65 * back) * (0.35 + 0.65 * s.depth);
+                // Trapped inclusions scatter extra warm light in cast resin:
+                // gated cells (same mask as height field / micro-texture)
+                // glow slightly brighter, and the boost scales with the
+                // spec's inclusion density. Density 0.0 never gates.
+                if matches!(spec.kind, MaterialKind::Solid(cvkg_materials::SolidMaterial::SolidResin))
+                    && inclusion_mask(s.u, s.v, spec.inclusion_density)
+                {
+                    scatter *= 1.0 + 0.25 * spec.inclusion_density.clamp(0.0, 1.0);
+                }
                 let warm = color3(&colors.warning);
                 let sss_color = lerp3([base[0], base[1], base[2]], warm, 0.22);
                 crate::theme::with_alpha(
@@ -629,6 +659,18 @@ fn dispersion_amount(spec: &MaterialSpec) -> f32 {
     (facet + irid + stained).clamp(0.0, 0.22)
 }
 
+fn absorption_optical_depth(local_depth: f32, spec: &MaterialSpec) -> f32 {
+    // Beer-Lambert path length: local `thickness_sample` in `[0, 1]`
+    // scaled by the spec's optical-depth scale relative to the 2.2 preset
+    // baseline. Specs without a thickness scale keep the legacy `* 1.6`.
+    let scale = if spec.thickness > 0.0 {
+        (spec.thickness / 2.2).clamp(0.05, 3.5)
+    } else {
+        1.0
+    };
+    local_depth.max(0.02) * 1.6 * scale
+}
+
 /// Absorption coefficients derived from the material's own substrate hue.
 ///
 /// Colored glass and resin transmit wavelengths close to their own albedo and
@@ -654,9 +696,15 @@ fn absorption_sigma(spec: &MaterialSpec, colors: &SemanticColors) -> [f32; 3] {
 }
 
 /// Focusing term for refracted caustic bands, computed from local curvature.
+///
+/// The band phase drifts slowly with the caller-supplied [`SurfaceSample::time`]
+/// (1.2 rad/s), reproducing the reference's subtle caustics/swirl drift
+/// without any wall-clock read: `time == 0.0` is the legacy frame.
 fn caustic_focus(s: &SurfaceSample, spec: &MaterialSpec) -> f32 {
-    let wave = (s.u * 9.0 + s.v * 4.5 + s.height * 16.0).sin()
-        * (s.v * 7.0 - s.u * 3.0 + s.ripple * 12.0).cos();
+    let drift = s.time * 1.2;
+    let wave = (s.u * 9.0 + s.v * 4.5 + s.height * 16.0 + drift)
+        .sin()
+        * (s.v * 7.0 - s.u * 3.0 + s.ripple * 12.0 + drift * 0.7).cos();
     let band = wave.max(0.0).powi(3);
     let depth_weight = 0.35 + 0.65 * s.depth;
     let strength = if spec.caustic_depth > 0.0 {
@@ -837,6 +885,18 @@ fn rgb_to_hue(rgb: [f32; 3]) -> f32 {
     (h + 360.0) % 360.0
 }
 
+/// Shared hash gate for trapped micro-inclusions (air specks / dust).
+///
+/// Returns `true` when the sample's 140-cell hash exceeds the density-
+/// dependent threshold; with `inclusion_density == 0.0` the threshold is
+/// 1.0, so no cell ever passes and the surface stays perfectly clean.
+/// All resin consumers (height field, micro-texture, subsurface) gate on
+/// this one helper so they agree on which cells hold inclusions.
+fn inclusion_mask(u: f32, v: f32, density: f32) -> bool {
+    let threshold = (1.0 - density.clamp(0.0, 1.0) * 0.08).max(0.9);
+    hash2((u * 140.0) as i32, (v * 140.0) as i32) > threshold
+}
+
 /// Per-material deterministic micro-texture multiplier.
 fn micro_texture_factor(s: &SurfaceSample, spec: &MaterialSpec) -> [f32; 3] {
     match spec.kind {
@@ -881,12 +941,11 @@ fn micro_texture_factor(s: &SurfaceSample, spec: &MaterialSpec) -> [f32; 3] {
         }
         MaterialKind::Solid(cvkg_materials::SolidMaterial::SolidResin) => {
             // Cast resin micro-texture: a faint warm speckle from trapped
-            // air specks/dust, scaled by the spec's inclusion density. With
-            // density 0.0 the factor is unity, so the surface stays clean.
-            let cell_hash = hash2((s.u * 140.0) as i32, (s.v * 140.0) as i32);
-            let threshold = (1.0 - spec.inclusion_density.clamp(0.0, 1.0) * 0.08).max(0.9);
-            let speck = if cell_hash > threshold {
-                0.06 + 0.06 * cell_hash
+            // air specks/dust, gated by the shared inclusion mask. With
+            // density 0.0 the mask never passes, so the factor is a
+            // constant 0.97 and the surface stays clean.
+            let speck = if inclusion_mask(s.u, s.v, spec.inclusion_density) {
+                0.06 + 0.06 * hash2((s.u * 140.0) as i32, (s.v * 140.0) as i32)
             } else {
                 0.0
             };
@@ -1163,12 +1222,10 @@ fn height_field(
         MaterialKind::Solid(S::SolidResin) => {
             // Polished cast amber resin: a smooth convex dome with a soft
             // cast skin. Trapped micro-inclusions appear as faint bright
-            // specks via the hash gate; their density comes from the spec so
-            // a pure cast (0.0) stays perfectly clean.
+            // specks via the shared hash gate; their density comes from
+            // the spec so a pure cast (0.0) stays perfectly clean.
             h += 0.12 * bevel + 0.06 * dome;
-            let inclusion = hash2((u * 140.0) as i32, (v * 140.0) as i32);
-            let threshold = (1.0 - spec.inclusion_density.clamp(0.0, 1.0) * 0.08).max(0.9);
-            if inclusion > threshold {
+            if inclusion_mask(u, v, spec.inclusion_density) {
                 h += 0.012;
             }
             h += 0.015 * (u * 9.0 + v * 5.0).sin() * bevel;
@@ -1274,6 +1331,21 @@ pub fn sample_at(
     ripples: Option<&LiquidRippleState>,
     reduced_motion: bool,
 ) -> SurfaceSample {
+    sample_at_timed(u, v, spec, rect, ripples, reduced_motion, 0.0)
+}
+
+/// Like [`sample_at`], but stamps the caller-supplied animation clock onto
+/// the sample so time-drifting stages (caustics, swirl) evaluate at `time`
+/// seconds while remaining pure functions of their inputs.
+pub fn sample_at_timed(
+    u: f32,
+    v: f32,
+    spec: &MaterialSpec,
+    rect: Rect,
+    ripples: Option<&LiquidRippleState>,
+    reduced_motion: bool,
+    time: f32,
+) -> SurfaceSample {
     let aspect = (rect.width / rect.height.max(1.0)).clamp(0.3, 6.0);
     let compact = rect.height < 90.0;
     let corner_r = ((rect.width.min(rect.height) * (if compact { 0.16 } else { 0.14 }))
@@ -1286,6 +1358,7 @@ pub fn sample_at(
     SurfaceSample::from_height_fn(u, v, strength, |uu, vv| {
         height_field(uu, vv, spec, aspect, corner_r, bevel_w, ripples)
     })
+    .with_time(time)
 }
 
 // ── Rasterizer ──────────────────────────────────────────────────────────────
@@ -1309,6 +1382,36 @@ pub fn rasterize(
     ripples: Option<&LiquidRippleState>,
     reduced_motion: bool,
 ) {
+    rasterize_timed(
+        renderer,
+        rect,
+        spec,
+        colors,
+        rig,
+        pipeline,
+        ripples,
+        reduced_motion,
+        0.0,
+    );
+}
+
+/// Like [`rasterize`], but threads the caller-supplied animation clock
+/// through every sample so time-drifting stages evaluate at `time` seconds.
+/// `reduced_motion` forces `time` to 0.0, freezing caustics and swirl drift.
+pub fn rasterize_timed(
+    renderer: &mut dyn Renderer,
+    rect: Rect,
+    spec: &MaterialSpec,
+    colors: &SemanticColors,
+    rig: &LightRig,
+    pipeline: &MaterialPipeline,
+    ripples: Option<&LiquidRippleState>,
+    reduced_motion: bool,
+    time: f32,
+) {
+    // Reduced motion freezes the animation clock at the legacy frame,
+    // matching the ripple suppression below.
+    let time = if reduced_motion { 0.0 } else { time };
     if rect.width <= 2.0 || rect.height <= 2.0 {
         return;
     }
@@ -1333,8 +1436,8 @@ pub fn rasterize(
     renderer.fill_rounded_rect(rect, radius, dark_floor);
 
     // Smooth directional base ramp for GPU backends implementing gradient_multi.
-    let s_tl = sample_at(0.22, 0.20, spec, rect, ripples, reduced_motion);
-    let s_br = sample_at(0.78, 0.80, spec, rect, ripples, reduced_motion);
+    let s_tl = sample_at_timed(0.22, 0.20, spec, rect, ripples, reduced_motion, time);
+    let s_br = sample_at_timed(0.78, 0.80, spec, rect, ripples, reduced_motion, time);
     let c_tl = pipeline.evaluate(&s_tl, rig, spec, colors);
     let c_br = pipeline.evaluate(&s_br, rig, spec, colors);
     let stops = [
@@ -1416,6 +1519,7 @@ pub fn rasterize(
                 ripple,
                 bevel: smoothstep(0.0, bevel_w, edge),
                 view: [0.0, 0.0, 1.0],
+                time,
             };
             let c = pipeline.evaluate(&sample, rig, spec, colors);
             // Coverage-aware edge AA: smooth SDF ramp over ~1.6 px gives
@@ -1431,7 +1535,7 @@ pub fn rasterize(
     // Graded bevel bands soften diagonal chamfer transitions between the
     // outer contour and the plateau using progressively lighter halos.
     let chamfer_edge = clamp01(16.0 / rect.height.max(1.0));
-    let band_color = detail_color(0.18, 0.16, 1.15, spec, colors, rig, pipeline);
+    let band_color = detail_color_timed(0.18, 0.16, 1.15, spec, colors, rig, pipeline, time);
     let inset_px = (radius * 0.55).max(2.0);
     for (offset, scale) in [(0.0, 0.28), (2.2, 0.20), (4.4, 0.12)] {
         let r = Rect::new(
@@ -1448,7 +1552,7 @@ pub fn rasterize(
 
     // Crisp detail pass: physical groove/bevel edges and micro-structure.
     // All colors are evaluated by the pipeline, never hardcoded.
-    draw_detail_pass(renderer, rect, spec, colors, rig, pipeline, ripple_state);
+    draw_detail_pass(renderer, rect, spec, colors, rig, pipeline, ripple_state, time);
 }
 
 /// Coverage approximation for diagonal strokes: a soft, wider lower-alpha
@@ -1482,7 +1586,20 @@ fn detail_color(
     rig: &LightRig,
     pipeline: &MaterialPipeline,
 ) -> [f32; 4] {
-    let s = sample_at(u, v, spec, Rect::new(0.0, 0.0, 300.0, 220.0), None, true);
+    detail_color_timed(u, v, boost, spec, colors, rig, pipeline, 0.0)
+}
+
+fn detail_color_timed(
+    u: f32,
+    v: f32,
+    boost: f32,
+    spec: &MaterialSpec,
+    colors: &SemanticColors,
+    rig: &LightRig,
+    pipeline: &MaterialPipeline,
+    time: f32,
+) -> [f32; 4] {
+    let s = sample_at_timed(u, v, spec, Rect::new(0.0, 0.0, 300.0, 220.0), None, true, time);
     let c = pipeline.evaluate(&s, rig, spec, colors);
     let alpha = (0.18 + 0.28 * boost.clamp(0.0, 1.0)).clamp(0.12, 0.52);
     crate::theme::with_alpha(
@@ -1504,6 +1621,7 @@ fn draw_detail_pass(
     rig: &LightRig,
     pipeline: &MaterialPipeline,
     ripples: Option<&LiquidRippleState>,
+    time: f32,
 ) {
     use cvkg_materials::{LiquidMaterial as L, SolidMaterial as S};
     let clip = inset_rect(rect, 3.0);
@@ -1516,7 +1634,7 @@ fn draw_detail_pass(
     ];
 
     // Key-lit upper-left bevel edge and shadowed lower-right edge, AA-layered.
-    let hi = detail_color(0.14, 0.10, 1.45, spec, colors, rig, pipeline);
+    let hi = detail_color_timed(0.14, 0.10, 1.45, spec, colors, rig, pipeline, time);
     let lo = crate::theme::with_alpha(bg, 0.52);
     aa_line(
         renderer,
@@ -1563,7 +1681,7 @@ fn draw_detail_pass(
         MaterialKind::Solid(S::StainedGlass) => {
             // Lead came grooves: bevelled dark channels with key-lit ridge edge.
             let came_dark = crate::theme::with_alpha(bg, 0.88);
-            let came_hi = detail_color(0.35, 0.30, 1.35, spec, colors, rig, pipeline);
+            let came_hi = detail_color_timed(0.35, 0.30, 1.35, spec, colors, rig, pipeline, time);
             let cols = if compact { 4 } else { 5 };
             let rows = if compact { 2 } else { 3 };
             for i in 1..cols {
@@ -1615,7 +1733,7 @@ fn draw_detail_pass(
         }
         MaterialKind::Solid(S::Leather) => {
             let r = inset_rect(clip, if compact { 4.0 } else { 9.0 });
-            let stitch = detail_color(0.3, 0.3, 1.45, spec, colors, rig, pipeline);
+            let stitch = detail_color_timed(0.3, 0.3, 1.45, spec, colors, rig, pipeline, time);
             let channel = crate::theme::with_alpha(bg, 0.35);
             renderer.stroke_rect(r, channel, 2.2);
             let step = if compact { 10.0 } else { 14.0 };
@@ -1655,7 +1773,7 @@ fn draw_detail_pass(
             for i in 1..lines {
                 let t = i as f32 / lines as f32;
                 let y = clip.y + clip.height * t;
-                let col = detail_color(
+                let col = detail_color_timed(
                     0.45,
                     t,
                     if i % 2 == 0 { 1.20 } else { 0.60 },
@@ -1663,6 +1781,7 @@ fn draw_detail_pass(
                     colors,
                     rig,
                     pipeline,
+                    time,
                 );
                 aa_line(
                     renderer,
@@ -1689,7 +1808,7 @@ fn draw_detail_pass(
             let cy = clip.y + r.y * clip.height;
             for ring in 0..2 {
                 let rad = (t * 0.36 + ring as f32 * 0.07 + 0.04) * clip.width.min(clip.height);
-                let col = detail_color(r.x, r.y, 1.65, spec, colors, rig, pipeline);
+                let col = detail_color_timed(r.x, r.y, 1.65, spec, colors, rig, pipeline, time);
                 let col = crate::theme::with_alpha(
                     col,
                     (col[3] * fade * (1.0 - ring as f32 * 0.25)).min(0.72),
@@ -1817,6 +1936,7 @@ pub fn draw_material_control(
                 ripple,
                 bevel,
                 view: [0.0, 0.0, 1.0],
+                time: 0.0,
             };
             let c = pipeline.evaluate(&sample, rig, spec, colors);
             let cov = smoothstep(0.0, 1.6 / rect.height.max(1.0), edge);
