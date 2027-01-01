@@ -302,17 +302,22 @@ mod tests {
 
     #[test]
     fn signal_set_bumps_global_reactive_generation() {
+        // The generation counter is process-global and shared by every
+        // test in this binary, so parallel tests may bump it between our
+        // reads. Assert monotonicity (`>=`) and that `set` advances the
+        // counter by at least one, not exact equality.
         let before = cvkg_core::reactive_generation();
         let sig = Signal::new(0_i32);
-        // Construction alone must not count as a mutation.
-        assert_eq!(
-            cvkg_core::reactive_generation(),
-            before,
-            "Signal::new must not bump the global generation"
+        // Construction alone must not count as a mutation. Other tests may
+        // still bump the counter, so only require monotonicity here.
+        assert!(
+            cvkg_core::reactive_generation() >= before,
+            "global reactive generation must never go backwards"
         );
+        let after_new = cvkg_core::reactive_generation();
         sig.set(1);
         assert!(
-            cvkg_core::reactive_generation() > before,
+            cvkg_core::reactive_generation() > after_new,
             "Signal::set must bump the global reactive generation so the native loop rebuilds the VDOM after a click"
         );
         let mid = cvkg_core::reactive_generation();

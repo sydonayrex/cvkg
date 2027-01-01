@@ -46,6 +46,9 @@ path = "tests/niflheim_wasi_verification.rs"
 name = "security_tests"
 path = "tests/security_tests.rs"
 
+[dev-dependencies]
+wat = "1"
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.anyhow]
 version = "1.0"
 
