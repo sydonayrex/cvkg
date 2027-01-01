@@ -36,15 +36,18 @@ impl GpuRenderer {
     /// `Immediate` on Wayland) makes `Surface::configure` fail. An empty
     /// list degrades to `Fifo`, which wgpu guarantees on every platform.
     pub(crate) fn select_present_mode(present_modes: &[wgpu::PresentMode]) -> wgpu::PresentMode {
-    // Force Immediate present mode for desktop application responsiveness.
-    // V-Sync (Fifo) caps frame rates to the monitor refresh rate and forces
-    // halving (30 FPS -> 15 FPS -> 7.5 FPS) when frames miss the vblank window,
-    // which is the root cause of the 3-6 FPS issue reported. Immediate mode
-    // removes this ceiling, allowing the GPU to run at its natural frame rate.
-    // Tearing is acceptable for desktop UI responsiveness; users can enable
-    // vsync through their window compositor or GPU driver settings if needed.
-    wgpu::PresentMode::Immediate
-}
+        // Priority: Immediate > Mailbox > Fifo. Only modes advertised in
+        // `present_modes` are returned: forcing an unsupported mode (e.g.
+        // `Immediate` on Wayland) makes `Surface::configure` fail. An empty
+        // list degrades to `Fifo`, which wgpu guarantees on every platform.
+        if present_modes.contains(&wgpu::PresentMode::Immediate) {
+            wgpu::PresentMode::Immediate
+        } else if present_modes.contains(&wgpu::PresentMode::Mailbox) {
+            wgpu::PresentMode::Mailbox
+        } else {
+            wgpu::PresentMode::Fifo
+        }
+    }
 
     /// forge -- Initializes the Surtr GPU renderer from a winit window.
     ///

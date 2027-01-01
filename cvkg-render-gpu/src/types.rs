@@ -597,8 +597,17 @@ impl SvgSubsystem {
         self.dirty_sources.insert(source_name.to_string());
         // Evict cached model and animated frames for this source
         self.model_cache.pop(source_name);
-        self.animated_frame_cache
-            .retain(|(n, _), _| n != source_name);
+        // lru 0.18 has no `retain`; evict stale animated frames by
+        // collecting matching keys first, then popping them.
+        let stale: Vec<(String, u32)> = self
+            .animated_frame_cache
+            .iter()
+            .map(|(key, _)| key.clone())
+            .filter(|(name, _)| name == source_name)
+            .collect();
+        for key in stale {
+            self.animated_frame_cache.pop(&key);
+        }
     }
 
     /// Check if a specific element is dirty.

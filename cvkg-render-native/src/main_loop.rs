@@ -396,12 +396,22 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                             }
                             if !nodes.is_empty() {
                                 if let Some(adapter) = &mut state.accesskit_adapter {
+                                    let a11y_start = std::time::Instant::now();
+                                    let node_count = nodes.len();
                                     adapter.update_if_active(|| accesskit::TreeUpdate {
                                         nodes,
                                         tree: None,
                                         focus: focused_id,
                                         tree_id: accesskit::TreeId::ROOT,
                                     });
+                                    let a11y_elapsed = a11y_start.elapsed();
+                                    if a11y_elapsed > std::time::Duration::from_millis(1) {
+                                        tracing::warn!(
+                                            "[A11y] adapter.update_if_active took {:?} ({} nodes)",
+                                            a11y_elapsed,
+                                            node_count
+                                        );
+                                    }
                                 }
                             }
                             prev_vdom.apply_patches(diff_patches);
@@ -1386,7 +1396,15 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                     if let Some(vdom) = &state.vdom
                         && let Some(adapter) = &mut state.accesskit_adapter
                     {
+                        let tree_start = std::time::Instant::now();
                         adapter.update_if_active(|| vdom.build_accesskit_tree());
+                        let tree_elapsed = tree_start.elapsed();
+                        if tree_elapsed > std::time::Duration::from_millis(1) {
+                            tracing::warn!(
+                                "[A11y] build_accesskit_tree took {:?} for initial tree request",
+                                tree_elapsed
+                            );
+                        }
                     }
                 }
             }

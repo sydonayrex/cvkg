@@ -628,7 +628,7 @@ impl GpuRenderer {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn fill_rect_with_full_params_and_slice(
         &mut self,
-        mut rect: Rect,
+        rect: Rect,
         color: [f32; 4],
         material_id: u32,
         texture_id: Option<u32>,
@@ -637,16 +637,12 @@ impl GpuRenderer {
         slice: [f32; 4],
         _glyph_time: [f32; 2],
     ) {
-        // Pixel-snap rect coordinates to prevent sub-pixel blurring on high-DPI displays.
-        // Only snap for non-glass materials where visual crispness matters.
-        if material_id != crate::renderer::material_id::GLASS {
-            let scale = self.current_scale_factor();
-            let snap = |v: f32| (v * scale).round() / scale;
-            rect.x = snap(rect.x);
-            rect.y = snap(rect.y);
-            rect.width = snap(rect.width);
-            rect.height = snap(rect.height);
-        }
+        // Pixel snapping happens exactly once, at the edge computation below:
+        // x1/y1/x2/y2 are snapped independently and width/height are derived
+        // from the snapped edges. Snapping x/y and width/height separately
+        // (then snapping the edges again) shifted quads by up to one physical
+        // pixel and, for glyph quads, misaligned the atlas cell against the
+        // quad — the visible text blur on high-DPI displays.
 
         let scissor = self.clip_stack.last().copied();
 
@@ -743,6 +739,11 @@ impl GpuRenderer {
         let y1 = snap(rect.y);
         let x2 = snap(rect.x + rect.width);
         let y2 = snap(rect.y + rect.height);
+        // Derive logical extent from the snapped edges so `logical`/`size`
+        // (used by the shader for rounded corners and material effects)
+        // match the quad that is actually drawn.
+        let width = x2 - x1;
+        let height = y2 - y1;
         // Negate z-index: higher z-index should be closer (win under GreaterEqual depth test)
         let z = -self.current_z;
         let normal = [0.0, 0.0, 1.0];
@@ -765,7 +766,7 @@ impl GpuRenderer {
             radius,
             slice,
             logical: [0.0, 0.0],
-            size: [rect.width, rect.height],
+            size: [width, height],
             clip,
             tex_index,
         });
@@ -777,8 +778,8 @@ impl GpuRenderer {
             material_id: final_material_id,
             radius,
             slice,
-            logical: [rect.width, 0.0],
-            size: [rect.width, rect.height],
+            logical: [width, 0.0],
+            size: [width, height],
             clip,
             tex_index,
         });
@@ -790,8 +791,8 @@ impl GpuRenderer {
             material_id: final_material_id,
             radius,
             slice,
-            logical: [rect.width, rect.height],
-            size: [rect.width, rect.height],
+            logical: [width, height],
+            size: [width, height],
             clip,
             tex_index,
         });
@@ -803,8 +804,8 @@ impl GpuRenderer {
             material_id: final_material_id,
             radius,
             slice,
-            logical: [0.0, rect.height],
-            size: [rect.width, rect.height],
+            logical: [0.0, height],
+            size: [width, height],
             clip,
             tex_index,
         });

@@ -10,10 +10,15 @@ impl GpuRenderer {
     }
 
     /// Measure text using the shaped text cache.
+    ///
+    /// Shaping happens at physical pixel size (font_size * scale_factor),
+    /// so the returned width/height are converted back to logical units —
+    /// layout code calling this expects logical measurements.
     pub(crate) fn measure_text_impl(&mut self, text: &str, size: f32) -> (f32, f32) {
-        let cache_key = (text.to_string(), (size * 100.0) as u32);
+        let sf = self.current_scale_factor();
+        let cache_key = (text.to_string(), (size * 100.0 * sf) as u32);
         if let Some(shaped) = self.text.shaped_cache.get(&cache_key) {
-            return (shaped.width, shaped.height);
+            return (shaped.width / sf, shaped.height / sf);
         }
         let style =
             cvkg_runic_text::TextStyle::new(&cvkg_runic_text::effective_default_family(), size);
@@ -25,7 +30,7 @@ impl GpuRenderer {
             cvkg_runic_text::TextOverflow::Visible,
         ) {
             let shaped = std::sync::Arc::new(shaped);
-            let result = (shaped.width, shaped.height);
+            let result = (shaped.width / sf, shaped.height / sf);
             self.text.shaped_cache.put(cache_key, shaped);
             result
         } else {
@@ -272,28 +277,43 @@ impl GpuRenderer {
         h_align: cvkg_core::TextHAlign,
         v_align: cvkg_core::TextVAlign,
     ) {
-        let cache_key = (text.to_string(), (size * 100.0) as u32);
+        // The shaped cache stores physical-pixel glyph positions (shaping is
+        // done at font_size * scale_factor), so the key must include the
+        // scale factor or a DPI change serves glyphs rasterized for the old
+        // scale — visibly soft text after fullscreen / monitor moves.
+        let cache_key = (
+            text.to_string(),
+            (size * 100.0 * self.current_scale_factor()) as u32,
+        );
         let r = (color[0] * 255.0).clamp(0.0, 255.0) as u8;
         let g = (color[1] * 255.0).clamp(0.0, 255.0) as u8;
         let b = (color[2] * 255.0).clamp(0.0, 255.0) as u8;
         let a = (color[3] * 255.0).clamp(0.0, 255.0) as u8;
         let cached = self.text.shaped_cache.get(&cache_key).cloned();
         if let Some(shaped) = cached {
-            let color_matches = shaped
-                .spans
-                .first()
-                .map(|s| s.style.color == [r, g, b, a])
-                .unwrap_or(false);
-            if color_matches {
+            // The cache key covers text/size/scale only, but the cached
+            // shape also bakes in the wrap width of the first caller.
+            // Reuse it unless its widest line no longer fits this rect
+            // (the first caller had a wider box, so lines would clip
+            // here); a wider rect is fine — the cached wrap still fits
+            // and alignment is recomputed from `shaped.width`.
+            if shaped.width / self.current_scale_factor() <= rect.width + 0.5 {
+                let color_matches = shaped
+                    .spans
+                    .first()
+                    .map(|s| s.style.color == [r, g, b, a])
+                    .unwrap_or(false);
+                if color_matches {
+                    self.draw_shaped_text_aligned(&shaped, rect, size, h_align, v_align);
+                    return;
+                }
+                let mut shaped = (*shaped).clone();
+                for span in &mut shaped.spans {
+                    span.style.color = [r, g, b, a];
+                }
                 self.draw_shaped_text_aligned(&shaped, rect, size, h_align, v_align);
                 return;
             }
-            let mut shaped = (*shaped).clone();
-            for span in &mut shaped.spans {
-                span.style.color = [r, g, b, a];
-            }
-            self.draw_shaped_text_aligned(&shaped, rect, size, h_align, v_align);
-            return;
         }
         let mut style =
             cvkg_runic_text::TextStyle::new(&cvkg_runic_text::effective_default_family(), size);
@@ -306,9 +326,12 @@ impl GpuRenderer {
         };
         if let Some(shaped) = self.shape_rich_text_impl(
             &spans,
-            None,
+            // Wrap to the destination rect (in logical units; the impl
+            // scales it by the scale factor). Shaping without a max width
+            // let long labels overflow their rect and clip at the edge.
+            Some(rect.width),
             h_text_align,
-            cvkg_runic_text::TextOverflow::Visible,
+            cvkg_runic_text::TextOverflow::WordWrap,
         ) {
             let shaped = std::sync::Arc::new(shaped);
             self.draw_shaped_text_aligned(&shaped, rect, size, h_align, v_align);
@@ -325,23 +348,34 @@ impl GpuRenderer {
         h_align: cvkg_core::TextHAlign,
         v_align: cvkg_core::TextVAlign,
     ) {
-        // Calculate text width from glyph advances
-        let text_w: f32 = shaped.glyphs.iter().map(|g| g.advance_width).sum();
+        // Shaping is done at physical pixel size (font_size * scale_factor),
+        // so `shaped` metrics (ascent/descent/width) are in physical units.
+        // The destination rect is in logical units. Convert the shaped
+        // metrics to logical units before aligning; mixing the two used to
+        // push centered/right-aligned text off-center by (sf - 1) * text_w
+        // and to vertically misplace text whenever the scale factor != 1.
+        let sf = self.current_scale_factor();
+        let text_w = shaped.width / sf;
+        let text_h = shaped.height / sf;
 
-        // X position based on horizontal alignment
+        // X position based on horizontal alignment (logical units).
         let x = match h_align {
             cvkg_core::TextHAlign::Left => rect.x,
             cvkg_core::TextHAlign::Center => rect.x + (rect.width - text_w) / 2.0,
             cvkg_core::TextHAlign::Right => rect.x + rect.width - text_w,
         };
 
-        // Y position: baseline offset based on vertical alignment
-        // ascent ≈ size * 0.8 for most fonts
-        let ascent = size * 0.8;
+        // Y position: `y` is the layout-box top in logical units.
+        // draw_shaped_text_impl adds `glyph.y / sf` on top of it, and
+        // glyph.y is the first line's baseline offset (half-leading +
+        // ascent, in physical units) — so adding an ascent here would
+        // double-count it and push the text down by a full ascent.
+        // `text_h` is the full multi-line layout height, so multi-line
+        // text centers on its block rather than on the first line alone.
         let y = match v_align {
-            cvkg_core::TextVAlign::Top => rect.y + ascent,
-            cvkg_core::TextVAlign::Middle => rect.y + (rect.height + ascent * 0.75) / 2.0,
-            cvkg_core::TextVAlign::Bottom => rect.y + rect.height - (size - ascent),
+            cvkg_core::TextVAlign::Top => rect.y,
+            cvkg_core::TextVAlign::Middle => rect.y + (rect.height - text_h) / 2.0,
+            cvkg_core::TextVAlign::Bottom => rect.y + rect.height - text_h,
         };
 
         self.draw_shaped_text_impl(shaped, x, y);

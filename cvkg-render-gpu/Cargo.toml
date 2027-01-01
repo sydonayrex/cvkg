@@ -13,7 +13,7 @@
 rust-version.workspace = true
 edition = "2024"
 name = "cvkg-render-gpu"
-version = "0.6.10"
+version = "0.6.12"
 build = "build.rs"
 autolib = false
 autobins = false
@@ -67,7 +67,7 @@ harness = false
 hot-patching = []
 
 [dependencies]
-cvkg-vdom = { version = "0.6.10", path = "../cvkg-vdom" }
+cvkg-vdom = { version = "0.6.12", path = "../cvkg-vdom" }
 roxmltree = "0.21"
 cvkg-materials.workspace = true
 thiserror.workspace = true
@@ -86,16 +86,16 @@ version = "1.25"
 features = ["derive"]
 
 [dependencies.cvkg-core]
-version = "0.6.10"
+version = "0.6.12"
 
 [dependencies.cvkg-compositor]
-version = "0.6.10"
+version = "0.6.12"
 
 [dependencies.cvkg-svg-filters]
-version = "0.6.10"
+version = "0.6.12"
 
 [dependencies.cvkg-svg-serialize]
-version = "0.6.10"
+version = "0.6.12"
 
 [dependencies.futures]
 version = "0.3"
@@ -124,7 +124,7 @@ version = "1.0"
 version = "1.12"
 
 [dependencies.cvkg-runic-text]
-version = "0.6.10"
+version = "0.6.12"
 
 [dependencies.swash]
 version = "0.2"
@@ -157,11 +157,11 @@ version = "0.4.0"
 
 [dev-dependencies.cvkg-vdom]
 path = "../cvkg-vdom"
-version = "0.6.10"
+version = "0.6.12"
 
 [dev-dependencies.cvkg-anim]
 path = "../cvkg-anim"
-version = "0.6.10"
+version = "0.6.12"
 
 [dev-dependencies.png]
 version = "0.17"
@@ -175,7 +175,7 @@ features = [
 
 [dev-dependencies.cvkg-render-software]
 path = "../cvkg-render-software"
-version = "0.6.10"
+version = "0.6.12"
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "openbsd", target_os = "netbsd"))'.dependencies.accesskit_unix]
 version = "0.22"

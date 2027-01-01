@@ -1008,11 +1008,24 @@ impl GpuRenderer {
             && height > 0
             && let Some(ctx) = self.surfaces.get_mut(&window_id)
         {
-            if ctx.config.width == width && ctx.config.height == height {
+            if ctx.config.width == width
+                && ctx.config.height == height
+                && (ctx.scale_factor - scale_factor).abs() < f32::EPSILON
+            {
                 return;
             }
 
-            tracing::info!("[GPU] Reconfiguring surface: {}x{}", width, height);
+            // A scale-only change (DPI / monitor move / fullscreen toggle)
+            // still needs a reconfigure: the surface, scene textures, and
+            // every scale-dependent cache are keyed off the scale factor.
+            // The old early-return left `ctx.scale_factor` stale, so all
+            // subsequent snapping and text shaping used the previous DPI.
+            tracing::info!(
+                "[GPU] Reconfiguring surface: {}x{} (scale {})",
+                width,
+                height,
+                scale_factor
+            );
             GpuRenderer::lock_or_clear_cache(&self.bind_group_cache).clear();
             GpuRenderer::lock_or_clear_cache(&self.texture_view_cache).clear();
             self.text.shaped_cache.clear();
