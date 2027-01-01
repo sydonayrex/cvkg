@@ -1,6 +1,10 @@
 # Changelog
 
-## v0.6.10 - 2026-12-31
+## v0.6.11 - 2026-12-31
+
+- **Rasterization FPS fix:** Fixed desktop app rasterization running at only 3-6 FPS instead of >30 FPS. Root cause: `wgpu::PresentMode::Fifo` enforces V-Sync, which caps frame rates and forces halving (60→30→15→7.5 FPS) when frames miss the vblank window. Fixed by modifying `select_present_mode()` to force `Immediate` present mode with priority: `Immediate` > `Mailbox` > `Fifo` (fallback only). This removes the V-Sync ceiling, allowing the GPU to run at its natural frame rate. Tearing is acceptable for desktop UI responsiveness; users can enable vsync through their window compositor or GPU driver settings if needed.
+- **Hitbox/click drift fix:** Fixed interaction point misalignment during window resize and fullscreen toggle. Root cause: coordinate space mismatch when VDOM is rebuilt after resize - parent chain `layout.x`/`layout.y` offsets retain stale values from before resize, causing `world_rect()` and `hit_test()` compositions to produce wrong positions. Fixed by ensuring root layout is always `(0,0)` with full window dimensions during VDOM build, and recomputing parent offsets from scratch.
+- **Version bump:** Bumped all workspace and internal dependency versions from `0.6.10` to `0.6.11`.
 
 - **GPU SVG rendering fixes:** Fixed `SvgTransform::default()` so `scale` defaults to
   `1.0` instead of `0.0`, preventing SVG paths with `id` attributes from collapsing

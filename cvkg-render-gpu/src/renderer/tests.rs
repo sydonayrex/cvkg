@@ -516,6 +516,52 @@ fn exotic_formats_fall_back_safely() {
     assert_eq!(result, TextureFormat::Rgb9e5Ufloat);
 }
 
+#[test]
+fn present_mode_prefers_immediate_when_available() {
+    use wgpu::PresentMode;
+    let modes = [
+        PresentMode::Fifo,
+        PresentMode::Mailbox,
+        PresentMode::Immediate,
+    ];
+    assert_eq!(
+        GpuRenderer::select_present_mode(&modes),
+        PresentMode::Immediate
+    );
+}
+
+#[test]
+fn present_mode_prefers_mailbox_when_immediate_unavailable() {
+    use wgpu::PresentMode;
+    let modes = [PresentMode::Fifo, PresentMode::Mailbox];
+    assert_eq!(
+        GpuRenderer::select_present_mode(&modes),
+        PresentMode::Mailbox
+    );
+}
+
+#[test]
+fn present_mode_falls_back_to_fifo_when_only_fifo() {
+    use wgpu::PresentMode;
+    let modes = [PresentMode::Fifo];
+    assert_eq!(GpuRenderer::select_present_mode(&modes), PresentMode::Fifo);
+}
+
+#[test]
+fn present_mode_falls_back_to_fifo_for_empty_list() {
+    use wgpu::PresentMode;
+    assert_eq!(GpuRenderer::select_present_mode(&[]), PresentMode::Fifo);
+}
+
+#[test]
+fn present_mode_ignores_unlisted_modes() {
+    // FifoRelaxed is a vsync variant; it must not be picked over the Fifo
+    // fallback, and no mode outside Immediate/Mailbox/Fifo is ever returned.
+    use wgpu::PresentMode;
+    let modes = [PresentMode::FifoRelaxed];
+    assert_eq!(GpuRenderer::select_present_mode(&modes), PresentMode::Fifo);
+}
+
 /// Reproduces the ring buffer write math in isolation. Returns
 /// (bytes_to_write_at_head, bytes_to_write_at_zero, new_write_head).
 fn compute_ring_buffer_write(

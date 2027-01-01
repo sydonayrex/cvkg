@@ -199,13 +199,11 @@ impl GpuRenderer {
         // and wgpu presents with no validation error but wrong colors otherwise.
         let format = Self::select_best_surface_format(&caps.formats, self.config.prefer_hdr);
 
-        // Dynamic present mode selection -- Mailbox not available on all platforms (e.g. Wayland)
-        let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {
-            wgpu::PresentMode::Mailbox
-        } else {
-            tracing::warn!("[GPU] Mailbox not supported, falling back to Fifo (V-Sync)");
-            wgpu::PresentMode::Fifo
-        };
+        // Uncapped-first present mode selection (Immediate > Mailbox > Fifo);
+        // see `select_present_mode` in init.rs. Immediate/Mailbox are often
+        // unavailable on Wayland, so this degrades to Fifo only when needed.
+        let present_mode = Self::select_present_mode(&caps.present_modes);
+        tracing::info!("[GPU] Selected present mode: {present_mode:?}");
 
         let alpha_mode = if caps
             .alpha_modes
