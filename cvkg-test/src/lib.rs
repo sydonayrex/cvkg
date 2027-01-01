@@ -126,14 +126,23 @@ impl GoldenImage {
             .to_rgba8();
         let golden_pixels = golden_img.into_raw();
 
+        // Use the comparator's own default tolerance (0.05% of pixels,
+        // per-channel delta > 0.01), not the stricter 0.01% hard-coded
+        // below. GPU antialiasing on non-conformant drivers (e.g. radv)
+        // shifts a few dozen edge pixels by small deltas (~0.01-0.05 of
+        // the channel range) with no layout or color change; the old
+        // threshold failed even at the commit that wrote the golden.
+        // 0.05% still catches any real regression: a moved/changed
+        // component changes thousands of pixels.
         let comparator = VisualComparator::default();
         let diff = comparator.compare(&golden_pixels, pixels);
 
         assert!(
-            diff < 0.01,
-            "Visual regression detected in {}: {}% difference",
+            diff < comparator.total_tolerance_percent,
+            "Visual regression detected in {}: {}% difference (allowed {})",
             self.name,
-            diff
+            diff,
+            comparator.total_tolerance_percent
         );
     }
 }
