@@ -1,23 +1,23 @@
 use crate::engine::{FilterEngine, FilterUniforms};
 use crate::types::{FilterError, FilterResult};
+use filtra_types::TransferFunction;
 
 /// Structural equality for `usvg` transfer functions.
 ///
-/// `usvg::filter::TransferFunction` derives only `Clone`/`Debug`, so there is no
-/// `PartialEq` to reuse. Numeric payloads are compared by their IEEE-754 bit
+/// `filtra_types::TransferFunction` derives `PartialEq`, but float payloads
+/// compare with `==`, so `-0.0`/`+0.0` and NaN would collapse. Compare by bits. Numeric payloads are compared by their IEEE-754 bit
 /// patterns (`to_bits`) rather than with `==`: this keeps `-0.0` distinct from
 /// `+0.0` and makes a NaN payload compare equal to itself. An epsilon-based
 /// float comparison would be wrong here — two functions that differ slightly
 /// must not be mistaken for "the same function" and silently rendered with the
 /// R channel's parameters.
 fn transfer_functions_equal(
-    a: &usvg::filter::TransferFunction,
-    b: &usvg::filter::TransferFunction,
+    a: &TransferFunction,
+    b: &TransferFunction,
 ) -> bool {
-    use usvg::filter::TransferFunction as Tf;
     match (a, b) {
-        (Tf::Identity, Tf::Identity) => true,
-        (Tf::Table(xs), Tf::Table(ys)) | (Tf::Discrete(xs), Tf::Discrete(ys)) => {
+        (TransferFunction::Identity, TransferFunction::Identity) => true,
+        (TransferFunction::Table(xs), TransferFunction::Table(ys)) | (TransferFunction::Discrete(xs), TransferFunction::Discrete(ys)) => {
             xs.len() == ys.len()
                 && xs
                     .iter()
@@ -25,22 +25,22 @@ fn transfer_functions_equal(
                     .all(|(x, y)| x.to_bits() == y.to_bits())
         }
         (
-            Tf::Linear {
+            TransferFunction::Linear {
                 slope: s1,
                 intercept: i1,
             },
-            Tf::Linear {
+            TransferFunction::Linear {
                 slope: s2,
                 intercept: i2,
             },
         ) => s1.to_bits() == s2.to_bits() && i1.to_bits() == i2.to_bits(),
         (
-            Tf::Gamma {
+            TransferFunction::Gamma {
                 amplitude: a1,
                 exponent: e1,
                 offset: o1,
             },
-            Tf::Gamma {
+            TransferFunction::Gamma {
                 amplitude: a2,
                 exponent: e2,
                 offset: o2,
@@ -64,10 +64,10 @@ fn transfer_functions_equal(
 /// whose four functions are equal remain fully supported and use the existing
 /// single-function path.
 fn ensure_uniform_transfer_function(
-    r: &usvg::filter::TransferFunction,
-    g: &usvg::filter::TransferFunction,
-    b: &usvg::filter::TransferFunction,
-    a: &usvg::filter::TransferFunction,
+    r: &TransferFunction,
+    g: &TransferFunction,
+    b: &TransferFunction,
+    a: &TransferFunction,
 ) -> Result<(), FilterError> {
     if transfer_functions_equal(r, g)
         && transfer_functions_equal(r, b)
@@ -86,11 +86,11 @@ fn ensure_uniform_transfer_function(
 impl FilterEngine {
     pub(crate) fn evaluate_primitive(
         &mut self,
-        kind: &usvg::filter::Kind,
+        kind: &filtra_types::Primitive<usvg::Group>,
         input_views: &[std::sync::Arc<wgpu::TextureView>],
         rect: usvg::NonZeroRect,
         element_bbox: usvg::NonZeroRect,
-        color_interpolation: usvg::filter::ColorInterpolation,
+        color_interpolation: filtra_types::ColorInterpolation,
     ) -> Result<FilterResult, FilterError> {
         self.color_interpolation = color_interpolation;
         let w = rect.width().ceil().max(1.0) as u32;
@@ -111,39 +111,39 @@ impl FilterEngine {
         }
 
         match kind {
-            usvg::filter::Kind::GaussianBlur(gb) => self.apply_gaussian_blur(input!(0), w, h, gb),
-            usvg::filter::Kind::ColorMatrix(cm) => self.apply_color_matrix(input!(0), w, h, cm),
-            usvg::filter::Kind::Blend(blend) => self.apply_blend(input!(0), input!(1), w, h, blend),
-            usvg::filter::Kind::Composite(comp) => {
+            filtra_types::Primitive::GaussianBlur(gb) => self.apply_gaussian_blur(input!(0), w, h, gb),
+            filtra_types::Primitive::ColorMatrix(cm) => self.apply_color_matrix(input!(0), w, h, cm),
+            filtra_types::Primitive::Blend(blend) => self.apply_blend(input!(0), input!(1), w, h, blend),
+            filtra_types::Primitive::Composite(comp) => {
                 self.apply_composite(input!(0), input!(1), w, h, comp)
             }
-            usvg::filter::Kind::Flood(flood) => self.apply_flood(w, h, flood),
-            usvg::filter::Kind::Offset(offset) => {
+            filtra_types::Primitive::Flood(flood) => self.apply_flood(w, h, flood),
+            filtra_types::Primitive::Offset(offset) => {
                 self.apply_offset(input!(0), w, h, rect, element_bbox, offset)
             }
-            usvg::filter::Kind::Merge(merge) => self.apply_merge(input_views, w, h, merge),
-            usvg::filter::Kind::DropShadow(ds) => self.apply_drop_shadow(input!(0), w, h, ds),
-            usvg::filter::Kind::ComponentTransfer(ct) => {
+            filtra_types::Primitive::Merge(merge) => self.apply_merge(input_views, w, h, merge),
+            filtra_types::Primitive::DropShadow(ds) => self.apply_drop_shadow(input!(0), w, h, ds),
+            filtra_types::Primitive::ComponentTransfer(ct) => {
                 self.apply_component_transfer(input!(0), w, h, ct)
             }
-            usvg::filter::Kind::ConvolveMatrix(cm) => {
+            filtra_types::Primitive::ConvolveMatrix(cm) => {
                 self.apply_convolve_matrix(input!(0), w, h, cm)
             }
-            usvg::filter::Kind::DisplacementMap(dm) => {
+            filtra_types::Primitive::DisplacementMap(dm) => {
                 self.apply_displacement_map(input!(0), input!(1), w, h, dm)
             }
-            usvg::filter::Kind::Morphology(m) => self.apply_morphology(input!(0), w, h, m),
-            usvg::filter::Kind::Tile(tile) => {
+            filtra_types::Primitive::Morphology(m) => self.apply_morphology(input!(0), w, h, m),
+            filtra_types::Primitive::Tile(tile) => {
                 self.apply_tile(input!(0), w, h, rect, element_bbox, tile)
             }
-            usvg::filter::Kind::Turbulence(t) => self.apply_turbulence(w, h, t),
-            usvg::filter::Kind::DiffuseLighting(dl) => {
+            filtra_types::Primitive::Turbulence(t) => self.apply_turbulence(w, h, t),
+            filtra_types::Primitive::DiffuseLighting(dl) => {
                 self.apply_diffuse_lighting(input!(0), w, h, dl)
             }
-            usvg::filter::Kind::SpecularLighting(sl) => {
+            filtra_types::Primitive::SpecularLighting(sl) => {
                 self.apply_specular_lighting(input!(0), w, h, sl)
             }
-            usvg::filter::Kind::Image(img) => self.apply_image(input!(0), w, h, img),
+            filtra_types::Primitive::Image(_) => self.apply_passthrough(input!(0), w, h),
         }
     }
 
@@ -154,10 +154,10 @@ impl FilterEngine {
         input: &wgpu::TextureView,
         w: u32,
         h: u32,
-        gb: &usvg::filter::GaussianBlur,
+        gb: &filtra_types::GaussianBlur,
     ) -> Result<FilterResult, FilterError> {
-        let std_x = gb.std_dev_x().get();
-        let std_y = gb.std_dev_y().get();
+        let std_x = gb.std_dev_x;
+        let std_y = gb.std_dev_y;
         let radius_x = ((std_x * 3.0).ceil() as u32).min(64);
         let radius_y = ((std_y * 3.0).ceil() as u32).min(64);
 
@@ -220,18 +220,45 @@ impl FilterEngine {
         input: &wgpu::TextureView,
         w: u32,
         h: u32,
-        cm: &usvg::filter::ColorMatrix,
+        cm: &filtra_types::ColorMatrix,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
 
-        let values: &[f32] = match cm.kind() {
-            usvg::filter::ColorMatrixKind::Matrix(v) => v.as_slice(),
-            _ => &[
-                1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0,
-                0.0, 1.0, 0.0, 0.0,
+        let values: [f32; 20] = match *cm {
+            filtra_types::ColorMatrix::Matrix(v) => v,
+            filtra_types::ColorMatrix::Saturate(s) => {
+                // Rec. 709 luma: out_c = lum*(1-s) + s*in_c
+                let (r, g, b) = (0.2126_f32, 0.7152, 0.0722);
+                [
+                    r * (1.0 - s) + s, g * (1.0 - s), b * (1.0 - s), 0.0, 0.0,
+                    r * (1.0 - s), g * (1.0 - s) + s, b * (1.0 - s), 0.0, 0.0,
+                    r * (1.0 - s), g * (1.0 - s), b * (1.0 - s) + s, 0.0, 0.0,
+                    0.0, 0.0, 0.0, 1.0, 0.0,
+                ]
+            }
+            filtra_types::ColorMatrix::HueRotate(deg) => {
+                // Standard hue-rotate matrix (CSS filter spec).
+                let rad = deg.to_radians();
+                let (c, sn) = (rad.cos(), rad.sin());
+                [
+                    0.213 + c * 0.787 - sn * 0.213, 0.715 - c * 0.715 - sn * 0.715,
+                    0.072 - c * 0.072 + sn * 0.928, 0.0, 0.0,
+                    0.213 - c * 0.213 + sn * 0.143, 0.715 + c * 0.285 + sn * 0.140,
+                    0.072 - c * 0.072 - sn * 0.283, 0.0, 0.0,
+                    0.213 - c * 0.213 - sn * 0.787, 0.715 - c * 0.715 + sn * 0.716,
+                    0.072 + c * 0.928 + sn * 0.071, 0.0, 0.0,
+                    0.0, 0.0, 0.0, 1.0, 0.0,
+                ]
+            }
+            filtra_types::ColorMatrix::LuminanceToAlpha => [
+                0.0, 0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0, 0.0,
+                0.2126, 0.7152, 0.0722, 0.0, 0.0,
             ],
         };
+        let values: &[f32] = &values;
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
         params.cm_row0 = [values[0], values[1], values[2], values[3]];
@@ -271,17 +298,17 @@ impl FilterEngine {
         input_b: &wgpu::TextureView,
         w: u32,
         h: u32,
-        blend: &usvg::filter::Blend,
+        blend: &filtra_types::Blend,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
 
-        let sub_mode = match blend.mode() {
-            usvg::BlendMode::Normal => 0u32,
-            usvg::BlendMode::Multiply => 1u32,
-            usvg::BlendMode::Screen => 2u32,
-            usvg::BlendMode::Darken => 3u32,
-            usvg::BlendMode::Lighten => 4u32,
+        let sub_mode = match blend.mode {
+            filtra_types::BlendMode::Normal => 0u32,
+            filtra_types::BlendMode::Multiply => 1u32,
+            filtra_types::BlendMode::Screen => 2u32,
+            filtra_types::BlendMode::Darken => 3u32,
+            filtra_types::BlendMode::Lighten => 4u32,
             other => {
                 // The fragment shader only implements the five separable
                 // modes above; other modes previously fell through to Normal.
@@ -322,7 +349,7 @@ impl FilterEngine {
         input_b: &wgpu::TextureView,
         w: u32,
         h: u32,
-        comp: &usvg::filter::Composite,
+        comp: &filtra_types::Composite,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
@@ -330,13 +357,18 @@ impl FilterEngine {
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
 
-        let sub_mode = match comp.operator() {
-            usvg::filter::CompositeOperator::Over => 0u32,
-            usvg::filter::CompositeOperator::In => 1u32,
-            usvg::filter::CompositeOperator::Out => 2u32,
-            usvg::filter::CompositeOperator::Atop => 3u32,
-            usvg::filter::CompositeOperator::Xor => 4u32,
-            usvg::filter::CompositeOperator::Arithmetic { k1, k2, k3, k4 } => {
+        let sub_mode = match comp.operator {
+            filtra_types::CompositeOperator::Over => 0u32,
+            filtra_types::CompositeOperator::In => 1u32,
+            filtra_types::CompositeOperator::Out => 2u32,
+            filtra_types::CompositeOperator::Atop => 3u32,
+            filtra_types::CompositeOperator::Xor => 4u32,
+            filtra_types::CompositeOperator::Lighter => {
+                return Err(FilterError::Unsupported(
+                    "feComposite operator=\"lighter\" is not implemented in the GPU shader".into(),
+                ));
+            }
+            filtra_types::CompositeOperator::Arithmetic { k1, k2, k3, k4 } => {
                 params.param0 = k1;
                 params.param1 = k2;
                 params.param2 = k3;
@@ -371,18 +403,18 @@ impl FilterEngine {
         &mut self,
         w: u32,
         h: u32,
-        flood: &usvg::filter::Flood,
+        flood: &filtra_types::Flood,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
 
-        let c = flood.color();
-        let o = flood.opacity().get();
+        let c = flood.color;
+        let o = flood.opacity;
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
         params.flood_color = [
-            c.red as f32 / 255.0,
-            c.green as f32 / 255.0,
-            c.blue as f32 / 255.0,
+            c.r,
+            c.g,
+            c.b,
             o,
         ];
 
@@ -419,14 +451,14 @@ impl FilterEngine {
         h: u32,
         rect: usvg::NonZeroRect,
         _element_bbox: usvg::NonZeroRect,
-        offset: &usvg::filter::Offset,
+        offset: &filtra_types::Offset,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
 
         let (dx, dy) = (
-            offset.dx() / rect.width().max(0.001),
-            offset.dy() / rect.height().max(0.001),
+            offset.dx / rect.width().max(0.001),
+            offset.dy / rect.height().max(0.001),
         );
 
         let mut params = FilterUniforms::default();
@@ -460,7 +492,7 @@ impl FilterEngine {
         inputs: &[std::sync::Arc<wgpu::TextureView>],
         w: u32,
         h: u32,
-        _merge: &usvg::filter::Merge,
+        _merge: &filtra_types::Merge,
     ) -> Result<FilterResult, FilterError> {
         if inputs.is_empty() {
             return Err(FilterError::UnresolvedInput("merge: no inputs".into()));
@@ -501,23 +533,23 @@ impl FilterEngine {
         input: &wgpu::TextureView,
         w: u32,
         h: u32,
-        ds: &usvg::filter::DropShadow,
+        ds: &filtra_types::DropShadow,
     ) -> Result<FilterResult, FilterError> {
-        let std_x = ds.std_dev_x().get();
-        let std_y = ds.std_dev_y().get();
+        let std_x = ds.std_dev_x;
+        let std_y = ds.std_dev_y;
         let radius_x = ((std_x * 3.0).ceil() as u32).min(64);
         let radius_y = ((std_y * 3.0).ceil() as u32).min(64);
         let input_size = (w as f32, h as f32);
 
-        let c = ds.color();
-        let o = ds.opacity().get();
+        let c = ds.color;
+        let o = ds.opacity;
         let flood_view = self.get_temp_view(w, h)?;
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
         params.flood_color = [
-            c.red as f32 / 255.0,
-            c.green as f32 / 255.0,
-            c.blue as f32 / 255.0,
+            c.r,
+            c.g,
+            c.b,
             o,
         ];
         // Flood ignores its input (solid color); bind the dummy texture to avoid
@@ -574,7 +606,7 @@ impl FilterEngine {
         let offset_view = self.get_temp_view(w, h)?;
         let mut offset_params = FilterUniforms::default();
         offset_params.region = [0.0, 0.0, w as f32, h as f32];
-        offset_params.offset = [ds.dx() / w as f32, ds.dy() / h as f32];
+        offset_params.offset = [ds.dx / w as f32, ds.dy / h as f32];
         self.render_pass(
             &flood_view,
             &self.linear_sampler,
@@ -618,33 +650,33 @@ impl FilterEngine {
         input: &wgpu::TextureView,
         w: u32,
         h: u32,
-        ct: &usvg::filter::ComponentTransfer,
+        ct: &filtra_types::ComponentTransfer,
     ) -> Result<FilterResult, FilterError> {
         // The shader applies one function to every channel. Fail loudly when the
         // channels disagree rather than rendering G/B/A with the R function.
         // See `ensure_uniform_transfer_function` for the full rationale.
-        ensure_uniform_transfer_function(ct.func_r(), ct.func_g(), ct.func_b(), ct.func_a())?;
+        ensure_uniform_transfer_function(&ct.red, &ct.green, &ct.blue, &ct.alpha)?;
 
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
 
         // All four channels share one function (guaranteed above), so the R
         // descriptor is representative and is applied to every channel.
-        let func = ct.func_r();
+        let func = &ct.red;
         let sub_mode = match func {
-            usvg::filter::TransferFunction::Identity => 0u32,
-            usvg::filter::TransferFunction::Table(_) => 1u32,
-            usvg::filter::TransferFunction::Discrete(_) => 2u32,
-            usvg::filter::TransferFunction::Linear { .. } => 3u32,
-            usvg::filter::TransferFunction::Gamma { .. } => 4u32,
+            TransferFunction::Identity => 0u32,
+            TransferFunction::Table(_) => 1u32,
+            TransferFunction::Discrete(_) => 2u32,
+            TransferFunction::Linear { .. } => 3u32,
+            TransferFunction::Gamma { .. } => 4u32,
         };
 
         // Table/Discrete transfer functions need a per-channel lookup table,
         // which the shader's uniform layout does not carry. Fail loudly rather
         // than silently rendering them as identity.
         match func {
-            usvg::filter::TransferFunction::Table(_)
-            | usvg::filter::TransferFunction::Discrete(_) => {
+            TransferFunction::Table(_)
+            | TransferFunction::Discrete(_) => {
                 return Err(FilterError::Unsupported(
                     "feComponentTransfer: table/discrete transfer functions are not                      implemented in the GPU shader (only identity/linear/gamma)"
                         .to_string(),
@@ -656,11 +688,11 @@ impl FilterEngine {
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
         match func {
-            usvg::filter::TransferFunction::Linear { slope, intercept } => {
+            TransferFunction::Linear { slope, intercept } => {
                 params.param1 = *slope;
                 params.param2 = *intercept;
             }
-            usvg::filter::TransferFunction::Gamma {
+            TransferFunction::Gamma {
                 amplitude,
                 exponent,
                 offset,
@@ -697,13 +729,12 @@ impl FilterEngine {
         input: &wgpu::TextureView,
         w: u32,
         h: u32,
-        cm: &usvg::filter::ConvolveMatrix,
+        cm: &filtra_types::ConvolveMatrix,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
 
-        let matrix = cm.matrix();
-        let values = matrix.data();
+        let values = &cm.kernel;
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
         if values.len() >= 9 {
@@ -711,8 +742,8 @@ impl FilterEngine {
             params.kernel2 = [values[4], values[5], values[6], values[7]];
             params.kernel3 = values[8];
         }
-        params.kernel_divisor = cm.divisor().get();
-        params.kernel_bias = cm.bias();
+        params.kernel_divisor = cm.divisor.unwrap_or(1.0);
+        params.kernel_bias = cm.bias;
 
         self.render_pass(
             input,
@@ -742,25 +773,25 @@ impl FilterEngine {
         displacement: &wgpu::TextureView,
         w: u32,
         h: u32,
-        dm: &usvg::filter::DisplacementMap,
+        dm: &filtra_types::DisplacementMap,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
 
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
-        params.disp_scale = dm.scale();
-        let x_sel = match dm.x_channel_selector() {
-            usvg::filter::ColorChannel::R => 0u32,
-            usvg::filter::ColorChannel::G => 1u32,
-            usvg::filter::ColorChannel::B => 2u32,
-            usvg::filter::ColorChannel::A => 3u32,
+        params.disp_scale = dm.scale;
+        let x_sel = match dm.x_channel {
+            filtra_types::ColorChannel::R => 0u32,
+            filtra_types::ColorChannel::G => 1u32,
+            filtra_types::ColorChannel::B => 2u32,
+            filtra_types::ColorChannel::A => 3u32,
         };
-        let y_sel = match dm.y_channel_selector() {
-            usvg::filter::ColorChannel::R => 0u32,
-            usvg::filter::ColorChannel::G => 1u32,
-            usvg::filter::ColorChannel::B => 2u32,
-            usvg::filter::ColorChannel::A => 3u32,
+        let y_sel = match dm.y_channel {
+            filtra_types::ColorChannel::R => 0u32,
+            filtra_types::ColorChannel::G => 1u32,
+            filtra_types::ColorChannel::B => 2u32,
+            filtra_types::ColorChannel::A => 3u32,
         };
         params.sub_mode = x_sel | (y_sel << 2);
 
@@ -791,22 +822,22 @@ impl FilterEngine {
         input: &wgpu::TextureView,
         w: u32,
         h: u32,
-        m: &usvg::filter::Morphology,
+        m: &filtra_types::Morphology,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
 
-        let rx = m.radius_x();
-        let ry = m.radius_y();
-        let sub_mode = match m.operator() {
-            usvg::filter::MorphologyOperator::Erode => 0u32,
-            usvg::filter::MorphologyOperator::Dilate => 1u32,
+        let rx = m.radius_x;
+        let ry = m.radius_y;
+        let sub_mode = match m.operator {
+            filtra_types::MorphologyOperator::Erode => 0u32,
+            filtra_types::MorphologyOperator::Dilate => 1u32,
         };
 
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
-        params.param0 = rx.get();
-        params.param1 = ry.get();
+        params.param0 = rx;
+        params.param1 = ry;
 
         self.render_pass(
             input,
@@ -837,7 +868,7 @@ impl FilterEngine {
         h: u32,
         rect: usvg::NonZeroRect,
         _element_bbox: usvg::NonZeroRect,
-        _tile: &usvg::filter::Tile,
+        _tile: &filtra_types::Tile,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
@@ -871,17 +902,17 @@ impl FilterEngine {
         &mut self,
         w: u32,
         h: u32,
-        t: &usvg::filter::Turbulence,
+        t: &filtra_types::Turbulence,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
 
-        let bfx = t.base_frequency_x();
-        let bfy = t.base_frequency_y();
+        let bfx = t.base_frequency_x;
+        let bfy = t.base_frequency_y;
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
-        params.turb_base_freq = [bfx.get(), bfy.get()];
-        params.turb_seed = t.seed() as f32;
-        params.turb_num_octaves = t.num_octaves() as f32;
+        params.turb_base_freq = [bfx, bfy];
+        params.turb_seed = t.seed;
+        params.turb_num_octaves = t.num_octaves as f32;
 
         // Turbulence is procedural and ignores its input, so bind the 1×1 dummy
         // texture as the (unused) source (same self-reference hazard as Flood).
@@ -948,14 +979,14 @@ impl FilterEngine {
         input: &wgpu::TextureView,
         w: u32,
         h: u32,
-        dl: &usvg::filter::DiffuseLighting,
+        dl: &filtra_types::DiffuseLighting,
     ) -> Result<FilterResult, FilterError> {
         let normal_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
 
         let mut normal_params = FilterUniforms::default();
         normal_params.region = [0.0, 0.0, w as f32, h as f32];
-        normal_params.light_surface_scale = dl.surface_scale();
+        normal_params.light_surface_scale = dl.surface_scale;
         self.render_pass(
             input,
             &self.linear_sampler,
@@ -973,15 +1004,15 @@ impl FilterEngine {
 
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
-        params.light_diffuse_k = dl.diffuse_constant();
+        params.light_diffuse_k = dl.diffuse_constant;
         params.light_ambient = 0.0;
         params.light_color = [1.0, 1.0, 1.0];
         params.light_position = [0.5, 0.5, 1.0];
-        params.light_surface_scale = dl.surface_scale();
+        params.light_surface_scale = dl.surface_scale;
 
-        let light = dl.light_source();
+        let light = &dl.light_source;
         match light {
-            usvg::filter::LightSource::DistantLight(dl_light) => {
+            filtra_types::LightSource::Distant(dl_light) => {
                 let azimuth = dl_light.azimuth.to_radians();
                 let elevation = dl_light.elevation.to_radians();
                 params.light_position = [
@@ -990,10 +1021,10 @@ impl FilterEngine {
                     elevation.sin(),
                 ];
             }
-            usvg::filter::LightSource::PointLight(pl) => {
+            filtra_types::LightSource::Point(pl) => {
                 params.light_position = [pl.x, pl.y, pl.z];
             }
-            usvg::filter::LightSource::SpotLight(sl) => {
+            filtra_types::LightSource::Spot(sl) => {
                 params.light_position = [sl.x, sl.y, sl.z];
             }
         }
@@ -1025,14 +1056,14 @@ impl FilterEngine {
         input: &wgpu::TextureView,
         w: u32,
         h: u32,
-        sl: &usvg::filter::SpecularLighting,
+        sl: &filtra_types::SpecularLighting,
     ) -> Result<FilterResult, FilterError> {
         let normal_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
 
         let mut normal_params = FilterUniforms::default();
         normal_params.region = [0.0, 0.0, w as f32, h as f32];
-        normal_params.light_surface_scale = sl.surface_scale();
+        normal_params.light_surface_scale = sl.surface_scale;
         self.render_pass(
             input,
             &self.linear_sampler,
@@ -1050,17 +1081,17 @@ impl FilterEngine {
 
         let mut params = FilterUniforms::default();
         params.region = [0.0, 0.0, w as f32, h as f32];
-        params.light_specular_k = sl.specular_constant();
-        params.light_shininess = sl.specular_exponent();
+        params.light_specular_k = sl.specular_constant;
+        params.light_shininess = sl.specular_exponent;
         params.light_ambient = 0.0;
         params.light_diffuse_k = 0.0;
         params.light_color = [1.0, 1.0, 1.0];
         params.light_position = [0.5, 0.5, 1.0];
-        params.light_surface_scale = sl.surface_scale();
+        params.light_surface_scale = sl.surface_scale;
 
-        let light = sl.light_source();
+        let light = &sl.light_source;
         match light {
-            usvg::filter::LightSource::DistantLight(dl_light) => {
+            filtra_types::LightSource::Distant(dl_light) => {
                 let azimuth = dl_light.azimuth.to_radians();
                 let elevation = dl_light.elevation.to_radians();
                 params.light_position = [
@@ -1069,10 +1100,10 @@ impl FilterEngine {
                     elevation.sin(),
                 ];
             }
-            usvg::filter::LightSource::PointLight(pl) => {
+            filtra_types::LightSource::Point(pl) => {
                 params.light_position = [pl.x, pl.y, pl.z];
             }
-            usvg::filter::LightSource::SpotLight(sp) => {
+            filtra_types::LightSource::Spot(sp) => {
                 params.light_position = [sp.x, sp.y, sp.z];
             }
         }
@@ -1105,7 +1136,7 @@ impl FilterEngine {
         input: &wgpu::TextureView,
         w: u32,
         h: u32,
-        _ct: &usvg::filter::ComponentTransfer,
+        _ct: &filtra_types::ComponentTransfer,
     ) -> Result<FilterResult, FilterError> {
         let output_view = self.get_temp_view(w, h)?;
         let input_size = (w as f32, h as f32);
@@ -1133,30 +1164,6 @@ impl FilterEngine {
         })
     }
 
-    // ── Image ──────────────────────────────────────────────────────────────────
-
-    fn apply_image(
-        &mut self,
-        input: &wgpu::TextureView,
-        w: u32,
-        h: u32,
-        img: &usvg::filter::Image,
-    ) -> Result<FilterResult, FilterError> {
-        let root = img.root();
-        if root.has_children() {
-            let id = root.id();
-            if !id.is_empty()
-                && let Some((_tex, view)) = self.image_textures.get(id)
-            {
-                return Ok(FilterResult {
-                    output_view: std::sync::Arc::new(view.clone()),
-                    region: (0, 0, w, h),
-                });
-            }
-        }
-        self.apply_passthrough(input, w, h)
-    }
-
     // ── Passthrough ─────────────────────────────────────────────────────────
 
     fn apply_passthrough(
@@ -1175,29 +1182,28 @@ impl FilterEngine {
 #[cfg(test)]
 mod component_transfer_tests {
     use super::*;
-    use usvg::filter::TransferFunction as Tf;
 
     // ── Supported: all four channels share one function ──────────────────
 
     #[test]
     fn all_identity_channels_are_supported() {
         let result = ensure_uniform_transfer_function(
-            &Tf::Identity,
-            &Tf::Identity,
-            &Tf::Identity,
-            &Tf::Identity,
+            &TransferFunction::Identity,
+            &TransferFunction::Identity,
+            &TransferFunction::Identity,
+            &TransferFunction::Identity,
         );
         assert!(result.is_ok(), "got {result:?}");
     }
 
     #[test]
     fn all_linear_channels_with_equal_params_are_supported() {
-        let f = Tf::Linear {
+        let f = TransferFunction::Linear {
             slope: 2.0,
             intercept: 0.5,
         };
         // Distinct allocations with equal payloads must still count as uniform.
-        let g = Tf::Linear {
+        let g = TransferFunction::Linear {
             slope: 2.0,
             intercept: 0.5,
         };
@@ -1207,7 +1213,7 @@ mod component_transfer_tests {
 
     #[test]
     fn all_gamma_channels_with_equal_params_are_supported() {
-        let f = Tf::Gamma {
+        let f = TransferFunction::Gamma {
             amplitude: 1.0,
             exponent: 2.2,
             offset: 0.1,
@@ -1218,8 +1224,8 @@ mod component_transfer_tests {
 
     #[test]
     fn all_table_channels_with_equal_data_are_supported() {
-        let f = Tf::Table(vec![0.0, 0.5, 1.0]);
-        let g = Tf::Table(vec![0.0, 0.5, 1.0]);
+        let f = TransferFunction::Table(vec![0.0, 0.5, 1.0]);
+        let g = TransferFunction::Table(vec![0.0, 0.5, 1.0]);
         let result = ensure_uniform_transfer_function(&f, &g, &f.clone(), &f.clone());
         assert!(result.is_ok(), "got {result:?}");
     }
@@ -1228,10 +1234,10 @@ mod component_transfer_tests {
 
     #[test]
     fn differing_g_channel_is_rejected() {
-        let r = Tf::Identity;
+        let r = TransferFunction::Identity;
         let result = ensure_uniform_transfer_function(
             &r,
-            &Tf::Linear {
+            &TransferFunction::Linear {
                 slope: 1.0,
                 intercept: 0.0,
             },
@@ -1246,12 +1252,12 @@ mod component_transfer_tests {
 
     #[test]
     fn differing_b_channel_is_rejected() {
-        let r = Tf::Gamma {
+        let r = TransferFunction::Gamma {
             amplitude: 1.0,
             exponent: 2.0,
             offset: 0.0,
         };
-        let result = ensure_uniform_transfer_function(&r, &r.clone(), &Tf::Identity, &r.clone());
+        let result = ensure_uniform_transfer_function(&r, &r.clone(), &TransferFunction::Identity, &r.clone());
         assert!(
             matches!(result, Err(FilterError::Unsupported(_))),
             "expected Unsupported, got {result:?}"
@@ -1260,11 +1266,11 @@ mod component_transfer_tests {
 
     #[test]
     fn differing_a_channel_is_rejected() {
-        let r = Tf::Linear {
+        let r = TransferFunction::Linear {
             slope: 1.0,
             intercept: 0.0,
         };
-        let result = ensure_uniform_transfer_function(&r, &r.clone(), &r.clone(), &Tf::Identity);
+        let result = ensure_uniform_transfer_function(&r, &r.clone(), &r.clone(), &TransferFunction::Identity);
         assert!(
             matches!(result, Err(FilterError::Unsupported(_))),
             "expected Unsupported, got {result:?}"
@@ -1274,10 +1280,10 @@ mod component_transfer_tests {
     #[test]
     fn different_variants_are_rejected() {
         let result = ensure_uniform_transfer_function(
-            &Tf::Identity,
-            &Tf::Discrete(vec![0.0, 1.0]),
-            &Tf::Identity,
-            &Tf::Identity,
+            &TransferFunction::Identity,
+            &TransferFunction::Discrete(vec![0.0, 1.0]),
+            &TransferFunction::Identity,
+            &TransferFunction::Identity,
         );
         assert!(
             matches!(result, Err(FilterError::Unsupported(_))),
@@ -1287,12 +1293,12 @@ mod component_transfer_tests {
 
     #[test]
     fn equal_variant_with_different_payload_is_rejected() {
-        let r = Tf::Gamma {
+        let r = TransferFunction::Gamma {
             amplitude: 1.0,
             exponent: 2.0,
             offset: 0.0,
         };
-        let g = Tf::Gamma {
+        let g = TransferFunction::Gamma {
             amplitude: 1.0,
             exponent: 2.2,
             offset: 0.0,
@@ -1308,27 +1314,27 @@ mod component_transfer_tests {
 
     #[test]
     fn equality_helper_handles_all_variants() {
-        assert!(transfer_functions_equal(&Tf::Identity, &Tf::Identity));
+        assert!(transfer_functions_equal(&TransferFunction::Identity, &TransferFunction::Identity));
         assert!(transfer_functions_equal(
-            &Tf::Table(vec![0.0, 1.0]),
-            &Tf::Table(vec![0.0, 1.0])
+            &TransferFunction::Table(vec![0.0, 1.0]),
+            &TransferFunction::Table(vec![0.0, 1.0])
         ));
         assert!(transfer_functions_equal(
-            &Tf::Discrete(vec![0.0, 1.0]),
-            &Tf::Discrete(vec![0.0, 1.0])
+            &TransferFunction::Discrete(vec![0.0, 1.0]),
+            &TransferFunction::Discrete(vec![0.0, 1.0])
         ));
         assert!(!transfer_functions_equal(
-            &Tf::Table(vec![0.0, 1.0]),
-            &Tf::Table(vec![0.0, 0.9])
+            &TransferFunction::Table(vec![0.0, 1.0]),
+            &TransferFunction::Table(vec![0.0, 0.9])
         ));
         assert!(!transfer_functions_equal(
-            &Tf::Table(vec![0.0, 1.0]),
-            &Tf::Discrete(vec![0.0, 1.0])
+            &TransferFunction::Table(vec![0.0, 1.0]),
+            &TransferFunction::Discrete(vec![0.0, 1.0])
         ));
         // Length mismatch must not be treated as equal.
         assert!(!transfer_functions_equal(
-            &Tf::Table(vec![0.0, 1.0]),
-            &Tf::Table(vec![0.0, 1.0, 1.0])
+            &TransferFunction::Table(vec![0.0, 1.0]),
+            &TransferFunction::Table(vec![0.0, 1.0, 1.0])
         ));
     }
 }

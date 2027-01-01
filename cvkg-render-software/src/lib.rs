@@ -2311,7 +2311,7 @@ impl Renderer for SoftwareRenderer {
 
     fn load_svg(&mut self, name: &str, svg_data: &[u8]) {
         let text = String::from_utf8_lossy(svg_data);
-        match usvg::Tree::from_str(&text, &usvg::Options::default()) {
+        match usvg::Tree::from_str(&text, &usvg::Options::default(), &usvg::Resolvers::default()) {
             Ok(tree) => {
                 let animations = parse_svg_animations_software(svg_data);
                 let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(svg_data);
@@ -2393,7 +2393,7 @@ impl Renderer for SoftwareRenderer {
         let (asset, _raw_name) = match self.svgs.get(name) {
             Some(cached) => (cached.clone(), false),
             None => {
-                let Ok(parsed) = usvg::Tree::from_str(name, &usvg::Options::default()) else {
+                let Ok(parsed) = usvg::Tree::from_str(name, &usvg::Options::default(), &usvg::Resolvers::default()) else {
                     return;
                 };
                 let (title, desc) = cvkg_core::svg_animation::parse_svg_metadata(name.as_bytes());
@@ -2420,7 +2420,7 @@ impl Renderer for SoftwareRenderer {
                 &asset.animations,
                 t,
             );
-            usvg::Tree::from_str(&xml, &usvg::Options::default())
+            usvg::Tree::from_str(&xml, &usvg::Options::default(), &usvg::Resolvers::default())
                 .unwrap_or_else(|_| asset.tree.clone())
         } else {
             asset.tree.clone()

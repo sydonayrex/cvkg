@@ -14,7 +14,7 @@ pub struct FilterNode {
     /// Input slots: which other nodes (or special inputs) feed into this one.
     pub inputs: Vec<FilterInput>,
     /// The primitive kind.
-    pub kind: usvg::filter::Kind,
+    pub kind: filtra_types::Primitive<usvg::Group>,
     /// Filter subregion (may be different from the overall filter rect).
     pub rect: usvg::NonZeroRect,
 }
@@ -45,48 +45,53 @@ pub struct FilterGraph {
 impl FilterGraph {
     /// Build a `FilterGraph` from a `usvg::filter::Filter`.
     pub fn from_usvg_filter(filter: &usvg::filter::Filter) -> Result<Self, FilterError> {
-        let primitives = filter.primitives();
-        let mut nodes = Vec::with_capacity(primitives.len());
+        // usvg 0.51: `Filter` derefs to `filtra_types::Filter<Group>`, whose
+        // nodes carry the primitive, inputs, subregion and color interpolation.
+        let primitive_nodes = filter.nodes();
+        let subregions = filter.subregions();
+        let mut nodes = Vec::with_capacity(primitive_nodes.len());
         let mut name_to_index: HashMap<String, usize> = HashMap::new();
 
         // First pass: create nodes and build name map.
-        for (i, prim) in primitives.iter().enumerate() {
-            let result_name = prim.result().to_string();
-            let inputs = Self::resolve_inputs(prim.kind());
-            let kind = prim.kind().clone();
-            let rect = prim.rect();
+        for (i, node) in primitive_nodes.iter().enumerate() {
+            // filtra resolves inputs to indices; result names are not retained
+            // on nodes, so nodes are addressed by index (see resolve_input).
+            let result_name = i.to_string();
+            let inputs = node.inputs.iter().map(Self::input_to_filter_input).collect();
+            let kind = node.primitive.clone();
+            let sub = subregions[i];
+            let rect = usvg::NonZeroRect::from_xywh(sub.x, sub.y, sub.width, sub.height)
+                .unwrap_or_else(|| usvg::NonZeroRect::from_xywh(0.0, 0.0, 1.0, 1.0).unwrap());
 
             // Validate lighting and turbulence parameters
             match &kind {
-                usvg::filter::Kind::DiffuseLighting(dl) => {
+                filtra_types::Primitive::DiffuseLighting(dl) => {
                     LightingValidator::validate_diffuse_lighting(
-                        dl.surface_scale(),
-                        dl.diffuse_constant(),
-                        None,
+                        dl.surface_scale,
+                        dl.diffuse_constant,
+                        dl.kernel_unit_length,
                     )?;
                 }
-                usvg::filter::Kind::SpecularLighting(sl) => {
+                filtra_types::Primitive::SpecularLighting(sl) => {
                     LightingValidator::validate_specular_lighting(
-                        sl.surface_scale(),
-                        sl.specular_constant(),
-                        sl.specular_exponent(),
+                        sl.surface_scale,
+                        sl.specular_constant,
+                        sl.specular_exponent,
                     )?;
                 }
-                usvg::filter::Kind::Turbulence(t) => {
+                filtra_types::Primitive::Turbulence(t) => {
                     TurbulenceValidator::validate_turbulence(
-                        t.base_frequency_x().get(),
-                        t.base_frequency_y().get(),
-                        t.num_octaves() as i32,
-                        t.seed(),
-                        t.stitch_tiles(),
+                        t.base_frequency_x,
+                        t.base_frequency_y,
+                        t.num_octaves,
+                        t.seed as i32,
+                        t.stitch_tiles,
                     )?;
                 }
                 _ => {}
             }
 
-            if !result_name.is_empty() {
-                name_to_index.insert(result_name.clone(), i);
-            }
+            name_to_index.insert(result_name.clone(), i);
 
             nodes.push(FilterNode {
                 index: i,
@@ -135,77 +140,14 @@ impl FilterGraph {
         }
     }
 
-    /// Resolve the `usvg::Input` enum to our `FilterInput`.
-    fn resolve_inputs(kind: &usvg::filter::Kind) -> Vec<FilterInput> {
-        match kind {
-            usvg::filter::Kind::Blend(blend) => {
-                vec![
-                    Self::input_to_filter_input(blend.input1()),
-                    Self::input_to_filter_input(blend.input2()),
-                ]
-            }
-            usvg::filter::Kind::ColorMatrix(cm) => {
-                vec![Self::input_to_filter_input(cm.input())]
-            }
-            usvg::filter::Kind::ComponentTransfer(ct) => {
-                vec![Self::input_to_filter_input(ct.input())]
-            }
-            usvg::filter::Kind::Composite(comp) => {
-                vec![
-                    Self::input_to_filter_input(comp.input1()),
-                    Self::input_to_filter_input(comp.input2()),
-                ]
-            }
-            usvg::filter::Kind::ConvolveMatrix(cm) => {
-                vec![Self::input_to_filter_input(cm.input())]
-            }
-            usvg::filter::Kind::DiffuseLighting(dl) => {
-                vec![Self::input_to_filter_input(dl.input())]
-            }
-            usvg::filter::Kind::DisplacementMap(dm) => {
-                vec![
-                    Self::input_to_filter_input(dm.input1()),
-                    Self::input_to_filter_input(dm.input2()),
-                ]
-            }
-            usvg::filter::Kind::DropShadow(ds) => {
-                vec![Self::input_to_filter_input(ds.input())]
-            }
-            usvg::filter::Kind::Flood(_) => vec![],
-            usvg::filter::Kind::GaussianBlur(gb) => {
-                vec![Self::input_to_filter_input(gb.input())]
-            }
-            usvg::filter::Kind::Image(_) => vec![],
-            usvg::filter::Kind::Merge(merge) => merge
-                .inputs()
-                .iter()
-                .map(Self::input_to_filter_input)
-                .collect(),
-            usvg::filter::Kind::Morphology(m) => {
-                vec![Self::input_to_filter_input(m.input())]
-            }
-            usvg::filter::Kind::Offset(o) => {
-                vec![Self::input_to_filter_input(o.input())]
-            }
-            usvg::filter::Kind::SpecularLighting(sl) => {
-                vec![Self::input_to_filter_input(sl.input())]
-            }
-            usvg::filter::Kind::Tile(t) => {
-                vec![Self::input_to_filter_input(t.input())]
-            }
-            usvg::filter::Kind::Turbulence(_) => vec![],
-        }
-    }
-
-    fn input_to_filter_input(input: &usvg::filter::Input) -> FilterInput {
+    fn input_to_filter_input(input: &filtra_types::Input) -> FilterInput {
         match input {
-            usvg::filter::Input::SourceGraphic => FilterInput::SourceGraphic,
-            usvg::filter::Input::SourceAlpha => FilterInput::SourceAlpha,
-            usvg::filter::Input::Reference(name) => match name.as_str() {
-                "BackgroundImage" => FilterInput::BackdropImage,
-                "BackgroundAlpha" => FilterInput::BackdropAlpha,
-                _ => FilterInput::Reference(name.clone()),
-            },
+            filtra_types::Input::SourceGraphic => FilterInput::SourceGraphic,
+            filtra_types::Input::SourceAlpha => FilterInput::SourceAlpha,
+            // filtra addresses earlier nodes by index; index 0 is the
+            // filtered element itself in usvg's parse, later indices are
+            // previous primitives.
+            filtra_types::Input::Result(idx) => FilterInput::Reference(idx.to_string()),
         }
     }
 
@@ -268,7 +210,7 @@ impl FilterGraph {
 mod tests {
     use super::*;
 
-    fn flood_kind() -> usvg::filter::Kind {
+    fn flood_kind() -> filtra_types::Primitive<usvg::Group> {
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
             <defs>
                 <filter id="f1">
@@ -277,17 +219,17 @@ mod tests {
             </defs>
             <rect width="100" height="100" filter="url(#f1)"/>
         </svg>"#;
-        let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+        let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
         let root = tree.root();
         find_first_filter_kind(root).expect("should find flood filter in parsed SVG")
     }
 
-    fn find_first_filter_kind(group: &usvg::Group) -> Option<usvg::filter::Kind> {
+    fn find_first_filter_kind(group: &usvg::Group) -> Option<filtra_types::Primitive<usvg::Group>> {
         for child in group.children() {
             if let usvg::Node::Group(g) = child {
                 for filter in g.filters() {
-                    if let Some(prim) = filter.primitives().first() {
-                        return Some(prim.kind().clone());
+                    if let Some(node) = filter.nodes().first() {
+                        return Some(node.primitive.clone());
                     }
                 }
                 if let Some(kind) = find_first_filter_kind(g) {

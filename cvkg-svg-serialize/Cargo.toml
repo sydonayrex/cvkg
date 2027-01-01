@@ -8,6 +8,6 @@ repository = "https://github.com/sydonayrex/cvkg"
 description = "SVG XML serialization utilities for usvg trees in CVKG."
 
 [dependencies]
-usvg = "0.47"
+usvg = "0.51.0"
 quick-xml = "0.41"
 thiserror = "2.0"

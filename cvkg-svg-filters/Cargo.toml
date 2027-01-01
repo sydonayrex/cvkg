@@ -12,7 +12,8 @@ wgpu = { workspace = true }
 bytemuck = { version = "1.25", features = ["derive"] }
 thiserror = "2.0"
 log = "0.4"
-usvg = "0.47"
+usvg = "0.51.0"
+filtra_types = "0.1.1"
 
 [dev-dependencies]
 strict-num = "0.2"

@@ -102,9 +102,11 @@ impl lyon::algorithms::walk::Pattern for DashState {
 
 impl GpuRenderer {
     fn build_svg_model(&self, data: &[u8]) -> Option<(SvgModel, usvg::Tree)> {
-        let mut opt = usvg::Options::default();
-        opt.fontdb_mut().load_system_fonts();
-        let tree = usvg::Tree::from_data(data, &opt).ok()?;
+        let opt = usvg::Options::default();
+        let font_resolver = usvg::FontdbResolver::system();
+        let mut resolvers = usvg::Resolvers::default();
+        resolvers.font = &font_resolver;
+        let tree = usvg::Tree::from_data(data, &opt, &resolvers).ok()?;
         let view_box = Rect {
             x: 0.0,
             y: 0.0,

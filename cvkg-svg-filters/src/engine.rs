@@ -120,7 +120,7 @@ pub(crate) const FILTER_SHADER_WGSL: &str = include_str!("svg_filters.wgsl");
 
 /// Manages WGPU resources for SVG filter evaluation.
 pub struct FilterEngine {
-    pub(crate) color_interpolation: usvg::filter::ColorInterpolation,
+    pub(crate) color_interpolation: filtra_types::ColorInterpolation,
     pub(crate) gpu: GpuContext,
     pub(crate) temp_textures: Vec<wgpu::Texture>,
     pub(crate) temp_views: Vec<wgpu::TextureView>,
@@ -319,7 +319,7 @@ impl FilterEngine {
 
         Ok(FilterEngine {
             gpu,
-            color_interpolation: usvg::filter::ColorInterpolation::SRGB,
+            color_interpolation: filtra_types::ColorInterpolation::Srgb,
             temp_textures: Vec::new(),
             temp_views: Vec::new(),
             linear_sampler,

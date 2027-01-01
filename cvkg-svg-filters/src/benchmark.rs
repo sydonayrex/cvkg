@@ -69,7 +69,7 @@ impl FilterBenchmark {
             <rect width="100" height="100" filter="url(#test)"/>
         </svg>"#;
         let options = usvg::Options::default();
-        let tree = usvg::Tree::from_str(svg_str, &options).ok()?;
+        let tree = usvg::Tree::from_str(svg_str, &options, &usvg::Resolvers::default()).ok()?;
         let filter = tree.filters().first()?;
         FilterGraph::from_usvg_filter(filter).ok()
     }

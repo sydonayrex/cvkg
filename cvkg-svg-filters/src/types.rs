@@ -52,7 +52,7 @@ pub struct FilterContext<'a> {
     /// The element's bounding box in user space (for objectBoundingBox resolution).
     pub element_bbox: usvg::NonZeroRect,
     /// Color interpolation mode.
-    pub color_interpolation: usvg::filter::ColorInterpolation,
+    pub color_interpolation: filtra_types::ColorInterpolation,
     /// Backdrop texture for glassmorphism
     pub backdrop_view: Option<&'a wgpu::TextureView>,
     /// Time parameter for animated filters
@@ -129,30 +129,29 @@ pub enum FilterUnits {
 }
 
 /// Compute padding for filters that extend beyond their nominal region.
-pub fn filter_padding(kind: &usvg::filter::Kind) -> f32 {
+pub fn filter_padding(kind: &filtra_types::Primitive<usvg::Group>) -> f32 {
     match kind {
-        usvg::filter::Kind::GaussianBlur(gb) => {
-            let sx = gb.std_dev_x().get();
-            let sy = gb.std_dev_y().get();
+        filtra_types::Primitive::GaussianBlur(gb) => {
+            let sx = gb.std_dev_x;
+            let sy = gb.std_dev_y;
             // 3-sigma rule covers 99.7% of the Gaussian.
             (sx.max(sy) * 3.0).ceil()
         }
-        usvg::filter::Kind::DropShadow(ds) => {
-            let blur = (ds.std_dev_x().get() + ds.std_dev_y().get()) * 1.5;
-            let offset = (ds.dx().abs() + ds.dy().abs()).ceil();
+        filtra_types::Primitive::DropShadow(ds) => {
+            let blur = (ds.std_dev_x + ds.std_dev_y) * 1.5;
+            let offset = (ds.dx.abs() + ds.dy.abs()).ceil();
             blur + offset
         }
-        usvg::filter::Kind::Morphology(m) => {
-            let rx = m.radius_x().get();
-            let ry = m.radius_y().get();
+        filtra_types::Primitive::Morphology(m) => {
+            let rx = m.radius_x;
+            let ry = m.radius_y;
             rx.max(ry).ceil()
         }
-        usvg::filter::Kind::ConvolveMatrix(cm) => {
-            let data = cm.matrix();
-            let tx = data.target_x() as f32;
-            let ty = data.target_y() as f32;
-            let cols = data.columns() as f32;
-            let rows = data.rows() as f32;
+        filtra_types::Primitive::ConvolveMatrix(cm) => {
+            let tx = cm.target_x.unwrap_or(0) as f32;
+            let ty = cm.target_y.unwrap_or(0) as f32;
+            let cols = cm.order_x as f32;
+            let rows = cm.order_y as f32;
             // Padding = half kernel size minus target offset.
             let px = (cols / 2.0 - tx).max(0.0);
             let py = (rows / 2.0 - ty).max(0.0);

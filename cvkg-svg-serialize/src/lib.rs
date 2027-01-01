@@ -670,6 +670,7 @@ pub fn blend_mode_to_svg(mode: usvg::BlendMode) -> String {
         usvg::BlendMode::Saturation => "saturation",
         usvg::BlendMode::Color => "color",
         usvg::BlendMode::Luminosity => "luminosity",
+        usvg::BlendMode::PlusLighter => "plus-lighter",
     }
     .to_string()
 }
@@ -766,7 +767,7 @@ mod tests {
     fn test_serialize_basic_rect() {
         let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="red"/></svg>"#;
         let tree =
-            usvg::Tree::from_str(svg_input, &usvg::Options::default()).expect("parse failed");
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default()).expect("parse failed");
         let result = serialize_svg(&tree);
         assert!(result.is_ok());
         let xml = result.unwrap();
@@ -786,7 +787,7 @@ mod tests {
 
         let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="blue"/></svg>"#;
         let tree =
-            usvg::Tree::from_str(svg_input, &usvg::Options::default()).expect("parse failed");
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default()).expect("parse failed");
         let result = serialize_svg_with_config(&tree, config);
         assert!(result.is_ok());
     }
@@ -795,7 +796,7 @@ mod tests {
     fn test_serialize_empty_svg() {
         let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>"#;
         let tree =
-            usvg::Tree::from_str(svg_input, &usvg::Options::default()).expect("parse failed");
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default()).expect("parse failed");
         let result = serialize_svg(&tree);
         assert!(result.is_ok());
     }
@@ -804,7 +805,7 @@ mod tests {
     fn test_serialize_nested_groups() {
         let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><g id="a"><g id="b"><rect width="50" height="50"/></g></g></svg>"#;
         let tree =
-            usvg::Tree::from_str(svg_input, &usvg::Options::default()).expect("parse failed");
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default()).expect("parse failed");
         let result = serialize_svg(&tree);
         assert!(result.is_ok());
     }
@@ -813,7 +814,7 @@ mod tests {
     fn test_serialization_stats() {
         let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/></svg>"#;
         let tree =
-            usvg::Tree::from_str(svg_input, &usvg::Options::default()).expect("parse failed");
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default()).expect("parse failed");
         let mut serializer = SvgSerializer::new();
         let _ = serializer.serialize(&tree).unwrap();
         let stats = serializer.stats();
@@ -873,7 +874,7 @@ mod tests {
     fn test_svg_interceptor_hydration() {
         let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><g id="test_node"><rect width="50" height="50"/></g><rect id="empty_node" width="10" height="10"/></svg>"#;
         let tree =
-            usvg::Tree::from_str(svg_input, &usvg::Options::default()).expect("parse failed");
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default()).expect("parse failed");
 
         let mut serializer = SvgSerializer::new().with_interceptor(Box::new(TestInterceptor));
         let xml = serializer.serialize(&tree).expect("serialize failed");
