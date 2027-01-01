@@ -537,7 +537,8 @@ fn cross_adapter_backend_matrix() {
             label: Some("cross-adapter-probe"),
             required_features: wgpu::Features::empty(),
             required_limits: wgpu::Limits::default(),
-            memory_hints: wgpu::MemoryHints::default(),
+                        default_queue: wgpu::QueueDescriptor::default(),
+memory_hints: wgpu::MemoryHints::default(),
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             trace: wgpu::Trace::Off,
         }));
@@ -575,6 +576,7 @@ fn validation_scope_invalid_scissor_is_reported() {
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+    texture_binding_view_dimension: None,
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {

@@ -133,7 +133,7 @@ version = "0.2"
 version = "0.51.0"
 
 [dependencies.wgpu]
-version = "29"
+version = "31"
 features = ["spirv", "webgl", "fragile-send-sync-non-atomic-wasm"]
 
 [dependencies.serde]
@@ -167,7 +167,7 @@ version = "0.6.14"
 version = "0.17"
 
 [dev-dependencies.naga]
-version = "29"
+version = "31"
 features = [
     "wgsl-in",
     "spv-out",

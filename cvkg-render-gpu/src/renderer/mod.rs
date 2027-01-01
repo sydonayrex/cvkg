@@ -1049,6 +1049,7 @@ impl GpuRenderer {
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
+            texture_binding_view_dimension: None,
             };
 
             let scene_tex = self.device.create_texture(&texture_desc);
@@ -1062,6 +1063,7 @@ impl GpuRenderer {
                 format: wgpu::TextureFormat::Rgba16Float,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
+            texture_binding_view_dimension: None,
             };
             let scene_msaa_tex = self.device.create_texture(&msaa_desc);
             ctx.scene_texture = scene_tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -1282,6 +1284,7 @@ impl GpuRenderer {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+            texture_binding_view_dimension: None,
             });
             ctx.depth_texture_view =
                 depth_texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -1335,6 +1338,7 @@ impl GpuRenderer {
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
 
         let mut new_packer = SkylinePacker::new(atlas_w, atlas_h);
@@ -1557,7 +1561,8 @@ impl GpuRenderer {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: None,
                 force_fallback_adapter: false,
-            })
+                        apply_limit_buckets: false,
+})
             .await
             .ok();
 
@@ -1570,7 +1575,8 @@ impl GpuRenderer {
                     power_preference: wgpu::PowerPreference::LowPower,
                     compatible_surface: None,
                     force_fallback_adapter: false,
-                })
+                                apply_limit_buckets: false,
+})
                 .await
                 .ok();
         }
@@ -1582,7 +1588,8 @@ impl GpuRenderer {
                     power_preference: wgpu::PowerPreference::LowPower,
                     compatible_surface: None,
                     force_fallback_adapter: true,
-                })
+                                apply_limit_buckets: false,
+})
                 .await
                 .ok();
         }
@@ -1619,7 +1626,8 @@ impl GpuRenderer {
                 label: Some("Surtr Headless Forge"),
                 required_features,
                 required_limits: tier.required_limits.clone(),
-                memory_hints: wgpu::MemoryHints::default(),
+                                default_queue: wgpu::QueueDescriptor::default(),
+memory_hints: wgpu::MemoryHints::default(),
                 experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 trace: wgpu::Trace::Off,
             })
@@ -1714,7 +1722,9 @@ impl GpuRenderer {
             timeout: None,
         });
 
-        let data = buffer_slice.get_mapped_range();
+        let data = buffer_slice
+            .get_mapped_range()
+            .expect("readback_headless_rgba8: mapped range must be readable");
         let mut result = Vec::with_capacity((width * height * 4) as usize);
         for row in 0..height {
             let start = (row * padded_row_bytes) as usize;
@@ -1764,7 +1774,8 @@ impl GpuRenderer {
                 power_preference: wgpu::PowerPreference::default(),
                 compatible_surface: Some(&surface),
                 force_fallback_adapter: false,
-            })
+                        apply_limit_buckets: false,
+})
             .await
             .expect("No compatible adapter found");
 

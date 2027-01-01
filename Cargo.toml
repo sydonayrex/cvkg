@@ -45,6 +45,7 @@ members = [
     "cvkg-blocks",
     "cvkg-charts",
     "cvkg-genui",
+    "cvkg-gpu-harness",
 ]
 
 [workspace.package]
@@ -91,8 +92,8 @@ glam = { version = "0.33", features = ["serde", "bytemuck"] }
 thiserror = "2.0"
 image = "0.25"
 gif = "0.14"
-wgpu = { version = "29.0", features = ["spirv"] }
-naga = { version = "29.0", features = ["wgsl-in", "spv-out"] }
+wgpu = { version = "31.0", features = ["spirv"] }
+naga = { version = "31.0", features = ["wgsl-in", "spv-out"] }
 
 # SVG Editor external dependencies
 # Native file open/save dialogs

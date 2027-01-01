@@ -761,6 +761,7 @@ impl cvkg_core::Renderer for GpuRenderer {
             },
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
 
         self.queue.write_texture(
@@ -1225,6 +1226,7 @@ impl cvkg_core::Renderer for GpuRenderer {
             format: wgpu::TextureFormat::R32Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {

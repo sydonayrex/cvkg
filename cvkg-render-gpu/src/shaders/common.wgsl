@@ -1,3 +1,5 @@
+enable wgpu_binding_array;
+
 // =============================================================================
 // CYBERPUNK VIKING BERZERKER SHADER
 // Obsidian Glassmorphism · Neon Cyan Illumination · Magenta Shatter Physics

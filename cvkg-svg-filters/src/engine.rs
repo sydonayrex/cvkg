@@ -314,6 +314,7 @@ impl FilterEngine {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
         let dummy_view = dummy_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -502,6 +503,7 @@ impl FilterEngine {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.temp_textures.push(texture);
@@ -626,6 +628,7 @@ impl FilterEngine {
             format: wgpu::TextureFormat::Rgba32Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
 
         self.gpu.queue.write_texture(
@@ -689,6 +692,7 @@ impl FilterEngine {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
 
         self.gpu.queue.write_texture(

@@ -123,7 +123,8 @@ impl GpuRenderer {
                     power_preference: wgpu::PowerPreference::HighPerformance,
                     compatible_surface: Some(&surface),
                     force_fallback_adapter: false,
-                })
+                                apply_limit_buckets: false,
+})
                 .await
                 .ok();
         }
@@ -137,7 +138,8 @@ impl GpuRenderer {
                     power_preference: wgpu::PowerPreference::LowPower,
                     compatible_surface: Some(&surface),
                     force_fallback_adapter: false,
-                })
+                                apply_limit_buckets: false,
+})
                 .await
                 .ok();
         }
@@ -149,7 +151,8 @@ impl GpuRenderer {
                     power_preference: wgpu::PowerPreference::LowPower,
                     compatible_surface: Some(&surface),
                     force_fallback_adapter: true,
-                })
+                                apply_limit_buckets: false,
+})
                 .await
                 .ok();
         }
@@ -196,7 +199,8 @@ impl GpuRenderer {
                 label: Some("Surtr Forge"),
                 required_features,
                 required_limits: tier.required_limits.clone(),
-                memory_hints: wgpu::MemoryHints::default(),
+                                default_queue: wgpu::QueueDescriptor::default(),
+memory_hints: wgpu::MemoryHints::default(),
                 experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 trace: wgpu::Trace::Off,
             })
@@ -270,6 +274,7 @@ impl GpuRenderer {
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format: surface_format,
+            color_space: wgpu::SurfaceColorSpace::Auto,
             width,
             height,
             present_mode,
@@ -710,10 +715,11 @@ impl GpuRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
+usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
         let mega_heim_view_obj = mega_heim_tex.create_view(&wgpu::TextureViewDescriptor::default());
         let text_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -737,8 +743,9 @@ impl GpuRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -771,8 +778,9 @@ impl GpuRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba16Float,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+usage: wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
         let gradient_dummy_view =
             gradient_dummy_texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -864,8 +872,9 @@ impl GpuRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Depth32Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
         let dummy_depth_view = dummy_depth_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -880,8 +889,9 @@ impl GpuRenderer {
             sample_count: 4,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Depth32Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
         let dummy_depth_view_msaa =
             dummy_depth_tex_msaa.create_view(&wgpu::TextureViewDescriptor::default());
@@ -898,8 +908,9 @@ impl GpuRenderer {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Depth32Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+        texture_binding_view_dimension: None,
         });
 
         let shadow_map_view = shadow_map_texture.create_view(&wgpu::TextureViewDescriptor {

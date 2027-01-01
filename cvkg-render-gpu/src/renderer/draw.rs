@@ -230,6 +230,7 @@ impl GpuRenderer {
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
+            color_space: wgpu::SurfaceColorSpace::Auto,
             width: size.width,
             height: size.height,
             present_mode,
@@ -1162,7 +1163,7 @@ impl GpuRenderer {
                     );
                     // Present the frame with whatever was rendered (stale scene or blank).
                     if let Some(surface_texture) = res.surface_texture {
-                        surface_texture.present();
+                        self.queue.present(surface_texture);
                         tracing::info!("[Surtr] Frame presented (graph compilation fallback)");
                     }
                     return;
@@ -1472,7 +1473,7 @@ impl GpuRenderer {
         self.registry.evict_frame_resources();
 
         if let Some(f) = res.surface_texture {
-            f.present();
+            self.queue.present(f);
             tracing::info!("[Surtr] Frame presented");
         }
 
@@ -1862,7 +1863,9 @@ impl GpuRenderer {
         });
 
         if let Ok(Ok(_)) = receiver.await {
-            let data = buffer_slice.get_mapped_range();
+            let data = buffer_slice
+                .get_mapped_range()
+                .expect("capture_frame: mapped range must be readable");
             let mut result = Vec::with_capacity((width * height * 4) as usize);
 
             for y in 0..height {
@@ -1959,6 +1962,7 @@ impl GpuRenderer {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
 
         self.queue.write_texture(

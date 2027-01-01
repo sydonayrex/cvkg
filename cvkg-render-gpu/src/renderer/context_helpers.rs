@@ -71,6 +71,7 @@ pub(crate) fn create_surface_context(
             | wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+    texture_binding_view_dimension: None,
     };
 
     let scene_tex = device.create_texture(&texture_desc);
@@ -85,6 +86,7 @@ pub(crate) fn create_surface_context(
         format: wgpu::TextureFormat::Rgba16Float,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+    texture_binding_view_dimension: None,
     };
     let scene_msaa_tex = device.create_texture(&msaa_desc);
     let scene_msaa_texture = scene_msaa_tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -102,6 +104,7 @@ pub(crate) fn create_surface_context(
         format: wgpu::TextureFormat::Depth32Float,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+    texture_binding_view_dimension: None,
     };
     let depth_tex = device.create_texture(&depth_desc);
     let depth_texture_view = depth_tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -418,6 +421,7 @@ pub(crate) fn create_headless_context(
             | wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+    texture_binding_view_dimension: None,
     };
 
     let scene_tex = device.create_texture(&texture_desc);
@@ -436,6 +440,7 @@ pub(crate) fn create_headless_context(
         format,
         usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+    texture_binding_view_dimension: None,
     };
     let output_texture = device.create_texture(&output_desc);
     let output_view = output_texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -453,6 +458,7 @@ pub(crate) fn create_headless_context(
         format: wgpu::TextureFormat::Rgba16Float,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+    texture_binding_view_dimension: None,
     };
     let scene_msaa_tex = device.create_texture(&msaa_desc);
     let scene_msaa_texture = scene_msaa_tex.create_view(&wgpu::TextureViewDescriptor::default());
@@ -470,6 +476,7 @@ pub(crate) fn create_headless_context(
         format: wgpu::TextureFormat::Depth32Float,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+    texture_binding_view_dimension: None,
     };
     let depth_tex = device.create_texture(&depth_desc);
     let depth_texture_view = depth_tex.create_view(&wgpu::TextureViewDescriptor::default());

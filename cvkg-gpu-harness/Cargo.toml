@@ -1,0 +1,10 @@
+[package]
+name = "cvkg-gpu-harness"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+wgpu = { workspace = true }
+bytemuck = { workspace = true }
+pollster = "0.4"

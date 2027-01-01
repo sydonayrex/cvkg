@@ -115,7 +115,7 @@ pub(crate) fn compile_render_pipelines(
         vertex: wgpu::VertexState {
             module: shader,
             entry_point: Some("vs_main"),
-            buffers: &[Vertex::desc(), InstanceData::desc()],
+            buffers: &[Some(Vertex::desc()), Some(InstanceData::desc())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: Some(wgpu::FragmentState {
@@ -218,7 +218,7 @@ pub(crate) fn compile_render_pipelines(
         vertex: wgpu::VertexState {
             module: &opaque_shader,
             entry_point: Some("vs_main"),
-            buffers: &[Vertex::desc(), InstanceData::desc()],
+            buffers: &[Some(Vertex::desc()), Some(InstanceData::desc())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: Some(wgpu::FragmentState {
@@ -254,7 +254,7 @@ pub(crate) fn compile_render_pipelines(
         vertex: wgpu::VertexState {
             module: &opaque_shader,
             entry_point: Some("vs_main"),
-            buffers: &[Vertex::desc(), InstanceData::desc()],
+            buffers: &[Some(Vertex::desc()), Some(InstanceData::desc())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: Some(wgpu::FragmentState {
@@ -284,7 +284,7 @@ pub(crate) fn compile_render_pipelines(
         vertex: wgpu::VertexState {
             module: &opaque_shader,
             entry_point: Some("vs_main"),
-            buffers: &[Vertex::desc(), InstanceData::desc()],
+            buffers: &[Some(Vertex::desc()), Some(InstanceData::desc())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: Some(wgpu::FragmentState {
@@ -346,7 +346,7 @@ pub(crate) fn compile_render_pipelines(
         vertex: wgpu::VertexState {
             module: &pbr_shader,
             entry_point: Some("vs_main_3d"),
-            buffers: &[Vertex3D::desc(), InstanceData3D::desc()],
+            buffers: &[Some(Vertex3D::desc()), Some(InstanceData3D::desc())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: Some(wgpu::FragmentState {
@@ -378,7 +378,7 @@ pub(crate) fn compile_render_pipelines(
         vertex: wgpu::VertexState {
             module: &pbr_shader,
             entry_point: Some("vs_main_3d"),
-            buffers: &[Vertex3D::desc(), InstanceData3D::desc()],
+            buffers: &[Some(Vertex3D::desc()), Some(InstanceData3D::desc())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: Some(wgpu::FragmentState {
@@ -416,7 +416,7 @@ pub(crate) fn compile_render_pipelines(
         vertex: wgpu::VertexState {
             module: &shadow_shader,
             entry_point: Some("vs_shadow"),
-            buffers: &[Vertex3D::desc(), InstanceData3D::desc()],
+            buffers: &[Some(Vertex3D::desc()), Some(InstanceData3D::desc())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: None, // Depth-only pass
@@ -584,7 +584,7 @@ pub(crate) fn compile_render_pipelines(
 
     let composite_constants = [(
         "OUTPUT_SRGB",
-        if format.is_srgb() { 1.0_f64 } else { 0.0_f64 },
+        if matches!(format, wgpu::TextureFormat::Rgba8UnormSrgb | wgpu::TextureFormat::Bgra8UnormSrgb) { 1.0_f64 } else { 0.0_f64 },
     )];
     let composite_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("Muspelheim Composite"),
@@ -1284,7 +1284,7 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         vertex: wgpu::VertexState {
             module: &gbuffer_shader,
             entry_point: Some("vs_main_3d"),
-            buffers: &[Vertex3D::desc(), InstanceData3D::desc()],
+            buffers: &[Some(Vertex3D::desc()), Some(InstanceData3D::desc())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: Some(wgpu::FragmentState {
@@ -1437,7 +1437,7 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         vertex: wgpu::VertexState {
             module: &ui_panel_module,
             entry_point: Some("vs_main"),
-            buffers: &[crate::SdfPanelInstance::desc()],
+            buffers: &[Some(crate::SdfPanelInstance::desc())],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         fragment: Some(wgpu::FragmentState {

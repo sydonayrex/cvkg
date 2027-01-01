@@ -230,7 +230,8 @@ pub fn gpu_adapter_available(timeout: std::time::Duration) -> bool {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: None,
                 force_fallback_adapter: false,
-            }))
+                        apply_limit_buckets: false,
+}))
             .ok()
             .or_else(|| {
                 futures::executor::block_on(instance.request_adapter(
@@ -238,7 +239,8 @@ pub fn gpu_adapter_available(timeout: std::time::Duration) -> bool {
                         power_preference: wgpu::PowerPreference::LowPower,
                         compatible_surface: None,
                         force_fallback_adapter: false,
-                    },
+                                        apply_limit_buckets: false,
+},
                 ))
                 .ok()
             });
