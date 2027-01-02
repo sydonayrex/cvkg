@@ -2071,6 +2071,120 @@ impl Renderer for SoftwareRenderer {
         );
     }
 
+    /// Software radial gradient rendered pixel-by-pixel inside `rect`.
+    fn draw_radial_gradient(
+        &mut self,
+        rect: Rect,
+        inner_color: [f32; 4],
+        outer_color: [f32; 4],
+    ) {
+        if rect.width <= 0.0 || rect.height <= 0.0 {
+            return;
+        }
+        let cx = rect.x + rect.width * 0.5;
+        let cy = rect.y + rect.height * 0.5;
+        let rx = (rect.width * 0.5).max(1.0);
+        let ry = (rect.height * 0.5).max(1.0);
+        let x0 = (rect.x.floor() as i32).max(0) as u32;
+        let y0 = (rect.y.floor() as i32).max(0) as u32;
+        let x1 = ((rect.x + rect.width).ceil() as i32).clamp(0, self.fb.width as i32) as u32;
+        let y1 = ((rect.y + rect.height).ceil() as i32).clamp(0, self.fb.height as i32) as u32;
+        for py in y0..y1 {
+            let dy = (py as f32 + 0.5 - cy) / ry;
+            for px in x0..x1 {
+                let dx = (px as f32 + 0.5 - cx) / rx;
+                let t = (dx * dx + dy * dy).sqrt().clamp(0.0, 1.0);
+                let c = [
+                    inner_color[0] + (outer_color[0] - inner_color[0]) * t,
+                    inner_color[1] + (outer_color[1] - inner_color[1]) * t,
+                    inner_color[2] + (outer_color[2] - inner_color[2]) * t,
+                    inner_color[3] + (outer_color[3] - inner_color[3]) * t,
+                ];
+                self.fb.blend_pixel(px, py, c);
+            }
+        }
+    }
+
+    /// Software drop shadow approximation using concentric translucent rounded rects.
+    fn draw_drop_shadow(
+        &mut self,
+        rect: Rect,
+        radius: f32,
+        color: [f32; 4],
+        blur: f32,
+        spread: f32,
+    ) {
+        let blur = if blur.is_finite() { blur.max(0.0) } else { 0.0 };
+        let spread = if spread.is_finite() { spread } else { 0.0 };
+        let steps = 4usize;
+        for i in 0..steps {
+            let frac = (i as f32 + 1.0) / steps as f32;
+            let grow = spread + blur * frac;
+            let alpha = color[3] * (1.0 - frac * 0.75) / steps as f32;
+            if alpha <= 0.001 {
+                continue;
+            }
+            let r = Rect {
+                x: rect.x - grow,
+                y: rect.y - grow,
+                width: (rect.width + grow * 2.0).max(0.0),
+                height: (rect.height + grow * 2.0).max(0.0),
+            };
+            self.fill_rounded_rect(r, (radius + grow).max(0.0), [color[0], color[1], color[2], alpha]);
+        }
+    }
+
+    /// Software polygon outline via `draw_line` between consecutive vertices.
+    fn stroke_polygon(&mut self, vertices: &[[f32; 2]], color: [f32; 4], stroke_width: f32) {
+        if vertices.len() < 2 {
+            return;
+        }
+        for i in 0..vertices.len() {
+            let a = vertices[i];
+            let b = vertices[(i + 1) % vertices.len()];
+            self.draw_line(a[0], a[1], b[0], b[1], color, stroke_width);
+        }
+    }
+
+    /// Software polygon fill using even-odd scanline intersection.
+    fn fill_polygon(&mut self, vertices: &[[f32; 2]], color: [f32; 4]) {
+        if vertices.len() < 3 {
+            return;
+        }
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for v in vertices {
+            if !v[0].is_finite() || !v[1].is_finite() {
+                return;
+            }
+            min_y = min_y.min(v[1]);
+            max_y = max_y.max(v[1]);
+        }
+        let y0 = (min_y.floor() as i32).max(0) as u32;
+        let y1 = (max_y.ceil() as i32).clamp(0, self.fb.height as i32) as u32;
+        let mut xs = Vec::with_capacity(vertices.len());
+        for py in y0..y1 {
+            let y = py as f32 + 0.5;
+            xs.clear();
+            for i in 0..vertices.len() {
+                let a = vertices[i];
+                let b = vertices[(i + 1) % vertices.len()];
+                if (a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y) {
+                    let t = (y - a[1]) / (b[1] - a[1]);
+                    xs.push(a[0] + t * (b[0] - a[0]));
+                }
+            }
+            xs.sort_by(|a, b| a.total_cmp(b));
+            for pair in xs.as_chunks::<2>().0 {
+                let x0 = (pair[0].floor() as i32).max(0) as u32;
+                let x1 = (pair[1].ceil() as i32).clamp(0, self.fb.width as i32) as u32;
+                for px in x0..x1 {
+                    self.fb.blend_pixel(px, py, color);
+                }
+            }
+        }
+    }
+
     /// Measures text dimensions using the Runic text shaping engine when the
     /// `"text"` feature is enabled, falling back to a monospace estimate when
     /// text shaping is disabled or unavailable.
