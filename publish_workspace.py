@@ -8,69 +8,82 @@ Handles relaxing version constraints in dev-dependencies during the upload phase
 import os
 import re
 import sys
+import glob
 import time
+import tomllib
 import argparse
 import subprocess
 from datetime import datetime, timezone
 
-def extract_deps(content):
-    parts = re.split(r'^(\[.*\])\s*$', content, flags=re.MULTILINE)
+def extract_deps_from_toml(data):
     deps = set()
-    current_section = "[dependencies]"
 
-    for part in parts:
-        if not part:
-            continue
-        if part.startswith('['):
-            current_section = part.strip()
-            # Also match target-scoped tables such as
-            # [target.'cfg(not(target_arch = "wasm32"))'.dependencies.cvkg-core].
-            if 'dev-dependencies' not in current_section:
-                sec_match = re.match(
-                    r'^\[(?:.*\.)?(?:dependencies|build-dependencies)\.(cvkg(?:-[a-z0-9-]+)?)(?:\..+)?\]',
-                    current_section,
-                )
-                if sec_match:
-                    deps.add(sec_match.group(1))
-        else:
-            if 'dev-dependencies' in current_section:
-                continue
-            potential = re.findall(r'^\s*(cvkg(?:-[a-z0-9-]+)?)(?:\.[a-z0-9-]+)?\s*=', part, re.MULTILINE)
-            for d in potential:
-                deps.add(d)
+    def collect(table):
+        if not isinstance(table, dict):
+            return
+        for section in ("dependencies", "build-dependencies"):
+            sec = table.get(section)
+            if isinstance(sec, dict):
+                for dep_name in sec:
+                    if dep_name == "cvkg" or dep_name.startswith("cvkg-"):
+                        deps.add(dep_name)
+
+    collect(data)
+    targets = data.get("target")
+    if isinstance(targets, dict):
+        for target_cfg in targets.values():
+            collect(target_cfg)
 
     return deps
 
 def get_workspace_crates(root_dir):
+    root_cargo = os.path.join(root_dir, "Cargo.toml")
+    with open(root_cargo, "rb") as f:
+        root_data = tomllib.load(f)
+
+    workspace = root_data.get("workspace", {})
+    workspace_version = workspace.get("package", {}).get("version", "0.1.0")
+    members = workspace.get("members", [])
+
+    member_dirs = []
+    for member in members:
+        pattern = os.path.join(root_dir, member)
+        matches = sorted(glob.glob(pattern))
+        if matches:
+            member_dirs.extend(matches)
+        elif os.path.isdir(pattern):
+            member_dirs.append(pattern)
+
     crates = {}
     all_workspace_packages = set()
-    for root, dirs, files in os.walk(root_dir):
-        dirs[:] = [d for d in dirs if d not in ['.git', 'target', 'node_modules', 'demos', '.gemini', '.agents']]
-        if 'Cargo.toml' in files and root != root_dir:
-            cargo_path = os.path.join(root, 'Cargo.toml')
-            try:
-                with open(cargo_path, 'r', encoding='utf-8') as f:
-                    content = f.read()
+    for member_dir in member_dirs:
+        cargo_path = os.path.join(member_dir, "Cargo.toml")
+        if not os.path.isfile(cargo_path):
+            continue
+        try:
+            with open(cargo_path, "rb") as f:
+                data = tomllib.load(f)
 
-                name_match = re.search(r'^\s*name\s*=\s*"([^"]+)"', content, re.MULTILINE)
-                if name_match:
-                    crate_name = name_match.group(1)
-                    all_workspace_packages.add(crate_name)
+            pkg = data.get("package", {})
+            crate_name = pkg.get("name")
+            if not crate_name:
+                continue
+            all_workspace_packages.add(crate_name)
 
-                    publish_match = re.search(r'^\s*publish\s*=\s*false', content, re.MULTILINE)
-                    if publish_match:
-                        continue
+            publish = pkg.get("publish", True)
+            if publish is False or (isinstance(publish, list) and len(publish) == 0):
+                continue
 
-                    deps = extract_deps(content)
-                    crates[crate_name] = {
-                        'path': root,
-                        'deps': deps
-                    }
-            except Exception as e:
-                print(f"Warning: Could not parse {cargo_path}: {e}", file=sys.stderr)
+            deps = extract_deps_from_toml(data)
+            crates[crate_name] = {
+                "path": member_dir,
+                "deps": deps,
+            }
+        except Exception as e:
+            print(f"Warning: Could not parse {cargo_path}: {e}", file=sys.stderr)
 
     private_crates = all_workspace_packages - set(crates.keys())
-    return crates, private_crates
+    return crates, private_crates, workspace_version
 
 def topological_sort(crates):
     in_degree = {name: 0 for name in crates}
@@ -100,7 +113,7 @@ def topological_sort(crates):
 
     return order
 
-def prepare_for_publish(cargo_path, workspace_packages, private_crates):
+def prepare_for_publish(cargo_path, workspace_packages, private_crates, workspace_version):
     """Relax version constraints and strip private dev-dependencies."""
     with open(cargo_path, 'r', encoding='utf-8') as f:
         content = f.read()
@@ -113,8 +126,10 @@ def prepare_for_publish(cargo_path, workspace_packages, private_crates):
     new_lines = []
     in_dev_deps = False
     table_dep = None
+    skip_private_table = False
     workspace = set(workspace_packages)
     private = set(private_crates)
+    version_req = f">={workspace_version}"
 
     for line in lines:
         stripped = line.strip()
@@ -124,11 +139,18 @@ def prepare_for_publish(cargo_path, workspace_packages, private_crates):
         if stripped.startswith('[') and stripped.endswith(']'):
             in_dev_deps = 'dev-dependencies' in stripped
             table_dep = None
+            skip_private_table = False
             if in_dev_deps:
                 match = re.search(r'dev-dependencies\.([A-Za-z0-9_-]+)', stripped)
                 if match:
                     table_dep = match.group(1)
+                    if table_dep in private:
+                        skip_private_table = True
+                        continue
             new_lines.append(line)
+            continue
+
+        if skip_private_table:
             continue
 
         if not in_dev_deps:
@@ -142,7 +164,7 @@ def prepare_for_publish(cargo_path, workspace_packages, private_crates):
             if table_dep in workspace and re.match(
                 r'^(version|workspace)\s*=', stripped
             ):
-                new_lines.append(f'{indent}version = ">=0.3.1"')
+                new_lines.append(f'{indent}version = "{version_req}"')
                 continue
             new_lines.append(line)
             continue
@@ -153,23 +175,25 @@ def prepare_for_publish(cargo_path, workspace_packages, private_crates):
         if name and name in private:
             continue
         if name and name in workspace:
-            if 'workspace = true' in stripped:
-                new_lines.append(f'{indent}{name} = {{ version = ">=0.3.1" }}')
+            if re.search(r'\bworkspace\s*=\s*true\b', stripped):
+                new_lines.append(
+                    re.sub(r'\bworkspace\s*=\s*true\b', f'version = "{version_req}"', line)
+                )
                 continue
             if re.search(r'version\s*=\s*"', stripped):
                 new_lines.append(
-                    re.sub(r'version\s*=\s*"[^"]*"', 'version = ">=0.3.1"', line)
+                    re.sub(r'version\s*=\s*"[^"]*"', f'version = "{version_req}"', line)
                 )
                 continue
             if stripped.endswith('"'):
                 new_lines.append(
-                    re.sub(r'=\s*".*"$', '= ">=0.3.1"', line)
+                    re.sub(r'=\s*".*"$', f'= "{version_req}"', line)
                 )
                 continue
         new_lines.append(line)
 
     with open(cargo_path, 'w', encoding='utf-8') as f:
-        f.write('\n'.join(new_lines))
+        f.write('\n'.join(new_lines) + ('\n' if content.endswith('\n') else ''))
 
 def restore_cargo_toml(cargo_path):
     backup_path = cargo_path + ".bak"
@@ -182,27 +206,47 @@ def main():
     parser = argparse.ArgumentParser(description="Publish CVKG workspace crates in dependency order.")
     parser.add_argument("--dry-run", action="store_true", help="Perform a dry-run publish.")
     parser.add_argument("--no-verify", action="store_true", help="Do not verify contents of the package (useful for local dry-runs).")
+    parser.add_argument("--allow-dirty", action="store_true", help="Allow publishing with a dirty git working tree.")
     parser.add_argument("--token", type=str, help="API token to use when publishing.")
     parser.add_argument("--yes", action="store_true", help="Skip confirmation prompt.")
 
     args = parser.parse_args()
     workspace_root = os.path.abspath(os.path.dirname(__file__))
 
+    git_status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=workspace_root,
+        capture_output=True,
+        text=True,
+    )
+    if git_status.returncode == 0 and git_status.stdout.strip():
+        if not args.allow_dirty:
+            print(
+                "Error: Git working tree is dirty. Commit or stash changes, or pass --allow-dirty.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        print("Warning: Git working tree is dirty (--allow-dirty specified).", file=sys.stderr)
+
     try:
-        crates, private_crates = get_workspace_crates(workspace_root)
+        crates, private_crates, workspace_version = get_workspace_crates(workspace_root)
         order = topological_sort(crates)
     except Exception as e:
         print(f"Error sorting workspace: {e}", file=sys.stderr)
         sys.exit(1)
 
-    print("Resolved Publishing Order:")
+    print(f"Resolved Publishing Order (workspace version {workspace_version}):")
     for i, name in enumerate(order, 1):
         print(f"  {i:2d}. {name}")
 
     print(f"\nPrivate / Non-publishable Crates: {sorted(private_crates)}")
     print("  (These will be stripped from dev-dependencies)")
 
-    cmd_base = ["cargo", "publish", "--no-verify", "--allow-dirty"]
+    cmd_base = ["cargo", "publish"]
+    if args.no_verify:
+        cmd_base.append("--no-verify")
+    if args.allow_dirty:
+        cmd_base.append("--allow-dirty")
     if args.dry_run:
         cmd_base.append("--dry-run")
     if args.token:
@@ -223,7 +267,7 @@ def main():
 
         print(f"\nPublishing {name} from {path}...")
 
-        prepare_for_publish(cargo_path, set(crates.keys()), private_crates)
+        prepare_for_publish(cargo_path, set(crates.keys()), private_crates, workspace_version)
 
         try:
             max_retries = 5

@@ -488,7 +488,6 @@ impl View for HarnessApp {
         chat.render(renderer, right);
 
         // Simple focus graph/order (harness-level): Tab/Shift-Tab cycles known focus targets.
-        let focus_id_for_tab = state_id() ^ 0xF0C5_u64;
         renderer.register_handler(
             "keydown",
             std::sync::Arc::new(move |event| {
@@ -515,7 +514,6 @@ impl View for HarnessApp {
                             store_focus_manager(&mut ns, fm);
                             ns
                         });
-                        let _ = focus_id_for_tab;
                     } else if key == "Escape" {
                         restore_focus();
                     }

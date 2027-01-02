@@ -108,6 +108,9 @@ struct AppState {
 #[cfg(feature = "gpu")]
 impl ApplicationHandler for AppState {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
         let window = Arc::new(
             event_loop
                 .create_window(
@@ -124,8 +127,9 @@ impl ApplicationHandler for AppState {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        let window = self.window.as_ref().unwrap();
-        let renderer = self.renderer.as_mut().unwrap();
+        let (Some(window), Some(renderer)) = (self.window.as_ref(), self.renderer.as_mut()) else {
+            return;
+        };
 
         match event {
             WindowEvent::Resized(new_size) => {

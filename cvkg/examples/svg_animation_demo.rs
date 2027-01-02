@@ -29,13 +29,19 @@ fn main() {
     let mut session = SoftwareSession::new(SvgAnimationDemo, 256, 256);
     session.load_svg("animated_light", ANIMATED_SVG.as_bytes().to_vec());
 
+    let out_dir = std::env::temp_dir().join("cvkg_svg_animation_demo");
+    if let Err(e) = std::fs::create_dir_all(&out_dir) {
+        eprintln!("failed to create output directory {}: {}", out_dir.display(), e);
+        return;
+    }
+
     for (i, t) in [0.0f32, 0.25, 0.5, 0.75, 1.0].iter().enumerate() {
         session.set_animation_time(*t);
         session.render();
-        let path = format!("/tmp/opencode/svg_light_demo_{}.png", i);
+        let path = out_dir.join(format!("svg_light_demo_{}.png", i));
         match session.save_png(&path) {
-            Ok(()) => println!("wrote {}", path),
-            Err(e) => eprintln!("failed to write {}: {}", path, e),
+            Ok(()) => println!("wrote {}", path.display()),
+            Err(e) => eprintln!("failed to write {}: {}", path.display(), e),
         }
     }
 }
