@@ -129,7 +129,7 @@ impl View for SectionedBriefBlock {
             Rect::new(rect.x, rect.y, rect.width, header_h),
             p.surface_elevated,
         );
-        renderer.draw_text_raw("BRIEF SECTIONS", rect.x + 10.0, rect.y + 16.0, 11.0, p.text);
+        renderer.draw_text_raw("BRIEF SECTIONS", rect.x + 10.0, rect.y + 16.0, crate::theme::font_scale(11.0), p.text);
         let lock_hint = format!(
             "{} LOCKED",
             self.sections.iter().filter(|s| s.locked).count()
@@ -138,7 +138,7 @@ impl View for SectionedBriefBlock {
             &lock_hint,
             rect.x + rect.width - lock_hint.chars().count() as f32 * 6.2 - 10.0,
             rect.y + 16.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             p.warning,
         );
 
@@ -159,14 +159,14 @@ impl View for SectionedBriefBlock {
                 &truncate(&heading, 44),
                 rect.x + 10.0,
                 y + 16.0,
-                12.0,
+                crate::theme::font_scale(12.0),
                 if section.locked { p.warning } else { p.text },
             );
             renderer.draw_text_raw(
                 &truncate(&section.prose, prose_chars),
                 rect.x + 10.0,
                 y + 34.0,
-                11.0,
+                crate::theme::font_scale(11.0),
                 p.text_muted,
             );
 
@@ -300,13 +300,13 @@ impl View for SlideDeckFrameStrip {
         renderer.fill_rounded_rect(rect, 6.0, p.surface);
         renderer.stroke_rounded_rect(rect, 6.0, p.border, 1.0);
         let master_note = format!("MASTER: {}", truncate(&self.master_layout, 22));
-        renderer.draw_text_raw(&master_note, rect.x + 10.0, rect.y + 15.0, 10.0, p.text);
+        renderer.draw_text_raw(&master_note, rect.x + 10.0, rect.y + 15.0, crate::theme::font_scale(10.0), p.text);
         let aspect = format!("MASTER {:.2}", self.master_aspect_ratio);
         renderer.draw_text_raw(
             &aspect,
             rect.x + rect.width - aspect.chars().count() as f32 * 6.2 - 10.0,
             rect.y + 15.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             p.info,
         );
         renderer.draw_line(
@@ -341,7 +341,7 @@ impl View for SlideDeckFrameStrip {
                 &truncate(&frame.title, 12),
                 x + 4.0,
                 thumb.y + 13.0,
-                9.0,
+                crate::theme::font_scale(9.0),
                 p.text,
             );
             let bullet_limit = if frame.overflow { 1 } else { 2 };
@@ -350,12 +350,12 @@ impl View for SlideDeckFrameStrip {
                     &truncate(bullet, 12),
                     x + 4.0,
                     thumb.y + 27.0 + b as f32 * 10.0,
-                    8.0,
+                    crate::theme::font_scale(8.0),
                     p.text_muted,
                 );
             }
             if frame.overflow {
-                renderer.draw_text_raw("! OVF", x + 4.0, thumb.y + 48.0, 8.0, p.warning);
+                renderer.draw_text_raw("! OVF", x + 4.0, thumb.y + 48.0, crate::theme::font_scale(8.0), p.warning);
             }
             x += thumb_w + 8.0;
         }
@@ -375,7 +375,7 @@ impl View for SlideDeckFrameStrip {
             &truncate(&warn_label, 64),
             rect.x + 10.0,
             rect.y + rect.height - 10.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             warn_color,
         );
         renderer.pop_clip_rect();
@@ -473,10 +473,10 @@ impl View for BoundGridFormulaCell {
             Rect::new(rect.x, rect.y, rect.width, header_h),
             p.surface_elevated,
         );
-        renderer.draw_text_raw("ID", rect.x + 8.0, rect.y + 15.0, 10.0, p.text_muted);
-        renderer.draw_text_raw("RAW", rect.x + 46.0, rect.y + 15.0, 10.0, p.text_muted);
-        renderer.draw_text_raw("VALUE", rect.x + 210.0, rect.y + 15.0, 10.0, p.text_muted);
-        renderer.draw_text_raw("SOURCE", rect.x + 292.0, rect.y + 15.0, 10.0, p.text_muted);
+        renderer.draw_text_raw("ID", rect.x + 8.0, rect.y + 15.0, crate::theme::font_scale(10.0), p.text_muted);
+        renderer.draw_text_raw("RAW", rect.x + 46.0, rect.y + 15.0, crate::theme::font_scale(10.0), p.text_muted);
+        renderer.draw_text_raw("VALUE", rect.x + 210.0, rect.y + 15.0, crate::theme::font_scale(10.0), p.text_muted);
+        renderer.draw_text_raw("SOURCE", rect.x + 292.0, rect.y + 15.0, crate::theme::font_scale(10.0), p.text_muted);
 
         let row_h = p.row_height;
         for (i, cell) in self.cells.iter().enumerate() {
@@ -503,22 +503,22 @@ impl View for BoundGridFormulaCell {
                 FormulaCellKind::Formula => p.info,
                 FormulaCellKind::AgentDerived => p.accent,
             };
-            renderer.draw_text_raw(&cell.id, rect.x + 8.0, row_y + 16.0, 10.0, p.text_muted);
+            renderer.draw_text_raw(&cell.id, rect.x + 8.0, row_y + 16.0, crate::theme::font_scale(10.0), p.text_muted);
             renderer.draw_text_raw(
                 &truncate(&cell.raw, 22),
                 rect.x + 46.0,
                 row_y + 16.0,
-                10.0,
+                crate::theme::font_scale(10.0),
                 color,
             );
             renderer.draw_text_raw(
                 &truncate(&cell.value, 10),
                 rect.x + 210.0,
                 row_y + 16.0,
-                10.0,
+                crate::theme::font_scale(10.0),
                 p.text,
             );
-            renderer.draw_text_raw(cell.kind.label(), rect.x + 292.0, row_y + 16.0, 10.0, color);
+            renderer.draw_text_raw(cell.kind.label(), rect.x + 292.0, row_y + 16.0, crate::theme::font_scale(10.0), color);
         }
         if let Some(cell) = self.cells.get(self.selected)
             && let Some(citation) = &cell.citation
@@ -528,7 +528,7 @@ impl View for BoundGridFormulaCell {
                 &truncate(&format!("CITE {} -> {}", cell.id, citation), 68),
                 rect.x + 8.0,
                 y,
-                10.0,
+                crate::theme::font_scale(10.0),
                 p.accent,
             );
         }
@@ -630,7 +630,7 @@ impl View for BrandTokenGuardrailBar {
             &truncate(&self.template, 20),
             x,
             rect.y + 21.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             p.text,
         );
         x += 130.0;
@@ -708,7 +708,7 @@ impl View for TocClaimMap {
             "OUTLINE -> EVIDENCE",
             rect.x + 8.0,
             rect.y + 15.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             p.text_muted,
         );
         let row_h = p.row_height;
@@ -724,13 +724,13 @@ impl View for TocClaimMap {
                 );
             }
             let label = format!("S{} {}", node.section_index + 1, truncate(&node.label, 20));
-            renderer.draw_text_raw(&label, rect.x + 8.0, y + 16.0, 10.0, p.text);
-            renderer.draw_text_raw("=>", rect.x + 196.0, y + 16.0, 10.0, p.accent);
+            renderer.draw_text_raw(&label, rect.x + 8.0, y + 16.0, crate::theme::font_scale(10.0), p.text);
+            renderer.draw_text_raw("=>", rect.x + 196.0, y + 16.0, crate::theme::font_scale(10.0), p.accent);
             renderer.draw_text_raw(
                 &truncate(&node.evidence_node, 30),
                 rect.x + 218.0,
                 y + 16.0,
-                10.0,
+                crate::theme::font_scale(10.0),
                 p.info,
             );
         }
@@ -873,21 +873,21 @@ impl View for RedlineDiffPill {
             &truncate(&header, 46),
             rect.x + 8.0,
             rect.y + 15.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             color,
         );
         renderer.draw_text_raw(
             &truncate(&format!("- {}", self.before), 54),
             rect.x + 8.0,
             rect.y + 32.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             p.text_muted,
         );
         renderer.draw_text_raw(
             &truncate(&format!("+ {}", self.after), 54),
             rect.x + 8.0,
             rect.y + 47.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             p.text,
         );
 
@@ -1054,7 +1054,7 @@ impl View for ExportRenditionInspector {
             "PRE-FLIGHT",
             rect.x + 8.0,
             rect.y + 15.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             p.text_muted,
         );
 
@@ -1107,12 +1107,12 @@ impl View for ExportRenditionInspector {
                 &format!("! {}", issue.label()),
                 rect.x + 10.0,
                 y,
-                10.0,
+                crate::theme::font_scale(10.0),
                 p.warning,
             );
         }
         if self.issues.is_empty() || !self.ready {
-            renderer.draw_text_raw(detail, rect.x + 10.0, rect.y + 48.0, 10.0, status_color);
+            renderer.draw_text_raw(detail, rect.x + 10.0, rect.y + 48.0, crate::theme::font_scale(10.0), status_color);
         }
         renderer.pop_clip_rect();
     }

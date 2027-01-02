@@ -13,7 +13,7 @@
 rust-version.workspace = true
 edition = "2024"
 name = "cvkg-cli"
-version = "0.6.12"
+version = "0.6.13"
 build = false
 autolib = false
 autobins = false
@@ -53,7 +53,7 @@ features = ["derive"]
 version = "0.16.3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.cvkg-core]
-version = "0.6.12"
+version = "0.6.13"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.futures-util]
 version = "0.3"
@@ -112,7 +112,7 @@ version = "1.0"
 version = "31"
 features = ["wgsl-in"]
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies.tempfile]
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies.tempfile]
 version = "3.0"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.image]

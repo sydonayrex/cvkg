@@ -1,7 +1,7 @@
 [package]
 rust-version.workspace = true
 name = "cvkg-certification"
-version = "0.6.12"
+version = "0.6.13"
 edition = "2024"
 license = "MPL-2.0"
 repository = "https://github.com/sydonayrex/cvkg"
@@ -12,14 +12,14 @@ name = "cvkg_certification"
 path = "src/lib.rs"
 
 [dependencies]
-cvkg-runic-text = { workspace = true }
 tracing = { workspace = true }
 log = { workspace = true }
-serde = { workspace = true }
 
 [dev-dependencies]
 cvkg-core = { workspace = true }
+cvkg-runic-text = { workspace = true }
 cvkg-scene = { workspace = true }
+serde = { workspace = true }
 
 [[test]]
 name = "pipeline_cert"

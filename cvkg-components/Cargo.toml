@@ -13,7 +13,7 @@
 rust-version.workspace = true
 edition = "2024"
 name = "cvkg-components"
-version = "0.6.12"
+version = "0.6.13"
 build = false
 autolib = false
 autobins = false
@@ -180,38 +180,38 @@ experimental-stubs = []
 
 [dependencies]
 thiserror.workspace = true
-cvkg-runic-text= { version = "0.6.12", path = "../cvkg-runic-text" }
+cvkg-runic-text= { version = "0.6.13", path = "../cvkg-runic-text" }
 rfd.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.arboard]
 workspace = true
 
 [dependencies.cvkg-anim]
-version = "0.6.12"
+version = "0.6.13"
 
 [dependencies.tracing]
 workspace = true
 
 [dependencies.cvkg-core]
-version = "0.6.12"
+version = "0.6.13"
 
 [dependencies.cvkg-layout]
-version = "0.6.12"
+version = "0.6.13"
 
 [dependencies.cvkg-materials]
-version = "0.6.12"
+version = "0.6.13"
 
 [dependencies.cvkg-vdom]
-version = "0.6.12"
+version = "0.6.13"
 
 [dependencies.cvkg-themes]
-version = "0.6.12"
+version = "0.6.13"
 
 [dependencies.cvkg-render-gpu]
-version = "0.6.12"
+version = "0.6.13"
 
 [dependencies.cvkg-reflect]
-version = "0.6.12"
+version = "0.6.13"
 
 [dependencies.serde_json]
 workspace = true
@@ -224,11 +224,11 @@ version = "1"
 
 
 [dev-dependencies.cvkg-render-software]
-version = "0.6.12"
+version = "0.6.13"
 path = "../cvkg-render-software"
 
 [dev-dependencies.cvkg-export-raster]
-version = "0.6.12"
+version = "0.6.13"
 path = "../cvkg-export-raster"
 
 [dev-dependencies.image]
@@ -247,7 +247,7 @@ version = "0.3"
 workspace = true
 
 [dev-dependencies.cvkg-render-native]
-version = "0.6.12"
+version = "0.6.13"
 
 
 

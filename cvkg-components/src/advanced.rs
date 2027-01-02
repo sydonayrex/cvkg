@@ -754,19 +754,19 @@ impl<V: View> View for GullinStat<V> {
         renderer.stroke_rounded_rect(rect, RADIUS_MD, p.border, 1.0);
 
         let pad = crate::theme::density_scale(14.0);
-        renderer.draw_text_raw(&self.label, rect.x + pad, rect.y + 12.0, 12.0, p.label);
+        renderer.draw_text_raw(&self.label, rect.x + pad, rect.y + 12.0, crate::theme::font_scale(12.0), p.label);
         let value = self
             .computed
             .as_ref()
             .map(|signal| signal.get())
             .unwrap_or_else(|| self.value.clone());
-        renderer.draw_text_raw(&value, rect.x + pad, rect.y + 34.0, 28.0, p.value);
+        renderer.draw_text_raw(&value, rect.x + pad, rect.y + 34.0, crate::theme::font_scale(28.0), p.value);
 
         if let Some((text, positive)) = &self.delta {
             let glyph = if *positive { "▲" } else { "▼" };
             let color = if *positive { p.positive } else { p.negative };
             let text = format!("{glyph} {text}");
-            renderer.draw_text_raw(&text, rect.x + pad, rect.y + 72.0, 12.0, color);
+            renderer.draw_text_raw(&text, rect.x + pad, rect.y + 72.0, crate::theme::font_scale(12.0), color);
         }
 
         if !self.sparkline.is_empty() {
@@ -982,14 +982,14 @@ impl<V: View> View for RatatoKey<V> {
             &self.label,
             rect.x + pad,
             rect.y + 14.0,
-            18.0,
+            crate::theme::font_scale(18.0),
             theme::text(),
         );
         renderer.draw_text_raw(
             self.authenticator.label(),
             rect.x + pad,
             rect.y + 42.0,
-            12.0,
+            crate::theme::font_scale(12.0),
             p.label,
         );
 
@@ -1000,7 +1000,7 @@ impl<V: View> View for RatatoKey<V> {
             KeyPromptState::Success => ("✓ Verified", p.success),
             KeyPromptState::Error => ("✗ Failed", p.error),
         };
-        renderer.draw_text_raw(status_text, rect.x + pad, rect.y + 72.0, 16.0, status_color);
+        renderer.draw_text_raw(status_text, rect.x + pad, rect.y + 72.0, crate::theme::font_scale(16.0), status_color);
 
         // Status indicator pill: glyph plus text never relies on color alone.
         let indicator = Rect::new(rect.x + pad, rect.y + 106.0, rect.width - 2.0 * pad, 28.0);
@@ -1016,7 +1016,7 @@ impl<V: View> View for RatatoKey<V> {
             action,
             indicator.x + 10.0,
             indicator.y + 7.0,
-            12.0,
+            crate::theme::font_scale(12.0),
             theme::text(),
         );
 
@@ -1120,7 +1120,7 @@ impl<V: View> View for GraniBreadcrumb<V> {
                     "/",
                     rect.x + x_offset,
                     rect.y + size.height * 0.7,
-                    14.0,
+                    crate::theme::font_scale(14.0),
                     theme::text_muted(),
                 );
                 x_offset += 10.0 + spacing;
@@ -1695,8 +1695,8 @@ impl<V: View> View for SkollTime<V> {
 
         renderer.fill_rounded_rect(rect, RADIUS_MD, p.surface);
         renderer.stroke_rounded_rect(rect, RADIUS_MD, p.border, 1.0);
-        renderer.draw_text_raw(&time_text, rect.x + 14.0, rect.y + 12.0, 24.0, p.text);
-        renderer.draw_text_raw(zone.label, rect.x + 14.0, rect.y + 48.0, 11.0, p.muted);
+        renderer.draw_text_raw(&time_text, rect.x + 14.0, rect.y + 12.0, crate::theme::font_scale(24.0), p.text);
+        renderer.draw_text_raw(zone.label, rect.x + 14.0, rect.y + 48.0, crate::theme::font_scale(11.0), p.muted);
 
         // Zone button (left) and format toggle (right).
         let btn_y = rect.y + rect.height - 28.0;
@@ -1704,14 +1704,14 @@ impl<V: View> View for SkollTime<V> {
         let fmt_btn = Rect::new(rect.x + rect.width * 0.60, btn_y, rect.width * 0.36, 22.0);
         renderer.fill_rounded_rect(zone_btn, 4.0, theme::surface());
         renderer.stroke_rounded_rect(zone_btn, 4.0, p.border, 1.0);
-        renderer.draw_text_raw("Zone ▸", zone_btn.x + 8.0, zone_btn.y + 4.0, 11.0, p.muted);
+        renderer.draw_text_raw("Zone ▸", zone_btn.x + 8.0, zone_btn.y + 4.0, crate::theme::font_scale(11.0), p.muted);
         renderer.fill_rounded_rect(fmt_btn, 4.0, theme::surface());
         renderer.stroke_rounded_rect(fmt_btn, 4.0, p.border, 1.0);
         renderer.draw_text_raw(
             if use_24h { "24h" } else { "12h" },
             fmt_btn.x + 8.0,
             fmt_btn.y + 4.0,
-            11.0,
+            crate::theme::font_scale(11.0),
             p.muted,
         );
 
@@ -1924,7 +1924,7 @@ impl<V: View> View for HatiSwipe<V> {
                 "Swipe",
                 draw_rect.x + 12.0 + offset[0],
                 draw_rect.y + draw_rect.height * 0.5 - 7.0,
-                14.0,
+                crate::theme::font_scale(14.0),
                 theme::text(),
             );
             // Drag track ticks give a tactile gesture affordance.
@@ -1953,14 +1953,14 @@ impl<V: View> View for HatiSwipe<V> {
                 "Drag to dismiss",
                 draw_rect.x + 80.0 + offset[0],
                 draw_rect.y + 14.0,
-                12.0,
+                crate::theme::font_scale(12.0),
                 p.hint,
             );
             renderer.draw_text_raw(
                 "↔",
                 draw_rect.x + draw_rect.width - 28.0,
                 draw_rect.y + draw_rect.height * 0.5 - 8.0,
-                14.0,
+                crate::theme::font_scale(14.0),
                 p.hint,
             );
             if let Some(content) = &self.content {
@@ -2141,7 +2141,7 @@ impl View for FafnirOTP {
                     &c.to_string(),
                     box_rect.x + box_size / 2.0 - 6.0,
                     box_rect.y + box_size / 2.0 + 6.0,
-                    24.0,
+                    crate::theme::font_scale(24.0),
                     theme::text(),
                 );
             }

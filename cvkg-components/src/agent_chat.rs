@@ -135,7 +135,7 @@ impl View for UserMessage {
             &self.avatar,
             avatar_rect.x + 8.0,
             avatar_rect.y + 20.0,
-            12.0,
+            crate::theme::font_scale(12.0),
             theme::chat_text_user(),
         );
         // Message text
@@ -143,7 +143,7 @@ impl View for UserMessage {
             &self.text,
             rect.x + 52.0,
             rect.y + 20.0,
-            15.0,
+            crate::theme::font_scale(15.0),
             theme::chat_text_user(),
         );
         renderer.pop_vnode();
@@ -220,7 +220,7 @@ impl View for AssistantMessage {
             &self.avatar,
             avatar_rect.x + 6.0,
             avatar_rect.y + 20.0,
-            10.0,
+            crate::theme::font_scale(10.0),
             theme::text(),
         );
         // Message text
@@ -228,7 +228,7 @@ impl View for AssistantMessage {
             &self.text,
             rect.x + 52.0,
             rect.y + 20.0,
-            15.0,
+            crate::theme::font_scale(15.0),
             theme::chat_text_assistant(),
         );
         // Action buttons row
@@ -238,14 +238,14 @@ impl View for AssistantMessage {
                 "Copy",
                 rect.x + 16.0,
                 actions_y + 14.0,
-                12.0,
+                crate::theme::font_scale(12.0),
                 theme::text_muted(),
             );
             renderer.draw_text_raw(
                 "Retry",
                 rect.x + 60.0,
                 actions_y + 14.0,
-                12.0,
+                crate::theme::font_scale(12.0),
                 theme::text_muted(),
             );
         }
@@ -553,7 +553,7 @@ impl View for InputBar {
         } else {
             theme::text()
         };
-        renderer.draw_text_raw(display_text, rect.x + 16.0, rect.y + 20.0, 15.0, text_color);
+        renderer.draw_text_raw(display_text, rect.x + 16.0, rect.y + 20.0, crate::theme::font_scale(15.0), text_color);
         // Character count
         if self.max_chars > 0 {
             let count_str = format!("{}/{}", self.text.len(), self.max_chars);
@@ -562,7 +562,7 @@ impl View for InputBar {
                 &count_str,
                 rect.x + rect.width - cw - 56.0,
                 rect.y + 22.0,
-                11.0,
+                crate::theme::font_scale(11.0),
                 theme::text_dim(),
             );
         }
@@ -760,7 +760,7 @@ impl View for SuggestionChips {
             };
             renderer.fill_rounded_rect(chip_rect, 14.0, bg);
             renderer.stroke_rounded_rect(chip_rect, 14.0, border, 1.0);
-            renderer.draw_text_raw(label, x + 12.0, rect.y + 19.0, 13.0, text_col);
+            renderer.draw_text_raw(label, x + 12.0, rect.y + 19.0, crate::theme::font_scale(13.0), text_col);
             chip_rects.push((chip_rect, label.clone()));
             x += chip_w + chip_gap;
         }
@@ -872,7 +872,7 @@ impl View for ModelPicker {
             .get(self.selected)
             .map(|s| s.as_str())
             .unwrap_or("Select Model");
-        renderer.draw_text_raw(label, rect.x + 12.0, rect.y + 18.0, 14.0, theme::text());
+        renderer.draw_text_raw(label, rect.x + 12.0, rect.y + 18.0, crate::theme::font_scale(14.0), theme::text());
         // Chevron
         let ch_x = rect.x + rect.width - 20.0;
         let ch_y = rect.y + 14.0;
@@ -920,7 +920,7 @@ impl View for ModelPicker {
                     model,
                     item_rect.x + 12.0,
                     item_rect.y + 20.0,
-                    14.0,
+                    crate::theme::font_scale(14.0),
                     theme::text(),
                 );
             }
@@ -1002,7 +1002,7 @@ impl View for CopyToolbar {
         let mut x = rect.x + 8.0;
         for action in &self.actions {
             let (tw, _) = renderer.measure_text(action, 13.0);
-            renderer.draw_text_raw(action, x, rect.y + 14.0, 13.0, theme::text());
+            renderer.draw_text_raw(action, x, rect.y + 14.0, crate::theme::font_scale(13.0), theme::text());
             x += tw + 20.0;
         }
         renderer.pop_vnode();
@@ -1105,7 +1105,7 @@ impl View for ToolCard {
             &self.name,
             rect.x + 28.0,
             rect.y + 20.0,
-            14.0,
+            crate::theme::font_scale(14.0),
             theme::text(),
         );
         // Args summary
@@ -1114,7 +1114,7 @@ impl View for ToolCard {
                 &self.args_summary,
                 rect.x + 16.0,
                 rect.y + 40.0,
-                12.0,
+                crate::theme::font_scale(12.0),
                 theme::text_muted(),
             );
         }
@@ -1124,7 +1124,7 @@ impl View for ToolCard {
                 &self.result,
                 rect.x + 16.0,
                 rect.y + 58.0,
-                12.0,
+                crate::theme::font_scale(12.0),
                 theme::text_dim(),
             );
         }
@@ -1457,7 +1457,7 @@ fn render_list(
         let marker_x = x + indent;
         let text_x = marker_x + marker_w;
         let text_w = (width - indent - marker_w).max(20.0);
-        renderer.draw_text_raw(&marker, marker_x, *y + 16.0, 14.0, theme::text_muted());
+        renderer.draw_text_raw(&marker, marker_x, *y + 16.0, crate::theme::font_scale(14.0), theme::text_muted());
         let next = draw_inline_spans(
             renderer,
             &item.inlines,
@@ -1500,7 +1500,7 @@ fn render_table(
         for (c, cell) in table.headers.iter().enumerate() {
             let cell_x = x + c as f32 * col_w + 6.0;
             let text = inline_plain_text(cell);
-            renderer.draw_text_raw(&text, cell_x, *y + 16.0, 13.0, theme::text());
+            renderer.draw_text_raw(&text, cell_x, *y + 16.0, crate::theme::font_scale(13.0), theme::text());
         }
         *y += 26.0;
     }
@@ -1510,7 +1510,7 @@ fn render_table(
         for (c, cell) in row.iter().enumerate() {
             let cell_x = x + c as f32 * col_w + 6.0;
             let text = inline_plain_text(cell);
-            renderer.draw_text_raw(&text, cell_x, *y + 16.0, 13.0, theme::text_dim());
+            renderer.draw_text_raw(&text, cell_x, *y + 16.0, crate::theme::font_scale(13.0), theme::text_dim());
         }
         // row divider
         renderer.fill_rounded_rect(

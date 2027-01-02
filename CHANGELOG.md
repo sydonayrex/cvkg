@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.13 - 2027-01-01
+
+- **Real software text measurement:** `SoftwareRenderer::measure_text()` now shapes via `cvkg_runic_text` when `feature = "text"` is enabled (matching `GpuRenderer::measure_text_impl`), falling back to `chars * size * 0.6` only when text shaping is disabled or unavailable.
+- **Global density, typography scale & adaptive layouts (`3dfaa873`, `5f6772c7`):** Added `TextEditor::font_size` + `.font_size(...)` (replacing 19 hardcoded `13.0` sites); re-exported `Density`/`use_density`/`use_density_multiplier` and added `density_scale`/`font_scale` helpers in `cvkg-components::theme`; wired `density_scale` into `Button`, menu/dropdown/row heights (`composites`, `autocomplete`, `asset_browser`, `command_palette`, `collaboration`), 31 `pad`/`padding`/`gap`/`spacing`/`sidebar_w` constants, and `alert.rs` `corner_radius`; wrapped 137 hardcoded `draw_text_raw` font sizes in `font_scale(...)` across `multi_agent_orchestrator/visual.rs`, `agentic_docs/office.rs`, `agent_chat.rs`, and `advanced.rs`; added `Breakpoint::default_density()` and `From<cvkg_core::responsive::Breakpoint>` for `cvkg_components::responsive::Breakpoint`; added viewport-driven `set_density_from_viewport` in native/software frame loops and global `set_font_scale`/`use_font_scale`; made `asset_browser`, `command_palette`, and `scheduler` container-aware.
+- **Manifest & test hygiene:** Moved unused `cvkg-runic-text` and `serde` to `[dev-dependencies]` in `cvkg-certification/Cargo.toml` and `tempfile` to `[dev-dependencies]` in `cvkg-cli/Cargo.toml`. Confirmed `cvkg-render-gpu --lib` passes 216/216 with `--test-threads=1` (parallel SIGSEGV is a multi-threaded Vulkan driver race).
+
 ## v0.6.12 - 2026-12-31
 
 - **Codebase audit P0/P1/P2 fixes (`16d1437b`..`5cbc2671`):**
