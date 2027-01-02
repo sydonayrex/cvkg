@@ -230,7 +230,7 @@ impl ÆttiFrame {
         let line_color = theme::accent();
         let line_color = [line_color[0], line_color[1], line_color[2], tint * 0.9];
 
-        let spacing = 24.0_f32;
+        let spacing = crate::theme::density_scale(24.0);
         // Number of diamonds on the longer edges
         let count_h = ((rect.width / spacing).floor() as usize).max(2);
         let count_v = ((rect.height / spacing).floor() as usize).max(2);
@@ -463,7 +463,7 @@ impl ÆttiFrame {
         let ice_bright = theme::with_alpha(theme::accent(), tint * 0.9);
         let t = renderer.elapsed_time();
 
-        let spacing = 20.0_f32;
+        let spacing = crate::theme::density_scale(20.0);
         let count_h = ((rect.width / spacing).floor() as usize).max(2);
         let count_v = ((rect.height / spacing).floor() as usize).max(2);
         let step_h = rect.width / count_h as f32;

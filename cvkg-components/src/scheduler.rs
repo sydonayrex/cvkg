@@ -92,7 +92,7 @@ impl Scheduler {
     /// Screen-space `(title, Rect)` for each visible event block (shared by
     /// rendering and hit-testing).
     pub fn event_rects(&self, rect: Rect) -> Vec<(String, Rect)> {
-        let sidebar_w = 60.0;
+        let sidebar_w = crate::theme::density_scale(60.0);
         let timeline_w = rect.width - sidebar_w - 10.0;
         let day_range = (self.day_end - self.day_start).max(1.0);
         let hour_w = timeline_w / day_range;
@@ -164,7 +164,7 @@ impl View for Scheduler {
         renderer.fill_rounded_rect(rect, 8.0, theme::surface());
         renderer.stroke_rounded_rect(rect, 8.0, theme::border(), 1.0);
 
-        let sidebar_w = 60.0;
+        let sidebar_w = crate::theme::density_scale(60.0);
         let timeline_w = rect.width - sidebar_w - 10.0;
         let day_range = (self.day_end - self.day_start).max(1.0);
         let hour_w = timeline_w / day_range;

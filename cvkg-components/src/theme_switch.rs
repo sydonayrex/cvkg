@@ -195,7 +195,7 @@ impl View for ThemeSwitch {
         renderer.set_aria_label("Theme mode selector");
 
         let button_count = 3;
-        let gap = 4.0;
+        let gap = crate::theme::density_scale(4.0);
         let button_width =
             ((rect.width - gap * (button_count as f32 - 1.0)) / button_count as f32).max(28.0);
         let button_height = rect.height;

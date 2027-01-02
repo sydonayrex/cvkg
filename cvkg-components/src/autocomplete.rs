@@ -171,7 +171,7 @@ impl View for AutoComplete {
 
         // ── Dropdown ───────────────────────────────────────────────────────
         let dropdown_visible = state.is_open && !state.filtered_indices.is_empty();
-        let item_height = 28.0;
+        let item_height = crate::theme::density_scale(28.0);
         let dropdown_height = if dropdown_visible {
             state.filtered_indices.len() as f32 * item_height + 8.0
         } else {

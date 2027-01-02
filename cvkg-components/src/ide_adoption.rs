@@ -198,7 +198,7 @@ impl View for DesignTokenPreview {
             rect.height - 24.0,
         );
         renderer.fill_rounded_rect(swatch, 4.0, t.surface_elevated);
-        let spacing = 16.0;
+        let spacing = crate::theme::density_scale(16.0);
         match t.background_pattern {
             BgPattern::Grid | BgPattern::Hexagons => {
                 let mut x = swatch.x + spacing;

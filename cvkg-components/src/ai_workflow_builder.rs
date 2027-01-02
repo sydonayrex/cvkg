@@ -763,7 +763,7 @@ pub fn force_direct_layout(
     if n == 0 {
         return HashMap::new();
     }
-    let pad = 44.0;
+    let pad = crate::theme::density_scale(44.0);
     let w = (width - pad * 2.0).max(80.0);
     let h = (height - pad * 2.0).max(80.0);
     let cx = pad + w / 2.0;

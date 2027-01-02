@@ -2054,9 +2054,35 @@ impl Renderer for SoftwareRenderer {
     // with explicit stubs that log a warning so callers know
     // the operation is unsupported on this backend.
 
-    /// Measures text dimensions using a fast, deterministic monospace estimation.
-    /// Uses character count (not byte length) for correct multi-byte UTF-8 handling.
+    /// Measures text dimensions using the Runic text shaping engine when the
+    /// `"text"` feature is enabled, falling back to a monospace estimate when
+    /// text shaping is disabled or unavailable.
     fn measure_text(&mut self, text: &str, size: f32) -> (f32, f32) {
+        #[cfg(feature = "text")]
+        {
+            if !text.is_empty() && size.is_finite() && size > 0.0 {
+                let style = cvkg_runic_text::TextStyle::new(
+                    &cvkg_runic_text::effective_default_family(),
+                    size,
+                );
+                let spans = [cvkg_runic_text::TextSpan::new(text, style)];
+                if let Some(shaped) = self.shape_rich_text(
+                    &spans,
+                    None,
+                    cvkg_runic_text::TextAlign::Start,
+                    cvkg_runic_text::TextOverflow::Visible,
+                ) {
+                    let h = if shaped.height > 0.0 {
+                        shaped.height
+                    } else {
+                        size
+                    };
+                    return (shaped.width, h);
+                }
+            } else if text.is_empty() {
+                return (0.0, size);
+            }
+        }
         (text.chars().count() as f32 * size * 0.6, size)
     }
 
@@ -2744,7 +2770,7 @@ mod tests {
         let mut r = SoftwareRenderer::new(100, 100);
         let (w, h) = r.measure_text("Hello", 14.0);
         assert!(w > 0.0);
-        assert!((h - 14.0).abs() < 0.01);
+        assert!(h >= 14.0);
     }
 
     #[test]

@@ -43,7 +43,7 @@ impl<H: View, C: View> View for FafnirAccordion<H, C> {
         renderer.push_vnode(rect, "FafnirAccordion");
 
         let mut y_offset = 0.0;
-        let spacing = 8.0;
+        let spacing = crate::theme::density_scale(8.0);
 
         for (i, (header, content)) in self.items.iter().enumerate() {
             let is_open = self.open_index == Some(i);
@@ -86,7 +86,7 @@ impl<H: View, C: View> View for FafnirAccordion<H, C> {
     fn intrinsic_size(&self, renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         let mut total_height = 0.0;
         let mut max_width = 0.0_f32;
-        let spacing = 8.0;
+        let spacing = crate::theme::density_scale(8.0);
 
         for (i, (header, content)) in self.items.iter().enumerate() {
             let header_size = header.intrinsic_size(renderer, proposal);
@@ -284,7 +284,7 @@ impl<V: View> View for SkollTimeline<V> {
         renderer.push_vnode(rect, "SkollTimeline");
 
         let mut y_offset = 0.0;
-        let spacing = 16.0;
+        let spacing = crate::theme::density_scale(16.0);
         let dot_radius = 6.0;
         let line_x = rect.x + 16.0;
         let content_x = line_x + 24.0;
@@ -329,7 +329,7 @@ impl<V: View> View for SkollTimeline<V> {
     fn intrinsic_size(&self, renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         let mut total_height = 0.0;
         let mut max_width = 0.0_f32;
-        let spacing = 16.0;
+        let spacing = crate::theme::density_scale(16.0);
         let content_w = (proposal.width.unwrap_or(300.0) - 40.0).max(0.0);
 
         for item in &self.items {
@@ -385,7 +385,7 @@ impl<V: View> View for NidhugMasonry<V> {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "NidhugMasonry");
 
-        let spacing = 16.0;
+        let spacing = crate::theme::density_scale(16.0);
         let col_width =
             ((rect.width - (self.columns - 1) as f32 * spacing) / self.columns as f32).max(0.0);
 
@@ -417,7 +417,7 @@ impl<V: View> View for NidhugMasonry<V> {
     }
 
     fn intrinsic_size(&self, renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
-        let spacing = 16.0;
+        let spacing = crate::theme::density_scale(16.0);
         let width = proposal.width.unwrap_or(400.0);
         let col_width =
             ((width - (self.columns - 1) as f32 * spacing) / self.columns as f32).max(0.0);
@@ -458,7 +458,7 @@ impl<V: View> cvkg_core::layout::LayoutView for NidhugMasonry<V> {
         _subviews: &[&dyn cvkg_core::layout::LayoutView],
         cache: &mut cvkg_core::layout::LayoutCache,
     ) -> cvkg_core::Size {
-        let spacing = 16.0;
+        let spacing = crate::theme::density_scale(16.0);
         let width = proposal.width.unwrap_or(400.0);
         let col_width =
             ((width - (self.columns - 1) as f32 * spacing) / self.columns as f32).max(0.0);
@@ -506,7 +506,7 @@ impl<V: View> cvkg_core::layout::LayoutView for NidhugMasonry<V> {
         if n == 0 {
             return;
         }
-        let spacing = 16.0;
+        let spacing = crate::theme::density_scale(16.0);
         let columns = self.columns;
         let col_width = ((bounds.width - (columns - 1) as f32 * spacing) / columns as f32).max(0.0);
 
@@ -753,7 +753,7 @@ impl<V: View> View for GullinStat<V> {
         renderer.fill_rounded_rect(rect, RADIUS_MD, p.surface);
         renderer.stroke_rounded_rect(rect, RADIUS_MD, p.border, 1.0);
 
-        let pad = 14.0;
+        let pad = crate::theme::density_scale(14.0);
         renderer.draw_text_raw(&self.label, rect.x + pad, rect.y + 12.0, 12.0, p.label);
         let value = self
             .computed
@@ -977,7 +977,7 @@ impl<V: View> View for RatatoKey<V> {
         renderer.fill_rounded_rect(rect, RADIUS_LG, p.surface);
         renderer.stroke_rounded_rect(rect, RADIUS_LG, p.border, 1.0);
 
-        let pad = 16.0;
+        let pad = crate::theme::density_scale(16.0);
         renderer.draw_text_raw(
             &self.label,
             rect.x + pad,
@@ -1105,7 +1105,7 @@ impl<V: View> View for GraniBreadcrumb<V> {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "GraniBreadcrumb");
         let mut x_offset = 0.0;
-        let spacing = 8.0;
+        let spacing = crate::theme::density_scale(8.0);
 
         for (i, crumb) in self.crumbs.iter().enumerate() {
             let size = crumb.intrinsic_size(renderer, SizeProposal::unspecified());
@@ -1131,7 +1131,7 @@ impl<V: View> View for GraniBreadcrumb<V> {
     fn intrinsic_size(&self, renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
         let mut total_width = 0.0;
         let mut max_height = 0.0_f32;
-        let spacing = 8.0;
+        let spacing = crate::theme::density_scale(8.0);
 
         for (i, crumb) in self.crumbs.iter().enumerate() {
             let size = crumb.intrinsic_size(renderer, SizeProposal::unspecified());
@@ -1245,7 +1245,7 @@ impl<V: View> View for GarmSpeedDial<V> {
         renderer.push_vnode(rect, "GarmSpeedDial");
 
         let main_radius = 28.0;
-        let spacing = 12.0;
+        let spacing = crate::theme::density_scale(12.0);
 
         // Main button at bottom
         let main_rect = Rect::new(
@@ -1284,7 +1284,7 @@ impl<V: View> View for GarmSpeedDial<V> {
     }
     fn intrinsic_size(&self, renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
         let main_radius = 28.0;
-        let spacing = 12.0;
+        let spacing = crate::theme::density_scale(12.0);
         let mut total_height = main_radius * 2.0;
         let mut max_width = main_radius * 2.0;
 
@@ -1457,7 +1457,7 @@ impl<V: View> View for MuninSpy<V> {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         renderer.push_vnode(rect, "MuninSpy");
         let mut y_offset = 0.0;
-        let spacing = 8.0;
+        let spacing = crate::theme::density_scale(8.0);
         let content_x = rect.x + 12.0;
 
         // Draw track line
@@ -1496,7 +1496,7 @@ impl<V: View> View for MuninSpy<V> {
     fn intrinsic_size(&self, renderer: &mut dyn Renderer, proposal: SizeProposal) -> Size {
         let mut total_height = 0.0;
         let mut max_width = 0.0_f32;
-        let spacing = 8.0;
+        let spacing = crate::theme::density_scale(8.0);
 
         for item in &self.items {
             let size = item.intrinsic_size(
@@ -2120,7 +2120,7 @@ impl View for FafnirOTP {
         renderer.push_vnode(rect, "FafnirOTP");
 
         let box_size = 48.0;
-        let spacing = 12.0;
+        let spacing = crate::theme::density_scale(12.0);
         let chars: Vec<char> = self.value.chars().collect();
 
         for i in 0..self.length {
@@ -2151,7 +2151,7 @@ impl View for FafnirOTP {
     }
     fn intrinsic_size(&self, _renderer: &mut dyn Renderer, _proposal: SizeProposal) -> Size {
         let box_size = 48.0;
-        let spacing = 12.0;
+        let spacing = crate::theme::density_scale(12.0);
         let total_width = (self.length as f32) * box_size + ((self.length - 1) as f32) * spacing;
         Size {
             width: total_width,

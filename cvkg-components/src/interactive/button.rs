@@ -339,34 +339,37 @@ impl Button {
         }
     }
 
-    /// Compute the height based on size variant.
+    /// Compute the height based on size variant and active theme density.
     fn height(&self) -> f32 {
-        match self.size {
+        let base = match self.size {
             ButtonSize::Small => 44.0,
             ButtonSize::Default => 44.0,
             ButtonSize::Large => 52.0,
             ButtonSize::Icon => 44.0,
-        }
+        };
+        crate::theme::density_scale(base)
     }
 
-    /// Compute the font size based on size variant.
+    /// Compute the font size based on size variant and active theme density.
     fn font_size(&self) -> f32 {
-        match self.size {
+        let base = match self.size {
             ButtonSize::Small => 12.0,
             ButtonSize::Default => FONT_BASE,
             ButtonSize::Large => FONT_BASE,
             ButtonSize::Icon => FONT_BASE,
-        }
+        };
+        crate::theme::density_scale(base)
     }
 
-    /// Compute horizontal padding based on size variant.
+    /// Compute horizontal padding based on size variant and active theme density.
     fn h_padding(&self) -> f32 {
-        match self.size {
+        let base = match self.size {
             ButtonSize::Small => 12.0,
             ButtonSize::Default => 16.0,
             ButtonSize::Large => 24.0,
             ButtonSize::Icon => 12.0,
-        }
+        };
+        crate::theme::density_scale(base)
     }
 }
 

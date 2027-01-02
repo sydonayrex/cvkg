@@ -18,6 +18,20 @@ use cvkg_core::{Color, use_theme};
 /// Semantic color palette used by theme-aware rendering (re-export for presets).
 pub use cvkg_core::SemanticColors;
 
+/// Layout density types and thread-local accessors (re-exported from `cvkg_core::theme`).
+pub use cvkg_core::theme::{Density, set_current_density, use_density, use_density_multiplier};
+
+/// Scale a logical pixel metric (height, padding, spacing, radius) by the
+/// active thread-local layout [`Density`] multiplier (`0.75` compact,
+/// `1.0` default, `1.25` spacious).
+#[inline]
+pub fn density_scale(base: f32) -> f32 {
+    if !base.is_finite() {
+        return 0.0;
+    }
+    base * use_density_multiplier()
+}
+
 /// Scale RGB channels with clamping, preserving alpha.
 #[inline]
 fn scale(c: &Color, factor: f32) -> Color {

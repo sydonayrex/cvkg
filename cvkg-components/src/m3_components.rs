@@ -655,7 +655,7 @@ impl View for HeroColorPanels {
                 let phase = self.time * 0.5 + (row + col) as f32 * 0.3;
                 let alpha = 0.5 + phase.sin() * 0.3;
                 let color = [colors[idx][0], colors[idx][1], colors[idx][2], alpha];
-                let gap = 4.0;
+                let gap = crate::theme::density_scale(4.0);
                 renderer.fill_rounded_rect(
                     Rect {
                         x: rect.x + col as f32 * cell_w + gap,
@@ -1286,7 +1286,7 @@ impl Kanban {
 
     /// Returns the column index at `x`, or `None` outside the board.
     pub fn column_at(&self, rect: Rect, x: f32) -> Option<usize> {
-        let gap = 12.0;
+        let gap = crate::theme::density_scale(12.0);
         let step = self.column_width + gap;
         let idx = ((x - rect.x) / step).floor();
         if idx < 0.0 || idx >= self.columns.len() as f32 {
@@ -1382,7 +1382,7 @@ impl View for Kanban {
         );
 
         renderer.fill_rect(rect, theme::bg());
-        let gap = 12.0;
+        let gap = crate::theme::density_scale(12.0);
         for (ci, col) in self.columns.iter().enumerate() {
             let cx = rect.x + ci as f32 * (self.column_width + gap);
             let col_rect = Rect {

@@ -95,7 +95,7 @@ impl View for Alert {
         };
 
         let padding = 12.0;
-        let corner_radius = 8.0;
+        let corner_radius = crate::theme::density_scale(8.0);
 
         // Background
         renderer.fill_rounded_rect(rect, corner_radius, bg_color);

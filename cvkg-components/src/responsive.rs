@@ -37,6 +37,30 @@ pub enum Breakpoint {
     Lg,
 }
 
+impl Breakpoint {
+    /// Recommended default layout [`cvkg_core::theme::Density`] for this tier.
+    pub fn default_density(self) -> cvkg_core::theme::Density {
+        match self {
+            Breakpoint::Xs | Breakpoint::Sm => cvkg_core::theme::Density::Compact,
+            Breakpoint::Md => cvkg_core::theme::Density::Default,
+            Breakpoint::Lg => cvkg_core::theme::Density::Spacious,
+        }
+    }
+}
+
+impl From<cvkg_core::responsive::Breakpoint> for Breakpoint {
+    fn from(bp: cvkg_core::responsive::Breakpoint) -> Self {
+        match bp {
+            cvkg_core::responsive::Breakpoint::Sm => Breakpoint::Xs,
+            cvkg_core::responsive::Breakpoint::Md => Breakpoint::Sm,
+            cvkg_core::responsive::Breakpoint::Lg => Breakpoint::Md,
+            cvkg_core::responsive::Breakpoint::Xl | cvkg_core::responsive::Breakpoint::Xxl => {
+                Breakpoint::Lg
+            }
+        }
+    }
+}
+
 impl ContainerLayout for Breakpoint {
     fn select_mode(width: f32, _breakpoints: &[ScopeThreshold<Self>]) -> Self {
         if width >= 1200.0 {

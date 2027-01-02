@@ -79,7 +79,7 @@ impl View for CollaborationEngine {
         );
 
         // Participants list
-        let item_h = 40.0;
+        let item_h = crate::theme::density_scale(40.0);
         let mut current_y = rect.y + 40.0;
         for p in &self.participants {
             let part_rect = Rect {

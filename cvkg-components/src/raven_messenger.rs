@@ -130,7 +130,7 @@ impl View for RavenMessenger {
         } else {
             renderer.elapsed_time()
         };
-        let padding = 12.0;
+        let padding = crate::theme::density_scale(12.0);
         let msg_spacing = 8.0;
         let header_h = 20.0;
         let _footer_h = 16.0;

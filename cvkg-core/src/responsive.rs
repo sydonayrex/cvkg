@@ -51,6 +51,15 @@ impl Breakpoint {
     pub fn is_at_least(self, other: Breakpoint) -> bool {
         self.min_width() >= other.min_width()
     }
+
+    /// Recommended default layout [`crate::theme::Density`] for this breakpoint.
+    pub fn default_density(self) -> crate::theme::Density {
+        match self {
+            Breakpoint::Sm => crate::theme::Density::Compact,
+            Breakpoint::Md | Breakpoint::Lg => crate::theme::Density::Default,
+            Breakpoint::Xl | Breakpoint::Xxl => crate::theme::Density::Spacious,
+        }
+    }
 }
 
 impl fmt::Display for Breakpoint {

@@ -67,7 +67,7 @@ impl View for AssetBrowser {
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let item_size = 80.0;
-        let padding = 8.0;
+        let padding = crate::theme::density_scale(8.0);
         let cols = (rect.width / (item_size + padding)).floor() as usize;
 
         if matches!(self.view_mode, ViewMode::Grid) {
@@ -116,7 +116,7 @@ impl View for AssetBrowser {
                 );
             }
         } else {
-            let row_h = 32.0;
+            let row_h = crate::theme::density_scale(32.0);
             for (i, item) in self.items.iter().enumerate() {
                 let y = rect.y + i as f32 * row_h;
                 let item_rect = Rect {

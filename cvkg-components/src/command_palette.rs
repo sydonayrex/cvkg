@@ -407,7 +407,7 @@ impl View for MimirSpotlight {
 
         // ── Calculate palette dimensions ──
         let palette_width = 480.0_f32;
-        let item_height = 36.0_f32;
+        let item_height = crate::theme::density_scale(36.0);
         let top_padding = 56.0_f32;
         let palette_height =
             (filtered_count as f32 * item_height + top_padding + 8.0).min(rect.height);
@@ -707,7 +707,7 @@ impl View for Launcher {
             return;
         }
 
-        let item_height = 40.0;
+        let item_height = crate::theme::density_scale(40.0);
         for (i, item) in filtered.iter().enumerate() {
             let item_rect = Rect {
                 x: rect.x + 8.0,

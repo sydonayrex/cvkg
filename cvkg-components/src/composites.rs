@@ -1321,7 +1321,7 @@ impl View for CompletionPopup {
             .unwrap_or([0.7, 0.7, 0.7, 1.0]);
         let fg = self.palette.get("text").unwrap_or([1.0, 1.0, 1.0, 1.0]);
         let gold = self.palette.get("gold-2").unwrap_or([0.9, 0.8, 0.4, 1.0]);
-        let row_h = 22.0;
+        let row_h = crate::theme::density_scale(22.0);
         // Inline ghost text on first row.
         Text::new(self.ghost_text.clone())
             .font_size(12.0)
