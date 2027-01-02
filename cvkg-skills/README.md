@@ -8,7 +8,6 @@ This directory stores project-specific skill documents (implementation patterns,
 
 ## Contents
 
-- `cvkg-framework/` — CVKG framework implementation guidance.
 - `cvkg-desktop-ui/` — desktop/UI patterns and constraints.
 - `cvkg-employment/` — component/employment patterns.
 - `cvkg-implementation-patterns/` — implementation patterns and gotchas.

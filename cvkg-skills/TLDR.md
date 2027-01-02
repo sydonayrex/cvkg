@@ -1,17 +1,17 @@
 # cvkg-skills TLDR.md
 
 ## Purpose
-Own the skills system: skill definitions, skill loading, and the skill execution framework for AI-driven development workflows.
+Store markdown-only project skill documents and design references capturing CVKG conventions, UI patterns, and implementation lessons learned. This directory is not a Rust crate.
 
-## Ownership
-- `src/lib.rs` — Skill trait, skill registry, skill execution
-- Integration with the Hermes agent system
+## Contents
+- `README.md` — directory overview
+- `cvkg-desktop-ui/` — desktop/UI patterns and constraints
+- `cvkg-employment/` — component and employment patterns
+- `cvkg-implementation-patterns/` — implementation patterns and gotchas
 
 ## Local Contracts
-- Skills must be loadable at runtime without recompilation.
-- Skill execution must be sandboxed and capability-restricted.
-- Skill metadata must be self-describing for agent consumption.
+- Keep skill documents accurate against the current codebase and tests.
+- Do not treat skill notes as API contracts without verifying against code.
 
 ## Verification
-- Run `cargo test -p cvkg-skills`
-- Run `cargo check --workspace`
+- Documentation-only directory (no Cargo package or Rust tests).

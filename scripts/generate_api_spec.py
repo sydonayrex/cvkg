@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Extract public component names, constructor fields, and types from cvkg-components."""
 
+import datetime
+import json
 import os
 import re
-import json
+from pathlib import Path
 
-COMPONENTS_DIR = "cvkg-components/src"
-OUTPUT_FILE = "docs/api-spec.json"
+ROOT = Path(__file__).resolve().parent.parent
+COMPONENTS_DIR = ROOT / "cvkg-components" / "src"
+OUTPUT_FILE = ROOT / "docs" / "api-spec.json"
 
 def extract_structs(filepath):
     """Extract pub struct definitions with their fields."""
@@ -74,13 +77,13 @@ def main():
     all_components.sort(key=lambda c: c["name"])
     
     spec = {
-        "generated_at": "2024-06-24",
+        "generated_at": datetime.date.today().isoformat(),
         "source": "cvkg-components/src",
         "component_count": len(all_components),
         "components": all_components
     }
     
-    os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
+    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(OUTPUT_FILE, 'w') as f:
         json.dump(spec, f, indent=2)
     

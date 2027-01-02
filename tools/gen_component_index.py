@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Generate COMPONENTS.md - the curated CVKG component index.
 
-Only types that actually implement ``View`` (directly or through the
-``view_component!`` macro) are listed, under their standard English alias when
-one exists. Aliases are read from ``pub type`` and ``pub use ... as ...``
-declarations, so the index cannot drift from the code.
+Only types that directly implement ``View`` (``impl View for ...``) are listed,
+under their standard English alias when one exists. Aliases are read from
+``pub type`` and ``pub use ... as ...`` declarations, so the index cannot drift
+from the code.
 
 Usage:
     cd /D/rex/projects/cvkg
@@ -180,10 +180,6 @@ def first_sentence(text, limit=140):
 
 def category_for(module):
     head = module.split("/")[0]
-    if head in CATEGORIES:
-        return CATEGORIES[head]
-    if "/" in module:
-        return CATEGORIES.get(module.split("/")[0], "Core Components")
     return CATEGORIES.get(head, "Core Components")
 
 

@@ -14,6 +14,7 @@ Outputs:
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,7 +58,14 @@ CATEGORY_MAP = {
 
 
 def rust_string(value: str) -> str:
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    escaped = (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
+    return '"' + escaped + '"'
 
 
 def read_index():
@@ -164,11 +172,18 @@ def main() -> None:
     rustfmt = shutil.which("rustfmt")
     if rustfmt:
         for path in (DOCS_OUT, REGISTRY_OUT):
-            subprocess.run(
+            res = subprocess.run(
                 [rustfmt, "--edition", "2024", str(path)],
                 check=False,
                 capture_output=True,
+                text=True,
             )
+            if res.returncode != 0:
+                print(
+                    f"rustfmt failed on {path} (exit {res.returncode}): {res.stderr}",
+                    file=sys.stderr,
+                )
+                sys.exit(res.returncode)
     print(
         f"wrote {len(summaries)} summaries and {len(unique)} docs-only registry entries"
     )

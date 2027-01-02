@@ -117,10 +117,6 @@
       {
         "path": "cvkg-components/src/advanced_forms.rs",
         "note": "Use combobox::Combobox instead"
-      },
-      {
-        "path": "cvkg-components/src/virtual_table.rs",
-        "note": "Use data_grid::SortOrder instead"
       }
     ]
   },

@@ -249,8 +249,9 @@ def main():
         cmd_base.append("--allow-dirty")
     if args.dry_run:
         cmd_base.append("--dry-run")
+    publish_env = os.environ.copy()
     if args.token:
-        cmd_base.extend(["--token", args.token])
+        publish_env["CARGO_REGISTRY_TOKEN"] = args.token
 
     print(f"\nCommand: {' '.join(cmd_base)}")
 
@@ -272,7 +273,7 @@ def main():
         try:
             max_retries = 5
             for attempt in range(max_retries):
-                res = subprocess.run(cmd_base, cwd=path, capture_output=True, text=True)
+                res = subprocess.run(cmd_base, cwd=path, env=publish_env, capture_output=True, text=True)
                 if res.stdout:
                     print(res.stdout)
                 if res.stderr:

@@ -17,8 +17,8 @@ macros belong in `cvkg-macros`.
 - Property values pass through `serde_json::Value`. The crate does not define
   its own value type.
 - The crate owns no I/O, no threading, and no async runtime.
-- No other workspace crate depends on `cvkg-reflect` directly (as of this
-  writing). Downstream crates opt in by implementing `Reflected`.
+- Downstream crates (such as `cvkg-components`) opt in by implementing
+  `Reflected` manually or via `#[derive(Reflect)]` from `cvkg-macros`.
 
 ## Dependency graph
 
@@ -26,10 +26,9 @@ macros belong in `cvkg-macros`.
 graph LR
     cvkg-reflect --> serde
     cvkg-reflect --> serde_json
-    cvkg-reflect --> log
 ```
 
-All three dependencies are workspace-level; no external crates are pulled in
+Both dependencies are workspace-level; no external crates are pulled in
 beyond what the workspace already provides.
 
 ## Public API overview
@@ -134,8 +133,8 @@ implements `Reflected` with range-validated `position` and a `label` string.
 
 ## Edge cases and limitations
 
-- **No proc-macros**: `Reflected` is implemented by hand. A future
-  `#[derive(Reflect)]` in `cvkg-macros` will generate the boilerplate.
+- **No proc-macros in this crate**: `Reflected` can be implemented by hand or
+  derived via `#[derive(Reflect)]` in `cvkg-macros`.
 - **Field lookup is linear**: `TypeMeta::field` scans the `&[FieldMeta]`
   slice. This is intentional; field counts are expected to be small (≤ ~64).
 - **`snapshot` skips `None` fields**: if `get_field` returns `None` for a
