@@ -58,12 +58,14 @@ impl View for CandlestickChart {
             .data
             .iter()
             .map(|c| c.high)
+            .filter(|v| v.is_finite())
             .max_by(|a, b| a.total_cmp(b))
             .unwrap_or(1.0);
         let min_val = self
             .data
             .iter()
             .map(|c| c.low)
+            .filter(|v| v.is_finite())
             .min_by(|a, b| a.total_cmp(b))
             .unwrap_or(0.0);
         let range = (max_val - min_val).max(0.001);
@@ -94,6 +96,13 @@ impl View for CandlestickChart {
         }
 
         for (i, candle) in self.data.iter().enumerate() {
+            if !candle.open.is_finite()
+                || !candle.high.is_finite()
+                || !candle.low.is_finite()
+                || !candle.close.is_finite()
+            {
+                continue;
+            }
             let x = rect.x + padding + i as f32 * candle_w;
             let cx = x + candle_w * 0.5;
 

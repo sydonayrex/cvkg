@@ -198,6 +198,11 @@ impl CertificationSuite {
             .count()
     }
 
+    /// Count of checks that have no recorded result (`None`).
+    pub fn unresolved_count(&self) -> usize {
+        self.checks.iter().filter(|c| c.result.is_none()).count()
+    }
+
     /// Total number of registered checks.
     pub fn total(&self) -> usize {
         self.checks.len()
@@ -253,11 +258,12 @@ impl CertificationSuite {
             }
         }
         tracing::info!(
-            "  Result: {}/{} passed, {} failed, {} skipped",
+            "  Result: {}/{} passed, {} failed, {} skipped, {} unresolved",
             self.pass_count(),
             self.total(),
             self.fail_count(),
-            self.skip_count()
+            self.skip_count(),
+            self.unresolved_count()
         );
     }
 }

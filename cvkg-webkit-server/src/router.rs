@@ -277,6 +277,18 @@ async fn path_validation_middleware(req: Request, next: Next) -> Result<Response
     Ok(next.run(req).await)
 }
 
+/// Constant-time byte slice equality to prevent timing side-channels on auth tokens.
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 /// Middleware to enforce authentication on POST endpoints (H1, M1)
 async fn check_auth_middleware(
     State(state): State<Arc<AppState>>,
@@ -288,7 +300,7 @@ async fn check_auth_middleware(
         if let Some(auth_header) = headers.get(axum::http::header::AUTHORIZATION)
             && let Ok(auth_str) = auth_header.to_str()
             && let Some(token) = auth_str.strip_prefix("Bearer ")
-            && token == state.auth_token
+            && constant_time_eq(token.as_bytes(), state.auth_token.as_bytes())
         {
             return Ok(next.run(req).await);
         }

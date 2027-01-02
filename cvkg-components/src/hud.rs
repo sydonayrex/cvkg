@@ -147,6 +147,15 @@ impl TacticalGauge {
         self.critical_level = critical_level;
         self
     }
+
+    /// Update the gauge value, clamping to `[0.0, 1.0]` (non-finite values become `0.0`).
+    pub fn set_value(&mut self, value: f32) {
+        self.value = if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+    }
 }
 
 impl View for TacticalGauge {
@@ -174,10 +183,15 @@ impl View for TacticalGauge {
         );
 
         // 3. Fill
+        let value = if self.value.is_finite() {
+            self.value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let mut color = self.color;
-        if self.value >= self.critical_level {
+        if value >= self.critical_level {
             color = theme::error_color();
-        } else if self.value >= self.warning_level {
+        } else if value >= self.warning_level {
             color = theme::warning();
         }
 
@@ -185,7 +199,7 @@ impl View for TacticalGauge {
             Rect {
                 x: rect.x,
                 y: rect.y,
-                width: rect.width * self.value,
+                width: rect.width * value,
                 height: 4.0,
             },
             color,
@@ -193,10 +207,10 @@ impl View for TacticalGauge {
 
         // 4. Kinetic Flicker (Micro-animation)
         let flicker = (t * 20.0).sin() * 0.1 + 0.9;
-        if self.value > 0.0 {
+        if value > 0.0 {
             renderer.fill_rect(
                 Rect {
-                    x: rect.x + rect.width * self.value - 2.0,
+                    x: rect.x + rect.width * value - 2.0,
                     y: rect.y - 2.0,
                     width: 2.0,
                     height: 8.0,

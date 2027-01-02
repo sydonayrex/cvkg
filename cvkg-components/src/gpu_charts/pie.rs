@@ -167,7 +167,7 @@ impl PieChart {
     /// remaining left area. Returns an empty vector when total value <= 0.
     pub fn slice_geometry(&self, rect: Rect) -> Vec<PieSlice> {
         let total: f32 = self.data.iter().map(|(_, v)| (*v).max(0.0)).sum();
-        if total <= 0.0 {
+        if !total.is_finite() || total <= 0.0 {
             return Vec::new();
         }
         let legend_w = (rect.width * 0.32)
@@ -177,7 +177,7 @@ impl PieChart {
         let center = [plot.x + plot.width / 2.0, plot.y + plot.height / 2.0];
         let radius = (plot.width.min(plot.height) / 2.0 - 18.0).max(12.0);
         let legend_x = rect.x + rect.width - legend_w + 8.0;
-        let row_h = (rect.height - 24.0) / self.data.len().max(1) as f32;
+        let row_h = ((rect.height - 24.0) / self.data.len().max(1) as f32).max(0.0);
 
         let mut start_angle = 0.0f32;
         let mut out = Vec::with_capacity(self.data.len());

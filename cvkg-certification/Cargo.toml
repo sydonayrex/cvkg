@@ -12,13 +12,13 @@ name = "cvkg_certification"
 path = "src/lib.rs"
 
 [dependencies]
-cvkg-core = { workspace = true }
 cvkg-runic-text = { workspace = true }
 tracing = { workspace = true }
 log = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]
+cvkg-core = { workspace = true }
 cvkg-scene = { workspace = true }
 
 [[test]]

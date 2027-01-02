@@ -46,6 +46,23 @@ pub enum RuntimePatch {
     Batch(Vec<RuntimePatch>),
 }
 
+/// Derive a deterministic, overflow-safe child node ID from a parent `node_id`
+/// and child index using 64-bit FNV-1a mixing.
+fn derive_child_id(parent_id: u64, child_index: u64) -> u64 {
+    const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const FNV_PRIME: u64 = 0x0100_0000_01b3;
+    let mut hash = FNV_OFFSET;
+    for byte in parent_id
+        .to_le_bytes()
+        .into_iter()
+        .chain(child_index.to_le_bytes())
+    {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(FNV_PRIME);
+    }
+    hash
+}
+
 /// Patch Engine implementation
 /// PatchEngine -- Responsible for generating atomic updates between build artifacts.
 ///
@@ -122,9 +139,8 @@ impl PatchEngine {
         // Note: Without stable IDs for children in SerializedView, we use index-based matching
         for (i, (old_child, new_child)) in old.children.iter().zip(new.children.iter()).enumerate()
         {
-            // We need a way to address child nodes.
-            // In CVKG, we assume a deterministic ID generation based on path for dev-server patches.
-            let child_id = node_id * 100 + (i as u64 + 1);
+            // Derive deterministic, overflow-safe child IDs for deep/wide trees.
+            let child_id = derive_child_id(node_id, i as u64);
             self.diff_recursive(child_id, old_child, new_child, patches);
         }
     }
@@ -183,6 +199,20 @@ mod tests {
                 "Expected RuntimePatch::Batch for identical views, got: {:?}",
                 patch
             ),
+        }
+    }
+
+    #[test]
+    fn test_derive_child_id_deep_and_wide_no_overflow_or_collision() {
+        let mut id = 1u64;
+        for depth in 0..64u64 {
+            id = derive_child_id(id, depth);
+        }
+        assert_ne!(id, 0);
+
+        let mut seen = std::collections::HashSet::new();
+        for i in 0..200u64 {
+            assert!(seen.insert(derive_child_id(1, i)));
         }
     }
 }

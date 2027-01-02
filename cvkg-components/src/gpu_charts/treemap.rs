@@ -51,7 +51,7 @@ impl View for TreemapChart {
             return;
         }
         let total_val: f32 = self.nodes.iter().map(|n| n.value.max(0.0)).sum();
-        if total_val <= 0.0 {
+        if !total_val.is_finite() || total_val <= 0.0 {
             return;
         }
         slice_and_dice(renderer, &self.nodes, rect, 0);
@@ -65,7 +65,7 @@ impl View for TreemapChart {
 /// is actually drawn instead of being collapsed to a single solid block.
 fn slice_and_dice(renderer: &mut dyn Renderer, nodes: &[TreemapNode], rect: Rect, depth: u32) {
     let total: f32 = nodes.iter().map(|n| n.value.max(0.0)).sum();
-    if total <= 0.0 {
+    if !total.is_finite() || total <= 0.0 {
         return;
     }
     let mut remaining = rect;
@@ -81,7 +81,7 @@ fn slice_and_dice(renderer: &mut dyn Renderer, nodes: &[TreemapNode], rect: Rect
                 height: remaining.height,
             };
             remaining.x += w;
-            remaining.width -= w;
+            remaining.width = (remaining.width - w).max(0.0);
             c
         } else {
             let h = remaining.height * ratio;
@@ -92,7 +92,7 @@ fn slice_and_dice(renderer: &mut dyn Renderer, nodes: &[TreemapNode], rect: Rect
                 height: h,
             };
             remaining.y += h;
-            remaining.height -= h;
+            remaining.height = (remaining.height - h).max(0.0);
             c
         };
         vertical = !vertical;

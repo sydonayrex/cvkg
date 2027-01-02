@@ -27,6 +27,11 @@ impl Chart {
         Self { series }
     }
 
+    /// Returns the maximum sample value across all series.
+    ///
+    /// Returns `f32::NEG_INFINITY` when the chart has no samples or contains
+    /// only `NaN` values (`f32::max` ignores `NaN` operands in favor of the
+    /// non-`NaN` accumulator).
     pub fn max_value(&self) -> f32 {
         self.series
             .iter()
