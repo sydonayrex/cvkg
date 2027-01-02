@@ -14,7 +14,7 @@ use winit::{
 };
 
 fn draw_triangle_fuse(
-    renderer: &mut GpuRenderer,
+    renderer: &mut dyn Renderer,
     p1: [f32; 2],
     p2: [f32; 2],
     p3: [f32; 2],
@@ -293,6 +293,20 @@ impl ApplicationHandler for App {
 
                 renderer.set_rage(self.state.rage);
                 renderer.set_berserker_mode(self.state.berserker_mode());
+                render_scene(renderer, w, h, t, dt, &mut self.state);
+
+                // Upload vertex data to GPU before render passes
+                renderer.render_frame();
+                renderer.end_frame(encoder);
+
+                window.request_redraw();
+            }
+            _ => (),
+        }
+    }
+}
+
+fn render_scene(renderer: &mut dyn Renderer, w: f32, h: f32, t: f32, dt: f32, state: &mut DemoState) {
 
                 // ── Synthwave 80s Animated Background ──
                 let horizon = h * 0.65;
@@ -351,8 +365,8 @@ impl ApplicationHandler for App {
 
                 // Compute fireball velocity direction for trail emission
                 let fireball_vel = [
-                    cx - self.state.prev_fireball_pos[0],
-                    cy - self.state.prev_fireball_pos[1],
+                    cx - state.prev_fireball_pos[0],
+                    cy - state.prev_fireball_pos[1],
                 ];
                 let fireball_speed =
                     (fireball_vel[0] * fireball_vel[0] + fireball_vel[1] * fireball_vel[1]).sqrt();
@@ -366,41 +380,41 @@ impl ApplicationHandler for App {
                     [0.0, -1.0]
                 };
                 // Store positions for next frame
-                self.state.prev_fireball_pos = self.state.fireball_pos;
-                self.state.fireball_pos = [cx, cy];
+                state.prev_fireball_pos = state.fireball_pos;
+                state.fireball_pos = [cx, cy];
 
                 // Upload fireball position to GPU for dynamic glass specular
                 renderer.set_fireball_pos([cx, cy]);
 
                 // Spawn particles -- directional trail behind fireball
-                let spawn = if self.state.rage > 0.5 { 8 } else { 4 };
+                let spawn = if state.rage > 0.5 { 8 } else { 4 };
                 for _ in 0..spawn {
-                    let is_ember = self.state.rng.next_f32() > 0.3;
+                    let is_ember = state.rng.next_f32() > 0.3;
                     let color = if is_ember {
-                        [1.0, 0.3 + self.state.rng.next_f32() * 0.5, 0.0, 1.0]
+                        [1.0, 0.3 + state.rng.next_f32() * 0.5, 0.0, 1.0]
                     } else {
-                        [1.0, 0.6 + self.state.rng.next_f32() * 0.4, 0.1, 1.0]
+                        [1.0, 0.6 + state.rng.next_f32() * 0.4, 0.1, 1.0]
                     };
                     // Spread angle: ±40° cone behind fireball direction
-                    let spread = (self.state.rng.next_f32() - 0.5) * 1.396; // ±40° in radians
+                    let spread = (state.rng.next_f32() - 0.5) * 1.396; // ±40° in radians
                     let cos_s = spread.cos();
                     let sin_s = spread.sin();
                     let dir_x = fireball_dir[0] * cos_s - fireball_dir[1] * sin_s;
                     let dir_y = fireball_dir[0] * sin_s + fireball_dir[1] * cos_s;
-                    let speed = 40.0 + self.state.rng.next_f32() * 120.0;
-                    self.state.particles.push(Particle {
+                    let speed = 40.0 + state.rng.next_f32() * 120.0;
+                    state.particles.push(Particle {
                         pos: [cx + dir_x * 2.0, cy + dir_y * 2.0], // Slightly offset from center
                         vel: [dir_x * speed, dir_y * speed - 20.0], // Slight upward drift
                         color,
-                        life: 0.8 + self.state.rng.next_f32() * 1.2,
-                        size: 3.0 + self.state.rng.next_f32() * 6.0,
+                        life: 0.8 + state.rng.next_f32() * 1.2,
+                        size: 3.0 + state.rng.next_f32() * 6.0,
                         is_ember,
                     });
                 }
 
                 // Update and draw particles
                 renderer.set_material(DrawMaterial::Opaque);
-                self.state.particles.retain_mut(|p| {
+                state.particles.retain_mut(|p| {
                     p.pos[0] += p.vel[0] * dt;
                     p.pos[1] += p.vel[1] * dt;
                     p.life -= dt;
@@ -525,7 +539,7 @@ impl ApplicationHandler for App {
                         width: card_width,
                         height: card_height,
                     };
-                    let effect = self.state.card_effects[i];
+                    let effect = state.card_effects[i];
 
                     if effect.effect_type == 2 {
                         // Shatter effect: render shards of the glass card using mjolnir_shatter
@@ -608,19 +622,19 @@ impl ApplicationHandler for App {
                 }
 
                 // Telemetry
-                let mode = match self.state.berserker_mode() {
+                let mode = match state.berserker_mode() {
                     RenderIntensityMode::Normal => "NORMAL",
                     RenderIntensityMode::Rage => "RAGE",
                     RenderIntensityMode::Frenzy => "FRENZY",
                     RenderIntensityMode::GodMode => "GOD_MODE",
                 };
                 let info = format!(
-                    "CVKG v0.2.8 GPU | {} | RAGE: {}% | CLICKS: {} | FRAME: {} | PARTICLES: {}",
+                    "CVKG v0.6.13 | {} | RAGE: {}% | CLICKS: {} | FRAME: {} | PARTICLES: {}",
                     mode,
-                    (self.state.rage * 100.0) as u32,
-                    self.state.total_clicks,
-                    self.state.frame_count,
-                    self.state.particles.len()
+                    (state.rage * 100.0) as u32,
+                    state.total_clicks,
+                    state.frame_count,
+                    state.particles.len()
                 );
                 // Render larger telemetry at size 32
                 renderer.fill_rect(
@@ -632,21 +646,50 @@ impl ApplicationHandler for App {
                     },
                     [0.0, 0.0, 0.0, 0.7],
                 );
-                renderer.draw_text_raw(&info, 18.0, 42.0, 32.0, [0.0, 1.0, 0.8, 1.0]);
+                renderer.draw_text_raw(&info, 18.0, 16.0, 32.0, [0.0, 1.0, 0.8, 1.0]);
 
-                // Upload vertex data to GPU before render passes
-                renderer.render_frame();
-                renderer.end_frame(encoder);
-
-                window.request_redraw();
-            }
-            _ => (),
-        }
-    }
 }
+
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    if std::env::args().any(|a| a == "--headless") {
+        #[cfg(feature = "headless")]
+        {
+            use cvkg::headless::software::SoftwareSession;
+            struct HeadlessBerserkerView {
+                state: std::sync::Arc<std::sync::Mutex<DemoState>>,
+            }
+            impl cvkg_core::View for HeadlessBerserkerView {
+                type Body = cvkg_core::Never;
+                fn body(self) -> Self::Body {
+                    unreachable!()
+                }
+                fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+                    let mut st = self.state.lock().unwrap();
+                    st.frame_count += 1;
+                    st.rage = 0.65;
+                    let t = 1.25_f32;
+                    let dt = 0.016_f32;
+                    render_scene(renderer, rect.width, rect.height, t, dt, &mut st);
+                }
+            }
+            let view = HeadlessBerserkerView {
+                state: std::sync::Arc::new(std::sync::Mutex::new(DemoState::new())),
+            };
+            let mut session = SoftwareSession::new(view, 1280, 720);
+            session.render();
+            let out = std::env::temp_dir().join("cvkg_berserker_fire_demo.png");
+            session.save_png(&out).expect("save berserker_fire_demo PNG");
+            println!("wrote {}", out.display());
+            return;
+        }
+        #[cfg(not(feature = "headless"))]
+        {
+            eprintln!("--headless requires building with --features headless");
+            std::process::exit(1);
+        }
+    }
     println!("Forging Berserker Fire Desktop GPU Demo...");
     let event_loop = EventLoop::new().unwrap();
     let mut app = App::new();

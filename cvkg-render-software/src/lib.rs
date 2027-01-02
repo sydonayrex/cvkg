@@ -2054,6 +2054,23 @@ impl Renderer for SoftwareRenderer {
     // with explicit stubs that log a warning so callers know
     // the operation is unsupported on this backend.
 
+    /// Software fallback for frosted glass (`bifrost`): renders a translucent
+    /// tinted rounded rectangle with a subtle rim stroke instead of a silent no-op.
+    fn bifrost(&mut self, rect: Rect, corner_radius: f32, _refraction: f32, opacity: f32) {
+        let a = if opacity.is_finite() {
+            opacity.clamp(0.0, 1.0)
+        } else {
+            0.4
+        };
+        self.fill_rounded_rect(rect, corner_radius, [0.12, 0.16, 0.24, a * 0.65]);
+        self.stroke_rounded_rect(
+            rect,
+            corner_radius,
+            [0.0, 0.9, 0.85, (a * 0.85).min(1.0)],
+            1.5,
+        );
+    }
+
     /// Measures text dimensions using the Runic text shaping engine when the
     /// `"text"` feature is enabled, falling back to a monospace estimate when
     /// text shaping is disabled or unavailable.
