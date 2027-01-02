@@ -186,35 +186,59 @@ fn is_safe_pkg_entrypoint(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
-/// HTML Sanitizer to prevent XSS (H1)
-fn sanitize_html(html: &str) -> String {
-    static RE_SCRIPT: std::sync::LazyLock<Option<regex::Regex>> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)<script[^>]*>[\s\S]*?</script>").ok());
-    static RE_EVENTS_DOUBLE: std::sync::LazyLock<Option<regex::Regex>> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*"[^"]*""#).ok());
-    static RE_EVENTS_SINGLE: std::sync::LazyLock<Option<regex::Regex>> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*'[^']*'"#).ok());
-    static RE_JAVASCRIPT_DOUBLE: std::sync::LazyLock<Option<regex::Regex>> =
+/// HTML Sanitizer to prevent XSS (H1).
+///
+/// Strips dangerous elements (`script`, `iframe`, `object`, `embed`), inline `on*=`
+/// event handlers (quoted or unquoted, whitespace- or slash-delimited), `srcdoc=`,
+/// and `javascript:`/`vbscript:`/`data:text/html` URL attributes in a bounded
+/// fixed-point loop so nested obfuscations like `<scr<script>ipt>` cannot survive.
+pub(crate) fn sanitize_html(html: &str) -> String {
+    static RE_DANGEROUS_PAIRED: std::sync::LazyLock<Option<regex::Regex>> =
         std::sync::LazyLock::new(|| {
-            regex::Regex::new(r#"(?i)(href|src)\s*=\s*"\s*javascript:[^"]*""#).ok()
+            regex::Regex::new(
+                r"(?i)<(script|iframe|object|embed)\b[^>]*>[\s\S]*?</(script|iframe|object|embed)\s*>",
+            )
+            .ok()
         });
-    static RE_JAVASCRIPT_SINGLE: std::sync::LazyLock<Option<regex::Regex>> =
+    static RE_DANGEROUS_TAG: std::sync::LazyLock<Option<regex::Regex>> =
         std::sync::LazyLock::new(|| {
-            regex::Regex::new(r#"(?i)(href|src)\s*=\s*'\s*javascript:[^']*'"#).ok()
+            regex::Regex::new(r"(?i)</?(script|iframe|object|embed)\b[^>]*>").ok()
+        });
+    static RE_EVENT_HANDLER: std::sync::LazyLock<Option<regex::Regex>> =
+        std::sync::LazyLock::new(|| {
+            regex::Regex::new(r#"(?i)[\s/]+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)"#).ok()
+        });
+    static RE_SRCDOC: std::sync::LazyLock<Option<regex::Regex>> =
+        std::sync::LazyLock::new(|| {
+            regex::Regex::new(r#"(?i)[\s/]+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)"#).ok()
+        });
+    static RE_DANGEROUS_URL: std::sync::LazyLock<Option<regex::Regex>> =
+        std::sync::LazyLock::new(|| {
+            regex::Regex::new(
+                r#"(?i)[\s/]+(?:href|src|action|formaction|xlink:href)\s*=\s*(?:"\s*(?:javascript|vbscript|data\s*:\s*text/html)\s*:[^"]*"|'\s*(?:javascript|vbscript|data\s*:\s*text/html)\s*:[^']*'|\s*(?:javascript|vbscript|data\s*:\s*text/html)\s*:[^\s>]+)"#,
+            )
+            .ok()
         });
 
+    const MAX_PASSES: usize = 16;
     let mut cleaned = html.to_string();
-    for pattern in [
-        &*RE_SCRIPT,
-        &*RE_EVENTS_DOUBLE,
-        &*RE_EVENTS_SINGLE,
-        &*RE_JAVASCRIPT_DOUBLE,
-        &*RE_JAVASCRIPT_SINGLE,
-    ]
-    .into_iter()
-    .flatten()
-    {
-        cleaned = pattern.replace_all(&cleaned, "").into_owned();
+    for _ in 0..MAX_PASSES {
+        let prev = cleaned.clone();
+        for pattern in [
+            &*RE_DANGEROUS_PAIRED,
+            &*RE_DANGEROUS_TAG,
+            &*RE_EVENT_HANDLER,
+            &*RE_SRCDOC,
+            &*RE_DANGEROUS_URL,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            cleaned = pattern.replace_all(&cleaned, "").into_owned();
+        }
+        if cleaned == prev {
+            break;
+        }
     }
     cleaned
 }
@@ -481,6 +505,29 @@ pub async fn system_time_handler() -> impl IntoResponse {
     })
 }
 
+/// Check whether a WebSocket `Origin` header is permitted.
+///
+/// Rejects `Origin: null` by default to prevent cross-site WebSocket hijacking (CSWSH)
+/// from sandboxed iframes or `data:` URLs unless explicitly opted in for local dev.
+pub(crate) fn is_ws_origin_allowed(
+    origin_str: &str,
+    addr: SocketAddr,
+    allow_null_origin: bool,
+) -> bool {
+    if origin_str == "null" {
+        return allow_null_origin;
+    }
+    origin_str.starts_with("http://localhost:")
+        || origin_str.starts_with("http://127.0.0.1:")
+        || origin_str.starts_with(&format!("http://{}", addr))
+        || origin_str.starts_with(&format!("https://{}", addr))
+}
+
+fn env_allows_null_origin() -> bool {
+    std::env::var("CVKG_ALLOW_NULL_ORIGIN")
+        .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+}
+
 /// WebSocket handler for CVKG protocol.
 pub async fn ws_handler(
     ws: WebSocketUpgrade,
@@ -489,16 +536,9 @@ pub async fn ws_handler(
 ) -> Result<impl IntoResponse, StatusCode> {
     if let Some(origin) = headers.get(axum::http::header::ORIGIN)
         && let Ok(origin_str) = origin.to_str()
+        && !is_ws_origin_allowed(origin_str, state.config.addr, env_allows_null_origin())
     {
-        let is_allowed = origin_str.starts_with("http://localhost:")
-            || origin_str.starts_with("http://127.0.0.1:")
-            || origin_str == "null"
-            || origin_str.starts_with(&format!("http://{}", state.config.addr))
-            || origin_str.starts_with(&format!("https://{}", state.config.addr));
-
-        if !is_allowed {
-            return Err(StatusCode::FORBIDDEN);
-        }
+        return Err(StatusCode::FORBIDDEN);
     }
     Ok(ws.on_upgrade(handle_socket))
 }
@@ -511,16 +551,9 @@ pub async fn hmr_ws_handler(
 ) -> Result<impl IntoResponse, StatusCode> {
     if let Some(origin) = headers.get(axum::http::header::ORIGIN)
         && let Ok(origin_str) = origin.to_str()
+        && !is_ws_origin_allowed(origin_str, state.config.addr, env_allows_null_origin())
     {
-        let is_allowed = origin_str.starts_with("http://localhost:")
-            || origin_str.starts_with("http://127.0.0.1:")
-            || origin_str == "null"
-            || origin_str.starts_with(&format!("http://{}", state.config.addr))
-            || origin_str.starts_with(&format!("https://{}", state.config.addr));
-
-        if !is_allowed {
-            return Err(StatusCode::FORBIDDEN);
-        }
+        return Err(StatusCode::FORBIDDEN);
     }
     Ok(ws.on_upgrade(move |socket| handle_hmr_socket(socket, state)))
 }
@@ -604,10 +637,21 @@ pub async fn handle_hmr_socket(mut ws: WebSocket, state: Arc<AppState>) {
     loop {
         tokio::select! {
             // Listen for broadcast messages from the watcher
-            Ok(msg_str) = rx.recv() => {
-                if let Err(e) = ws.send(axum::extract::ws::Message::Text(msg_str.into())).await {
-                    error!("Failed to send HMR update: {}", e);
-                    break;
+            res = rx.recv() => {
+                match res {
+                    Ok(msg_str) => {
+                        if let Err(e) = ws.send(axum::extract::ws::Message::Text(msg_str.into())).await {
+                            error!("Failed to send HMR update: {}", e);
+                            break;
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                        warn!("HMR broadcast receiver lagged by {} messages; continuing", skipped);
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                        info!("HMR broadcast channel closed; closing WebSocket");
+                        break;
+                    }
                 }
             }
             // Keep connection alive or handle client close
@@ -772,4 +816,52 @@ pub fn spawn_file_watcher(state: Arc<AppState>) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_html_blocks_xss_bypasses() {
+        // Unquoted event handler
+        let out = sanitize_html(r#"<img src=x onerror=alert(1)>"#);
+        assert!(!out.to_ascii_lowercase().contains("onerror"), "got: {out}");
+
+        // Slash-delimited event handler
+        let out = sanitize_html(r#"<svg/onload=alert(1)>"#);
+        assert!(!out.to_ascii_lowercase().contains("onload"), "got: {out}");
+
+        // Iframe with srcdoc
+        let out = sanitize_html(r#"<iframe srcdoc="<script>alert(1)</script>"></iframe>"#);
+        assert!(!out.to_ascii_lowercase().contains("iframe"), "got: {out}");
+        assert!(!out.to_ascii_lowercase().contains("srcdoc"), "got: {out}");
+        assert!(!out.to_ascii_lowercase().contains("script"), "got: {out}");
+
+        // Nested script tag obfuscation
+        let out = sanitize_html(r#"<scr<script>ipt>alert(1)</scr</script>ipt>"#);
+        assert!(!out.to_ascii_lowercase().contains("<script"), "got: {out}");
+        assert!(!out.to_ascii_lowercase().contains("alert(1)"), "got: {out}");
+
+        // Unquoted javascript: URL
+        let out = sanitize_html(r#"<a href=javascript:alert(1)>click</a>"#);
+        assert!(
+            !out.to_ascii_lowercase().contains("javascript:"),
+            "got: {out}"
+        );
+
+        // Safe markup preserved
+        let safe = r#"<div class="app"><p>Hello <b>world</b></p><img src="/logo.png"></div>"#;
+        assert_eq!(sanitize_html(safe), safe);
+    }
+
+    #[test]
+    fn ws_origin_rejects_null_unless_explicitly_opted_in() {
+        let addr: SocketAddr = "127.0.0.1:3000".parse().unwrap();
+        assert!(!is_ws_origin_allowed("null", addr, false));
+        assert!(is_ws_origin_allowed("null", addr, true));
+        assert!(is_ws_origin_allowed("http://localhost:3000", addr, false));
+        assert!(is_ws_origin_allowed("http://127.0.0.1:3000", addr, false));
+        assert!(!is_ws_origin_allowed("https://evil.example", addr, false));
+    }
 }

@@ -309,16 +309,30 @@ async fn handle_hotreload_socket(mut ws: WebSocket, state: AppState) {
 
     loop {
         tokio::select! {
-            Ok(msg) = patch_rx.recv() => {
-                send_ws(&mut ws, &msg).await;
+            res = patch_rx.recv() => {
+                match res {
+                    Ok(msg) => {
+                        send_ws(&mut ws, &msg).await;
+                    }
+                    Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                        warn!(
+                            "Hot reload broadcast receiver lagged by {} messages; continuing",
+                            skipped
+                        );
+                    }
+                    Err(broadcast::error::RecvError::Closed) => {
+                        info!("Hot reload broadcast channel closed; closing WebSocket");
+                        break;
+                    }
+                }
             }
-            Some(result) = ws.next() => {
-                match result {
-                    Ok(Message::Close(_)) => {
+            msg = ws.next() => {
+                match msg {
+                    Some(Ok(Message::Close(_))) | None => {
                         info!("Hot reload WebSocket client disconnected");
                         break;
                     }
-                    Err(e) => {
+                    Some(Err(e)) => {
                         error!("Hot reload WebSocket error: {}", e);
                         break;
                     }

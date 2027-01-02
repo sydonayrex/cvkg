@@ -22,6 +22,31 @@ impl std::str::FromStr for Template {
     }
 }
 
+/// Validate a Cargo project/crate name to prevent path traversal and TOML injection.
+///
+/// Only non-empty ASCII `[a-zA-Z0-9_-]` names that do not start with `-` are accepted.
+pub fn validate_project_name(name: &str) -> Result<()> {
+    if name.is_empty() {
+        return Err(anyhow::anyhow!("Project name must not be empty"));
+    }
+    if name.starts_with('-') {
+        return Err(anyhow::anyhow!(
+            "Invalid project name '{}': must not start with '-'",
+            name
+        ));
+    }
+    if !name
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(anyhow::anyhow!(
+            "Invalid project name '{}': only ASCII alphanumeric characters, '_', and '-' are allowed",
+            name
+        ));
+    }
+    Ok(())
+}
+
 /// Project scaffold generator for CVKG applications.
 pub struct Scaffolder {
     pub name: String,
@@ -41,6 +66,7 @@ impl Scaffolder {
 
     /// Execute the scaffolding process.
     pub fn run(&self) -> Result<()> {
+        validate_project_name(&self.name)?;
         let root = Path::new(&self.name);
         if root.exists() {
             return Err(anyhow::anyhow!("Directory already exists: {}", self.name));
@@ -73,6 +99,7 @@ impl Scaffolder {
     }
 
     fn gen_cargo_toml(&self, root: &Path) -> Result<()> {
+        validate_project_name(&self.name)?;
         let version = env!("CARGO_PKG_VERSION");
         let content = format!(
             r#"[package]
@@ -180,5 +207,49 @@ jobs:
       run: cargo test --verbose
 "#;
         fs::write(root.join(".github/workflows/ci.yml"), content).context("Failed to write ci.yml")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_project_name_accepts_valid_crate_names() {
+        for valid in ["my_app", "my-app", "App123", "a", "cvkg_demo_01"] {
+            assert!(
+                validate_project_name(valid).is_ok(),
+                "expected '{}' to be valid",
+                valid
+            );
+        }
+    }
+
+    #[test]
+    fn validate_project_name_rejects_traversal_and_toml_injection() {
+        for invalid in [
+            "",
+            "../evil",
+            "../../etc/passwd",
+            "/abs/path",
+            "a/b",
+            "a\\b",
+            "-leading-dash",
+            "foo\"\n[dependencies]\nevil = \"1.0",
+            "bad name",
+            "foo.bar",
+        ] {
+            assert!(
+                validate_project_name(invalid).is_err(),
+                "expected '{}' to be rejected",
+                invalid
+            );
+            let scaffolder = Scaffolder::new(invalid.to_string(), Template::Minimal, false);
+            assert!(
+                scaffolder.run().is_err(),
+                "Scaffolder::run should reject '{}'",
+                invalid
+            );
+        }
     }
 }
