@@ -186,7 +186,8 @@ impl ApplicationHandler for App {
                 .create_window(
                     Window::default_attributes()
                         .with_title("CVKG Berserker Fire — Desktop GPU Demo")
-                        .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0)),
+                        .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0))
+                        .with_visible(true),
                 )
                 .unwrap(),
         );
