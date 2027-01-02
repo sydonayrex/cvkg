@@ -110,7 +110,13 @@ pub fn apply_layout_animations(
         spring.step(delta);
 
         let speed = (spring.velocity_a.length_sq() + spring.velocity_b.length_sq()).sqrt();
-        let snap = |v: f32| (v * scale).round() / scale;
+        let snap = |v: f32| {
+            if scale.is_finite() && scale > 0.0 {
+                (v * scale).round() / scale
+            } else {
+                v
+            }
+        };
 
         let (rx, ry, rw) = if speed < 0.05 {
             (
@@ -229,6 +235,10 @@ impl SpringConstraint {
     /// settlement threshold and the target is reached, the spring snaps to
     /// the target.
     pub fn step(&mut self, dt: f32) {
+        if !dt.is_finite() || dt <= 0.0 {
+            return;
+        }
+        let dt = dt.min(0.1);
         let k = self.spring.stiffness;
         let c = self.spring.damping;
         let m = self.spring.mass.max(1e-6);
@@ -287,5 +297,17 @@ mod spring_constraint_tests {
     fn test_layout_property_variants_distinct() {
         assert_ne!(LayoutProperty::Width, LayoutProperty::Height);
         assert_ne!(LayoutProperty::MarginLeft, LayoutProperty::MarginRight);
+    }
+
+    #[test]
+    fn test_spring_step_ignores_non_finite_and_clamps_large_dt() {
+        let mut sc = SpringConstraint::new(LayoutProperty::Width, SpringParams::snappy(), 10.0);
+        sc.set_target(100.0);
+        sc.step(f32::NAN);
+        sc.step(f32::INFINITY);
+        sc.step(-1.0);
+        assert_eq!(sc.current, 10.0);
+        sc.step(50.0);
+        assert!(sc.current.is_finite() && sc.velocity.is_finite());
     }
 }

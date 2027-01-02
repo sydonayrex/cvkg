@@ -8,8 +8,8 @@ use std::sync::Arc;
 pub struct UndoGroup {
     /// Descriptive label of the action (e.g. "Type", "Delete").
     pub label: String,
-    /// Time when the action was recorded, in seconds.
-    pub timestamp: f32,
+    /// Time when the action was recorded, in seconds (Unix epoch).
+    pub timestamp: f64,
     /// Closure to revert the action.
     pub undo: Arc<dyn Fn() + Send + Sync>,
     /// Closure to re-apply the action.
@@ -112,7 +112,7 @@ impl UndoManager {
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
-            .as_secs_f32();
+            .as_secs_f64();
 
         self.stack.push(UndoGroup {
             label: label.to_string(),
@@ -178,12 +178,12 @@ impl UndoManager {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
-            .as_secs_f32();
+            .as_secs_f64();
 
         if self.position == self.stack.len() && !self.stack.is_empty() {
             let last_idx = self.stack.len() - 1;
             let last = &self.stack[last_idx];
-            if last.label == label && (now - last.timestamp).abs() <= self.coalesce_window {
+            if last.label == label && (now - last.timestamp).abs() <= self.coalesce_window as f64 {
                 let old_undo = Arc::clone(&last.undo);
                 let old_redo = Arc::clone(&last.redo);
                 let new_undo = Arc::new(undo);

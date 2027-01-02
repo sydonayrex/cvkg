@@ -27,7 +27,11 @@ impl FixedStepClock {
     /// Advance by `dt` seconds, calling `tick` once per fixed step.
     /// Returns interpolation alpha in `[0,1]` for rendering.
     pub fn advance<F: FnMut(f32)>(&mut self, dt: f32, mut tick: F) -> f32 {
-        let dt = dt.clamp(0.0, self.max_frame_dt);
+        let dt = if dt.is_finite() {
+            dt.clamp(0.0, self.max_frame_dt)
+        } else {
+            0.0
+        };
         self.accumulator += dt;
         let mut steps = 0u32;
         while self.accumulator + f32::EPSILON >= self.step && steps < 8 {
@@ -57,5 +61,17 @@ mod tests {
         let mut n = 0;
         let _ = c.advance(10.0, |_| n += 1);
         assert!(n <= 8);
+    }
+
+    #[test]
+    fn advance_sanitizes_nan_and_inf() {
+        let mut c = FixedStepClock::new(1.0 / 60.0);
+        let mut n = 0;
+        let a1 = c.advance(f32::NAN, |_| n += 1);
+        let a2 = c.advance(f32::INFINITY, |_| n += 1);
+        let a3 = c.advance(f32::NEG_INFINITY, |_| n += 1);
+        assert_eq!(n, 0);
+        assert!(a1.is_finite() && a2.is_finite() && a3.is_finite());
+        assert!(c.accumulator.is_finite());
     }
 }

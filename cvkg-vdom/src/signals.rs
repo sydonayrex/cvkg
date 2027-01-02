@@ -16,10 +16,48 @@ thread_local! {
     static CURRENT_EFFECT: RwLock<Option<Arc<dyn EffectRunner>>> = const { RwLock::new(None) };
     /// Tracks signal reads during a component render pass.
     static COMPONENT_TRACKING: RwLock<Option<(u64, Vec<u64>)>> = const { RwLock::new(None) };
-    /// OR-ed across every set_with_flags call in this frame.
-    /// Read and reset by FrameScheduler::begin_frame().
-    pub static FRAME_DIRTY_FLAGS: AtomicU8 = const { AtomicU8::new(0) };
 }
+
+/// Process-global atomic dirty-flag accumulator with a `.with(...)` helper
+/// preserving compatibility with callers expecting the former `LocalKey` API.
+pub struct GlobalDirtyFlags(AtomicU8);
+
+impl GlobalDirtyFlags {
+    /// Creates a zero-initialized accumulator.
+    pub const fn new(val: u8) -> Self {
+        Self(AtomicU8::new(val))
+    }
+
+    /// Runs `f` against the underlying process-global `AtomicU8`.
+    pub fn with<R>(&self, f: impl FnOnce(&AtomicU8) -> R) -> R {
+        f(&self.0)
+    }
+
+    /// Atomically ORs `val` into the accumulator.
+    pub fn fetch_or(&self, val: u8, order: Ordering) -> u8 {
+        self.0.fetch_or(val, order)
+    }
+
+    /// Loads the current accumulated dirty flags.
+    pub fn load(&self, order: Ordering) -> u8 {
+        self.0.load(order)
+    }
+
+    /// Stores a new value into the accumulator.
+    pub fn store(&self, val: u8, order: Ordering) {
+        self.0.store(val, order);
+    }
+
+    /// Atomically swaps the accumulator value.
+    pub fn swap(&self, val: u8, order: Ordering) -> u8 {
+        self.0.swap(val, order)
+    }
+}
+
+/// OR-ed across every `set_with_flags` call in this frame (process-global so
+/// worker-thread `Signal::set` dirty flags are not lost).
+/// Read and reset by `FrameScheduler::begin_frame()`.
+pub static FRAME_DIRTY_FLAGS: GlobalDirtyFlags = GlobalDirtyFlags::new(0);
 
 static DEPENDENCY_GRAPH: OnceLock<RwLock<DependencyGraph>> = OnceLock::new();
 
@@ -127,7 +165,7 @@ impl<T: Clone> Signal<T> {
         cvkg_core::bump_reactive_generation();
 
         // OR into the frame-level accumulator.
-        FRAME_DIRTY_FLAGS.with(|f| f.fetch_or(flags.0, Ordering::Relaxed));
+        FRAME_DIRTY_FLAGS.fetch_or(flags.0, Ordering::Relaxed);
 
         let affected: Vec<u64> = dependency_graph()
             .read()
@@ -172,6 +210,21 @@ impl EffectRunner for ClosureEffect {
     }
 
     fn run(self: Arc<Self>) {
+        /// RAII guard that restores the previous `CURRENT_EFFECT` on scope exit
+        /// (including unwind) so nested effects do not clobber outer subscriptions.
+        struct CurrentEffectGuard {
+            previous: Option<Arc<dyn EffectRunner>>,
+        }
+
+        impl Drop for CurrentEffectGuard {
+            fn drop(&mut self) {
+                let prev = self.previous.take();
+                CURRENT_EFFECT.with(|current| {
+                    *current.write().unwrap_or_else(|e| e.into_inner()) = prev;
+                });
+            }
+        }
+
         // Unregister previous dependencies before re-running so stale
         // signal->component edges don't keep this effect subscribed.
         dependency_graph()
@@ -179,25 +232,15 @@ impl EffectRunner for ClosureEffect {
             .unwrap_or_else(|e| e.into_inner())
             .unregister(self.id);
 
-        CURRENT_EFFECT.with(|current| {
-            *current.write().unwrap_or_else(|e| e.into_inner()) =
-                Some(self.clone() as Arc<dyn EffectRunner>);
+        let previous = CURRENT_EFFECT.with(|current| {
+            current
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .replace(self.clone() as Arc<dyn EffectRunner>)
         });
+        let _guard = CurrentEffectGuard { previous };
 
-        // Restore CURRENT_EFFECT even if the effect panics; otherwise a
-        // poisoned/stale effect context leaks into later signal reads on this
-        // thread and causes incorrect auto-subscriptions.
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            (self.func)();
-        }));
-
-        CURRENT_EFFECT.with(|current| {
-            *current.write().unwrap_or_else(|e| e.into_inner()) = None;
-        });
-
-        if let Err(payload) = result {
-            std::panic::resume_unwind(payload);
-        }
+        (self.func)();
     }
 }
 
@@ -345,6 +388,47 @@ mod tests {
         assert!(
             affected.contains(&node_id),
             "end_tracking should register node dependency in graph"
+        );
+    }
+
+    #[test]
+    fn frame_dirty_flags_visible_across_threads() {
+        FRAME_DIRTY_FLAGS.store(0, Ordering::SeqCst);
+        let sig = Signal::new(0_i32);
+        let sig_worker = sig.clone();
+        std::thread::spawn(move || {
+            sig_worker.set_with_flags(42, DirtyFlags::LAYOUT);
+        })
+        .join()
+        .expect("worker thread");
+        let flags = FRAME_DIRTY_FLAGS.load(Ordering::SeqCst);
+        assert_ne!(flags & DirtyFlags::LAYOUT.0, 0);
+    }
+
+    #[test]
+    fn nested_effect_restores_outer_subscription() {
+        let outer_sig = Signal::new(1_i32);
+        let inner_sig = Signal::new(10_i32);
+        let outer_runs = Arc::new(AtomicU64::new(0));
+
+        let o_sig = outer_sig.clone();
+        let i_sig = inner_sig.clone();
+        let o_runs = Arc::clone(&outer_runs);
+        create_effect(move || {
+            o_runs.fetch_add(1, Ordering::SeqCst);
+            let i_sig_inner = i_sig.clone();
+            create_effect(move || {
+                let _ = i_sig_inner.get();
+            });
+            // Read outer_sig AFTER inner effect finishes; outer effect must still be active.
+            let _ = o_sig.get();
+        });
+
+        let before = outer_runs.load(Ordering::SeqCst);
+        outer_sig.set(2);
+        assert!(
+            outer_runs.load(Ordering::SeqCst) > before,
+            "outer effect must stay subscribed to signals read after nested effect"
         );
     }
 }

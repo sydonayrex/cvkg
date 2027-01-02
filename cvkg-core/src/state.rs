@@ -34,6 +34,9 @@ pub struct State<T: Clone + Send + Sync + 'static> {
     subscribers: SubscriberList<T>,
     version: Arc<AtomicU64>,
     resolution: agents::ConflictResolution,
+    /// Serializes `tvar` commit and `swap.store` so concurrent `set()` calls
+    /// cannot interleave out-of-order and diverge `tvar` from `swap`.
+    write_lock: Arc<std::sync::Mutex<()>>,
     /// Stable hash of the type path, computed once at construction.
     state_key: u64,
     /// Optional dependency graph for narrow fan-out.
@@ -64,6 +67,7 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
             subscribers: Arc::new(std::sync::Mutex::new(Vec::new())),
             version: Arc::new(AtomicU64::new(0)),
             resolution: agents::ConflictResolution::LastWriterWins,
+            write_lock: Arc::new(std::sync::Mutex::new(())),
             state_key,
             dep_graph: None,
         }
@@ -88,32 +92,35 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
             self.version.load(Ordering::Acquire) < u64::MAX,
             "State version overflow"
         );
-        #[cfg(not(target_arch = "wasm32"))]
         {
-            let result = stm::atomically(|tx| {
-                let new_meta = agents::get_current_mutation_metadata();
-                let existing_meta = self.metadata_tvar.read(tx)?;
-                let mut skip = false;
-                if self.resolution == agents::ConflictResolution::PriorityWins
-                    && let (Some(new_m), Some(old_m)) = (new_meta, existing_meta)
-                    && new_m.priority < old_m.priority
-                {
-                    skip = true;
+            let _guard = self.write_lock.lock().unwrap_or_else(|p| p.into_inner());
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let result = stm::atomically(|tx| {
+                    let new_meta = agents::get_current_mutation_metadata();
+                    let existing_meta = self.metadata_tvar.read(tx)?;
+                    let mut skip = false;
+                    if self.resolution == agents::ConflictResolution::PriorityWins
+                        && let (Some(new_m), Some(old_m)) = (new_meta, existing_meta)
+                        && new_m.priority < old_m.priority
+                    {
+                        skip = true;
+                    }
+                    if !skip {
+                        self.tvar.write(tx, value.clone())?;
+                        self.metadata_tvar.write(tx, new_meta)?;
+                        Ok::<_, stm::StmError>(false)
+                    } else {
+                        Ok::<_, stm::StmError>(true)
+                    }
+                });
+                if result {
+                    return;
                 }
-                if !skip {
-                    self.tvar.write(tx, value.clone())?;
-                    self.metadata_tvar.write(tx, new_meta)?;
-                    Ok::<_, stm::StmError>(false)
-                } else {
-                    Ok::<_, stm::StmError>(true)
-                }
-            });
-            if result {
-                return;
             }
+            self.swap.store(Arc::new(value.clone()));
+            let _version = self.version.fetch_add(1, Ordering::Release) + 1;
         }
-        self.swap.store(Arc::new(value.clone()));
-        let _version = self.version.fetch_add(1, Ordering::Release) + 1;
         crate::bump_reactive_generation();
         self.notify(&value);
     }

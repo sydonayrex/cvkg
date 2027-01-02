@@ -59,15 +59,21 @@ impl TaffyLayoutEngine {
 
     /// Retrieves or initializes the TaffyLayoutEngine in the layout cache.
     pub fn get_or_insert_engine(cache: &mut LayoutCache) -> &mut Self {
-        if cache.engine.is_none() {
+        if !cache
+            .engine
+            .as_ref()
+            .is_some_and(|e| e.is::<TaffyLayoutEngine>())
+        {
             cache.engine = Some(Box::new(TaffyLayoutEngine::new()));
         }
-        cache
+        match cache
             .engine
             .as_mut()
-            .unwrap()
-            .downcast_mut::<TaffyLayoutEngine>()
-            .unwrap()
+            .and_then(|e| e.downcast_mut::<TaffyLayoutEngine>())
+        {
+            Some(engine) => engine,
+            None => unreachable!("TaffyLayoutEngine was just inserted"),
+        }
     }
 }
 
@@ -362,18 +368,30 @@ pub fn compute_taffy_flex(
             let _ = engine.tree.set_children(existing, &child_nodes);
             existing
         } else {
-            let new_node = engine
+            let new_node = match engine
                 .tree
                 .new_with_children(container_style, &child_nodes)
-                .expect("taffy new_with_children failed (OOM or invalid style)");
+            {
+                Ok(n) => n,
+                Err(e) => {
+                    tracing::warn!("[Layout] new_with_children failed: {e}, using zero rects");
+                    return vec![Rect::zero(); subviews.len()];
+                }
+            };
             engine.node_map.insert(params.container_hash, new_node);
             new_node
         }
     } else {
-        engine
+        match engine
             .tree
             .new_with_children(container_style, &child_nodes)
-            .expect("taffy new_with_children failed (OOM or invalid style)")
+        {
+            Ok(n) => n,
+            Err(e) => {
+                tracing::warn!("[Layout] new_with_children failed: {e}, using zero rects");
+                return vec![Rect::zero(); subviews.len()];
+            }
+        }
     };
 
     engine
@@ -1140,18 +1158,24 @@ impl Grid {
                     let _ = engine.tree.set_style(existing, style);
                     existing
                 } else {
-                    let new_node = engine
-                        .tree
-                        .new_leaf(style)
-                        .expect("taffy new_leaf failed (OOM)");
+                    let new_node = match engine.tree.new_leaf(style) {
+                        Ok(n) => n,
+                        Err(e) => {
+                            tracing::warn!("[Layout] grid new_leaf failed: {e}, using zero rects");
+                            return vec![Rect::zero(); subviews.len()];
+                        }
+                    };
                     engine.node_map.insert(*hash, new_node);
                     new_node
                 }
             } else {
-                engine
-                    .tree
-                    .new_leaf(style)
-                    .expect("taffy new_leaf failed (OOM)")
+                match engine.tree.new_leaf(style) {
+                    Ok(n) => n,
+                    Err(e) => {
+                        tracing::warn!("[Layout] grid new_leaf failed: {e}, using zero rects");
+                        return vec![Rect::zero(); subviews.len()];
+                    }
+                }
             };
             child_nodes.push(node);
         }
@@ -1187,18 +1211,34 @@ impl Grid {
                 let _ = engine.tree.set_children(existing, &child_nodes);
                 existing
             } else {
-                let new_node = engine
+                let new_node = match engine
                     .tree
                     .new_with_children(container_style, &child_nodes)
-                    .expect("taffy new_with_children failed (OOM or invalid style)");
+                {
+                    Ok(n) => n,
+                    Err(e) => {
+                        tracing::warn!(
+                            "[Layout] grid new_with_children failed: {e}, using zero rects"
+                        );
+                        return vec![Rect::zero(); subviews.len()];
+                    }
+                };
                 engine.node_map.insert(container_hash, new_node);
                 new_node
             }
         } else {
-            engine
+            match engine
                 .tree
                 .new_with_children(container_style, &child_nodes)
-                .expect("taffy new_with_children failed (OOM or invalid style)")
+            {
+                Ok(n) => n,
+                Err(e) => {
+                    tracing::warn!(
+                        "[Layout] grid new_with_children failed: {e}, using zero rects"
+                    );
+                    return vec![Rect::zero(); subviews.len()];
+                }
+            }
         };
 
         let measure_nodes = child_nodes.clone();
@@ -1244,7 +1284,7 @@ impl Grid {
                     &default_layout
                 }
             };
-            rects.push(Rect {
+            let rect = Rect {
                 x: if local_mode {
                     layout.location.x
                 } else {
@@ -1257,7 +1297,17 @@ impl Grid {
                 },
                 width: layout.size.width,
                 height: layout.size.height,
-            });
+            };
+            if !rect.x.is_finite()
+                || !rect.y.is_finite()
+                || !rect.width.is_finite()
+                || !rect.height.is_finite()
+            {
+                tracing::warn!("[Layout] NaN/Inf grid rect at node {:?}, using zero", node);
+                rects.push(Rect::zero());
+            } else {
+                rects.push(rect);
+            }
         }
 
         if container_hash == 0 {

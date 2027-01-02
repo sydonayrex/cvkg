@@ -203,7 +203,7 @@ impl SpringSolverQuat {
 
     /// Advance the simulation by dt seconds toward target and return the new rotation.
     pub fn tick(&mut self, dt: f32, target: glam::Quat) -> glam::Quat {
-        if dt <= 0.0 {
+        if !dt.is_finite() || dt <= 0.0 {
             return self.current;
         }
 
@@ -258,5 +258,19 @@ impl SpringSolverQuat {
         let w = q_error.w.clamp(-1.0, 1.0);
         let angle = 2.0 * w.acos();
         angle.abs() < 0.001 && self.angular_vel.length() < 0.001
+    }
+}
+
+#[cfg(test)]
+mod quat_tests {
+    use super::*;
+
+    #[test]
+    fn spring_solver_quat_tick_ignores_non_finite_dt() {
+        let mut solver = SpringSolverQuat::new(SpringParams::snappy(), glam::Quat::IDENTITY);
+        let target = glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        assert_eq!(solver.tick(f32::INFINITY, target), glam::Quat::IDENTITY);
+        assert_eq!(solver.tick(f32::NAN, target), glam::Quat::IDENTITY);
+        assert_eq!(solver.tick(-0.1, target), glam::Quat::IDENTITY);
     }
 }

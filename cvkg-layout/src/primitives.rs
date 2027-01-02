@@ -242,7 +242,10 @@ impl LayoutView for AspectRatio {
             )
         });
         let intrinsic_ratio = child_size.width / child_size.height.max(0.01);
-        if (intrinsic_ratio - self.ratio).abs() < 0.01 {
+        if !intrinsic_ratio.is_finite()
+            || intrinsic_ratio <= 1e-6
+            || (intrinsic_ratio - self.ratio).abs() < 0.01
+        {
             return self.fitted_size(proposal);
         }
         let fit = self.fitted_size(proposal);
@@ -264,7 +267,7 @@ impl LayoutView for AspectRatio {
     ) {
         let fit = self.fitted_size(SizeProposal::new(Some(bounds.width), Some(bounds.height)));
         let x = bounds.x + (bounds.width - fit.width) * 0.5;
-        let y = bounds.y + (bounds.height - fit.height) * 0.0;
+        let y = bounds.y + (bounds.height - fit.height) * 0.5;
         let inner = Rect {
             x,
             y,

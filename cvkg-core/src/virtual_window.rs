@@ -41,7 +41,7 @@ pub fn compute_virtual_list_window(
     viewport_height: f32,
     overscan: usize,
 ) -> VirtualWindow {
-    if total_rows == 0 || row_height <= 0.0 {
+    if total_rows == 0 || !row_height.is_finite() || row_height <= 0.0 {
         return VirtualWindow {
             first_visible: 0,
             last_visible: 0,
@@ -50,16 +50,31 @@ pub fn compute_virtual_list_window(
         };
     }
 
+    let safe_viewport_y = if viewport_y.is_finite() {
+        viewport_y
+    } else {
+        0.0
+    };
+    let safe_viewport_h = if viewport_height.is_finite() {
+        viewport_height.max(0.0)
+    } else {
+        0.0
+    };
+
     // How many rows fit in the viewport (rounded up for partial rows).
-    let visible_rows = (viewport_height / row_height).ceil() as usize;
+    let visible_rows = (safe_viewport_h / row_height).ceil() as usize;
 
     // First row whose bottom edge is below the viewport top.
-    let first = (viewport_y / row_height).floor() as isize - overscan as isize;
-    let first = first.max(0) as usize;
+    let first = (safe_viewport_y / row_height)
+        .floor()
+        .max(0.0) as usize;
+    let first = first.saturating_sub(overscan).min(total_rows);
 
     // Last row whose top edge is above the viewport bottom.
-    let last = first + visible_rows + 2 * overscan;
-    let last = last.min(total_rows);
+    let last = first
+        .saturating_add(visible_rows)
+        .saturating_add(overscan.saturating_mul(2))
+        .min(total_rows);
 
     VirtualWindow {
         first_visible: first,

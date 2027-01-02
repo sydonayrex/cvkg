@@ -174,13 +174,10 @@ impl OklchColor {
 
     /// Returns a new color with hue rotated by `degrees`.
     pub fn rotate_hue(&self, degrees: f32) -> Self {
-        let mut new_h = self.h + degrees;
-        while new_h < 0.0 {
-            new_h += 360.0;
+        if !self.h.is_finite() || !degrees.is_finite() {
+            return *self;
         }
-        while new_h >= 360.0 {
-            new_h -= 360.0;
-        }
+        let new_h = (self.h + degrees).rem_euclid(360.0);
         Self { h: new_h, ..*self }
     }
 
@@ -1917,5 +1914,14 @@ mod flair_theme_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_oklch_rotate_hue_handles_non_finite_and_large_angles() {
+        let c = OklchColor::new(0.5, 0.1, 30.0, 1.0);
+        assert_eq!(c.rotate_hue(f32::NAN).h, 30.0);
+        assert_eq!(c.rotate_hue(f32::INFINITY).h, 30.0);
+        assert!((c.rotate_hue(-400.0).h - 350.0).abs() < 1e-4);
+        assert!((c.rotate_hue(750.0).h - 60.0).abs() < 1e-4);
     }
 }

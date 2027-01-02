@@ -162,7 +162,11 @@ impl Mesh {
             let t1 = w2.y - w1.y;
             let t2 = w3.y - w1.y;
 
-            let r = 1.0 / (s1 * t2 - s2 * t1 + 1e-10);
+            let det = s1 * t2 - s2 * t1;
+            if det.abs() < 1e-10 {
+                continue;
+            }
+            let r = 1.0 / det;
             let sdir = glam::Vec3::new(
                 (t2 * x1 - t1 * x2) * r,
                 (t2 * y1 - t1 * y2) * r,
@@ -383,7 +387,7 @@ impl Mesh {
 
         let p1 = glam::Vec3::from(self.vertices[min_idx]);
         let p2 = glam::Vec3::from(self.vertices[max_idx]);
-        let axis = (p2 - p1).normalize();
+        let axis = (p2 - p1).normalize_or_zero();
 
         // Find the point with maximum distance from the line
         let mut max_dist = 0.0;
@@ -406,5 +410,42 @@ impl Mesh {
         // For a robust implementation, we would use a proper 3D QuickHull
         // This is a simplified version that works for convex input meshes
         hull_indices
+    }
+}
+
+#[cfg(test)]
+mod mesh_guard_tests {
+    use super::*;
+
+    #[test]
+    fn convex_hull_coincident_vertices_no_nan() {
+        let mesh = Mesh {
+            vertices: vec![[1.0, 2.0, 3.0], [1.0, 2.0, 3.0], [1.0, 2.0, 3.0]],
+            normals: vec![[0.0, 1.0, 0.0]; 3],
+            tex_coords: vec![[0.0, 0.0]; 3],
+            tangents: Vec::new(),
+            joint_indices: Vec::new(),
+            joint_weights: Vec::new(),
+            indices: vec![0, 1, 2],
+        };
+        let hull = mesh.convex_hull();
+        assert_eq!(hull.len(), 3);
+    }
+
+    #[test]
+    fn compute_tangents_degenerate_uv_no_nan() {
+        let mesh = Mesh {
+            vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            tex_coords: vec![[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]],
+            tangents: Vec::new(),
+            joint_indices: Vec::new(),
+            joint_weights: Vec::new(),
+            indices: vec![0, 1, 2],
+        };
+        let tangents = mesh.compute_tangents();
+        for t in tangents {
+            assert!(t.iter().all(|v| v.is_finite()));
+        }
     }
 }

@@ -195,10 +195,10 @@ fn escape_attr(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
         match ch {
-            '&' => out.push('&'),
-            '<' => out.push('<'),
-            '>' => out.push('>'),
-            '"' => out.push_str("\\\""),
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
             _ => out.push(ch),
         }
     }
@@ -252,11 +252,10 @@ mod tests {
 
     #[test]
     fn test_escape_attr_specials() {
-        assert_eq!(escape_attr("a&b"), "a&b");
-        assert_eq!(escape_attr("a<b>c"), "a<b>c");
+        assert_eq!(escape_attr("a&b"), "a&amp;b");
+        assert_eq!(escape_attr("a<b>c"), "a&lt;b&gt;c");
         let input = r#"a"b"#;
-        let expected = "a\\\"b";
-        assert_eq!(escape_attr(input), expected);
+        assert_eq!(escape_attr(input), "a&quot;b");
     }
 
     /// Empty view for basic test.

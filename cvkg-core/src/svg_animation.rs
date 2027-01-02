@@ -261,14 +261,16 @@ impl SvgAnimation {
                     } else {
                         0.0
                     };
+                    let next = (idx + 1).min(n - 1);
                     self.motion_key_points[idx]
-                        + (self.motion_key_points[idx + 1] - self.motion_key_points[idx]) * seg
+                        + (self.motion_key_points[next] - self.motion_key_points[idx]) * seg
                 } else {
                     let scaled = (norm * (n - 1) as f32).min((n - 1) as f32 - f32::EPSILON);
                     let idx = scaled.floor() as usize;
+                    let next = (idx + 1).min(n - 1);
                     let seg = scaled - idx as f32;
                     self.motion_key_points[idx]
-                        + (self.motion_key_points[idx + 1] - self.motion_key_points[idx]) * seg
+                        + (self.motion_key_points[next] - self.motion_key_points[idx]) * seg
                 }
             }
         } else {
@@ -1109,5 +1111,17 @@ mod tests {
         };
         let out = apply_svg_animations_to_xml(xml, &[anim2], 2.0);
         assert!(out.contains("translate(5 0)"), "{out}");
+    }
+
+    #[test]
+    fn motion_distance_at_end_keytime_no_oob() {
+        let anim = SvgAnimation {
+            duration: 2.0,
+            motion_key_points: vec![0.0, 0.5, 1.0],
+            motion_key_times: vec![0.0, 0.5, 1.0],
+            fill_freeze: true,
+            ..Default::default()
+        };
+        assert!((anim.motion_distance_at(2.0) - 1.0).abs() < 1e-4);
     }
 }
