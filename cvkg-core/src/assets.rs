@@ -3,9 +3,10 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-type ListenerMap = Arc<Mutex<HashMap<PathBuf, Vec<Box<dyn AssetHotReloadListener>>>>>;
+type ListenerMap = Arc<Mutex<HashMap<PathBuf, Vec<Arc<dyn AssetHotReloadListener>>>>>;
 
 /// Listener trait for receiving asset mutation events.
 pub trait AssetHotReloadListener: Send + Sync {
@@ -17,8 +18,19 @@ pub trait AssetHotReloadListener: Send + Sync {
 pub struct AssetServer {
     /// Registered listeners grouped by path for change notifications.
     listeners: ListenerMap,
+    /// Stop signal for the background watcher thread.
+    stop_flag: Arc<AtomicBool>,
     /// Background file watcher context/thread representation.
-    _watcher_handle: Option<std::thread::JoinHandle<()>>,
+    watcher_handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for AssetServer {
+    fn drop(&mut self) {
+        self.stop_flag.store(true, Ordering::SeqCst);
+        if let Some(handle) = self.watcher_handle.take() {
+            let _ = handle.join();
+        }
+    }
 }
 
 impl Default for AssetServer {
@@ -33,11 +45,18 @@ impl AssetServer {
     pub fn new() -> Self {
         let listeners: ListenerMap = Arc::new(Mutex::new(HashMap::new()));
         let listeners_clone = Arc::clone(&listeners);
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let stop_clone = Arc::clone(&stop_flag);
 
         let handle = std::thread::spawn(move || {
             let mut last_modified = HashMap::new();
-            loop {
-                std::thread::sleep(std::time::Duration::from_millis(500));
+            while !stop_clone.load(Ordering::SeqCst) {
+                for _ in 0..10 {
+                    if stop_clone.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
 
                 // Safely extract paths currently watched
                 let paths_to_check: Vec<PathBuf> = {
@@ -49,6 +68,9 @@ impl AssetServer {
                 };
 
                 for path in paths_to_check {
+                    if stop_clone.load(Ordering::SeqCst) {
+                        return;
+                    }
                     if let Ok(metadata) = std::fs::metadata(&path)
                         && let Ok(modified) = metadata.modified()
                     {
@@ -61,13 +83,16 @@ impl AssetServer {
                         };
                         if is_changed {
                             last_modified.insert(path.clone(), modified);
-                            if let Ok(map) = listeners_clone.lock()
-                                && let Some(list) = map.get(&path)
-                            {
-                                for listener in list {
-                                    let path_ref: &Path = &path;
-                                    listener.on_asset_changed(path_ref);
+                            let snapshot: Vec<Arc<dyn AssetHotReloadListener>> = {
+                                if let Ok(map) = listeners_clone.lock() {
+                                    map.get(&path).cloned().unwrap_or_default()
+                                } else {
+                                    Vec::new()
                                 }
+                            };
+                            let path_ref: &Path = &path;
+                            for listener in &snapshot {
+                                listener.on_asset_changed(path_ref);
                             }
                         }
                     }
@@ -77,7 +102,8 @@ impl AssetServer {
 
         Self {
             listeners,
-            _watcher_handle: Some(handle),
+            stop_flag,
+            watcher_handle: Some(handle),
         }
     }
 
@@ -89,7 +115,10 @@ impl AssetServer {
     pub fn watch<P: AsRef<Path>>(&self, path: P, listener: Box<dyn AssetHotReloadListener>) {
         let path_buf = path.as_ref().to_path_buf();
         let mut listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
-        listeners.entry(path_buf).or_default().push(listener);
+        listeners
+            .entry(path_buf)
+            .or_default()
+            .push(Arc::from(listener));
     }
 
     /// Simulates/triggers an asset modification event programmatically.
@@ -98,11 +127,12 @@ impl AssetServer {
     /// * `path` - The path representing the changed file.
     pub fn trigger_reload<P: AsRef<Path>>(&self, path: P) {
         let path_ref = path.as_ref();
-        let listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(list) = listeners.get(path_ref) {
-            for listener in list {
-                listener.on_asset_changed(path_ref);
-            }
+        let snapshot: Vec<Arc<dyn AssetHotReloadListener>> = {
+            let listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
+            listeners.get(path_ref).cloned().unwrap_or_default()
+        };
+        for listener in &snapshot {
+            listener.on_asset_changed(path_ref);
         }
     }
 
@@ -114,7 +144,10 @@ impl AssetServer {
     pub fn watch_gltf<P: AsRef<Path>>(&self, path: P, listener: Box<dyn AssetHotReloadListener>) {
         let path_buf = path.as_ref().to_path_buf();
         let mut listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
-        listeners.entry(path_buf).or_default().push(listener);
+        listeners
+            .entry(path_buf)
+            .or_default()
+            .push(Arc::from(listener));
     }
 }
 
@@ -168,5 +201,40 @@ mod tests {
         // Verify path is registered (internal check)
         let listeners = server.listeners.lock().unwrap_or_else(|e| e.into_inner());
         assert!(listeners.contains_key(&path));
+    }
+
+    /// Verifies that reentrant `watch` inside `on_asset_changed` does not deadlock
+    /// and that dropping `AssetServer` stops and joins the watcher thread.
+    #[test]
+    fn reentrant_watch_and_clean_drop() {
+        struct ReentrantListener {
+            server: Arc<AssetServer>,
+            ran: Arc<AtomicBool>,
+        }
+        impl AssetHotReloadListener for ReentrantListener {
+            fn on_asset_changed(&self, _path: &Path) {
+                self.server.watch(
+                    "nested.gltf",
+                    Box::new(TestListener {
+                        called: Arc::new(AtomicBool::new(false)),
+                    }),
+                );
+                self.ran.store(true, Ordering::SeqCst);
+            }
+        }
+
+        let server = Arc::new(AssetServer::new());
+        let ran = Arc::new(AtomicBool::new(false));
+        server.watch(
+            "outer.gltf",
+            Box::new(ReentrantListener {
+                server: Arc::clone(&server),
+                ran: Arc::clone(&ran),
+            }),
+        );
+        server.trigger_reload("outer.gltf");
+        assert!(ran.load(Ordering::SeqCst));
+        // Dropping the last Arc runs Drop and joins the watcher thread cleanly.
+        drop(server);
     }
 } // mod tests

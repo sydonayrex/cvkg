@@ -234,16 +234,21 @@ impl VDom {
             self.build_accesskit_node(root_id, &mut nodes);
         }
 
+        let root_ak_id = self
+            .root
+            .map(|id| accesskit::NodeId(id.0))
+            .unwrap_or(accesskit::NodeId(0));
+
         accesskit::TreeUpdate {
             nodes,
-            tree: Some(accesskit::Tree::new(accesskit::NodeId(0))),
+            tree: Some(accesskit::Tree::new(root_ak_id)),
             focus: self
                 .focused_node
                 .lock()
                 .ok()
                 .and_then(|f| *f)
                 .map(|id| accesskit::NodeId(id.0))
-                .unwrap_or(accesskit::NodeId(0)),
+                .unwrap_or(root_ak_id),
             tree_id: accesskit::TreeId::ROOT,
         }
     }
@@ -320,5 +325,41 @@ impl VDom {
                 self.build_accesskit_node(*child_id, output);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod p0_accesskit_tests {
+    use super::*;
+    use crate::{AriaProps, HashMap, LayoutRect};
+
+    #[test]
+    fn build_accesskit_tree_uses_actual_root_node_id() {
+        let mut vdom = VDom::new();
+        let root_id = NodeId::from(42);
+        let root_node = VNode {
+            id: root_id,
+            key: None,
+            component_type: "div".to_string(),
+            props: HashMap::new(),
+            state: None,
+            layout: LayoutRect::default(),
+            children: Vec::new(),
+            aria_role: "generic".to_string(),
+            aria_props: AriaProps::default(),
+            portal_target: None,
+            world_space: None,
+            theme_override: None,
+            color_palette: u16::MAX,
+            sdf_shape: None,
+            companions: HashMap::new(),
+        };
+        vdom.nodes.insert(root_id, root_node);
+        vdom.root = Some(root_id);
+
+        let update = vdom.build_accesskit_tree();
+        let tree = update.tree.expect("tree should be Some");
+        assert_eq!(tree.root, accesskit::NodeId(42));
+        assert_eq!(update.focus, accesskit::NodeId(42));
     }
 }

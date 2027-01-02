@@ -123,7 +123,7 @@ impl<T: Clone + Send + Sync + 'static> State<T> {
         self.subscribers
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .push(Box::new(callback));
+            .push(Arc::new(callback));
     }
 
     /// Notify all subscribers of a new value.

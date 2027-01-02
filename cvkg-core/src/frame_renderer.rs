@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 /// Type for frame callback lists.
-pub(crate) type SubscriberList<T> = Arc<std::sync::Mutex<Vec<Box<dyn Fn(&T) + Send + Sync>>>>;
+pub(crate) type SubscriberList<T> = Arc<std::sync::Mutex<Vec<Arc<dyn Fn(&T) + Send + Sync>>>>;
 
 pub trait FrameRenderer<E = ()>: Renderer {
     fn begin_frame(&mut self) -> E;
@@ -59,19 +59,77 @@ pub fn set_renderer_translation(translation: glam::Vec2) {
 }
 
 /// Safely invoke all subscribers with a value, returning the count of successful invocations.
+///
+/// Snapshots the subscriber list under the mutex and releases the lock before
+/// invoking callbacks so reentrant `subscribe` / `set` calls cannot deadlock.
+/// Each callback is wrapped in `catch_unwind` so a panicking subscriber cannot
+/// abort notification of subsequent subscribers or poison the mutex.
 pub(crate) fn invoke_subscribers_safely<T>(subs: &SubscriberList<T>, val: &T) -> usize
 where
     T: 'static,
 {
-    let guard = match subs.lock() {
-        Ok(g) => g,
-        Err(poisoned) => {
-            tracing::warn!("[invoke_subscribers_safely] subscriber lock poisoned, recovering");
-            poisoned.into_inner()
-        }
+    let snapshot = {
+        let guard = match subs.lock() {
+            Ok(g) => g,
+            Err(poisoned) => {
+                tracing::warn!("[invoke_subscribers_safely] subscriber lock poisoned, recovering");
+                poisoned.into_inner()
+            }
+        };
+        guard.clone()
     };
-    for cb in guard.iter() {
-        cb(val);
+
+    let mut succeeded = 0usize;
+    for cb in &snapshot {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cb(val))) {
+            Ok(()) => succeeded += 1,
+            Err(_) => {
+                tracing::error!("[invoke_subscribers_safely] subscriber callback panicked");
+            }
+        }
     }
-    guard.len()
+    succeeded
+}
+
+#[cfg(test)]
+mod p0_subscriber_tests {
+    use super::*;
+    use crate::State;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn reentrant_subscribe_inside_callback_does_not_deadlock() {
+        let state = State::new(0u32);
+        let state_clone = state.clone();
+        let inner_fired = Arc::new(AtomicUsize::new(0));
+        let inner_fired_clone = Arc::clone(&inner_fired);
+
+        state.subscribe(move |&v| {
+            if v == 1 {
+                let c = Arc::clone(&inner_fired_clone);
+                state_clone.subscribe(move |&v2| {
+                    c.store(v2 as usize, Ordering::SeqCst);
+                });
+            }
+        });
+
+        state.set(1);
+        state.set(2);
+        assert_eq!(inner_fired.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn panicking_subscriber_isolated_and_does_not_poison() {
+        let state = State::new(0u32);
+        let count = Arc::new(AtomicUsize::new(0));
+        let count_clone = Arc::clone(&count);
+
+        state.subscribe(|_| panic!("boom"));
+        state.subscribe(move |&v| {
+            count_clone.store(v as usize, Ordering::SeqCst);
+        });
+
+        state.set(7);
+        assert_eq!(count.load(Ordering::SeqCst), 7);
+    }
 }

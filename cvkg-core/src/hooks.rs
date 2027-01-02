@@ -53,10 +53,10 @@ pub fn use_state<T: Clone + Send + Sync + 'static>(
     };
 
     let setter = {
-        move |value| {
+        move |value: T| {
             update_system_state(|s| {
                 let mut ns = s.clone();
-                ns.set_component_state(id, value);
+                ns.set_component_state(id, value.clone());
                 ns
             });
         }

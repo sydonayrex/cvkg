@@ -444,6 +444,7 @@ impl VDom {
         // 2. Identify moves and updates
         let mut last_index = 0;
         let mut source_indices = vec![-1; new_children.len()];
+        let mut matched_old_ids: Vec<Option<NodeId>> = vec![None; new_children.len()];
         let mut moved = false;
 
         // Unkeyed children pair by their own order, not by the absolute child
@@ -465,6 +466,7 @@ impl VDom {
             if let Some(key) = &new_child.key {
                 if let Some((old_idx, old_child_id)) = old_keyed.remove(key) {
                     source_indices[i] = old_idx as i32;
+                    matched_old_ids[i] = Some(old_child_id);
                     self.diff_node(old_child_id, *new_child_id, other, patches);
                     if old_idx < last_index {
                         moved = true;
@@ -492,7 +494,7 @@ impl VDom {
                         lis_idx -= 1;
                     } else {
                         patches.push(VDomPatch::Move {
-                            id: new_children[i],
+                            id: matched_old_ids[i].unwrap_or(new_children[i]),
                             new_index: i,
                         });
                     }
@@ -577,6 +579,64 @@ mod tests {
         match back {
             VDomPatch::ClearHandlers { id } => assert_eq!(id, NodeId::from(42)),
             other => panic!("expected ClearHandlers, got {other:?}"),
+        }
+    }
+
+    fn make_vnode(id: NodeId, component_type: &str, key: Option<&str>, children: Vec<NodeId>) -> VNode {
+        VNode {
+            id,
+            key: key.map(str::to_string),
+            component_type: component_type.to_string(),
+            props: HashMap::new(),
+            state: None,
+            layout: LayoutRect::default(),
+            children,
+            aria_role: "generic".to_string(),
+            aria_props: AriaProps::default(),
+            portal_target: None,
+            world_space: None,
+            theme_override: None,
+            color_palette: u16::MAX,
+            sdf_shape: None,
+            companions: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn keyed_child_move_emits_old_child_id() {
+        let mut old_dom = VDom::new();
+        let mut new_dom = VDom::new();
+
+        let old_root = NodeId::from(1);
+        let old_a = NodeId::from(10);
+        let old_b = NodeId::from(20);
+        old_dom.nodes.insert(old_root, make_vnode(old_root, "div", None, vec![old_a, old_b]));
+        old_dom.nodes.insert(old_a, make_vnode(old_a, "span", Some("a"), vec![]));
+        old_dom.nodes.insert(old_b, make_vnode(old_b, "span", Some("b"), vec![]));
+        old_dom.root = Some(old_root);
+
+        let new_root = old_root;
+        let new_b = NodeId::from(200);
+        let new_a = NodeId::from(100);
+        new_dom.nodes.insert(new_root, make_vnode(new_root, "div", None, vec![new_b, new_a]));
+        new_dom.nodes.insert(new_b, make_vnode(new_b, "span", Some("b"), vec![]));
+        new_dom.nodes.insert(new_a, make_vnode(new_a, "span", Some("a"), vec![]));
+        new_dom.root = Some(new_root);
+
+        let patches = old_dom.diff(&new_dom);
+        let move_ids: Vec<NodeId> = patches
+            .iter()
+            .filter_map(|p| match p {
+                VDomPatch::Move { id, .. } => Some(*id),
+                _ => None,
+            })
+            .collect();
+        assert!(!move_ids.is_empty(), "expected at least one Move patch");
+        for id in move_ids {
+            assert!(
+                id == old_a || id == old_b,
+                "Move patch must reference old_child_id, got {id:?}"
+            );
         }
     }
 }

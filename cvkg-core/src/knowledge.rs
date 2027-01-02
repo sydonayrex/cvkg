@@ -320,14 +320,13 @@ pub fn snapshot_system_state() -> AppState {
 }
 
 /// Update the system state via a mutation closure.
+///
+/// Lock-free load/swap so reentrant calls inside `f` cannot deadlock while
+/// preserving `FnOnce` compatibility for all callers.
 pub fn update_system_state<F>(f: F)
 where
     F: FnOnce(&AppState) -> AppState,
 {
-    use std::sync::Mutex;
-    static STATE_WRITE_MUTEX: Mutex<()> = Mutex::new(());
-
-    let _lock = STATE_WRITE_MUTEX.lock().unwrap_or_else(|p| p.into_inner());
     if is_rendering() {
         tracing::warn!(
             "LAYOUT THRASH DETECTED: System state mutated during render phase. This may trigger redundant layout passes and impact performance."
@@ -335,10 +334,24 @@ where
     }
     LAYOUT_DIRTY.store(true, Ordering::SeqCst);
     let swap = get_system_state();
-    let current = swap.load();
+    let current = swap.load_full();
     let new_state = Arc::new(f(&current));
-    drop(current);
     swap.store(new_state);
+}
+
+/// Atomically update the system state via `ArcSwap::rcu` (retries on concurrent contention).
+pub fn update_system_state_rcu<F>(mut f: F)
+where
+    F: FnMut(&AppState) -> AppState,
+{
+    if is_rendering() {
+        tracing::warn!(
+            "LAYOUT THRASH DETECTED: System state mutated during render phase. This may trigger redundant layout passes and impact performance."
+        );
+    }
+    LAYOUT_DIRTY.store(true, Ordering::SeqCst);
+    let swap = get_system_state();
+    swap.rcu(|current| Arc::new(f(current)));
 }
 
 // ── Fallback Runtime ───────────────────────────────────────────────────────
@@ -360,11 +373,46 @@ pub fn fallback_runtime() -> &'static tokio::runtime::Runtime {
                 .unwrap_or(2);
             available.saturating_sub(1).clamp(1, 8)
         });
-        tokio::runtime::Builder::new_current_thread()
+        tokio::runtime::Builder::new_multi_thread()
             .worker_threads(worker_count)
             .thread_name("cvkg-fallback-rt")
             .enable_all()
             .build()
             .expect("failed to build fallback tokio runtime")
     })
+}
+
+#[cfg(test)]
+mod p0_regression_tests {
+    use super::*;
+
+    #[test]
+    fn update_system_state_allows_reentrant_call_without_deadlock() {
+        update_system_state(|s| {
+            update_system_state(|inner| inner.clone());
+            s.clone()
+        });
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn fallback_runtime_drives_spawned_suspense_future() {
+        // Spawn on a fresh OS thread with no ambient tokio runtime so Suspense::new_async
+        // must use fallback_runtime().
+        let handle = std::thread::spawn(|| {
+            let suspense = crate::Suspense::new_async(async { Ok::<u32, String>(42) });
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            loop {
+                if let crate::AssetState::Ready(v) = suspense.get() {
+                    return v;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "Suspense::new_async timed out on fallback_runtime"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        });
+        assert_eq!(handle.join().expect("thread panicked"), 42);
+    }
 }

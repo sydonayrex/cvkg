@@ -21,7 +21,7 @@ pub struct LayoutCache {
     pub layout_time_budget: std::time::Duration,
     /// Start of the layout pass, captured at the beginning of the frame/layout run.
     pub layout_start_time: Option<std::time::Instant>,
-    size_cache: HashMap<(u64, u32, u32), Size>, // (ViewHash, ProposalW, ProposalH)
+    size_cache: HashMap<(u64, u64, Option<u32>, Option<u32>), Size>, // (ViewHash, Generation, ProposalW, ProposalH)
     /// Map tracking child-to-parent view hash relationships for bottom-up invalidation.
     pub parent_map: HashMap<u64, u64>,
     /// Monotonically increasing generation counter for cache invalidation.
@@ -159,9 +159,9 @@ impl LayoutCache {
             "layout proposal height is not finite: {:?}",
             proposal.height
         );
-        let pw = (proposal.width.unwrap_or(-1.0) * 100.0) as u32;
-        let ph = (proposal.height.unwrap_or(-1.0) * 100.0) as u32;
-        self.size_cache.get(&(view_hash, pw, ph)).copied()
+        let pw = proposal.width.map(|w| (w * 100.0) as u32);
+        let ph = proposal.height.map(|h| (h * 100.0) as u32);
+        self.size_cache.get(&(view_hash, self.generation, pw, ph)).copied()
     }
 
     pub fn set_size(&mut self, view_hash: u64, proposal: SizeProposal, size: Size) {
@@ -180,9 +180,9 @@ impl LayoutCache {
             "layout size is not finite: {:?}",
             size
         );
-        let pw = (proposal.width.unwrap_or(-1.0) * 100.0) as u32;
-        let ph = (proposal.height.unwrap_or(-1.0) * 100.0) as u32;
-        self.size_cache.insert((view_hash, pw, ph), size);
+        let pw = proposal.width.map(|w| (w * 100.0) as u32);
+        let ph = proposal.height.map(|h| (h * 100.0) as u32);
+        self.size_cache.insert((view_hash, self.generation, pw, ph), size);
     }
 
     /// Register a child-to-parent layout relationship for bottom-up invalidation propagation.
@@ -201,7 +201,7 @@ impl LayoutCache {
             if !visited.insert(hash) {
                 continue;
             }
-            self.size_cache.retain(|&(h, _, _), _| h != hash);
+            self.size_cache.retain(|&(h, _, _, _), _| h != hash);
             if let Some(&parent) = self.parent_map.get(&hash) {
                 to_invalidate.push(parent);
             }
@@ -595,5 +595,29 @@ mod world_hit_tests {
         assert!(world.contains(110.0, 60.0));
         assert!(!world.contains(10.0, 10.0));
         assert_eq!(world.width, 20.0);
+    }
+
+    #[test]
+    fn layout_cache_distinguishes_none_from_zero_and_respects_generation() {
+        let mut cache = LayoutCache::new();
+        let none_prop = SizeProposal {
+            width: None,
+            height: None,
+        };
+        let zero_prop = SizeProposal {
+            width: Some(0.0),
+            height: Some(0.0),
+        };
+        cache.set_size(42, none_prop, Size::new(100.0, 50.0));
+        cache.set_size(42, zero_prop, Size::new(0.0, 0.0));
+
+        let got_none = cache.get_size(42, none_prop).expect("none_prop cached");
+        assert_eq!((got_none.width, got_none.height), (100.0, 50.0));
+        let got_zero = cache.get_size(42, zero_prop).expect("zero_prop cached");
+        assert_eq!((got_zero.width, got_zero.height), (0.0, 0.0));
+
+        cache.invalidate();
+        assert!(cache.get_size(42, none_prop).is_none());
+        assert!(cache.get_size(42, zero_prop).is_none());
     }
 }

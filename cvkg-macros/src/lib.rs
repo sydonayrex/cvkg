@@ -603,6 +603,8 @@ pub fn derive_component_meta(input: TokenStream) -> TokenStream {
     }
 
     let expanded = quote! {
+        #input
+
         impl #name {
             /// Returns component metadata for gallery auto-registration
             pub fn component_meta() -> crate::ComponentMeta {
@@ -923,7 +925,8 @@ pub fn cvkg_gallery_component(attr: TokenStream, item: TokenStream) -> TokenStre
     if let syn::Fields::Named(fields_named) = &input.fields {
         for field in &fields_named.named {
             let field_name = field.ident.as_ref().unwrap().to_string();
-            let field_type_str = quote!(#field.ty).to_string();
+            let field_ty = &field.ty;
+            let field_type_str = quote!(#field_ty).to_string();
 
             // Parse #[reflect(...)] attributes
             let mut prop_description = String::new();
@@ -988,6 +991,8 @@ pub fn cvkg_gallery_component(attr: TokenStream, item: TokenStream) -> TokenStre
     }
 
     let expanded = quote! {
+        #input
+
         impl #name {
             /// Returns component metadata for gallery auto-registration
             pub fn component_meta() -> crate::ComponentMeta {

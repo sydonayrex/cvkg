@@ -436,11 +436,25 @@ impl Default for GiUniforms {
 /// # Returns
 /// Indirect irradiance color (RGB)
 pub fn evaluate_sh_l2(world_pos: [f32; 3], _normal: [f32; 3], uniforms: &GiUniforms) -> [f32; 3] {
+    if !uniforms.volume_spacing[0].is_finite()
+        || !uniforms.volume_spacing[1].is_finite()
+        || !uniforms.volume_spacing[2].is_finite()
+        || uniforms.volume_spacing[0] <= 0.0
+        || uniforms.volume_spacing[1] <= 0.0
+        || uniforms.volume_spacing[2] <= 0.0
+    {
+        return [0.0, 0.0, 0.0];
+    }
+
     let grid_pos = [
         (world_pos[0] - uniforms.volume_origin[0]) / uniforms.volume_spacing[0],
         (world_pos[1] - uniforms.volume_origin[1]) / uniforms.volume_spacing[1],
         (world_pos[2] - uniforms.volume_origin[2]) / uniforms.volume_spacing[2],
     ];
+
+    if !grid_pos[0].is_finite() || !grid_pos[1].is_finite() || !grid_pos[2].is_finite() {
+        return [0.0, 0.0, 0.0];
+    }
 
     // Clamp to volume bounds (edge case invariant)
     if grid_pos[0] < 0.0
@@ -460,13 +474,24 @@ pub fn evaluate_sh_l2(world_pos: [f32; 3], _normal: [f32; 3], uniforms: &GiUnifo
     ];
 
     // Linear index into probe array: idx = x + y*dim_x + z*dim_x*dim_y
-    let probe_idx = grid_cell[0]
-        + grid_cell[1] * uniforms.probe_dimensions[0]
-        + grid_cell[2] * uniforms.probe_dimensions[0] * uniforms.probe_dimensions[1];
+    let Some(probe_idx) = grid_cell[1]
+        .checked_mul(uniforms.probe_dimensions[0])
+        .and_then(|y_off| grid_cell[0].checked_add(y_off))
+        .and_then(|xy| {
+            uniforms.probe_dimensions[0]
+                .checked_mul(uniforms.probe_dimensions[1])
+                .and_then(|plane| grid_cell[2].checked_mul(plane))
+                .and_then(|z_off| xy.checked_add(z_off))
+        })
+    else {
+        return [0.0, 0.0, 0.0];
+    };
 
-    // Extract L0 coefficients (indices 0-2)
-    let coeffs = uniforms.probe_coefficients[probe_idx as usize];
-    [coeffs[0], coeffs[1], coeffs[2]]
+    // Extract L0 coefficients (indices 0-2) with bounds check
+    match uniforms.probe_coefficients.get(probe_idx as usize) {
+        Some(coeffs) => [coeffs[0], coeffs[1], coeffs[2]],
+        None => [0.0, 0.0, 0.0],
+    }
 }
 
 #[cfg(test)]
@@ -506,5 +531,34 @@ mod gi_uniforms_tests {
         // Default coefficients are zero, so result should be [0, 0, 0]
         assert_eq!(result, [0.0, 0.0, 0.0]);
         Ok(())
+    }
+
+    #[test]
+    fn sh_evaluation_guards_zero_spacing_nan_and_oob_index() {
+        let mut uniforms = GiUniforms::default();
+        uniforms.volume_spacing = [0.0, 1.0, 1.0];
+        assert_eq!(
+            evaluate_sh_l2([1.0, 1.0, 1.0], [0.0, 0.0, 1.0], &uniforms),
+            [0.0, 0.0, 0.0]
+        );
+
+        uniforms.volume_spacing = [-1.0, 1.0, 1.0];
+        assert_eq!(
+            evaluate_sh_l2([1.0, 1.0, 1.0], [0.0, 0.0, 1.0], &uniforms),
+            [0.0, 0.0, 0.0]
+        );
+
+        uniforms.volume_spacing = [1.0, 1.0, 1.0];
+        assert_eq!(
+            evaluate_sh_l2([f32::NAN, 0.0, 0.0], [0.0, 0.0, 1.0], &uniforms),
+            [0.0, 0.0, 0.0]
+        );
+
+        // probe_dimensions exceeding 4096 total probes must not panic on indexing
+        uniforms.probe_dimensions = [100, 100, 100];
+        assert_eq!(
+            evaluate_sh_l2([50.0, 50.0, 50.0], [0.0, 0.0, 1.0], &uniforms),
+            [0.0, 0.0, 0.0]
+        );
     }
 }
