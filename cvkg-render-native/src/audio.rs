@@ -8,9 +8,9 @@ use std::sync::Arc;
 /// Rodio 0.22 API: DeviceSinkBuilder::open_default_sink() → MixerDeviceSink.
 /// Playback via rodio::play(&mixer, cursor).
 pub struct RodioAudioEngine {
-    sink: rodio::MixerDeviceSink,
-    /// Thread that constructed the engine. Used to detect (and report) use
-    /// from another thread, which would violate the `Send`/`Sync` claim below.
+    sink: std::mem::ManuallyDrop<rodio::MixerDeviceSink>,
+    /// Thread that constructed the engine. Used to detect (and report) use or
+    /// drop from another thread, which would violate the `Send`/`Sync` claim below.
     created_on: std::thread::ThreadId,
 }
 
@@ -36,7 +36,7 @@ impl RodioAudioEngine {
             Ok(sink) => {
                 tracing::info!("[Native] Audio engine initialized (rodio)");
                 Some(Self {
-                    sink,
+                    sink: std::mem::ManuallyDrop::new(sink),
                     created_on: std::thread::current().id(),
                 })
             }
@@ -85,6 +85,27 @@ impl cvkg_core::AudioEngine for RodioAudioEngine {
     fn play_spatial(&self, name: &str, _position: [f32; 3], volume: f32) {
         // Spatial audio: play sound without positional attenuation (OS-agnostic fallback)
         self.play_sound(name, volume);
+    }
+}
+
+impl Drop for RodioAudioEngine {
+    fn drop(&mut self) {
+        // Invariant: RodioAudioEngine is confined to the thread that created it.
+        // Dropping `MixerDeviceSink` on a foreign thread can trigger backend UB;
+        // guard against off-thread drops by logging and skipping the drop.
+        if std::thread::current().id() != self.created_on {
+            tracing::error!(
+                "[Native] RodioAudioEngine dropped on a foreign thread (created on {:?}, dropped on {:?}); skipping sink drop to preserve Send/Sync invariant",
+                self.created_on,
+                std::thread::current().id()
+            );
+            debug_assert!(false, "RodioAudioEngine dropped off creating thread");
+            return;
+        }
+        // SAFETY: We are on `self.created_on` and `Drop::drop` runs at most once.
+        unsafe {
+            std::mem::ManuallyDrop::drop(&mut self.sink);
+        }
     }
 }
 

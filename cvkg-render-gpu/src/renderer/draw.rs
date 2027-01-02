@@ -1086,7 +1086,14 @@ impl GpuRenderer {
             );
         }
 
-        let use_cache = if let Some(ref cached) = self.cached_graph_plan {
+        let has_3d_meshes = !self.pending_mesh_instances_3d.is_empty()
+            || !self.pending_transparent_instances_3d.is_empty();
+
+        // Invalidate cached graph when 3D meshes are pending so newly submitted
+        // 3D instances are never dropped by a stale cached graph plan.
+        let use_cache = if has_3d_meshes {
+            false
+        } else if let Some(ref cached) = self.cached_graph_plan {
             cached.matches(
                 has_glass,
                 has_bloom,
@@ -1267,6 +1274,12 @@ impl GpuRenderer {
         // (SkinningNode dispatched compute for each pair during execution)
         self.skinning_buffer_pairs.clear();
 
+        // Drop the cached graph plan when this frame contained 3D meshes so the
+        // next frame cannot accidentally reuse stale 3D mesh instances.
+        if has_3d_meshes {
+            self.cached_graph_plan = None;
+        }
+
         // ── Particle Compute Pass ──────────────────────────────────────────
         // Flush staged particles to GPU, then run compute integration.
         // Must run BEFORE the submit so particle positions are up-to-date.
@@ -1359,38 +1372,13 @@ impl GpuRenderer {
             self.staging_command_buffers.push(compute_encoder.finish());
         }
 
-        // 3. Compact dead particles periodically (every 2 seconds)
+        // 3. Dead particles are overwritten in the ring buffer (lifetime <= 0
+        // causes the vertex shader to output degenerate points behind the camera).
+        // Avoid allocating/copying an unread MAP_READ staging buffer every 2s.
         if self.particles.count > 0
             && crate::time_util::elapsed_since(&self.particles.last_compact) > 2.0
         {
             self.particles.last_compact = crate::time_util::now();
-            // Read back particle data to compact dead particles
-            let read_size = (self.particles.count as usize
-                * std::mem::size_of::<crate::types::GpuParticle>())
-                as u64;
-            let staging_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("Particle Compact Staging"),
-                size: read_size,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
-            let mut compact_encoder =
-                self.device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("Particle Compact Copy"),
-                    });
-            compact_encoder.copy_buffer_to_buffer(
-                &self.particle_buffer,
-                0,
-                &staging_buf,
-                0,
-                read_size,
-            );
-            self.staging_command_buffers.push(compact_encoder.finish());
-            // Note: full GPU readback is expensive; in production we'd use a
-            // compute compaction pass. For now, dead particles are simply
-            // overwritten by new ones in the ring buffer (lifetime <= 0 causes
-            // the vertex shader to output degenerate points behind the camera).
         }
 
         // ── Particle Render Pass ────────────────────────────────────────────
@@ -2267,6 +2255,11 @@ impl GpuRenderer {
         material: &cvkg_core::Material3D,
         model_matrix: &glam::Mat4,
     ) {
+        // Capacity guard: silently skip if instance buffer is full instead of
+        // writing past `instance_buffer_3d`'s `tier.max_vertices / 4` bound.
+        if self.instance_data_3d.len() >= self.capability_tier.max_vertices / 4 {
+            return;
+        }
         let mut mesh_vertices: Vec<Vertex3D> = Vec::with_capacity(mesh.vertices.len());
         for (i, pos) in mesh.vertices.iter().enumerate() {
             let raw_uv = mesh.tex_coords.get(i).copied().unwrap_or([0.0, 0.0]);

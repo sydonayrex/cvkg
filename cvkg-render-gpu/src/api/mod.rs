@@ -33,11 +33,13 @@ impl cvkg_core::RendererErrorHandler for GpuRenderer {
 
     fn on_fatal_error(&mut self, error: &cvkg_core::CvkgError) {
         tracing::error!("[GpuRenderer FATAL] {error}");
-        self.has_fatal_error = true;
+        self.has_fatal_error
+            .store(true, std::sync::atomic::Ordering::Release);
     }
 
     fn has_error(&self) -> bool {
         self.has_fatal_error
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 }
 

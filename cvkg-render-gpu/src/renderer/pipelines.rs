@@ -407,7 +407,9 @@ pub(crate) fn compile_render_pipelines(
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth32Float,
             depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+            // Camera3D::projection_matrix() uses standard LH DirectX perspective
+            // (near = 0.0, far = 1.0), so nearer fragments have smaller depth.
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),
@@ -439,7 +441,9 @@ pub(crate) fn compile_render_pipelines(
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth32Float,
             depth_write_enabled: Some(false),
-            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+            // Camera3D::projection_matrix() uses standard LH DirectX perspective
+            // (near = 0.0, far = 1.0), so nearer fragments have smaller depth.
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),
@@ -1357,9 +1361,9 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth32Float,
             depth_write_enabled: Some(true),
-            // Renderer uses reverse-Z (clear 0.0, nearer = larger depth), matching
-            // the main/UI PBR pipelines. Using Less here rejected every fragment.
-            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+            // Camera3D::projection_matrix() uses standard LH DirectX perspective
+            // (near = 0.0, far = 1.0), matching the 3D PBR pipelines.
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),

@@ -421,9 +421,9 @@ pub struct GpuRenderer {
     // which is the single owner of those concepts. `GpuRenderer` only
     // draws pixels. See `docs/nodal-coordinate-migration.md` Phase 0.
 
-    // Error tracking (set via RendererErrorHandler trait)
+    // Error tracking (set via RendererErrorHandler trait and wgpu on_uncaptured_error)
     pub(crate) render_error_count: u64,
-    pub(crate) has_fatal_error: bool,
+    pub(crate) has_fatal_error: Arc<std::sync::atomic::AtomicBool>,
 
     /// Bind group layout for reading blur output in glass composite pass.
     pub(crate) glass_output_bind_group_layout: wgpu::BindGroupLayout,
@@ -1727,7 +1727,10 @@ memory_hints: wgpu::MemoryHints::default(),
         let instance = Arc::new(instance);
         let adapter = Arc::new(adapter);
 
-        device.on_uncaptured_error(Arc::new(|error| {
+        let has_fatal_error = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let fatal_flag = Arc::clone(&has_fatal_error);
+        device.on_uncaptured_error(Arc::new(move |error| {
+            fatal_flag.store(true, std::sync::atomic::Ordering::Release);
             tracing::error!(
                 "[GPU] Uncaptured device error (Device Lost or Panic): {:?}",
                 error
@@ -1745,6 +1748,7 @@ memory_hints: wgpu::MemoryHints::default(),
             tier,
             None,
             Some((width, height, wgpu::TextureFormat::Rgba8UnormSrgb)),
+            has_fatal_error,
         )
         .await)
     }
@@ -1873,6 +1877,7 @@ memory_hints: wgpu::MemoryHints::default(),
             tier,
             None,
             Some((width, height, wgpu::TextureFormat::Rgba8UnormSrgb)),
+            Arc::new(std::sync::atomic::AtomicBool::new(false)),
         )
         .await
     }

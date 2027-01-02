@@ -52,6 +52,7 @@ impl cvkg_core::AssetManager for NativeAssetManager {
 
         let mut we_inserted = false;
         self.cache.rcu(|map| {
+            we_inserted = false;
             if map.contains_key(&key) {
                 (**map).clone()
             } else {
@@ -100,6 +101,7 @@ impl cvkg_core::AssetManager for NativeAssetManager {
 
         let mut we_inserted = false;
         self.cache.rcu(|map| {
+            we_inserted = false;
             if map.contains_key(&key) {
                 (**map).clone()
             } else {

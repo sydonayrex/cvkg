@@ -215,7 +215,10 @@ memory_hints: wgpu::MemoryHints::default(),
         let instance = Arc::new(instance);
         let adapter = Arc::new(adapter);
 
-        device.on_uncaptured_error(Arc::new(|error| {
+        let has_fatal_error = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let fatal_flag = Arc::clone(&has_fatal_error);
+        device.on_uncaptured_error(Arc::new(move |error| {
+            fatal_flag.store(true, std::sync::atomic::Ordering::Release);
             tracing::error!(
                 "[GPU] Uncaptured device error (Device Lost or Panic): {:?}",
                 error
@@ -289,6 +292,7 @@ memory_hints: wgpu::MemoryHints::default(),
             tier,
             Some((window, surface, config)),
             None,
+            has_fatal_error,
         )
         .await;
         tracing::debug!("[GPU] Forge internal complete.");
@@ -296,6 +300,7 @@ memory_hints: wgpu::MemoryHints::default(),
     }
 
     /// Internal rendering pipeline constructor.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn forge_internal(
         instance: Arc<wgpu::Instance>,
         adapter: Arc<wgpu::Adapter>,
@@ -308,6 +313,7 @@ memory_hints: wgpu::MemoryHints::default(),
             wgpu::SurfaceConfiguration,
         )>,
         headless_info: Option<(u32, u32, wgpu::TextureFormat)>,
+        has_fatal_error: Arc<std::sync::atomic::AtomicBool>,
     ) -> Self {
         let format = if let Some((_, _, ref config)) = surface_info {
             config.format
@@ -1474,7 +1480,7 @@ usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BIN
 
             // Error tracking
             render_error_count: 0,
-            has_fatal_error: false,
+            has_fatal_error,
 
             // Shadow map resources
             shadow_map_texture: Some(shadow_map_texture),
