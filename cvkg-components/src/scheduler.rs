@@ -13,6 +13,18 @@ fn selection_key(state_id: u64) -> u64 {
     state_id ^ 0x5343_4845
 }
 
+/// Adaptive scheduler sidebar width: hidden on very narrow containers,
+/// narrowed below 520px, full density-scaled width otherwise.
+fn adaptive_sidebar_w(rect_width: f32) -> f32 {
+    if rect_width < 360.0 {
+        0.0
+    } else if rect_width < 520.0 {
+        crate::theme::density_scale(40.0)
+    } else {
+        crate::theme::density_scale(60.0)
+    }
+}
+
 fn load_selection(state_id: u64) -> Option<String> {
     cvkg_core::load_system_state()
         .get_component_state::<String>(selection_key(state_id))
@@ -92,8 +104,8 @@ impl Scheduler {
     /// Screen-space `(title, Rect)` for each visible event block (shared by
     /// rendering and hit-testing).
     pub fn event_rects(&self, rect: Rect) -> Vec<(String, Rect)> {
-        let sidebar_w = crate::theme::density_scale(60.0);
-        let timeline_w = rect.width - sidebar_w - 10.0;
+        let sidebar_w = adaptive_sidebar_w(rect.width);
+        let timeline_w = (rect.width - sidebar_w - 10.0).max(1.0);
         let day_range = (self.day_end - self.day_start).max(1.0);
         let hour_w = timeline_w / day_range;
         let event_h = 40.0;
@@ -164,8 +176,8 @@ impl View for Scheduler {
         renderer.fill_rounded_rect(rect, 8.0, theme::surface());
         renderer.stroke_rounded_rect(rect, 8.0, theme::border(), 1.0);
 
-        let sidebar_w = crate::theme::density_scale(60.0);
-        let timeline_w = rect.width - sidebar_w - 10.0;
+        let sidebar_w = adaptive_sidebar_w(rect.width);
+        let timeline_w = (rect.width - sidebar_w - 10.0).max(1.0);
         let day_range = (self.day_end - self.day_start).max(1.0);
         let hour_w = timeline_w / day_range;
 

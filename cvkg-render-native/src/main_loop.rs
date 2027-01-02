@@ -471,6 +471,7 @@ impl<V: View + 'static> ApplicationHandler<AppEvent> for App<V> {
                         gpu.prewarm_vram(assets);
                     }
 
+                    cvkg_core::theme::set_density_from_viewport(content_rect.width);
                     let encoder = gpu.begin_frame(id);
                     let begin_frame_time =
                         cpu_draw_start.elapsed().as_secs_f32() * 1000.0 - gpu_lock_time;

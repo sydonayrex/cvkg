@@ -226,6 +226,7 @@ impl<V: View> SoftwareSession<V> {
     /// (component_type, aria_role, aria_label) signature still exists.
     pub fn render(&mut self) {
         let rect = self.viewport;
+        cvkg_core::theme::set_density_from_viewport(rect.width);
         let focused_sig = self.vdom.focused_signature();
 
         let mut vdom_renderer = VNodeRenderer::with_viewport(rect);

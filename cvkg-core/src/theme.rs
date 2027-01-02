@@ -45,6 +45,11 @@ thread_local! {
     /// Thread-local layout density for the current frame. Kept alongside the
     /// context so adding it does not break downstream `ThemeContext` literals.
     static THEME_DENSITY: Cell<Density> = const { Cell::new(Density::Default) };
+    /// Whether `THEME_DENSITY` was explicitly set via `set_current_density`.
+    /// When false, viewport-derived density from `set_density_from_viewport` applies.
+    static THEME_DENSITY_EXPLICIT: Cell<bool> = const { Cell::new(false) };
+    /// Global typography scale multiplier (`0.5..=3.0`, default `1.0`).
+    static THEME_FONT_SCALE: Cell<f32> = const { Cell::new(1.0) };
 }
 
 /// Theme context available to components during render.
@@ -158,6 +163,8 @@ pub fn clear_current_theme() {
         *cell.borrow_mut() = None;
     });
     THEME_DENSITY.with(|cell| cell.set(Density::Default));
+    THEME_DENSITY_EXPLICIT.with(|cell| cell.set(false));
+    THEME_FONT_SCALE.with(|cell| cell.set(1.0));
 }
 
 /// Access the current semantic colors from within a component's `render()` method.
@@ -210,6 +217,43 @@ pub fn glassmorphism_enabled() -> bool {
 /// [`Density::Default`] behavior without any signature change.
 pub fn set_current_density(density: Density) {
     THEME_DENSITY.with(|cell| cell.set(density));
+    THEME_DENSITY_EXPLICIT.with(|cell| cell.set(true));
+}
+
+/// Auto-install layout density from the viewport logical width unless an
+/// explicit density override was installed via [`set_current_density`].
+///
+/// Frame loops call this each frame so resizing a window automatically shifts
+/// components between compact/default/spacious sizing while respecting manual
+/// overrides.
+pub fn set_density_from_viewport(logical_width: f32) {
+    let explicit = THEME_DENSITY_EXPLICIT.with(|cell| cell.get());
+    if !explicit {
+        let width = if logical_width.is_finite() {
+            logical_width.max(0.0)
+        } else {
+            0.0
+        };
+        let density = crate::responsive::Breakpoint::from_width(width).default_density();
+        THEME_DENSITY.with(|cell| cell.set(density));
+    }
+}
+
+/// Set the global typography scale multiplier (`0.5..=3.0`, default `1.0`).
+///
+/// Non-finite or non-positive values fall back to `1.0`.
+pub fn set_font_scale(scale: f32) {
+    let cleaned = if scale.is_finite() && scale > 0.0 {
+        scale.clamp(0.5, 3.0)
+    } else {
+        1.0
+    };
+    THEME_FONT_SCALE.with(|cell| cell.set(cleaned));
+}
+
+/// Return the active global typography scale multiplier (default `1.0`).
+pub fn use_font_scale() -> f32 {
+    THEME_FONT_SCALE.with(|cell| cell.get())
 }
 
 /// Install both a theme context and its layout density in one call.
@@ -290,5 +334,48 @@ mod theme_context_tests {
 
         clear_current_theme();
         assert_eq!(use_density(), Density::Default);
+    }
+
+    #[test]
+    fn density_from_viewport_respects_explicit_override() {
+        clear_current_theme();
+        set_density_from_viewport(500.0);
+        assert_eq!(use_density(), Density::Compact);
+        set_density_from_viewport(1100.0);
+        assert_eq!(use_density(), Density::Default);
+        set_density_from_viewport(1600.0);
+        assert_eq!(use_density(), Density::Spacious);
+
+        set_current_density(Density::Compact);
+        set_density_from_viewport(1600.0);
+        assert_eq!(use_density(), Density::Compact);
+
+        clear_current_theme();
+        assert_eq!(use_density(), Density::Default);
+    }
+
+    #[test]
+    fn font_scale_clamps_and_resets() {
+        clear_current_theme();
+        assert_eq!(use_font_scale(), 1.0);
+
+        set_font_scale(1.5);
+        assert!((use_font_scale() - 1.5).abs() < 1e-6);
+
+        set_font_scale(0.1);
+        assert!((use_font_scale() - 0.5).abs() < 1e-6);
+
+        set_font_scale(10.0);
+        assert!((use_font_scale() - 3.0).abs() < 1e-6);
+
+        set_font_scale(f32::NAN);
+        assert_eq!(use_font_scale(), 1.0);
+
+        set_font_scale(-2.0);
+        assert_eq!(use_font_scale(), 1.0);
+
+        set_font_scale(1.3);
+        clear_current_theme();
+        assert_eq!(use_font_scale(), 1.0);
     }
 }

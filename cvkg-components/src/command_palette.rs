@@ -406,7 +406,7 @@ impl View for MimirSpotlight {
         );
 
         // ── Calculate palette dimensions ──
-        let palette_width = 480.0_f32;
+        let palette_width = 480.0_f32.min((rect.width - 24.0).max(120.0));
         let item_height = crate::theme::density_scale(36.0);
         let top_padding = 56.0_f32;
         let palette_height =

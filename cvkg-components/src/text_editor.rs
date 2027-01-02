@@ -1251,6 +1251,7 @@ impl View for TextEditor {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
+        let editor_font_size = crate::theme::font_scale(self.font_size);
         renderer.push_vnode(rect, "TextEditor");
         let world_origin = renderer.current_translation();
         let world_rect = rect.offset(world_origin.x, world_origin.y);
@@ -1417,9 +1418,9 @@ impl View for TextEditor {
         {
             let y = content_rect.y + (line - state.scroll_offset as usize) as f32 * line_h;
             let pre: String = lines[line].chars().take(col).collect();
-            let x = content_rect.x + renderer.measure_text(&pre, self.font_size).0 - state.scroll_x;
+            let x = content_rect.x + renderer.measure_text(&pre, editor_font_size).0 - state.scroll_x;
             let w = renderer
-                .measure_text(&lines[line][col..col + 1], self.font_size)
+                .measure_text(&lines[line][col..col + 1], editor_font_size)
                 .0
                 .max(6.0);
             let accent = theme::accent();
@@ -1535,13 +1536,13 @@ impl View for TextEditor {
         let (cursor_line_cur, cursor_col_cur) = self.pos_to_line_col(state.cursor_pos);
         let cursor_line_text = lines.get(cursor_line_cur).cloned().unwrap_or_default();
         let cursor_prefix: String = cursor_line_text.chars().take(cursor_col_cur).collect();
-        let cursor_x_px = renderer.measure_text(&cursor_prefix, self.font_size).0;
+        let cursor_x_px = renderer.measure_text(&cursor_prefix, editor_font_size).0;
         let cursor_char_w = cursor_line_text
             .chars()
             .nth(cursor_col_cur)
             .map(|c| {
                 renderer
-                    .measure_text(&c.to_string(), self.font_size)
+                    .measure_text(&c.to_string(), editor_font_size)
                     .0
                     .max(char_w * 0.5)
             })
@@ -1588,7 +1589,7 @@ impl View for TextEditor {
                             .take(post_sel_col.saturating_sub(pre_sel_col))
                             .collect();
                         let base_x =
-                            content_rect.x + renderer.measure_text(&pre, self.font_size).0 - state.scroll_x;
+                            content_rect.x + renderer.measure_text(&pre, editor_font_size).0 - state.scroll_x;
                         // Bidi-aware: one rect per directional run; mirror
                         // within the line box when the line resolves RTL.
                         let rtl = cvkg_core::BidiDirection::Auto
@@ -1600,9 +1601,9 @@ impl View for TextEditor {
                             // same string (difference of two prefixes), not
                             // isolated run widths — avoids the same drift
                             // class as the syntax-token paint loop.
-                            let rx = renderer.measure_text(&sel[..run.start], self.font_size).0;
+                            let rx = renderer.measure_text(&sel[..run.start], editor_font_size).0;
                             let rw =
-                                (renderer.measure_text(&sel[..run.end], self.font_size).0 - rx).max(2.0);
+                                (renderer.measure_text(&sel[..run.end], editor_font_size).0 - rx).max(2.0);
                             let (x, w) = if rtl {
                                 let mirrored = cvkg_core::mirror_rect(
                                     Rect {
@@ -1651,7 +1652,7 @@ impl View for TextEditor {
                         // the software backend), so accumulation drifts.
                         let seg_x = |renderer: &mut dyn Renderer, off: usize| -> f32 {
                             content_rect.x
-                                + renderer.measure_text(&state.text[line_start..off], self.font_size).0
+                                + renderer.measure_text(&state.text[line_start..off], editor_font_size).0
                                 - state.scroll_x
                         };
                         for &(start, end, role) in hl_spans.iter() {
@@ -1667,7 +1668,7 @@ impl View for TextEditor {
                                         gap,
                                         gx,
                                         y + 3.0,
-                                        self.font_size,
+                                        editor_font_size,
                                         theme::text(),
                                     );
                                 }
@@ -1680,7 +1681,7 @@ impl View for TextEditor {
                                     seg,
                                     sx,
                                     y + 3.0,
-                                    self.font_size,
+                                    editor_font_size,
                                     crate::highlight::role_color_in(role, &highlight_palette),
                                 );
                                 cursor_byte = e;
@@ -1689,7 +1690,7 @@ impl View for TextEditor {
                         if cursor_byte < line_end {
                             let tail = &state.text[cursor_byte..line_end];
                             let tx = seg_x(renderer, cursor_byte);
-                            renderer.draw_text_raw(tail, tx, y + 3.0, self.font_size, theme::text());
+                            renderer.draw_text_raw(tail, tx, y + 3.0, editor_font_size, theme::text());
                         }
                     } else {
                         // Position each token by prefix measurement, not by
@@ -1697,13 +1698,13 @@ impl View for TextEditor {
                         let mut tok_offset = 0usize;
                         for (tok, kind) in syntax_spans(line_text) {
                             let tx = content_rect.x
-                                + renderer.measure_text(&line_text[..tok_offset], self.font_size).0
+                                + renderer.measure_text(&line_text[..tok_offset], editor_font_size).0
                                 - state.scroll_x;
                             renderer.draw_text_raw(
                                 &tok,
                                 tx,
                                 y + 3.0,
-                                self.font_size,
+                                editor_font_size,
                                 syntax_color_in(kind, &highlight_palette),
                             );
                             tok_offset += tok.len();
@@ -1717,9 +1718,9 @@ impl View for TextEditor {
                     if cursor_line == line_idx {
                         let pre: String = line_text.chars().take(cursor_col).collect();
                         let cursor_x =
-                            content_rect.x + renderer.measure_text(&pre, self.font_size).0 - state.scroll_x;
+                            content_rect.x + renderer.measure_text(&pre, editor_font_size).0 - state.scroll_x;
                         if let Some((preedit, preedit_cursor)) = &state.preedit {
-                            let pw = renderer.measure_text(preedit, self.font_size).0.max(char_w);
+                            let pw = renderer.measure_text(preedit, editor_font_size).0.max(char_w);
                             renderer.fill_rect(
                                 Rect {
                                     x: cursor_x,
@@ -1734,7 +1735,7 @@ impl View for TextEditor {
                                     0.15,
                                 ],
                             );
-                            renderer.draw_text_raw(preedit, cursor_x, y + 3.0, self.font_size, theme::text());
+                            renderer.draw_text_raw(preedit, cursor_x, y + 3.0, editor_font_size, theme::text());
                             renderer.draw_line(
                                 cursor_x,
                                 y + line_h - 2.0,
@@ -1756,7 +1757,7 @@ impl View for TextEditor {
                                 .chars()
                                 .take(preedit[..caret_byte].chars().count())
                                 .collect();
-                            let caret_x = cursor_x + renderer.measure_text(&prefix, self.font_size).0;
+                            let caret_x = cursor_x + renderer.measure_text(&prefix, editor_font_size).0;
                             renderer.draw_line(
                                 caret_x,
                                 y + 1.0,
@@ -1791,7 +1792,7 @@ impl View for TextEditor {
                         let (caret_line, caret_col) = self.pos_to_line_col(caret);
                         if caret_line == line_idx {
                             let pre: String = line_text.chars().take(caret_col).collect();
-                            let caret_x = content_rect.x + renderer.measure_text(&pre, self.font_size).0
+                            let caret_x = content_rect.x + renderer.measure_text(&pre, editor_font_size).0
                                 - state.scroll_x;
                             renderer.draw_line(
                                 caret_x,
@@ -1818,7 +1819,7 @@ impl View for TextEditor {
                 &self.placeholder,
                 content_rect.x - state.scroll_x,
                 content_rect.y + 3.0,
-                self.font_size,
+                editor_font_size,
                 theme::text_dim(),
             );
         }

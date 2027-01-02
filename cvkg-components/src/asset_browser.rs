@@ -1,3 +1,4 @@
+use crate::flexiscope::ContainerLayout;
 use crate::theme;
 use cvkg_core::{
     Never, Rect, Renderer, Size, View,
@@ -68,9 +69,12 @@ impl View for AssetBrowser {
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let item_size = 80.0;
         let padding = crate::theme::density_scale(8.0);
-        let cols = (rect.width / (item_size + padding)).floor() as usize;
+        let narrow = crate::responsive::Breakpoint::select_mode(rect.width, &[])
+            == crate::responsive::Breakpoint::Xs;
+        let grid = matches!(self.view_mode, ViewMode::Grid) && !narrow;
+        let cols = ((rect.width / (item_size + padding)).floor() as usize).max(1);
 
-        if matches!(self.view_mode, ViewMode::Grid) {
+        if grid {
             for (i, item) in self.items.iter().enumerate() {
                 let col = i % cols;
                 let row = i / cols;

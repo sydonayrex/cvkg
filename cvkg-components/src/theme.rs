@@ -19,7 +19,10 @@ use cvkg_core::{Color, use_theme};
 pub use cvkg_core::SemanticColors;
 
 /// Layout density types and thread-local accessors (re-exported from `cvkg_core::theme`).
-pub use cvkg_core::theme::{Density, set_current_density, use_density, use_density_multiplier};
+pub use cvkg_core::theme::{
+    Density, set_current_density, set_density_from_viewport, set_font_scale, use_density,
+    use_density_multiplier, use_font_scale,
+};
 
 /// Scale a logical pixel metric (height, padding, spacing, radius) by the
 /// active thread-local layout [`Density`] multiplier (`0.75` compact,
@@ -30,6 +33,16 @@ pub fn density_scale(base: f32) -> f32 {
         return 0.0;
     }
     base * use_density_multiplier()
+}
+
+/// Scale a font size in logical pixels by the active global font scale
+/// (`set_font_scale`), floored at `1.0`.
+#[inline]
+pub fn font_scale(base: f32) -> f32 {
+    if !base.is_finite() {
+        return 1.0;
+    }
+    (base * use_font_scale()).max(1.0)
 }
 
 /// Scale RGB channels with clamping, preserving alpha.
