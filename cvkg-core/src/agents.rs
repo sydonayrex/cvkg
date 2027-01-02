@@ -72,10 +72,16 @@ where
         timestamp_ms: now,
     };
 
+    struct AgentGuard(Option<MutationMetadata>);
+    impl Drop for AgentGuard {
+        fn drop(&mut self) {
+            CURRENT_AGENT.with(|a| a.replace(self.0));
+        }
+    }
+
     let prev = CURRENT_AGENT.with(|a| a.replace(Some(meta)));
-    let result = f();
-    CURRENT_AGENT.with(|a| a.replace(prev));
-    result
+    let _guard = AgentGuard(prev);
+    f()
 }
 
 /// A transactional unit of work issued by an AI agent.
@@ -113,7 +119,7 @@ pub struct ConflictEvent {
 }
 
 type ConflictHandlerList =
-    std::sync::Arc<std::sync::Mutex<Vec<Box<dyn Fn(ConflictEvent) + Send + Sync>>>>;
+    std::sync::Arc<std::sync::Mutex<Vec<std::sync::Arc<dyn Fn(ConflictEvent) + Send + Sync>>>>;
 static CONFLICT_HANDLERS: once_cell::sync::Lazy<ConflictHandlerList> =
     once_cell::sync::Lazy::new(|| std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
 
@@ -125,7 +131,7 @@ where
     CONFLICT_HANDLERS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .push(Box::new(handler));
+        .push(std::sync::Arc::new(handler));
 }
 
 /// Notify registered conflict handlers of a conflict event.
@@ -133,8 +139,11 @@ where
 /// are surfaced to UI components (e.g., collaborative editing).
 #[allow(dead_code)]
 pub(crate) fn notify_conflict(event: ConflictEvent) {
-    let handlers = CONFLICT_HANDLERS.lock().unwrap_or_else(|e| e.into_inner());
-    for handler in handlers.iter() {
+    let handlers: Vec<_> = CONFLICT_HANDLERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    for handler in handlers {
         handler(event.clone());
     }
 }

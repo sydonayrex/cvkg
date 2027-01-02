@@ -138,7 +138,10 @@ where
     f();
 }
 
-/// Compute size-that-fits for a batch of independent subviews in parallel when the parallel cargo feature is active.
+/// Compute size-that-fits for a batch of independent subviews.
+///
+/// Currently evaluates subviews sequentially because `LayoutCache` is passed by
+/// exclusive mutable reference (`&mut LayoutCache`).
 pub fn size_views_parallel(
     views: &[&dyn LayoutView],
     proposal: cvkg_core::SizeProposal,

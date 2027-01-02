@@ -87,10 +87,14 @@ impl Color {
         b: 0.07,
         a: 1.0,
     };
-    /// Calculate the relative luminance of the color as defined by WCAG 2.x
+    /// Calculate the relative luminance of the color as defined by WCAG 2.x.
+    ///
+    /// Clamps negative channel values to `0.0` before gamma expansion to avoid `NaN`
+    /// from `powf(2.4)`, and uses the standard sRGB linear threshold `0.04045`.
     pub fn relative_luminance(&self) -> f32 {
         fn res(c: f32) -> f32 {
-            if c <= 0.03928 {
+            let c = c.max(0.0);
+            if c <= 0.04045 {
                 c / 12.92
             } else {
                 ((c + 0.055) / 1.055).powf(2.4)

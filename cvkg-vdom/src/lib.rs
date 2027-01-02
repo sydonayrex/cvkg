@@ -1542,6 +1542,38 @@ impl VNodeRenderer {
         }
     }
 
+    /// Normalize a VNode rect into `(local_x, local_y, world_top)` relative to the current
+    /// parent translation on `self.translation_stack`.
+    ///
+    /// Legacy producers pass absolute/world rects while newer producers pass local offsets.
+    /// Uses the `looks_absolute` heuristic to distinguish the two.
+    fn resolve_vnode_rect(&self, rect: cvkg_core::Rect) -> (f32, f32, [f32; 2]) {
+        let parent_offset = self.translation_stack.last().copied().unwrap_or([0.0, 0.0]);
+        if self.translation_stack.is_empty() {
+            (rect.x, rect.y, [rect.x, rect.y])
+        } else {
+            let lx = rect.x - parent_offset[0];
+            let ly = rect.y - parent_offset[1];
+            // Heuristic: absolute rects (legacy) produce non-negative local offsets
+            // in normal layout. If subtracting parent yields a result that's clearly
+            // more "local-looking" than the original, use it. If the original is
+            // already small/local (e.g. 0,0 within a parent at 500,500), keep it.
+            let looks_absolute = rect.x >= parent_offset[0] - 0.5
+                && rect.y >= parent_offset[1] - 0.5
+                && (lx.abs() <= rect.x.abs() + 0.5 || ly.abs() <= rect.y.abs() + 0.5);
+            if looks_absolute {
+                (lx, ly, [rect.x, rect.y])
+            } else {
+                // Already local
+                (
+                    rect.x,
+                    rect.y,
+                    [parent_offset[0] + rect.x, parent_offset[1] + rect.y],
+                )
+            }
+        }
+    }
+
     fn expand_batch_rect(&mut self, rect: cvkg_core::Rect) {
         if let Some(batch_id) = self.batch_node_id
             && let Some(node) = self.nodes.get_mut(&batch_id)
@@ -1701,30 +1733,7 @@ impl cvkg_core::Renderer for VNodeRenderer {
     ///   track translation as the node's world origin (`rect`).
     /// - local rect (new): store as-is, track translation as `parent + rect`.
     fn push_vnode(&mut self, rect: cvkg_core::Rect, name: &'static str) {
-        let parent_offset = self.translation_stack.last().copied().unwrap_or([0.0, 0.0]);
-        let (local_x, local_y, world_top) = if self.translation_stack.is_empty() {
-            (rect.x, rect.y, [rect.x, rect.y])
-        } else {
-            let lx = rect.x - parent_offset[0];
-            let ly = rect.y - parent_offset[1];
-            // Heuristic: absolute rects (legacy) produce non-negative local offsets
-            // in normal layout. If subtracting parent yields a result that's clearly
-            // more "local-looking" than the original, use it. If the original is
-            // already small/local (e.g. 0,0 within a parent at 500,500), keep it.
-            let looks_absolute = rect.x >= parent_offset[0] - 0.5
-                && rect.y >= parent_offset[1] - 0.5
-                && (lx.abs() <= rect.x.abs() + 0.5 || ly.abs() <= rect.y.abs() + 0.5);
-            if looks_absolute {
-                (lx, ly, [rect.x, rect.y])
-            } else {
-                // Already local
-                (
-                    rect.x,
-                    rect.y,
-                    [parent_offset[0] + rect.x, parent_offset[1] + rect.y],
-                )
-            }
-        };
+        let (local_x, local_y, world_top) = self.resolve_vnode_rect(rect);
         self.translation_stack.push(world_top);
 
         let id = self.next_id();
@@ -1769,25 +1778,7 @@ impl cvkg_core::Renderer for VNodeRenderer {
         name: &'static str,
         companions: Vec<Box<dyn cvkg_core::Companion>>,
     ) {
-        let parent_offset = self.translation_stack.last().copied().unwrap_or([0.0, 0.0]);
-        let (local_x, local_y, world_top) = if self.translation_stack.is_empty() {
-            (rect.x, rect.y, [rect.x, rect.y])
-        } else {
-            let lx = rect.x - parent_offset[0];
-            let ly = rect.y - parent_offset[1];
-            let looks_absolute = rect.x >= parent_offset[0] - 0.5
-                && rect.y >= parent_offset[1] - 0.5
-                && (lx.abs() <= rect.x.abs() + 0.5 || ly.abs() <= rect.y.abs() + 0.5);
-            if looks_absolute {
-                (lx, ly, [rect.x, rect.y])
-            } else {
-                (
-                    rect.x,
-                    rect.y,
-                    [parent_offset[0] + rect.x, parent_offset[1] + rect.y],
-                )
-            }
-        };
+        let (local_x, local_y, world_top) = self.resolve_vnode_rect(rect);
         self.translation_stack.push(world_top);
 
         // Convert companions Vec to HashMap
