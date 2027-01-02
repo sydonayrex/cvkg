@@ -1,7 +1,7 @@
 //! SDF raymarching: compute march vs closed-form intersection.
 
-use cvkg_gpu_harness::gpu::{Harness, expect_no_validation_error};
-use cvkg_gpu_harness::reference;
+mod common;
+use common::harness::*;
 
 const SHADER: &str = r#"
 struct Ray {
@@ -185,7 +185,7 @@ fn sdf_sphere_hits_match_closed_form() {
         let tx = -0.8 + next() * 1.6;
         let ty = -0.8 + next() * 1.6;
         let tz = 0.5 + next() * 0.6;
-        let d = reference::normalize([tx - ox, ty - oy, tz - oz]);
+        let d = normalize([tx - ox, ty - oy, tz - oz]);
         rays.push(Ray {
             origin: [ox as f32, oy as f32, oz as f32],
             _pad0: 0.0,
@@ -203,17 +203,17 @@ fn sdf_sphere_hits_match_closed_form() {
     for (ray, h) in rays.iter().zip(&hits) {
         let origin = [ray.origin[0] as f64, ray.origin[1] as f64, ray.origin[2] as f64];
         let dir = [ray.dir[0] as f64, ray.dir[1] as f64, ray.dir[2] as f64];
-        let want = reference::ray_sphere(origin, dir, [0.0, 0.0, 0.0], 1.0);
+        let want = ray_sphere(origin, dir, [0.0, 0.0, 0.0], 1.0);
         match want {
             Some((t_ref, n_ref)) => {
                 // Chord thickness through the unit sphere for this ray.
-                let t_ca = -reference::dot(origin, dir);
+                let t_ca = -dot(origin, dir);
                 let closest = [
                     origin[0] + dir[0] * t_ca,
                     origin[1] + dir[1] * t_ca,
                     origin[2] + dir[2] * t_ca,
                 ];
-                let d2 = reference::dot(closest, closest);
+                let d2 = dot(closest, closest);
                 let chord = 2.0 * (1.0 - d2).max(0.0).sqrt();
                 if chord < 2.0 * params.epsilon as f64 {
                     continue;
@@ -223,7 +223,7 @@ fn sdf_sphere_hits_match_closed_form() {
                 errors.push(err);
                 abs_errors.push(err);
                 let n_got = [h[1] as f64, h[2] as f64, h[3] as f64];
-                let c = reference::dot(n_ref, n_got).clamp(-1.0, 1.0);
+                let c = dot(n_ref, n_got).clamp(-1.0, 1.0);
                 normal_sum += c.acos().to_degrees();
                 normal_count += 1;
             }

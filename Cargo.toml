@@ -45,7 +45,6 @@ members = [
     "cvkg-blocks",
     "cvkg-charts",
     "cvkg-genui",
-    "cvkg-gpu-harness",
 ]
 
 [workspace.package]

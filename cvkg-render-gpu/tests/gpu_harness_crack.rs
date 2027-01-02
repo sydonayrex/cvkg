@@ -3,8 +3,8 @@
 //! uses compute subdivision (a compute grid is NOT counted as a mesh-shader
 //! pass).
 
-use cvkg_gpu_harness::gpu::{Harness, expect_no_validation_error};
-use cvkg_gpu_harness::reference;
+mod common;
+use common::harness::*;
 
 const SHADER: &str = r#"
 struct Vtx {
@@ -230,7 +230,7 @@ fn tessellation_counts_and_cracks() {
 
     // Displacement error vs analytic.
     for v in &a.verts {
-        let want = reference::height(v.p0[0] as f64, v.p0[2] as f64, 0.05) as f32;
+        let want = height(v.p0[0] as f64, v.p0[2] as f64, 0.05) as f32;
         let err = (v.p0[1] - want).abs();
         assert!(err < 1e-4, "displacement error {err}");
     }
@@ -239,9 +239,9 @@ fn tessellation_counts_and_cracks() {
     let mut sum = 0.0f64;
     let mut max = 0.0f64;
     for v in &a.verts {
-        let want = reference::height_normal(v.p0[0] as f64, v.p0[2] as f64, 0.05);
+        let want = height_normal(v.p0[0] as f64, v.p0[2] as f64, 0.05);
         let got = [v.p1[0] as f64, v.p1[1] as f64, v.p1[2] as f64];
-        let c = reference::dot(want, got).clamp(-1.0, 1.0);
+        let c = dot(want, got).clamp(-1.0, 1.0);
         let deg = c.acos().to_degrees();
         sum += deg;
         max = max.max(deg);
@@ -260,7 +260,7 @@ fn tessellation_counts_and_cracks() {
         let t = [v.p2[0] as f64, v.p2[1] as f64, v.p2[2] as f64];
         let b = [v.p3[0] as f64, v.p3[1] as f64, v.p3[2] as f64];
         let nrm = [v.p1[0] as f64, v.p1[1] as f64, v.p1[2] as f64];
-        let h = reference::cross(t, b);
-        assert!(reference::dot(h, nrm) > 0.0, "left-handed tangent frame");
+        let h = cross(t, b);
+        assert!(dot(h, nrm) > 0.0, "left-handed tangent frame");
     }
 }

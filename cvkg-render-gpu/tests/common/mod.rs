@@ -20,3 +20,5 @@ pub fn gpu_lock() -> std::sync::MutexGuard<'static, ()> {
 pub fn gpu_available() -> bool {
     cvkg_render_gpu::gpu_adapter_available(Duration::from_secs(5))
 }
+
+pub mod harness;

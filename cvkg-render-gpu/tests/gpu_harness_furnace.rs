@@ -2,8 +2,8 @@
 //! Single-scatter GGX loses energy at high roughness, so the reference is the
 //! CPU integral, NOT luminance 1.0.
 
-use cvkg_gpu_harness::gpu::{Harness, expect_no_validation_error};
-use cvkg_gpu_harness::reference;
+mod common;
+use common::harness::*;
 
 const SHADER: &str = r#"
 struct Params {
@@ -194,7 +194,7 @@ fn white_furnace_matches_cpu_integral() {
     for roughness in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
         for metallic in [0.0f32, 1.0] {
             let gpu = run_furnace(&harness, roughness, metallic, samples);
-            let cpu = reference::furnace_reference(
+            let cpu = furnace_reference(
                 roughness as f64,
                 metallic as f64,
                 [0.5, 0.5, 0.5],
