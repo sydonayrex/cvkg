@@ -17,6 +17,7 @@ struct MemoryApp {
     window: Option<Arc<Window>>,
     renderer: Option<GpuRenderer>,
     memory_state: State<AppState>,
+    query_index: usize,
 }
 
 impl ApplicationHandler for MemoryApp {
@@ -77,31 +78,44 @@ impl ApplicationHandler for MemoryApp {
             WindowEvent::CloseRequested => {
                 event_loop.exit();
             }
+            WindowEvent::Resized(new_size) => {
+                if new_size.width > 0 && new_size.height > 0 {
+                    let window = self.window.as_ref().unwrap();
+                    renderer.resize(
+                        window.id(),
+                        new_size.width,
+                        new_size.height,
+                        window.scale_factor() as f32,
+                    );
+                }
+            }
             WindowEvent::KeyboardInput {
                 event: kb_event, ..
             } if kb_event.state.is_pressed() => {
                 // Cyclic search demonstration
                 let queries = ["", "bifrost", "niflheim", "thermal", "security"];
-                static mut QUERY_INDEX: usize = 0;
-                unsafe {
-                    QUERY_INDEX = (QUERY_INDEX + 1) % queries.len();
-                    let mut state = self.memory_state.get();
-                    state.process_query(queries[QUERY_INDEX]);
-                    self.memory_state.set(state);
-                    println!("Searching for: '{}'", queries[QUERY_INDEX]);
-                }
+                self.query_index = (self.query_index + 1) % queries.len();
+                let mut state = self.memory_state.get();
+                state.process_query(queries[self.query_index]);
+                self.memory_state.set(state);
+                println!("Searching for: '{}'", queries[self.query_index]);
                 self.window.as_ref().unwrap().request_redraw();
             }
             WindowEvent::RedrawRequested => {
-                let encoder = renderer.begin_frame(self.window.as_ref().unwrap().id());
+                let window = self.window.as_ref().unwrap();
+                let size = window.inner_size();
+                if size.width == 0 || size.height == 0 {
+                    return;
+                }
+                let encoder = renderer.begin_frame(window.id());
 
                 // ── Background ──
                 renderer.fill_rect(
                     Rect {
                         x: 0.0,
                         y: 0.0,
-                        width: 800.0,
-                        height: 600.0,
+                        width: size.width as f32,
+                        height: size.height as f32,
                     },
                     [0.01, 0.01, 0.02, 1.0],
                 );
@@ -161,6 +175,7 @@ fn main() {
         window: None,
         renderer: None,
         memory_state: State::new(AppState::default()),
+        query_index: 0,
     };
     event_loop.run_app(&mut app).unwrap();
 }

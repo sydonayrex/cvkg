@@ -74,6 +74,33 @@ impl SpringAnimator {
     }
 }
 
+/// Sanitizes a bar maximum/total so it is finite and non-negative.
+fn sanitize_max(max: f32) -> f32 {
+    if max.is_finite() && max > 0.0 {
+        max
+    } else {
+        0.0
+    }
+}
+
+/// Clamps `value` into `[0.0, sanitize_max(max)]`, returning `0.0` for non-finite inputs.
+fn clamp_value(value: f32, max: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, sanitize_max(max))
+    } else {
+        0.0
+    }
+}
+
+/// Computes a finite normalized ratio in `[0.0, 1.0]`, returning `0.0` when `max <= 0.0` or non-finite.
+fn safe_ratio(val: f32, max: f32) -> f32 {
+    if max.is_finite() && max > 0.0 && val.is_finite() {
+        (val / max).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 /// Health bar with segmented display and smooth spring animation.
 #[derive(Clone)]
 pub struct HealthBar {
@@ -87,7 +114,10 @@ pub struct HealthBar {
 }
 
 impl HealthBar {
+    /// Creates a new health bar, sanitizing non-positive or non-finite `max` and `current`.
     pub fn new(current: f32, max: f32) -> Self {
+        let max = sanitize_max(max);
+        let current = clamp_value(current, max);
         Self {
             current,
             max,
@@ -116,7 +146,7 @@ impl HealthBar {
 
     /// Set the target health value. The bar animates toward this value.
     pub fn set_value(&mut self, value: f32) {
-        self.current = value.clamp(0.0, self.max);
+        self.current = clamp_value(value, self.max);
         self.animator.set_target(self.current);
     }
 
@@ -150,7 +180,7 @@ impl View for HealthBar {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let val = self.animator.current();
-        let pct = (val / self.max).clamp(0.0, 1.0);
+        let pct = safe_ratio(val, self.max);
         let color = if pct > 0.5 {
             self.color_full
         } else if pct > 0.25 {
@@ -185,7 +215,10 @@ pub struct ManaBar {
 }
 
 impl ManaBar {
+    /// Creates a new mana bar, sanitizing non-positive or non-finite `max` and `current`.
     pub fn new(current: f32, max: f32) -> Self {
+        let max = sanitize_max(max);
+        let current = clamp_value(current, max);
         Self {
             current,
             max,
@@ -195,7 +228,7 @@ impl ManaBar {
     }
 
     pub fn set_value(&mut self, value: f32) {
-        self.current = value.clamp(0.0, self.max);
+        self.current = clamp_value(value, self.max);
         self.animator.set_target(self.current);
     }
 
@@ -220,7 +253,7 @@ impl View for ManaBar {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let val = self.animator.current();
-        let pct = (val / self.max).clamp(0.0, 1.0);
+        let pct = safe_ratio(val, self.max);
         let color = [0.2, 0.5, 1.0, 1.0];
         let bar_rect = Rect {
             x: rect.x,
@@ -242,7 +275,10 @@ pub struct CooldownIndicator {
 }
 
 impl CooldownIndicator {
+    /// Creates a new cooldown indicator, sanitizing non-positive or non-finite `total` and `remaining`.
     pub fn new(remaining: f32, total: f32) -> Self {
+        let total = sanitize_max(total);
+        let remaining = clamp_value(remaining, total);
         Self {
             remaining,
             total,
@@ -252,7 +288,7 @@ impl CooldownIndicator {
     }
 
     pub fn set_remaining(&mut self, value: f32) {
-        self.remaining = value.clamp(0.0, self.total);
+        self.remaining = clamp_value(value, self.total);
         self.animator.set_target(self.remaining);
     }
 
@@ -277,7 +313,7 @@ impl View for CooldownIndicator {
     }
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
         let val = self.animator.current();
-        let pct = (val / self.total).clamp(0.0, 1.0);
+        let pct = safe_ratio(val, self.total);
         let color = [0.3, 0.3, 0.4, 0.8 * pct];
         let bg_rect = Rect {
             x: rect.x,
@@ -491,5 +527,40 @@ mod smoke_tests {
     fn damage_number_constructs() {
         let dmg = DamageNumber::new(42);
         assert!(!dmg.is_animating());
+    }
+
+    #[test]
+    fn hud_bars_handle_zero_negative_and_non_finite_max() {
+        use cvkg_core::testing::MockRenderer;
+
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 20.0,
+        };
+        let mut renderer = MockRenderer::new();
+
+        for bad_max in [0.0, -10.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut hp = HealthBar::new(50.0, bad_max);
+            hp.set_value(25.0);
+            hp.set_value(f32::NAN);
+            hp.render(&mut renderer, rect);
+
+            let mut mp = ManaBar::new(50.0, bad_max);
+            mp.set_value(25.0);
+            mp.set_value(f32::NAN);
+            mp.render(&mut renderer, rect);
+
+            let mut cd = CooldownIndicator::new(5.0, bad_max);
+            cd.set_remaining(2.0);
+            cd.set_remaining(f32::NAN);
+            cd.render(&mut renderer, rect);
+        }
+
+        assert!(safe_ratio(10.0, 0.0).is_finite());
+        assert_eq!(safe_ratio(10.0, 0.0), 0.0);
+        assert_eq!(safe_ratio(10.0, -5.0), 0.0);
+        assert_eq!(safe_ratio(f32::NAN, 100.0), 0.0);
     }
 }

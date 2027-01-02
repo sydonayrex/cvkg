@@ -131,8 +131,9 @@ impl Histogram {
         self
     }
 
+    /// Set the number of histogram bins (clamped to at least 1).
     pub fn bins(mut self, n: usize) -> Self {
-        self.bins = n;
+        self.bins = n.max(1);
         self
     }
 }
@@ -144,7 +145,7 @@ impl View for Histogram {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        if self.data.is_empty() {
+        if self.data.is_empty() || self.bins == 0 {
             return;
         }
 
@@ -226,5 +227,31 @@ impl LayoutView for Histogram {
         _subviews: &mut [&mut dyn LayoutView],
         _cache: &mut LayoutCache,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cvkg_core::testing::MockRenderer;
+
+    #[test]
+    fn histogram_zero_bins_clamped_and_does_not_panic() {
+        let mut renderer = MockRenderer::new();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 200.0,
+        };
+
+        let hist = Histogram::new().data(vec![1.0, 2.0, 3.0]).bins(0);
+        assert_eq!(hist.bins, 1);
+        hist.render(&mut renderer, rect);
+
+        // Also verify defense-in-depth if bins is somehow 0 directly.
+        let mut raw = Histogram::new().data(vec![1.0, 2.0, 3.0]);
+        raw.bins = 0;
+        raw.render(&mut renderer, rect);
     }
 }

@@ -44,6 +44,17 @@ impl ApplicationHandler for ErrorApp {
             WindowEvent::CloseRequested => {
                 event_loop.exit();
             }
+            WindowEvent::Resized(new_size) => {
+                if new_size.width > 0 && new_size.height > 0 {
+                    let window = self.window.as_ref().unwrap();
+                    renderer.resize(
+                        window.id(),
+                        new_size.width,
+                        new_size.height,
+                        window.scale_factor() as f32,
+                    );
+                }
+            }
             WindowEvent::KeyboardInput {
                 event: kb_event, ..
             } if kb_event.state.is_pressed() => {
@@ -60,15 +71,20 @@ impl ApplicationHandler for ErrorApp {
                 self.window.as_ref().unwrap().request_redraw();
             }
             WindowEvent::RedrawRequested => {
-                let encoder = renderer.begin_frame(self.window.as_ref().unwrap().id());
+                let window = self.window.as_ref().unwrap();
+                let size = window.inner_size();
+                if size.width == 0 || size.height == 0 {
+                    return;
+                }
+                let encoder = renderer.begin_frame(window.id());
 
                 // ── Background ──
                 renderer.fill_rect(
                     Rect {
                         x: 0.0,
                         y: 0.0,
-                        width: 800.0,
-                        height: 600.0,
+                        width: size.width as f32,
+                        height: size.height as f32,
                     },
                     [0.02, 0.02, 0.03, 1.0],
                 );

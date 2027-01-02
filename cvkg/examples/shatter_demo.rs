@@ -129,7 +129,14 @@ impl ApplicationHandler for AppState {
 
         match event {
             WindowEvent::Resized(new_size) => {
-                renderer.resize(window.id(), new_size.width, new_size.height, 1.0);
+                if new_size.width > 0 && new_size.height > 0 {
+                    renderer.resize(
+                        window.id(),
+                        new_size.width,
+                        new_size.height,
+                        window.scale_factor() as f32,
+                    );
+                }
             }
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::MouseInput {

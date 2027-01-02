@@ -70,6 +70,10 @@ pub fn current_mode() -> ThemeMode {
 }
 
 /// Set the current theme mode and notify all listeners.
+///
+/// Snapshots `MODE_LISTENERS` under the lock and drops the guard before
+/// invoking callbacks so reentrant `set_mode` / `on_mode_change` calls cannot
+/// deadlock on the `Mutex`.
 pub fn set_mode(mode: ThemeMode) {
     let val = match mode {
         ThemeMode::Light => 0,
@@ -79,8 +83,11 @@ pub fn set_mode(mode: ThemeMode) {
     CURRENT_MODE.store(val, Ordering::Relaxed);
     persist_mode(mode);
 
-    let listeners = MODE_LISTENERS.lock().unwrap_or_else(|e| e.into_inner());
-    for cb in listeners.iter() {
+    let snapshot: Vec<StdArc<dyn Fn(ThemeMode) + Send + Sync>> = {
+        let listeners = MODE_LISTENERS.lock().unwrap_or_else(|e| e.into_inner());
+        listeners.clone()
+    };
+    for cb in snapshot {
         cb(mode);
     }
 }
@@ -412,5 +419,31 @@ mod tests {
         assert!(!sw.show_labels);
         let sw2 = ThemeSwitch::new().on_mode_change(|_| {});
         assert!(sw2.on_change.is_some());
+    }
+
+    #[test]
+    fn set_mode_reentrant_listener_does_not_deadlock() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let reentered = StdArc::new(AtomicBool::new(false));
+        let reentered_clone = reentered.clone();
+
+        on_mode_change(move |_| {
+            if !reentered_clone.swap(true, Ordering::SeqCst) {
+                // Both registering a new listener and calling set_mode reentrantly
+                // must not deadlock on MODE_LISTENERS.
+                on_mode_change(|_| {});
+                set_mode(ThemeMode::Dark);
+            }
+        });
+
+        let prev = current_mode();
+        set_mode(ThemeMode::Light);
+        assert!(reentered.load(Ordering::SeqCst));
+        assert_eq!(current_mode(), ThemeMode::Dark);
+
+        set_mode(prev);
+        if let Ok(mut listeners) = MODE_LISTENERS.lock() {
+            listeners.clear();
+        }
     }
 }

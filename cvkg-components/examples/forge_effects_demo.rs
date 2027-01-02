@@ -86,16 +86,32 @@ impl ApplicationHandler for ForgeEffectsApp {
             WindowEvent::CloseRequested => {
                 event_loop.exit();
             }
+            WindowEvent::Resized(new_size) => {
+                if new_size.width > 0 && new_size.height > 0 {
+                    let window = self.window.as_ref().unwrap();
+                    renderer.resize(
+                        window.id(),
+                        new_size.width,
+                        new_size.height,
+                        window.scale_factor() as f32,
+                    );
+                }
+            }
             WindowEvent::RedrawRequested => {
-                let encoder = renderer.begin_frame(self.window.as_ref().unwrap().id());
+                let window = self.window.as_ref().unwrap();
+                let size = window.inner_size();
+                if size.width == 0 || size.height == 0 {
+                    return;
+                }
+                let encoder = renderer.begin_frame(window.id());
 
                 // ── Background Void ──
                 renderer.fill_rect(
                     Rect {
                         x: 0.0,
                         y: 0.0,
-                        width: 1024.0,
-                        height: 768.0,
+                        width: size.width as f32,
+                        height: size.height as f32,
                     },
                     [0.0, 0.0, 0.0, 1.0],
                 );

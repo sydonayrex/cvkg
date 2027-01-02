@@ -40,12 +40,12 @@ impl View for HeatmapChart {
     }
 
     fn render(&self, renderer: &mut dyn Renderer, rect: Rect) {
-        if self.grid.is_empty() || self.grid[0].is_empty() {
+        let rows = self.grid.len();
+        let cols = self.grid.iter().map(|row| row.len()).max().unwrap_or(0);
+        if rows == 0 || cols == 0 {
             return;
         }
 
-        let rows = self.grid.len();
-        let cols = self.grid[0].len();
         let cell_w = rect.width / cols as f32;
         let cell_h = rect.height / rows as f32;
 
@@ -54,9 +54,8 @@ impl View for HeatmapChart {
         let min_val = *flat.iter().min_by(|a, b| a.total_cmp(b)).unwrap_or(&0.0);
         let range = (max_val - min_val).max(0.001);
 
-        for r in 0..rows {
-            for c in 0..cols {
-                let val = self.grid[r][c];
+        for (r, row) in self.grid.iter().enumerate() {
+            for (c, &val) in row.iter().enumerate() {
                 let factor = ((val - min_val) / range).clamp(0.0, 1.0);
 
                 let cell_color = [
@@ -96,5 +95,31 @@ impl LayoutView for HeatmapChart {
         _subviews: &mut [&mut dyn LayoutView],
         _cache: &mut LayoutCache,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cvkg_core::testing::MockRenderer;
+
+    #[test]
+    fn heatmap_ragged_grid_does_not_panic() {
+        let mut renderer = MockRenderer::new();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 100.0,
+        };
+
+        let ragged = HeatmapChart::new().grid(vec![vec![1.0, 2.0], vec![3.0]]);
+        ragged.render(&mut renderer, rect);
+
+        let empty_first = HeatmapChart::new().grid(vec![vec![], vec![1.0, 2.0]]);
+        empty_first.render(&mut renderer, rect);
+
+        let all_empty = HeatmapChart::new().grid(vec![vec![], vec![]]);
+        all_empty.render(&mut renderer, rect);
     }
 }
