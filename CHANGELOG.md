@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.15 - 2027-01-02
+
+- **Mixed-size text baseline alignment (`c14d939c`):** Aligned `editor/gutter.rs` (fold arrows, markers, and line numbers) vertically with `TextEditor` code lines using `font_scale`, and fixed remaining mixed-size `draw_text_raw` baseline mismatches in `tyr_security.rs`, `agent_chat.rs`, `a11y_inspector.rs`, `ide_extras/reasoning_accordion.rs`, `ide_extras/artifact_pane.rs`, and `ide_extras/split_button.rs`. Verified `0` remaining nearby mismatches across `cvkg-components/src/` and confirmed density-scaled hit-testing stays aligned in `autocomplete`, `command_palette`, and `scheduler`.
+
 ## v0.6.14 - 2027-01-01
 
 - **Software renderer visual parity (`911389db`, `b41e62f3`):** Implemented `SoftwareRenderer` overrides for previously silent no-op `Renderer` trait defaults: `bifrost` (translucent frosted-glass fallback + cyan rim stroke), `draw_radial_gradient`, `draw_drop_shadow`, `stroke_polygon`, and `fill_polygon` (even-odd scanline fill with non-finite guards).
