@@ -147,17 +147,17 @@ impl View for ReasoningAccordion {
             1.0,
         );
         let chevron = if expanded { "v" } else { ">" };
-        renderer.draw_text_raw(chevron, rect.x + 8.0, rect.y + 21.0, 12.0, theme::accent());
+        renderer.draw_text_raw(chevron, rect.x + 8.0, rect.y + 21.5, 12.0, theme::accent());
         renderer.draw_text_raw(&self.summary, rect.x + 28.0, rect.y + 21.0, 13.0, text);
 
         let elapsed = fmt_elapsed(self.elapsed_ms);
         let elapsed_x = (rect.x + rect.width - 136.0).max(rect.x + 160.0);
-        renderer.draw_text_raw(&elapsed, elapsed_x, rect.y + 21.0, 12.0, muted);
-        renderer.draw_text_raw(glyph, elapsed_x + 54.0, rect.y + 21.0, 12.0, state_color);
+        renderer.draw_text_raw(&elapsed, elapsed_x, rect.y + 21.5, 12.0, muted);
+        renderer.draw_text_raw(glyph, elapsed_x + 54.0, rect.y + 21.5, 12.0, state_color);
         renderer.draw_text_raw(
             state_label,
             elapsed_x + 70.0,
-            rect.y + 21.0,
+            rect.y + 22.0,
             11.0,
             state_color,
         );

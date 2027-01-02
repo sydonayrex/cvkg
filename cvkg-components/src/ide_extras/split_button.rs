@@ -103,7 +103,7 @@ impl View for SplitButton {
             1.0,
         );
         renderer.draw_text_raw(&self.label, primary.x + 12.0, btn.y + 21.0, 13.0, text);
-        renderer.draw_text_raw("v", chevron.x + 7.0, btn.y + 21.0, 11.0, theme::accent());
+        renderer.draw_text_raw("v", chevron.x + 7.0, btn.y + 22.0, 11.0, theme::accent());
 
         if let Some((_, primary_cb)) = self.actions.first() {
             let cb = primary_cb.clone();

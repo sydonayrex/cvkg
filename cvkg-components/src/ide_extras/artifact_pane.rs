@@ -196,12 +196,12 @@ impl View for ArtifactPane {
             Rect::new(rect.x, rect.y, rect.width, header_h),
             theme::surface_elevated(),
         );
-        renderer.draw_text_raw("PRIMARY", rect.x + 8.0, rect.y + 18.0, 10.0, muted);
+        renderer.draw_text_raw("PRIMARY", rect.x + 8.0, rect.y + 18.5, 10.0, muted);
         renderer.draw_text_raw(&self.title, divider_x + 12.0, rect.y + 18.0, 11.0, text);
         renderer.draw_text_raw(
             self.state.label(),
             rect.x + rect.width - 62.0,
-            rect.y + 18.0,
+            rect.y + 18.5,
             10.0,
             accent,
         );

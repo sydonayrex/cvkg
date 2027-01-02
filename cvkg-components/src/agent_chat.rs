@@ -1457,7 +1457,7 @@ fn render_list(
         let marker_x = x + indent;
         let text_x = marker_x + marker_w;
         let text_w = (width - indent - marker_w).max(20.0);
-        renderer.draw_text_raw(&marker, marker_x, *y + 16.0, crate::theme::font_scale(14.0), theme::text_muted());
+        renderer.draw_text_raw(&marker, marker_x, *y + 15.5, crate::theme::font_scale(14.0), theme::text_muted());
         let next = draw_inline_spans(
             renderer,
             &item.inlines,

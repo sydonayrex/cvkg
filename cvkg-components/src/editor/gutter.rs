@@ -307,7 +307,13 @@ pub fn render_gutter(
     let visible = (rect.height / line_h).ceil() as usize;
     let start = scroll_offset as usize;
     let end = (start + visible).min(line_count);
-    let num_w = renderer.measure_text(&line_count.to_string(), 11.0).0;
+    let gutter_font_size = crate::theme::font_scale(11.0);
+    let code_font_size = crate::theme::font_scale(13.0);
+    // Align 11px gutter glyphs vertically with 13px code drawn at `y + 3.0`.
+    let text_y_off = 3.0 + (code_font_size - gutter_font_size) * 0.5;
+    let num_w = renderer
+        .measure_text(&line_count.to_string(), gutter_font_size)
+        .0;
     let muted = theme::text_muted();
     let accent = theme::accent();
 
@@ -326,7 +332,13 @@ pub fn render_gutter(
             } else {
                 muted
             };
-            renderer.draw_text_raw(">", rect.x + 4.0, y + 3.0, 11.0, tri_color);
+            renderer.draw_text_raw(
+                ">",
+                rect.x + 4.0,
+                y + text_y_off,
+                gutter_font_size,
+                tri_color,
+            );
         }
 
         for (marker_slot, dec) in decorations
@@ -353,13 +365,19 @@ pub fn render_gutter(
                     color,
                 );
             } else {
-                renderer.draw_text_raw(marker_glyph(dec.kind), marker_x, y + 3.0, 11.0, color);
+                renderer.draw_text_raw(
+                    marker_glyph(dec.kind),
+                    marker_x,
+                    y + text_y_off,
+                    gutter_font_size,
+                    color,
+                );
             }
         }
 
         if config.show_line_numbers {
             let num = (line_idx + 1).to_string();
-            let w = renderer.measure_text(&num, 11.0).0.max(num_w);
+            let w = renderer.measure_text(&num, gutter_font_size).0.max(num_w);
             let text_color = if line_idx == active_line as usize {
                 theme::text()
             } else {
@@ -368,8 +386,8 @@ pub fn render_gutter(
             renderer.draw_text_raw(
                 &num,
                 rect.x + rect.width - 8.0 - w,
-                y + 3.0,
-                11.0,
+                y + text_y_off,
+                gutter_font_size,
                 text_color,
             );
         }

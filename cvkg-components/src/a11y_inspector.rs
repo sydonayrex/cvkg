@@ -287,7 +287,7 @@ impl View for A11yInspector {
             };
 
             // Role label
-            renderer.draw_text_raw(&node.role, item_x, item_y + 3.0, 10.0, role_color);
+            renderer.draw_text_raw(&node.role, item_x, item_y + 3.5, 10.0, role_color);
 
             // Node label
             let label_x = item_x + 108.0;
@@ -313,7 +313,7 @@ impl View for A11yInspector {
                     4.0,
                     theme::surface_elevated(),
                 );
-                renderer.draw_text_raw(val, val_x + 4.0, item_y + 3.0, 9.0, theme::text_dim());
+                renderer.draw_text_raw(val, val_x + 4.0, item_y + 4.0, 9.0, theme::text_dim());
             }
         }
 
