@@ -284,22 +284,6 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         } else {
             discard;
         }
-    } else if in.material_id == 30u {
-        // ── Mode 30: Multi-stop Linear Gradient ──
-        // Gradient stops are stored in t_grad_stops: RGB = color, A = position (0-1).
-        // in.slice.x = angle in radians, in.slice.y = num_stops.
-        let num_stops = u32(in.slice.y);
-        let angle = in.slice.x;
-        let dir = vec2<f32>(cos(angle), sin(angle));
-        let t = dot(in.uv - 0.5, dir) + 0.5;
-        color = sample_gradient(num_stops, t, angle, false, in.color);
-    } else if in.material_id == 31u {
-        // ── Mode 31: Multi-stop Radial Gradient ──
-        // Gradient stops are stored in t_grad_stops: RGB = color, A = position (0-1).
-        // in.slice.x = unused, in.slice.y = num_stops.
-        let num_stops = u32(in.slice.y);
-        let t = length(in.uv - 0.5) * 2.0;
-        color = sample_gradient(num_stops, t, 0.0, true, in.color);
     }
 
     // Rage effect (applied to all opaque modes)

@@ -438,8 +438,17 @@ fn convert_camera(camera: gltf::Camera<'_>) -> Camera3D {
             p.aspect_ratio().unwrap_or(1.6),
             true,
         ),
-        gltf::camera::Projection::Orthographic(_) => {
-            (std::f32::consts::FRAC_PI_4, 0.01, 1000.0, 1.6, false)
+        gltf::camera::Projection::Orthographic(o) => {
+            // Camera3D stores orthographic half-height in `fov_y` and derives
+            // half-width from `fov_y * aspect`, so preserve `xmag`/`ymag` via
+            // `aspect = xmag / ymag` alongside `znear`/`zfar`.
+            let ymag = o.ymag();
+            let aspect = if ymag.abs() > f32::EPSILON {
+                o.xmag() / ymag
+            } else {
+                1.6
+            };
+            (ymag, o.znear(), o.zfar(), aspect, false)
         }
     };
 

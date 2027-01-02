@@ -50,28 +50,36 @@ impl GlassMaterial {
 
     /// Set the backdrop blur radius in logical pixels.
     ///
-    /// Negative values are clamped to 0 (no blur).
+    /// Negative or non-finite values are clamped to 0 (no blur).
     #[must_use]
     pub fn with_blur(mut self, blur: f32) -> Self {
-        self.backdrop_blur = blur.max(0.0);
+        self.backdrop_blur = if blur.is_finite() { blur.max(0.0) } else { 0.0 };
         self
     }
 
     /// Set the refraction strength.
     ///
-    /// Clamped to [0, 1]. 0 = no distortion, 1 = maximum IOR distortion.
+    /// Clamped to [0, 1]; non-finite values fall back to 0. 0 = no distortion, 1 = maximum IOR distortion.
     #[must_use]
     pub fn with_refraction(mut self, refraction: f32) -> Self {
-        self.refraction = refraction.clamp(0.0, 1.0);
+        self.refraction = if refraction.is_finite() {
+            refraction.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self
     }
 
     /// Set the frost opacity.
     ///
-    /// Clamped to [0, 1]. 0 = clear, 1 = fully frosted.
+    /// Clamped to [0, 1]; non-finite values fall back to 0. 0 = clear, 1 = fully frosted.
     #[must_use]
     pub fn with_frost(mut self, frost: f32) -> Self {
-        self.frost = frost.clamp(0.0, 1.0);
+        self.frost = if frost.is_finite() {
+            frost.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self
     }
 
@@ -87,10 +95,14 @@ impl GlassMaterial {
 
     /// Set the surface roughness.
     ///
-    /// Clamped to [0, 1]. 0 = mirror-like specular, 1 = fully diffuse.
+    /// Clamped to [0, 1]; non-finite values fall back to 0. 0 = mirror-like specular, 1 = fully diffuse.
     #[must_use]
     pub fn with_roughness(mut self, roughness: f32) -> Self {
-        self.roughness = roughness.clamp(0.0, 1.0);
+        self.roughness = if roughness.is_finite() {
+            roughness.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self
     }
 }
@@ -184,6 +196,19 @@ mod tests {
         let json = serde_json::to_string(&original).expect("serialize");
         let restored: GlassMaterial = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(original, restored);
+    }
+
+    #[test]
+    fn test_builder_filters_nan() {
+        let m = GlassMaterial::new()
+            .with_blur(f32::NAN)
+            .with_refraction(f32::NAN)
+            .with_frost(f32::NAN)
+            .with_roughness(f32::NAN);
+        assert_eq!(m.backdrop_blur, 0.0);
+        assert_eq!(m.refraction, 0.0);
+        assert_eq!(m.frost, 0.0);
+        assert_eq!(m.roughness, 0.0);
     }
 
     #[test]

@@ -48,10 +48,14 @@ impl AcrylicMaterial {
 
     /// Set the blur radius in logical pixels.
     ///
-    /// Negative values are clamped to 0 (no blur).
+    /// Negative or non-finite values are clamped to 0 (no blur).
     #[must_use]
     pub fn with_blur_radius(mut self, radius: f32) -> Self {
-        self.blur_radius = radius.max(0.0);
+        self.blur_radius = if radius.is_finite() {
+            radius.max(0.0)
+        } else {
+            0.0
+        };
         self
     }
 
@@ -64,10 +68,14 @@ impl AcrylicMaterial {
 
     /// Set the noise texture opacity.
     ///
-    /// Clamped to [0, 1]. Values around 0.02 produce a subtle, natural-looking grain.
+    /// Clamped to [0, 1]; non-finite values fall back to 0. Values around 0.02 produce a subtle, natural-looking grain.
     #[must_use]
     pub fn with_noise_opacity(mut self, opacity: f32) -> Self {
-        self.noise_opacity = opacity.clamp(0.0, 1.0);
+        self.noise_opacity = if opacity.is_finite() {
+            opacity.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self
     }
 
@@ -154,6 +162,15 @@ mod tests {
         let json = serde_json::to_string(&original).expect("serialize");
         let restored: AcrylicMaterial = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(original, restored);
+    }
+
+    #[test]
+    fn test_builder_filters_nan() {
+        let m = AcrylicMaterial::new()
+            .with_blur_radius(f32::NAN)
+            .with_noise_opacity(f32::NAN);
+        assert_eq!(m.blur_radius, 0.0);
+        assert_eq!(m.noise_opacity, 0.0);
     }
 
     #[test]

@@ -174,7 +174,7 @@ fn fs_main(in: VertexOutput3D) -> @location(0) vec4<f32> {
     );
 
     // Combine
-    let radiance = scene.light_color * scene.light_direction;
+    let radiance = scene.light_color;
     let lo = (diffuse + specular) * radiance * n_dot_l * shadow_factor;
 
     // Ambient with occlusion

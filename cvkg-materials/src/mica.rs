@@ -49,10 +49,14 @@ impl MicaMaterial {
 
     /// Set the tint overlay opacity.
     ///
-    /// Clamped to [0, 1].
+    /// Clamped to [0, 1]; non-finite values fall back to 0.
     #[must_use]
     pub fn with_tint_opacity(mut self, opacity: f32) -> Self {
-        self.tint_opacity = opacity.clamp(0.0, 1.0);
+        self.tint_opacity = if opacity.is_finite() {
+            opacity.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self
     }
 
@@ -65,11 +69,15 @@ impl MicaMaterial {
 
     /// Set the luminosity multiplier.
     ///
-    /// 1.0 = unchanged wallpaper luminance. Negative values are clamped to `0.0`;
+    /// 1.0 = unchanged wallpaper luminance. Negative or non-finite values are clamped to `0.0`;
     /// values above `1.0` are allowed for HDR/brightening experiments.
     #[must_use]
     pub fn with_luminosity(mut self, luminosity: f32) -> Self {
-        self.luminosity = luminosity.max(0.0);
+        self.luminosity = if luminosity.is_finite() {
+            luminosity.max(0.0)
+        } else {
+            0.0
+        };
         self
     }
 
@@ -166,6 +174,15 @@ mod tests {
         let json = serde_json::to_string(&original).expect("serialize");
         let restored: MicaMaterial = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(original, restored);
+    }
+
+    #[test]
+    fn test_builder_filters_nan() {
+        let m = MicaMaterial::new()
+            .with_tint_opacity(f32::NAN)
+            .with_luminosity(f32::NAN);
+        assert_eq!(m.tint_opacity, 0.0);
+        assert_eq!(m.luminosity, 0.0);
     }
 
     #[test]
