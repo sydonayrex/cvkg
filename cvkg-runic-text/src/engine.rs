@@ -876,12 +876,18 @@ impl TextEngine {
             }
 
             let tag = u32::from_be_bytes([axis_data[0], axis_data[1], axis_data[2], axis_data[3]]);
+            // OpenType `fvar` axis values are signed 16.16 Fixed-point numbers, not IEEE 754 floats.
             let min_val =
-                f32::from_be_bytes([axis_data[4], axis_data[5], axis_data[6], axis_data[7]]);
+                i32::from_be_bytes([axis_data[4], axis_data[5], axis_data[6], axis_data[7]]) as f32
+                    / 65536.0;
             let default_val =
-                f32::from_be_bytes([axis_data[8], axis_data[9], axis_data[10], axis_data[11]]);
+                i32::from_be_bytes([axis_data[8], axis_data[9], axis_data[10], axis_data[11]])
+                    as f32
+                    / 65536.0;
             let max_val =
-                f32::from_be_bytes([axis_data[12], axis_data[13], axis_data[14], axis_data[15]]);
+                i32::from_be_bytes([axis_data[12], axis_data[13], axis_data[14], axis_data[15]])
+                    as f32
+                    / 65536.0;
 
             let tag_bytes = tag.to_be_bytes();
             let tag_string = String::from_utf8_lossy(&tag_bytes).trim().to_string();

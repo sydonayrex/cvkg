@@ -124,6 +124,7 @@ pub struct FilterEngine {
     pub(crate) gpu: GpuContext,
     pub(crate) temp_textures: Vec<wgpu::Texture>,
     pub(crate) temp_views: Vec<wgpu::TextureView>,
+    pub(crate) temp_in_use: Vec<bool>,
     pub(crate) linear_sampler: wgpu::Sampler,
     pub(crate) nearest_sampler: wgpu::Sampler,
     pub(crate) bind_group_layout: wgpu::BindGroupLayout,
@@ -323,6 +324,7 @@ impl FilterEngine {
             color_interpolation: filtra_types::ColorInterpolation::Srgb,
             temp_textures: Vec::new(),
             temp_views: Vec::new(),
+            temp_in_use: Vec::new(),
             linear_sampler,
             nearest_sampler,
             bind_group_layout,
@@ -484,7 +486,8 @@ impl FilterEngine {
         height: u32,
     ) -> Result<wgpu::TextureView, FilterError> {
         for (i, tex) in self.temp_textures.iter().enumerate() {
-            if tex.width() == width && tex.height() == height {
+            if !self.temp_in_use[i] && tex.width() == width && tex.height() == height {
+                self.temp_in_use[i] = true;
                 return Ok(self.temp_views[i].clone());
             }
         }
@@ -503,17 +506,19 @@ impl FilterEngine {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
-        texture_binding_view_dimension: None,
+            texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.temp_textures.push(texture);
         self.temp_views.push(view.clone());
+        self.temp_in_use.push(true);
         Ok(view)
     }
 
     pub fn clear_pool(&mut self) {
         self.temp_textures.clear();
         self.temp_views.clear();
+        self.temp_in_use.clear();
     }
 
     /// Evaluate a complete filter graph, returning the final output view.

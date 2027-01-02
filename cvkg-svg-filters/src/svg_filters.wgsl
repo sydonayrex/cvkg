@@ -242,13 +242,10 @@ fn gaussian_blur_v(in: VertexOutput) -> vec4<f32> {
 
 fn color_matrix(in: VertexOutput) -> vec4<f32> {
     let src = textureSample(t_src, s_src, in.texcoord);
-    // Add a subtle color pulse based on time if time > 0
-    let pulse = select(0.0, sin(params.time * 2.0) * 0.05, params.time > 0.0);
-    
-    let r = dot(params.cm_row0, vec4<f32>(src.rgb, 1.0)) + params.param0 + pulse;
-    let g = dot(params.cm_row1, vec4<f32>(src.rgb, 1.0)) + params.param1 + pulse;
-    let b = dot(params.cm_row2, vec4<f32>(src.rgb, 1.0)) + params.param2 + pulse;
-    let a = dot(params.cm_row3, vec4<f32>(src.rgb, 1.0)) + params.param3;
+    let r = dot(params.cm_row0, src) + params.param0;
+    let g = dot(params.cm_row1, src) + params.param1;
+    let b = dot(params.cm_row2, src) + params.param2;
+    let a = dot(params.cm_row3, src) + params.param3;
     return vec4<f32>(clamp(r, 0.0, 1.0), clamp(g, 0.0, 1.0), clamp(b, 0.0, 1.0), clamp(a, 0.0, 1.0));
 }
 
@@ -319,7 +316,8 @@ fn flood(in: VertexOutput) -> vec4<f32> {
 // ── Offset ──────────────────────────────────────────────────────────────────
 
 fn offset(in: VertexOutput) -> vec4<f32> {
-    let uv = in.texcoord - params.offset / params.src_size.xy;
+    // `params.offset` is already normalized to UV units on the CPU side.
+    let uv = in.texcoord - params.offset;
     return textureSample(t_src, s_src, uv);
 }
 

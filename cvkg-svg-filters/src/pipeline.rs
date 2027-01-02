@@ -567,14 +567,33 @@ impl FilterEngine {
             (0.0, 0.0),
         )?;
 
-        if radius_x > 0 || radius_y > 0 {
+        // Mask the flood color by the input's alpha (feComposite operator="in")
+        // so the drop shadow takes the shape of the source graphic before blurring.
+        let masked_view = self.get_temp_view(w, h)?;
+        let mut mask_params = FilterUniforms::default();
+        mask_params.region = [0.0, 0.0, w as f32, h as f32];
+        self.render_pass(
+            &flood_view,
+            &self.linear_sampler,
+            input_size,
+            &masked_view,
+            4, // MODE_COMPOSITE
+            1, // COMPOSITE_IN: a * b.a
+            &mask_params,
+            Some(input),
+            Some(&self.linear_sampler),
+            input_size,
+        )?;
+
+        let shadow_view = if radius_x > 0 || radius_y > 0 {
             let blur_temp = self.get_temp_view(w, h)?;
+            let blur_out = self.get_temp_view(w, h)?;
             let mut blur_params = FilterUniforms::default();
             blur_params.region = [0.0, 0.0, w as f32, h as f32];
             blur_params.param0 = radius_x as f32;
             blur_params.param1 = std_x;
             self.render_pass(
-                &flood_view,
+                &masked_view,
                 &self.linear_sampler,
                 input_size,
                 &blur_temp,
@@ -593,7 +612,7 @@ impl FilterEngine {
                 &blur_temp,
                 &self.linear_sampler,
                 input_size,
-                &flood_view,
+                &blur_out,
                 1,
                 0,
                 &blur_params2,
@@ -601,14 +620,17 @@ impl FilterEngine {
                 None,
                 (0.0, 0.0),
             )?;
-        }
+            blur_out
+        } else {
+            masked_view
+        };
 
         let offset_view = self.get_temp_view(w, h)?;
         let mut offset_params = FilterUniforms::default();
         offset_params.region = [0.0, 0.0, w as f32, h as f32];
         offset_params.offset = [ds.dx / w as f32, ds.dy / h as f32];
         self.render_pass(
-            &flood_view,
+            &shadow_view,
             &self.linear_sampler,
             input_size,
             &offset_view,
@@ -624,14 +646,14 @@ impl FilterEngine {
         let mut merge_params = FilterUniforms::default();
         merge_params.region = [0.0, 0.0, w as f32, h as f32];
         self.render_pass(
-            &offset_view,
+            input,
             &self.linear_sampler,
             input_size,
             &output_view,
             7,
             0,
             &merge_params,
-            Some(input),
+            Some(&offset_view),
             Some(&self.linear_sampler),
             input_size,
         )?;

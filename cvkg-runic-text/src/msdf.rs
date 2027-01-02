@@ -108,7 +108,7 @@ impl Default for MsdfAtlas {
 /// For each pixel in the output, computes the minimum Euclidean distance
 /// to the nearest edge (transition from 0 to 1 or vice versa) within
 /// `spread` pixels. The result is normalized to 0..255 where 128 means
-/// exactly on the edge, < 128 is inside, > 128 is outside.
+/// on the edge, >= 128 is inside (foreground), and < 128 is outside (background).
 ///
 /// # Arguments
 /// * `bitmap` - 1-bit image data (0 = background, nonzero = foreground), row-major.
@@ -117,15 +117,19 @@ impl Default for MsdfAtlas {
 /// * `spread` - Maximum search radius in pixels for distance computation.
 ///
 /// # Returns
-/// A `Vec<u8>` of length `width * height` with SDF values.
+/// A `Vec<u8>` of length `width * height` with SDF values, or an empty `Vec`
+/// if dimensions are zero, overflow, `spread <= 0.0`, or `bitmap.len() < width * height`.
 pub fn generate_sdf(bitmap: &[u8], width: usize, height: usize, spread: f32) -> Vec<u8> {
-    if width == 0 || height == 0 || spread <= 0.0 {
+    let Some(expected_len) = width.checked_mul(height) else {
+        return Vec::new();
+    };
+    if width == 0 || height == 0 || spread <= 0.0 || bitmap.len() < expected_len {
         return Vec::new();
     }
 
     let spread_i = spread.ceil() as isize;
     let _spread_sq = spread * spread;
-    let mut output = vec![0u8; width * height];
+    let mut output = vec![0u8; expected_len];
 
     for y in 0..height {
         for x in 0..width {
@@ -314,5 +318,21 @@ mod msdf_tests {
         assert_eq!(atlas.len(), 1);
         assert!(atlas.get_glyph(42).is_some());
         assert!(atlas.get_glyph(99).is_none());
+    }
+
+    #[test]
+    fn test_generate_sdf_short_bitmap_returns_empty() {
+        let short = vec![1u8; 3];
+        assert!(generate_sdf(&short, 4, 4, 2.0).is_empty());
+    }
+
+    #[test]
+    fn test_generate_sdf_inside_ge_128_outside_lt_128() {
+        // 3x3 bitmap with center pixel inside (1) and border outside (0).
+        let bitmap = vec![0, 0, 0, 0, 1, 0, 0, 0, 0];
+        let sdf = generate_sdf(&bitmap, 3, 3, 2.0);
+        assert_eq!(sdf.len(), 9);
+        assert!(sdf[4] >= 128, "center pixel should be inside (>= 128), got {}", sdf[4]);
+        assert!(sdf[0] < 128, "corner pixel should be outside (< 128), got {}", sdf[0]);
     }
 }

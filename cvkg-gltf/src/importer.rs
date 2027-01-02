@@ -4,9 +4,9 @@
 //! and returns a [`Scene3D`] containing all meshes, materials, textures,
 //! cameras, and the node hierarchy.
 
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use cvkg_core::Limits;
 use cvkg_core::mesh::{Camera3D, Material3D, Mesh, Transform3D};
 use glam::{Quat, Vec3};
@@ -24,7 +24,55 @@ pub fn load_gltf<P: AsRef<Path>>(path: P) -> Result<Scene3D> {
     load_gltf_with_limits(path, Limits::default())
 }
 
+/// Validate that a relative glTF external URI stays within `base_dir` and
+/// does not exceed `limits`, updating `total_bytes`.
+fn validate_external_uri(
+    uri: &str,
+    base_dir: &Path,
+    base_canon: &Path,
+    limits: &Limits,
+    total_bytes: &mut usize,
+) -> Result<()> {
+    if uri.starts_with("data:") {
+        return Ok(());
+    }
+    if uri.contains("://") || uri.starts_with('/') || uri.starts_with('\\') {
+        bail!("glTF external URI must be a relative local path: {uri}");
+    }
+    let rel = Path::new(uri);
+    if rel.is_absolute() {
+        bail!("glTF external URI must not be absolute: {uri}");
+    }
+    for comp in rel.components() {
+        match comp {
+            Component::Normal(_) | Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                bail!("glTF external URI escapes asset directory: {uri}");
+            }
+        }
+    }
+    let joined: PathBuf = base_dir.join(rel);
+    let canon = std::fs::canonicalize(&joined)
+        .with_context(|| format!("Failed to resolve glTF external URI: {uri}"))?;
+    if !canon.starts_with(base_canon) {
+        bail!("glTF external URI escapes asset directory via symlink: {uri}");
+    }
+    let ext_size = std::fs::metadata(&canon)
+        .with_context(|| format!("Failed to stat glTF external URI: {uri}"))?
+        .len() as usize;
+    *total_bytes = total_bytes
+        .checked_add(ext_size)
+        .context("glTF total asset size overflow")?;
+    limits
+        .checked_len(*total_bytes)
+        .with_context(|| format!("glTF external URI exceeds budget: {uri}"))?;
+    Ok(())
+}
+
 /// Load a glTF file with an explicit budget for untrusted input.
+///
+/// Enforces `limits` on the root asset and all external `.bin`/image URIs, and
+/// jails external URIs to the parent directory of `path`.
 pub fn load_gltf_with_limits<P: AsRef<Path>>(path: P, limits: Limits) -> Result<Scene3D> {
     let path = path.as_ref();
     let size = std::fs::metadata(path)
@@ -33,8 +81,33 @@ pub fn load_gltf_with_limits<P: AsRef<Path>>(path: P, limits: Limits) -> Result<
     limits
         .checked_len(size)
         .with_context(|| format!("glTF file exceeds budget: {}", path.display()))?;
-    let (document, buffers, images) = gltf::import(path)
-        .with_context(|| format!("Failed to load glTF file: {}", path.display()))?;
+
+    let raw_bytes = std::fs::read(path)
+        .with_context(|| format!("Failed to read glTF file: {}", path.display()))?;
+    let gltf = gltf::Gltf::from_slice(&raw_bytes)
+        .with_context(|| format!("Failed to parse glTF file: {}", path.display()))?;
+
+    let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let base_canon = std::fs::canonicalize(base_dir)
+        .with_context(|| format!("Failed to resolve glTF base directory: {}", base_dir.display()))?;
+    let mut total_bytes = size;
+
+    for buffer in gltf.buffers() {
+        if let gltf::buffer::Source::Uri(uri) = buffer.source() {
+            validate_external_uri(uri, base_dir, &base_canon, &limits, &mut total_bytes)?;
+        }
+    }
+    for image in gltf.images() {
+        if let gltf::image::Source::Uri { uri, .. } = image.source() {
+            validate_external_uri(uri, base_dir, &base_canon, &limits, &mut total_bytes)?;
+        }
+    }
+
+    let document = gltf.document;
+    let buffers = gltf::import_buffers(&document, Some(base_dir), gltf.blob)
+        .with_context(|| format!("Failed to import glTF buffers: {}", path.display()))?;
+    let images = gltf::import_images(&document, Some(base_dir), &buffers)
+        .with_context(|| format!("Failed to import glTF images: {}", path.display()))?;
 
     // ── 1. Convert materials ────────────────────────────────────────────
     let materials: Vec<Material3D> = document.materials().map(convert_material).collect();
@@ -193,7 +266,16 @@ fn convert_material(gltf_mat: gltf::Material<'_>) -> Material3D {
 fn convert_image(index: usize, img: &gltf::image::Data) -> Result<LoadedTexture> {
     let (data, format) = match img.format {
         gltf::image::Format::R8G8B8 => {
-            let mut rgba = Vec::with_capacity((img.width * img.height * 4) as usize);
+            let rgba_len = (img.width as usize)
+                .checked_mul(img.height as usize)
+                .and_then(|px| px.checked_mul(4))
+                .with_context(|| {
+                    format!(
+                        "glTF image {index} dimensions {}x{} overflow RGBA buffer size",
+                        img.width, img.height
+                    )
+                })?;
+            let mut rgba = Vec::with_capacity(rgba_len);
             for chunk in img.pixels.as_chunks::<3>().0 {
                 rgba.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
             }
@@ -432,4 +514,33 @@ fn flatten_node(
     nodes[node_pos].children = children;
 
     index
+}
+
+#[cfg(test)]
+mod security_tests {
+    use super::*;
+
+    #[test]
+    fn validate_external_uri_rejects_traversal_and_absolute() {
+        let base = std::env::temp_dir();
+        let base_canon = std::fs::canonicalize(&base).unwrap();
+        let limits = Limits::default();
+        let mut total = 0usize;
+
+        assert!(validate_external_uri("../escape.bin", &base, &base_canon, &limits, &mut total).is_err());
+        assert!(validate_external_uri("/etc/passwd", &base, &base_canon, &limits, &mut total).is_err());
+        assert!(validate_external_uri("http://example.com/a.bin", &base, &base_canon, &limits, &mut total).is_err());
+        assert!(validate_external_uri("data:application/octet-stream;base64,AA==", &base, &base_canon, &limits, &mut total).is_ok());
+    }
+
+    #[test]
+    fn convert_image_rgb_overflow_is_rejected() {
+        let img = gltf::image::Data {
+            pixels: Vec::new(),
+            format: gltf::image::Format::R8G8B8,
+            width: u32::MAX,
+            height: u32::MAX,
+        };
+        assert!(convert_image(0, &img).is_err());
+    }
 }

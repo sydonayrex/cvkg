@@ -49,9 +49,12 @@ pub fn parse<R: Read>(mut reader: R) -> Result<StlMesh, StlError> {
         return Ok(StlMesh::new());
     }
 
-    // Temporary storage: raw per-face data before dedup
-    let mut raw_normals: Vec<[f32; 3]> = Vec::with_capacity(num_triangles as usize);
-    let mut raw_vertices: Vec<[f32; 3]> = Vec::with_capacity(num_triangles as usize * 3);
+    // Temporary storage: raw per-face data before dedup.
+    // Cap initial preallocation so truncated files claiming huge triangle counts
+    // do not trigger a massive upfront allocation before failing on EOF.
+    let initial_cap = (num_triangles as usize).min(65_536);
+    let mut raw_normals: Vec<[f32; 3]> = Vec::with_capacity(initial_cap);
+    let mut raw_vertices: Vec<[f32; 3]> = Vec::with_capacity(initial_cap * 3);
 
     let mut triangle_buf = [0u8; 50];
 
@@ -306,5 +309,14 @@ mod tests {
         let mesh = result.unwrap();
         assert_eq!(mesh.vertices.len(), 3);
         assert_eq!(mesh.indices.len(), 3);
+    }
+
+    #[test]
+    fn test_stl_truncated_huge_count_returns_eof_without_oom() {
+        // 80-byte header + 4-byte count claiming 10_000_000 triangles, but 0 triangle bytes follow.
+        let mut data = vec![0u8; 84];
+        data[80..84].copy_from_slice(&10_000_000u32.to_le_bytes());
+        let err = parse(&data[..]).expect_err("truncated STL must fail with EOF");
+        assert!(matches!(err, StlError::Io(_)), "expected Io EOF, got {err:?}");
     }
 }

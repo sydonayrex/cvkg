@@ -171,6 +171,11 @@ impl<'a> SvgSerializer<'a> {
         let mut root_elem = BytesStart::new("svg");
         root_elem.push_attribute(("xmlns", "http://www.w3.org/2000/svg"));
         for (prefix, uri) in &self.config.custom_namespaces {
+            if !is_valid_xml_ncname(prefix) {
+                return Err(SvgSerializeError::WriteError(format!(
+                    "Invalid XML namespace prefix: {prefix}"
+                )));
+            }
             root_elem.push_attribute((format!("xmlns:{}", prefix).as_str(), uri.as_str()));
         }
 
@@ -194,9 +199,18 @@ impl<'a> SvgSerializer<'a> {
             writer
                 .write_event(Event::Start(BytesStart::new("style")))
                 .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
-            writer
-                .write_event(Event::Text(BytesText::new(&styles)))
-                .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
+            if styles.contains('<') || styles.contains('>') || styles.contains('&') {
+                // Use CDATA so CSS selectors like `g > rect` are not mangled into `&gt;`,
+                // while escaping any `]]>` sequence so it cannot break out of `<style>`.
+                let safe_cdata = styles.replace("]]>", "]]]]><![CDATA[>");
+                writer
+                    .write_event(Event::CData(quick_xml::events::BytesCData::new(safe_cdata)))
+                    .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
+            } else {
+                writer
+                    .write_event(Event::Text(BytesText::new(&styles)))
+                    .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
+            }
             writer
                 .write_event(Event::End(BytesEnd::new("style")))
                 .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
@@ -288,8 +302,9 @@ impl<'a> SvgSerializer<'a> {
         let children = node.children();
         let has_children = children.is_some_and(|c| !c.is_empty());
         let has_payload = child_payload.is_some();
+        let has_text_chunks = matches!(&node, usvg::Node::Text(t) if !t.chunks().is_empty());
 
-        if !has_children && !has_payload {
+        if !has_children && !has_payload && !has_text_chunks {
             writer
                 .write_event(Event::Empty(elem))
                 .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
@@ -299,10 +314,32 @@ impl<'a> SvgSerializer<'a> {
                 .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
 
             if let Some(payload) = child_payload {
+                validate_xml_fragment(&payload)?;
                 writer
                     .get_mut()
                     .write_all(payload.as_bytes())
                     .map_err(SvgSerializeError::Io)?;
+            }
+
+            if let usvg::Node::Text(t) = &node {
+                for chunk in t.chunks() {
+                    let mut tspan = BytesStart::new("tspan");
+                    if let Some(x) = chunk.x() {
+                        tspan.push_attribute(("x", format_svg_float(x, self.config.decimal_places).as_str()));
+                    }
+                    if let Some(y) = chunk.y() {
+                        tspan.push_attribute(("y", format_svg_float(y, self.config.decimal_places).as_str()));
+                    }
+                    writer
+                        .write_event(Event::Start(tspan))
+                        .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
+                    writer
+                        .write_event(Event::Text(quick_xml::events::BytesText::new(chunk.text())))
+                        .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
+                    writer
+                        .write_event(Event::End(BytesEnd::new("tspan")))
+                        .map_err(|e| SvgSerializeError::WriteError(e.to_string()))?;
+                }
             }
 
             if let Some(children_nodes) = children {
@@ -448,6 +485,131 @@ pub fn format_svg_transform(transform: &usvg::Transform) -> String {
 
 // ── Internal Helpers ────────────────────────────────────────────────────────
 
+/// Validate that `name` is a syntactically valid XML NCName (non-colonized name),
+/// suitable for an `xmlns:<prefix>` attribute.
+fn is_valid_xml_ncname(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return false;
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
+/// Validate that a raw XML child fragment is well-formed XML before splicing it
+/// into the output stream.
+fn validate_xml_fragment(fragment: &str) -> Result<(), SvgSerializeError> {
+    let wrapped = format!("<_cvkg_frag_>{fragment}</_cvkg_frag_>");
+    let mut reader = quick_xml::Reader::from_str(&wrapped);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(quick_xml::events::Event::Eof) => return Ok(()),
+            Ok(_) => buf.clear(),
+            Err(e) => {
+                return Err(SvgSerializeError::WriteError(format!(
+                    "Invalid injected XML fragment: {e}"
+                )));
+            }
+        }
+    }
+}
+
+/// Serialize a `usvg::tiny_skia_path::Path` into an SVG `d` attribute string.
+pub fn format_svg_path_data(
+    path: &usvg::tiny_skia_path::Path,
+    decimal_places: usize,
+) -> String {
+    use usvg::tiny_skia_path::PathSegment;
+    let mut out = String::new();
+    for seg in path.segments() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        match seg {
+            PathSegment::MoveTo(p) => {
+                out.push('M');
+                out.push_str(&format_svg_float(p.x, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p.y, decimal_places));
+            }
+            PathSegment::LineTo(p) => {
+                out.push('L');
+                out.push_str(&format_svg_float(p.x, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p.y, decimal_places));
+            }
+            PathSegment::QuadTo(p1, p) => {
+                out.push('Q');
+                out.push_str(&format_svg_float(p1.x, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p1.y, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p.x, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p.y, decimal_places));
+            }
+            PathSegment::CubicTo(p1, p2, p) => {
+                out.push('C');
+                out.push_str(&format_svg_float(p1.x, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p1.y, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p2.x, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p2.y, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p.x, decimal_places));
+                out.push(' ');
+                out.push_str(&format_svg_float(p.y, decimal_places));
+            }
+            PathSegment::Close => {
+                out.push('Z');
+            }
+        }
+    }
+    out
+}
+
+/// Encode raw bytes as standard base64 (RFC 4648) for SVG `data:` URIs.
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+/// Convert a `usvg::ImageKind` into an inline `data:` URI for `<image href="...">`.
+fn image_kind_to_data_uri(kind: &usvg::ImageKind) -> Option<String> {
+    let (mime, bytes): (&str, &[u8]) = match kind {
+        usvg::ImageKind::JPEG(data) => ("image/jpeg", data),
+        usvg::ImageKind::PNG(data) => ("image/png", data),
+        usvg::ImageKind::GIF(data) => ("image/gif", data),
+        usvg::ImageKind::WEBP(data) => ("image/webp", data),
+        usvg::ImageKind::SVG(_) => return None,
+    };
+    Some(format!("data:{mime};base64,{}", base64_encode(bytes)))
+}
+
 /// Count the number of XML element close tags in a string (rough estimate for stats).
 fn count_xml_elements(xml: &str) -> usize {
     xml.matches("</").count()
@@ -529,6 +691,14 @@ impl SerializableNode for usvg::Node {
                 if !p.id().is_empty() {
                     attrs.push(("id", p.id().to_string()));
                 }
+                let transform = p.abs_transform();
+                if !transform.is_identity() {
+                    attrs.push(("transform", format_svg_transform(&transform)));
+                }
+                let d = format_svg_path_data(p.data(), 3);
+                if !d.is_empty() {
+                    attrs.push(("d", d));
+                }
                 if let Some(fill) = p.fill() {
                     attrs.extend(fill_to_svg_attrs(fill));
                 }
@@ -540,10 +710,24 @@ impl SerializableNode for usvg::Node {
                 if !img.id().is_empty() {
                     attrs.push(("id", img.id().to_string()));
                 }
+                let transform = img.abs_transform();
+                if !transform.is_identity() {
+                    attrs.push(("transform", format_svg_transform(&transform)));
+                }
+                let size = img.size();
+                attrs.push(("width", format_svg_float(size.width(), 3)));
+                attrs.push(("height", format_svg_float(size.height(), 3)));
+                if let Some(href) = image_kind_to_data_uri(img.kind()) {
+                    attrs.push(("href", href));
+                }
             }
             usvg::Node::Text(t) => {
                 if !t.id().is_empty() {
                     attrs.push(("id", t.id().to_string()));
+                }
+                let transform = t.abs_transform();
+                if !transform.is_identity() {
+                    attrs.push(("transform", format_svg_transform(&transform)));
                 }
             }
         }
@@ -897,6 +1081,73 @@ mod tests {
 
         // Also verify empty_node converted properly if it matched
         assert!(xml.contains(r#"id="empty_node""#));
+    }
+
+    #[test]
+    fn test_path_serializes_d_attribute() {
+        let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M 10 20 L 30 40 Z" fill="red"/></svg>"#;
+        let tree =
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default())
+                .expect("parse failed");
+        let xml = serialize_svg(&tree).expect("serialize failed");
+        assert!(xml.contains(r#"d="M10 20 L30 40 Z""#), "Missing path d attribute: {xml}");
+    }
+
+    #[test]
+    fn test_invalid_namespace_prefix_rejected() {
+        let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>"#;
+        let tree =
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default())
+                .expect("parse failed");
+        let mut config = SerializerConfig::default();
+        config
+            .custom_namespaces
+            .insert("bad prefix".to_string(), "https://example.com".to_string());
+        let err = serialize_svg_with_config(&tree, config);
+        assert!(err.is_err(), "Expected invalid XML NCName prefix to fail");
+    }
+
+    struct CssCombinatorInterceptor;
+    impl SvgInterceptor for CssCombinatorInterceptor {
+        fn global_styles(&self) -> Option<String> {
+            Some("g > rect { fill: red; }".to_string())
+        }
+    }
+
+    #[test]
+    fn test_style_css_child_selector_not_escaped() {
+        let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>"#;
+        let tree =
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default())
+                .expect("parse failed");
+        let mut serializer =
+            SvgSerializer::new().with_interceptor(Box::new(CssCombinatorInterceptor));
+        let xml = serializer.serialize(&tree).expect("serialize failed");
+        assert!(xml.contains("g > rect { fill: red; }"), "CSS combinator was escaped: {xml}");
+        assert!(!xml.contains("&gt;"), "Unexpected &gt; in style: {xml}");
+    }
+
+    struct MalformedChildInterceptor;
+    impl SvgInterceptor for MalformedChildInterceptor {
+        fn inject_children(&self, id: &str) -> Option<String> {
+            if id == "bad_node" {
+                Some("<div><span></div>".to_string())
+            } else {
+                None
+            }
+        }
+    }
+
+    #[test]
+    fn test_malformed_inject_children_rejected() {
+        let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><g id="bad_node"><rect width="5" height="5"/></g></svg>"#;
+        let tree =
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default())
+                .expect("parse failed");
+        let mut serializer =
+            SvgSerializer::new().with_interceptor(Box::new(MalformedChildInterceptor));
+        let err = serializer.serialize(&tree);
+        assert!(err.is_err(), "Expected malformed injected XML to fail");
     }
 }
 
