@@ -41,14 +41,15 @@ impl View for FunnelChart {
             .stages
             .iter()
             .map(|(_, v)| *v)
-            .max_by(|a, b| a.total_cmp(b))
-            .unwrap_or(1.0);
+            .filter(|v| v.is_finite())
+            .fold(0.0_f32, f32::max);
         let count = self.stages.len();
         let stage_h = rect.height / count as f32;
 
         for (i, (label, val)) in self.stages.iter().enumerate() {
-            let width_ratio = val / max_val.max(0.001);
-            let w = rect.width * width_ratio;
+            let safe_val = if val.is_finite() { val.max(0.0) } else { 0.0 };
+            let width_ratio = (safe_val / max_val.max(0.001)).clamp(0.0, 1.0);
+            let w = (rect.width * width_ratio).max(0.0);
             let x = rect.x + (rect.width - w) / 2.0;
             let y = rect.y + i as f32 * stage_h;
 
@@ -56,8 +57,8 @@ impl View for FunnelChart {
                 Rect {
                     x: x + 4.0,
                     y: y + 4.0,
-                    width: w - 8.0,
-                    height: stage_h - 8.0,
+                    width: (w - 8.0).max(0.0),
+                    height: (stage_h - 8.0).max(0.0),
                 },
                 4.0,
                 theme::accent(),
@@ -92,5 +93,30 @@ impl LayoutView for FunnelChart {
         _subviews: &mut [&mut dyn LayoutView],
         _cache: &mut LayoutCache,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cvkg_core::testing::MockRenderer;
+
+    #[test]
+    fn funnel_clamps_negative_zero_and_nan_widths() {
+        let mut renderer = MockRenderer::new();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 300.0,
+            height: 200.0,
+        };
+        let chart = FunnelChart::new().stages(vec![
+            ("Neg".into(), -50.0),
+            ("Zero".into(), 0.0),
+            ("NaN".into(), f32::NAN),
+            ("Pos".into(), 100.0),
+        ]);
+        chart.render(&mut renderer, rect);
+        assert!(renderer.calls.len() >= 4);
     }
 }

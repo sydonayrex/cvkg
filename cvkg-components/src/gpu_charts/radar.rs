@@ -86,27 +86,31 @@ impl View for RadarChart {
             }
         }
 
-        // Draw data polygon
+        // Draw data polygon (hoist max_val out of loop for O(n), filter NaN, guard <= 0)
+        let max_val = self
+            .data
+            .iter()
+            .copied()
+            .filter(|v| v.is_finite())
+            .fold(0.0_f32, f32::max);
+        let norm = |v: f32| -> f32 {
+            if v.is_finite() && max_val > 0.0 {
+                (v.max(0.0) / max_val).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+
         for i in 0..self.data.len() {
             let angle = -std::f32::consts::FRAC_PI_2 + (i as f32 / n) * std::f32::consts::TAU;
-            let val = self.data[i]
-                / self
-                    .data
-                    .iter()
-                    .max_by(|a, b| a.total_cmp(b))
-                    .unwrap_or(&1.0);
+            let val = norm(self.data[i]);
             let x = center_x + (radius * val * (angle).cos());
             let y = center_y + (radius * val * (angle).sin());
 
             if i > 0 {
                 let prev_angle =
                     -std::f32::consts::FRAC_PI_2 + ((i - 1) as f32 / n) * std::f32::consts::TAU;
-                let prev_val = self.data[i - 1]
-                    / self
-                        .data
-                        .iter()
-                        .max_by(|a, b| a.total_cmp(b))
-                        .unwrap_or(&1.0);
+                let prev_val = norm(self.data[i - 1]);
                 let px = center_x + (radius * prev_val * (prev_angle).cos());
                 let py = center_y + (radius * prev_val * (prev_angle).sin());
                 renderer.draw_line(px, py, x, y, self.color, 2.0);
@@ -143,5 +147,27 @@ impl LayoutView for RadarChart {
         _subviews: &mut [&mut dyn LayoutView],
         _cache: &mut LayoutCache,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cvkg_core::testing::MockRenderer;
+
+    #[test]
+    fn radar_handles_all_negative_zero_and_nan_without_inversion() {
+        let mut renderer = MockRenderer::new();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 300.0,
+            height: 300.0,
+        };
+        let chart = RadarChart::new()
+            .data(vec![-10.0, -5.0, 0.0, f32::NAN])
+            .labels(vec!["A", "B", "C", "D"]);
+        chart.render(&mut renderer, rect);
+        assert!(!renderer.calls.is_empty());
     }
 }

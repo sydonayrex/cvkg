@@ -154,20 +154,24 @@ impl SceneGraph {
     }
 
     /// Add a node to the graph and mark its region as dirty.
+    ///
+    /// Contract: if `parent` is `Some(parent_id)` and `parent_id` does not
+    /// exist in `self.nodes`, the node is not inserted (preventing silent
+    /// orphans unreachable from `root`).
     pub fn add_node(&mut self, mut node: VNode, parent: Option<NodeId>) {
         let id = node.id;
-        node.is_dirty = true;
-        self.dirty_regions.push(node.world_rect);
-
         if let Some(parent_id) = parent {
-            if let Some(p) = self.nodes.get_mut(&parent_id) {
-                p.children.push(id);
-                p.is_dirty = true;
-            }
+            let Some(p) = self.nodes.get_mut(&parent_id) else {
+                return;
+            };
+            p.children.push(id);
+            p.is_dirty = true;
         } else if self.root.is_none() {
             self.root = Some(id);
         }
 
+        node.is_dirty = true;
+        self.dirty_regions.push(node.world_rect);
         self.nodes.insert(id, node);
     }
 
@@ -532,6 +536,15 @@ impl SceneGraph {
                 new_parent,
                 new_index,
             } => {
+                // Guard against self-parenting, missing nodes, and cycles
+                // (`new_parent` is a descendant of `id`).
+                if id == new_parent
+                    || !self.nodes.contains_key(&id)
+                    || !self.nodes.contains_key(&new_parent)
+                    || self.is_descendant(id, new_parent)
+                {
+                    return;
+                }
                 // Remove from old parent
                 for p in self.nodes.values_mut() {
                     p.children.retain(|&c| c != id);
@@ -543,6 +556,27 @@ impl SceneGraph {
                 }
             }
         }
+    }
+
+    /// Return `true` if `candidate` is a descendant of `ancestor` in the scene graph.
+    /// Uses a visited set so pre-existing cycles cannot cause infinite loops.
+    fn is_descendant(&self, ancestor: NodeId, candidate: NodeId) -> bool {
+        let mut stack = vec![ancestor];
+        let mut visited = std::collections::HashSet::new();
+        while let Some(cur) = stack.pop() {
+            if !visited.insert(cur) {
+                continue;
+            }
+            if let Some(node) = self.nodes.get(&cur) {
+                for &child in &node.children {
+                    if child == candidate {
+                        return true;
+                    }
+                    stack.push(child);
+                }
+            }
+        }
+        false
     }
 
     fn apply_change(&mut self, id: NodeId, change: Change) {
@@ -767,6 +801,62 @@ mod tests {
 
         scene.clear_dirty();
         assert_eq!(scene.dirty_regions().len(), 0);
+    }
+
+    #[test]
+    fn test_add_node_missing_parent_does_not_orphan() {
+        let mut scene = SceneGraph::new();
+        let root_id = scene.next_id();
+        let missing_parent = scene.next_id();
+        let orphan_id = scene.next_id();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 50.0,
+            height: 50.0,
+        };
+
+        scene.add_node(VNode::new(root_id, "Root", rect), None);
+        scene.add_node(VNode::new(orphan_id, "Orphan", rect), Some(missing_parent));
+
+        assert!(!scene.nodes.contains_key(&orphan_id));
+        assert_eq!(scene.nodes.len(), 1);
+    }
+
+    #[test]
+    fn test_patch_move_guards_against_cycles_and_self_parent() {
+        let mut scene = SceneGraph::new();
+        let root = scene.next_id();
+        let child = scene.next_id();
+        let grandchild = scene.next_id();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+        };
+
+        scene.add_node(VNode::new(root, "Root", rect), None);
+        scene.add_node(VNode::new(child, "Child", rect), Some(root));
+        scene.add_node(VNode::new(grandchild, "Grandchild", rect), Some(child));
+
+        // Self-move must be ignored.
+        scene.apply_patch(Patch::Move {
+            id: child,
+            new_parent: child,
+            new_index: 0,
+        });
+        assert_eq!(scene.nodes[&root].children, vec![child]);
+
+        // Moving an ancestor under its descendant must be ignored (prevents cycle).
+        scene.apply_patch(Patch::Move {
+            id: root,
+            new_parent: grandchild,
+            new_index: 0,
+        });
+        assert!(!scene.nodes[&grandchild].children.contains(&root));
+        assert_eq!(scene.nodes[&root].children, vec![child]);
+        assert_eq!(scene.nodes[&child].children, vec![grandchild]);
     }
 
     // P1-18 regression: z_index values differing by less than 0.001 must

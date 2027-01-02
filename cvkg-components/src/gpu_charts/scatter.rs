@@ -43,14 +43,32 @@ impl View for ScatterPlot {
         let chart_w = rect.width - padding * 2.0;
         let chart_h = rect.height - padding * 2.0;
 
-        let xs: Vec<f32> = self.points.iter().map(|(x, _)| *x).collect();
-        let ys: Vec<f32> = self.points.iter().map(|(_, y)| *y).collect();
-        let max_x = *xs.iter().max_by(|a, b| a.total_cmp(b)).unwrap_or(&1.0);
-        let max_y = *ys.iter().max_by(|a, b| a.total_cmp(b)).unwrap_or(&1.0);
+        let mut min_x = 0.0_f32;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut min_y = 0.0_f32;
+        let mut max_y = f32::NEG_INFINITY;
+        let mut has_finite = false;
+        for &(x, y) in &self.points {
+            if x.is_finite() && y.is_finite() {
+                has_finite = true;
+                min_x = min_x.min(x);
+                max_x = max_x.max(x);
+                min_y = min_y.min(y);
+                max_y = max_y.max(y);
+            }
+        }
+        if !has_finite {
+            return;
+        }
+        let range_x = (max_x - min_x).max(0.001);
+        let range_y = (max_y - min_y).max(0.001);
 
-        for (x, y) in &self.points {
-            let px = rect.x + padding + (x / max_x.max(1.0)) * chart_w;
-            let py = rect.y + rect.height - padding - (y / max_y.max(1.0)) * chart_h;
+        for &(x, y) in &self.points {
+            if !x.is_finite() || !y.is_finite() {
+                continue;
+            }
+            let px = rect.x + padding + ((x - min_x) / range_x) * chart_w;
+            let py = rect.y + rect.height - padding - ((y - min_y) / range_y) * chart_h;
             renderer.fill_ellipse(
                 Rect {
                     x: px - 4.0,
@@ -82,5 +100,31 @@ impl LayoutView for ScatterPlot {
         _subviews: &mut [&mut dyn LayoutView],
         _cache: &mut LayoutCache,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cvkg_core::testing::MockRenderer;
+
+    #[test]
+    fn scatter_handles_small_range_negative_and_nan() {
+        let mut renderer = MockRenderer::new();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 300.0,
+        };
+        ScatterPlot::new()
+            .points(vec![
+                (-0.2, -0.1),
+                (0.05, 0.08),
+                (f32::NAN, 0.5),
+                (0.1, f32::INFINITY),
+            ])
+            .render(&mut renderer, rect);
+        assert!(!renderer.calls.is_empty());
     }
 }

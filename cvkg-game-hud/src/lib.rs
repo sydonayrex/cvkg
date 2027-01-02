@@ -37,9 +37,11 @@ impl SpringAnimator {
     }
 
     /// Step the spring animation using RK4. Returns true if still animating.
+    /// Non-finite or non-positive `dt` values are ignored so the integrator
+    /// cannot diverge or produce NaN state.
     fn update(&mut self, dt: f32) -> bool {
-        if self.finished {
-            return false;
+        if self.finished || !dt.is_finite() || dt <= 0.0 {
+            return !self.finished;
         }
         let dt = dt.min(0.033);
         let mut x = self.display;
@@ -498,6 +500,25 @@ mod tests {
             "Spring should settle at target. Got {}",
             anim.current()
         );
+    }
+
+    #[test]
+    fn spring_animator_ignores_non_finite_and_non_positive_dt() {
+        let mut anim = SpringAnimator::new(0.0);
+        anim.set_target(100.0);
+
+        for bad_dt in [0.0, -0.016, -10.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let still_running = anim.update(bad_dt);
+            assert!(still_running);
+            assert!(anim.current().is_finite());
+            assert_eq!(anim.current(), 0.0);
+        }
+
+        // Normal updates still converge after bad dt inputs.
+        for _ in 0..240 {
+            anim.update(1.0 / 60.0);
+        }
+        assert!((anim.current() - 100.0).abs() < 0.1);
     }
 }
 

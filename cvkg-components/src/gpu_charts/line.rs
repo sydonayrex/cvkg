@@ -60,17 +60,18 @@ impl View for LineChart {
         let padding = 40.0;
         let chart_w = rect.width - padding * 2.0;
         let chart_h = rect.height - padding * 2.0;
-        let max_val = *self
-            .data
-            .iter()
-            .max_by(|a, b| a.total_cmp(b))
-            .unwrap_or(&1.0);
-        let min_val = *self
-            .data
-            .iter()
-            .min_by(|a, b| a.total_cmp(b))
-            .unwrap_or(&0.0);
-        let range = (max_val - min_val).max(1.0);
+        let mut min_val = f32::INFINITY;
+        let mut max_val = f32::NEG_INFINITY;
+        for &v in &self.data {
+            if v.is_finite() {
+                min_val = min_val.min(v);
+                max_val = max_val.max(v);
+            }
+        }
+        if !min_val.is_finite() || !max_val.is_finite() {
+            return;
+        }
+        let range = (max_val - min_val).max(0.001);
 
         if self.show_grid {
             // Draw grid lines
@@ -90,14 +91,16 @@ impl View for LineChart {
         // Draw line
         if self.data.len() > 1 {
             for i in 0..self.data.len() - 1 {
+                let v1 = self.data[i];
+                let v2 = self.data[i + 1];
+                if !v1.is_finite() || !v2.is_finite() {
+                    continue;
+                }
                 let x1 = rect.x + padding + (i as f32 / (self.data.len() - 1) as f32) * chart_w;
-                let y1 =
-                    rect.y + rect.height - padding - ((self.data[i] - min_val) / range) * chart_h;
+                let y1 = rect.y + rect.height - padding - ((v1 - min_val) / range) * chart_h;
                 let x2 =
                     rect.x + padding + ((i + 1) as f32 / (self.data.len() - 1) as f32) * chart_w;
-                let y2 = rect.y + rect.height
-                    - padding
-                    - ((self.data[i + 1] - min_val) / range) * chart_h;
+                let y2 = rect.y + rect.height - padding - ((v2 - min_val) / range) * chart_h;
 
                 renderer.draw_line(x1, y1, x2, y2, self.color, 2.0);
 
@@ -177,23 +180,29 @@ impl View for SparkLineChart {
             return;
         }
 
-        let max_val = *self
-            .data
-            .iter()
-            .max_by(|a, b| a.total_cmp(b))
-            .unwrap_or(&1.0);
-        let min_val = *self
-            .data
-            .iter()
-            .min_by(|a, b| a.total_cmp(b))
-            .unwrap_or(&0.0);
+        let mut min_val = f32::INFINITY;
+        let mut max_val = f32::NEG_INFINITY;
+        for &v in &self.data {
+            if v.is_finite() {
+                min_val = min_val.min(v);
+                max_val = max_val.max(v);
+            }
+        }
+        if !min_val.is_finite() || !max_val.is_finite() {
+            return;
+        }
         let range = (max_val - min_val).max(0.001);
 
         for i in 0..self.data.len() - 1 {
+            let v1 = self.data[i];
+            let v2 = self.data[i + 1];
+            if !v1.is_finite() || !v2.is_finite() {
+                continue;
+            }
             let x1 = rect.x + (i as f32 / (self.data.len() - 1) as f32) * rect.width;
-            let y1 = rect.y + rect.height - ((self.data[i] - min_val) / range) * rect.height;
+            let y1 = rect.y + rect.height - ((v1 - min_val) / range) * rect.height;
             let x2 = rect.x + ((i + 1) as f32 / (self.data.len() - 1) as f32) * rect.width;
-            let y2 = rect.y + rect.height - ((self.data[i + 1] - min_val) / range) * rect.height;
+            let y2 = rect.y + rect.height - ((v2 - min_val) / range) * rect.height;
 
             renderer.draw_line(x1, y1, x2, y2, self.color, 1.5);
         }
@@ -218,5 +227,33 @@ impl LayoutView for SparkLineChart {
         _subviews: &mut [&mut dyn LayoutView],
         _cache: &mut LayoutCache,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cvkg_core::testing::MockRenderer;
+
+    #[test]
+    fn line_and_sparkline_handle_small_range_and_nan() {
+        let mut renderer = MockRenderer::new();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 200.0,
+        };
+        LineChart::new()
+            .data(vec![0.01, 0.05, f32::NAN, 0.08, 0.02])
+            .render(&mut renderer, rect);
+        SparkLineChart::new()
+            .data(vec![0.01, 0.05, f32::NAN, 0.08])
+            .render(&mut renderer, rect);
+        // All-NaN returns cleanly without drawing NaN geometry.
+        LineChart::new()
+            .data(vec![f32::NAN, f32::NAN])
+            .render(&mut renderer, rect);
+        assert!(!renderer.calls.is_empty());
     }
 }

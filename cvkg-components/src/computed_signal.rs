@@ -158,23 +158,29 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
 
     /// Return the derived value, recomputing if any input has changed.
     ///
-    /// This method checks the generation of every input against its stored
-    /// snapshot. If **any** differ, `compute` is called and the cache is
-    /// updated. Otherwise, the cached value is returned instantly.
-    ///
-    /// Because this uses `RefCell` interior mutability, it takes `&self`
-    /// rather than `&mut self`, making it ergonomic to call from render
-    /// closures and view functions.
+    /// Uses a fast read-lock path when up-to-date, and holds the
+    /// `last_generations` write lock across stale re-check, `compute`,
+    /// cache write, and generation snapshot to prevent TOCTOU stale overwrites.
     pub fn get(&self) -> T {
-        let stale = self.is_stale();
-        if stale {
-            let new_value = (self.compute)();
-            self.cache.set(new_value.clone());
-            self.snapshot_generations();
-            new_value
-        } else {
-            self.cache.get()
+        if !self.is_stale() {
+            return self.cache.get();
         }
+        let mut last = self
+            .last_generations
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        if !Self::gens_differ(&self.inputs, &last) {
+            return self.cache.get();
+        }
+        let current_gens: Vec<u64> = self
+            .inputs
+            .iter()
+            .map(InputRef::current_generation)
+            .collect();
+        let new_value = (self.compute)();
+        self.cache.set(new_value.clone());
+        *last = current_gens;
+        new_value
     }
 
     /// Force recomputation and update the cache, regardless of whether
@@ -182,11 +188,24 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
     /// external resources (e.g., system time) that version tracking alone
     /// cannot detect.
     ///
+    /// Holds the `last_generations` write lock across compute, cache write,
+    /// and generation snapshot so concurrent `get()`/`refresh()` calls cannot
+    /// overwrite newer results with stale values.
+    ///
     /// Returns the newly computed value.
     pub fn refresh(&self) -> T {
+        let mut last = self
+            .last_generations
+            .write()
+            .unwrap_or_else(|e| e.into_inner());
+        let current_gens: Vec<u64> = self
+            .inputs
+            .iter()
+            .map(InputRef::current_generation)
+            .collect();
         let new_value = (self.compute)();
         self.cache.set(new_value.clone());
-        self.snapshot_generations();
+        *last = current_gens;
         new_value
     }
 
@@ -201,9 +220,7 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
     /// you need to mutate the closure through shared handles.
     pub fn set_compute(&mut self, compute: Arc<dyn Fn() -> T + Send + Sync>) {
         self.compute = compute;
-        let new_value = (self.compute)();
-        self.cache.set(new_value);
-        self.snapshot_generations();
+        let _ = self.refresh();
     }
 
     /// Return a reference to the internal `State<T>` cache.
@@ -230,14 +247,9 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
 
     // -- internal helpers ------------------------------------------------
 
-    /// Return `true` if any input generation has changed since the last
-    /// snapshot.
-    fn is_stale(&self) -> bool {
-        let last = self
-            .last_generations
-            .read()
-            .unwrap_or_else(|e| e.into_inner());
-        self.inputs
+    /// Return `true` if any input generation differs from `last`.
+    fn gens_differ(inputs: &[InputRef], last: &[u64]) -> bool {
+        inputs
             .iter()
             .enumerate()
             .any(|(idx, input)| match last.get(idx) {
@@ -246,14 +258,14 @@ impl<T: Clone + Send + Sync + 'static> ComputedSignal<T> {
             })
     }
 
-    /// Snapshot the current generations of all inputs.
-    fn snapshot_generations(&self) {
-        let mut last = self
+    /// Return `true` if any input generation has changed since the last
+    /// snapshot.
+    fn is_stale(&self) -> bool {
+        let last = self
             .last_generations
-            .write()
+            .read()
             .unwrap_or_else(|e| e.into_inner());
-        last.clear();
-        last.extend(self.inputs.iter().map(InputRef::current_generation));
+        Self::gens_differ(&self.inputs, &last)
     }
 }
 
@@ -420,5 +432,34 @@ mod tests {
         let s3 = s.clone();
         sig.set_compute(Arc::new(move || s3.get() + 100));
         assert_eq!(sig.get(), 105);
+    }
+
+    #[test]
+    fn computed_signal_concurrent_get_and_mutation_never_stays_stale() {
+        let input = State::new(0_i32);
+        let input_for_compute = input.clone();
+        let sig = Arc::new(ComputedSignal::new(
+            vec![InputRef::from_state(&input)],
+            Arc::new(move || input_for_compute.get() * 10),
+        ));
+
+        let mut handles = Vec::new();
+        for t in 0..4 {
+            let sig_c = Arc::clone(&sig);
+            let inp_c = input.clone();
+            handles.push(std::thread::spawn(move || {
+                for i in 0..50 {
+                    inp_c.set(t * 100 + i);
+                    let _ = sig_c.get();
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+
+        // After all writers settle, the final get() must reflect the final input value.
+        input.set(999);
+        assert_eq!(sig.get(), 9990);
     }
 }

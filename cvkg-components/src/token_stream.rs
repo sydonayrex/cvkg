@@ -6,6 +6,7 @@
 
 use crate::theme;
 use cvkg_core::{Never, Rect, Renderer, View};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Display-only [`View`] with no event handlers; state is driven by its constructor or fields.
@@ -24,8 +25,10 @@ use std::sync::{Arc, Mutex};
 pub struct TokenStream {
     /// The accumulated text so far. Displayed to the user.
     text: Arc<Mutex<String>>,
-    /// Generation counter. Incremented on each token arrival.
-    /// This is the ONLY thing that triggers re-renders.
+    /// Atomic generation counter incremented via `fetch_add` so concurrent
+    /// `push_token`/`finish` calls never lose generation increments.
+    generation_counter: Arc<AtomicU64>,
+    /// Generation state mirroring `generation_counter` to trigger re-renders.
     generation: cvkg_core::State<u64>,
     /// Tokens that arrived in the current "highlight window".
     /// These are rendered in accent color, then fade to normal.
@@ -54,6 +57,7 @@ impl TokenStream {
     pub fn new(initial: impl Into<String>) -> Self {
         Self {
             text: Arc::new(Mutex::new(initial.into())),
+            generation_counter: Arc::new(AtomicU64::new(0)),
             generation: cvkg_core::State::new(0),
             recent_tokens: Arc::new(Mutex::new(Vec::new())),
             streaming: cvkg_core::State::new(true),
@@ -93,16 +97,27 @@ impl TokenStream {
         drop(text);
         drop(recent);
 
-        // Trigger re-render via generation counter
-        let current_gen = self.generation.get();
-        self.generation.set(current_gen.wrapping_add(1));
+        // Trigger re-render via atomic generation counter
+        let next_gen = self
+            .generation_counter
+            .fetch_add(1, Ordering::AcqRel)
+            .wrapping_add(1);
+        self.generation.set(next_gen);
     }
 
     /// Mark the stream as complete. Cursor disappears, highlight fades immediately.
     pub fn finish(&self) {
         self.streaming.set(false);
-        let current = self.generation.get();
-        self.generation.set(current.wrapping_add(1));
+        let next_gen = self
+            .generation_counter
+            .fetch_add(1, Ordering::AcqRel)
+            .wrapping_add(1);
+        self.generation.set(next_gen);
+    }
+
+    /// Return the current monotonic generation count.
+    pub fn generation(&self) -> u64 {
+        self.generation_counter.load(Ordering::Acquire)
     }
 
     /// Check if the stream is still active.
@@ -237,5 +252,35 @@ impl View for TokenStream {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_push_token_and_finish_never_lose_generation_increments() {
+        let stream = TokenStream::new("");
+        let threads = 4;
+        let per_thread = 100;
+        let mut handles = Vec::new();
+
+        for _ in 0..threads {
+            let s = stream.clone();
+            handles.push(std::thread::spawn(move || {
+                for _ in 0..per_thread {
+                    s.push_token("a");
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        stream.finish();
+
+        assert_eq!(stream.generation(), (threads * per_thread + 1) as u64);
+        assert_eq!(stream.snapshot().len(), threads * per_thread);
+        assert!(!stream.is_streaming());
     }
 }

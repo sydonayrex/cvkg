@@ -105,13 +105,21 @@ impl MultiSeriesPlot {
         self.palette.series_color(index)
     }
 
-    /// Maximum y value across every series, floored at 1.0 to avoid division by zero.
-    fn y_max(&self) -> f32 {
-        self.series
-            .iter()
-            .flat_map(|s| s.y.iter().copied())
-            .fold(0.0_f32, f32::max)
-            .max(1.0)
+    /// Finite `(y_min, y_max)` bounds across every series, including 0.0 as baseline
+    /// and guaranteeing a non-zero span to avoid division by zero.
+    fn y_bounds(&self) -> (f32, f32) {
+        let mut min_y = 0.0_f32;
+        let mut max_y = 0.0_f32;
+        for v in self.series.iter().flat_map(|s| s.y.iter().copied()) {
+            if v.is_finite() {
+                min_y = min_y.min(v);
+                max_y = max_y.max(v);
+            }
+        }
+        if (max_y - min_y).abs() < 0.001 {
+            max_y = min_y + 1.0;
+        }
+        (min_y, max_y)
     }
 }
 
@@ -134,7 +142,10 @@ impl View for MultiSeriesPlot {
             (rect.height - legend_h - axis_h).max(1.0),
         );
         let base_y = plot.y + plot.height;
-        let y_max = self.y_max();
+        let (y_min, y_max) = self.y_bounds();
+        let y_range = (y_max - y_min).max(0.001);
+        let y_to_px = |v: f32| -> f32 { base_y - ((v - y_min) / y_range) * plot.height };
+        let zero_y = y_to_px(0.0).clamp(plot.y, base_y);
         let categories = self
             .series
             .iter()
@@ -166,7 +177,13 @@ impl View for MultiSeriesPlot {
             9.0,
             p.text_muted,
         );
-        renderer.draw_text_raw("0", rect.x + 18.0, base_y, 9.0, p.text_muted);
+        renderer.draw_text_raw(
+            &format!("{y_min:.0}"),
+            rect.x + 6.0,
+            base_y,
+            9.0,
+            p.text_muted,
+        );
 
         match self.encoding {
             ChartEncoding::Bar => {
@@ -192,12 +209,17 @@ impl View for MultiSeriesPlot {
                 for (si, series) in self.series.iter().enumerate() {
                     let color = self.color(si);
                     for (cat, &value) in series.y.iter().enumerate() {
-                        let h = (value.max(0.0) / y_max) * plot.height;
+                        if !value.is_finite() {
+                            continue;
+                        }
+                        let val_y = y_to_px(value);
+                        let top = val_y.min(zero_y);
+                        let h = (val_y - zero_y).abs();
                         let bx = plot.x
                             + cat as f32 * slot
                             + (slot - group) * 0.5
                             + si as f32 * (bar_w + 2.0);
-                        renderer.fill_rect(Rect::new(bx, base_y - h, bar_w, h), color);
+                        renderer.fill_rect(Rect::new(bx, top, bar_w, h), color);
                     }
                 }
             }
@@ -208,10 +230,11 @@ impl View for MultiSeriesPlot {
                         .y
                         .iter()
                         .enumerate()
+                        .filter(|(_, v)| v.is_finite())
                         .map(|(i, &v)| {
                             let x = plot.x
                                 + (i as f32 / (series.y.len() - 1).max(1) as f32) * plot.width;
-                            let y = base_y - (v.max(0.0) / y_max) * plot.height;
+                            let y = y_to_px(v);
                             (x, y)
                         })
                         .collect();
@@ -246,9 +269,12 @@ impl View for MultiSeriesPlot {
                 for (si, series) in self.series.iter().enumerate() {
                     let color = self.color(si);
                     for (i, &v) in series.y.iter().enumerate() {
+                        if !v.is_finite() {
+                            continue;
+                        }
                         let x =
                             plot.x + (i as f32 / (series.y.len() - 1).max(1) as f32) * plot.width;
-                        let y = base_y - (v.max(0.0) / y_max) * plot.height;
+                        let y = y_to_px(v);
                         renderer.fill_rounded_rect(
                             Rect::new(x - 3.0, y - 3.0, 6.0, 6.0),
                             3.0,

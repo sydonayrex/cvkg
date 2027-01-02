@@ -49,13 +49,24 @@ impl View for BarChart {
 
         let padding = 40.0;
         let chart_w = rect.width - padding * 2.0;
-        let chart_h = rect.height - padding * 2.0;
-        let max_val = self.data.iter().map(|(_, v)| *v).fold(0.0f32, f32::max);
+        let chart_h = (rect.height - padding * 2.0).max(0.0);
+        let max_val = self
+            .data
+            .iter()
+            .map(|(_, v)| *v)
+            .filter(|v| v.is_finite())
+            .fold(0.0_f32, f32::max);
+        let denom = max_val.max(0.001);
         let bar_count = self.data.len() as f32;
         let bar_w = (chart_w / bar_count).max(8.0);
 
         for (i, (label, value)) in self.data.iter().enumerate() {
-            let bar_h = (value / max_val.max(1.0)) * chart_h;
+            let safe_val = if value.is_finite() {
+                value.max(0.0)
+            } else {
+                0.0
+            };
+            let bar_h = (safe_val / denom) * chart_h;
             let x = rect.x + padding + i as f32 * bar_w + bar_w * 0.15;
             let y = rect.y + rect.height - padding - bar_h;
 
@@ -253,5 +264,23 @@ mod tests {
         let mut raw = Histogram::new().data(vec![1.0, 2.0, 3.0]);
         raw.bins = 0;
         raw.render(&mut renderer, rect);
+    }
+
+    #[test]
+    fn bar_chart_small_range_and_negative_nan_safe() {
+        let mut renderer = MockRenderer::new();
+        let rect = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: 200.0,
+        };
+        let chart = BarChart::new().bars(vec![
+            ("Small".into(), 0.05),
+            ("Neg".into(), -0.1),
+            ("NaN".into(), f32::NAN),
+        ]);
+        chart.render(&mut renderer, rect);
+        assert!(!renderer.calls.is_empty());
     }
 }
