@@ -12,11 +12,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// Global dashboard state shared between the HTTP server and file watcher.
 static DASHBOARD_STATE: OnceLock<Arc<Mutex<GraphState>>> = OnceLock::new();
 
-/// Initialize the global dashboard state. Called once when the dashboard starts.
+/// Initialize or retrieve the global dashboard state.
+/// Always returns the single shared `Arc` stored in `DASHBOARD_STATE`.
 pub fn init_dashboard_state() -> Arc<Mutex<GraphState>> {
-    let state = Arc::new(Mutex::new(GraphState::default()));
-    let _ = DASHBOARD_STATE.set(state.clone());
-    state
+    DASHBOARD_STATE
+        .get_or_init(|| Arc::new(Mutex::new(GraphState::default())))
+        .clone()
 }
 
 /// Get the global dashboard state for updating from the file watcher.
@@ -285,5 +286,14 @@ mod dashboard_tests {
         set_theme_token(&state, "primary", [0.5, 0.5, 1.0, 1.0]);
         let s = state.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(s.themes.get("primary"), Some(&vec![0.5, 0.5, 1.0, 1.0]));
+    }
+
+    #[test]
+    fn init_dashboard_state_returns_single_shared_arc() {
+        let a = init_dashboard_state();
+        let b = init_dashboard_state();
+        assert!(Arc::ptr_eq(&a, &b));
+        let c = dashboard_state().expect("initialized");
+        assert!(Arc::ptr_eq(&a, &c));
     }
 }

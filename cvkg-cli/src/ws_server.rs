@@ -529,28 +529,11 @@ pub async fn start_server(addr: SocketAddr) -> Result<(), Box<dyn std::error::Er
     let app = create_router(state);
     info!("Starting WebSocket server on {} (Ctrl+C to stop)", addr);
 
-    // Spawn animation tick task
-    let animation_handle = tokio::spawn(async move {
-        let mut interval = tokio::time::interval(std::time::Duration::from_millis(16)); // ~60fps
-        let mut solver = cvkg_anim::SpringSolver::new(cvkg_anim::SpringParams::default(), 0.0, 0.0);
-        let mut physics_world =
-            cvkg_physics::PhysicsWorld::new(cvkg_physics::WorldConfig::default());
-        loop {
-            interval.tick().await;
-            let dt = 0.016;
-            // Tick the animation solver
-            let _value = solver.tick(dt);
-            // Tick the physics world
-            physics_world.step(dt);
-        }
-    });
-
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 
-    animation_handle.abort();
     info!("CVKG dev server shut down gracefully.");
     Ok(())
 }

@@ -356,11 +356,13 @@ impl SpringSolver {
             return self.state.x;
         }
         // Substep long frames so a stiff spring cannot blow up after a hitch.
-        // At 60 fps this is exactly one step and the result is unchanged.
+        // Clamp dt to the maximum total sub-stepped window so extreme hitches
+        // cannot produce oversized step_dt values.
         const MAX_STEP: f32 = 1.0 / 60.0;
         const MAX_STEPS: u32 = 16;
-        let steps = ((dt / MAX_STEP).ceil() as u32).clamp(1, MAX_STEPS);
-        let step_dt = dt / steps as f32;
+        let clamped_dt = dt.min(MAX_STEP * MAX_STEPS as f32);
+        let steps = ((clamped_dt / MAX_STEP).ceil() as u32).clamp(1, MAX_STEPS);
+        let step_dt = clamped_dt / steps as f32;
         for _ in 0..steps {
             self.integrate(step_dt);
         }
@@ -1202,5 +1204,16 @@ mod advanced_particle_audit_tests {
         sys.update(Duration::from_millis(16));
         // Dead immediately or normalized safely; no NaN values remain.
         assert!(sys.count == 0 || (sys.r[0].is_finite() && sys.scale[0].is_finite()));
+    }
+
+    #[test]
+    fn spring_solver_clamps_extreme_dt() {
+        let mut solver = super::SpringSolver::new(super::SpringParams::default(), 0.0, 100.0);
+        let pos = solver.tick(1000.0);
+        assert!(pos.is_finite(), "huge dt must not blow up spring: {pos}");
+        let pos_nan = solver.tick(f32::NAN);
+        assert_eq!(pos_nan, pos);
+        let pos_neg = solver.tick(-1.0);
+        assert_eq!(pos_neg, pos);
     }
 }

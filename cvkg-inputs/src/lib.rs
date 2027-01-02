@@ -129,8 +129,12 @@ impl InputState {
                 self.keyboard.release(key);
             }
             InputEvent::MouseMove { dx, dy } => {
-                self.mouse.x += dx;
-                self.mouse.y += dy;
+                if dx.is_finite() {
+                    self.mouse.x += dx;
+                }
+                if dy.is_finite() {
+                    self.mouse.y += dy;
+                }
             }
             InputEvent::MouseButton { button, pressed } => {
                 let button = match button {
@@ -200,14 +204,18 @@ impl InputSystem {
         self.backends.push(backend);
     }
 
-    /// Polls all backends and updates the shared state.
+    /// Polls all backends outside the state write lock, then locks once to apply events.
     pub fn poll(&mut self) -> Result<(), InputError> {
-        let mut state = self.state.write().map_err(|_| InputError::LockPoisoned)?;
+        let mut pending = Vec::new();
         for backend in &mut self.backends {
-            let events = backend.poll();
-            for event in events {
-                state.apply_event(&event);
-            }
+            pending.extend(backend.poll());
+        }
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let mut state = self.state.write().map_err(|_| InputError::LockPoisoned)?;
+        for event in &pending {
+            state.apply_event(event);
         }
         Ok(())
     }
@@ -247,5 +255,17 @@ mod tests {
         let c = DeviceId(2);
         assert_eq!(a, b);
         assert_ne!(a, c);
+    }
+
+    #[test]
+    fn mouse_move_ignores_non_finite_deltas() {
+        let mut state = InputState::new();
+        state.apply_event(&InputEvent::MouseMove { dx: 5.0, dy: -3.0 });
+        state.apply_event(&InputEvent::MouseMove {
+            dx: f32::NAN,
+            dy: f32::INFINITY,
+        });
+        assert_eq!(state.mouse.x, 5.0);
+        assert_eq!(state.mouse.y, -3.0);
     }
 }

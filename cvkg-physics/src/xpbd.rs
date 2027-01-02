@@ -681,7 +681,18 @@ impl SoftBodyWorld {
     }
 
     /// Create a cloth grid with distance and bending constraints.
+    /// Returns an empty list if `grid.width < 2`, `grid.height < 2`, or
+    /// material stiffnesses are non-positive / non-finite.
     pub fn create_cloth(&mut self, grid: &ClothGrid, material: &ClothMaterial) -> Vec<usize> {
+        if grid.width < 2
+            || grid.height < 2
+            || !material.structural_stiffness.is_finite()
+            || material.structural_stiffness <= 0.0
+            || !material.bending_stiffness.is_finite()
+            || material.bending_stiffness <= 0.0
+        {
+            return Vec::new();
+        }
         let mut indices = Vec::with_capacity(grid.width * grid.height);
 
         // Create particles
@@ -970,5 +981,42 @@ mod tests {
         assert_eq!(particles[0].position.x, 21.0);
         assert_eq!(particles[2].position.x, 13.0);
         assert_eq!(particles[3].position.x, 34.0);
+    }
+
+    #[test]
+    fn create_cloth_rejects_degenerate_grid_and_nonpositive_stiffness() {
+        let mut world = SoftBodyWorld::default();
+        let good_mat = ClothMaterial {
+            mass: 1.0,
+            structural_stiffness: 100.0,
+            bending_stiffness: 10.0,
+        };
+        let small = ClothGrid {
+            width: 1,
+            height: 4,
+            spacing: 1.0,
+            origin: Vec2::ZERO,
+        };
+        assert!(world.create_cloth(&small, &good_mat).is_empty());
+
+        let valid = ClothGrid {
+            width: 2,
+            height: 2,
+            spacing: 1.0,
+            origin: Vec2::ZERO,
+        };
+        let bad_mat = ClothMaterial {
+            mass: 1.0,
+            structural_stiffness: 0.0,
+            bending_stiffness: 10.0,
+        };
+        assert!(world.create_cloth(&valid, &bad_mat).is_empty());
+
+        let bad_bend = ClothMaterial {
+            mass: 1.0,
+            structural_stiffness: 100.0,
+            bending_stiffness: -1.0,
+        };
+        assert!(world.create_cloth(&valid, &bad_bend).is_empty());
     }
 }

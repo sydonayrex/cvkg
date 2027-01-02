@@ -187,10 +187,14 @@ impl RigidBody {
         }
     }
 
+    /// Advance linear and angular state by `dt` seconds.
+    /// Ignores non-finite or non-positive `dt` and clamps large hitches to 0.25s.
     pub fn integrate(&mut self, dt: f32) {
-        if self.is_static {
+        if self.is_static || !dt.is_finite() || dt <= 0.0 {
             return;
         }
+        const MAX_DT: f32 = 0.25;
+        let dt = dt.min(MAX_DT);
         self.velocity += self.acceleration * dt;
         self.position += self.velocity * dt;
         self.acceleration = Vec3::ZERO;
@@ -1498,5 +1502,19 @@ mod tests {
         let disp = ocean.displacement(Vec3::new(1.0, 0.0, 1.0));
         // Displacement should be non-zero
         assert!(disp.length_sq() > 0.0);
+    }
+
+    #[test]
+    fn rigid_body_integrate_guards_invalid_and_huge_dt() {
+        let mut body = RigidBody::new(CollisionShape::Sphere { radius: 1.0 }, 1.0);
+        body.velocity = Vec3::new(1.0, 0.0, 0.0);
+        body.integrate(f32::NAN);
+        body.integrate(-0.5);
+        body.integrate(0.0);
+        assert_eq!(body.position, Vec3::ZERO);
+
+        body.integrate(1000.0);
+        assert!(body.position.x.is_finite());
+        assert!((body.position.x - 0.25).abs() < 1e-5);
     }
 }

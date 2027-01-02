@@ -123,6 +123,7 @@ impl ActionMap {
         for (name, config) in &self.bindings {
             if !triggered.contains(name)
                 && let Binding::Chord(subs) = &config.binding
+                && !subs.is_empty()
                 && subs.iter().all(|s| Self::sub_binding_held(s, state))
             {
                 triggered.push(name.clone());
@@ -433,5 +434,18 @@ mod action_audit_tests {
             map.evaluate_with_state(&event, &state),
             vec!["combo".to_string()]
         );
+    }
+
+    #[test]
+    fn empty_chord_never_triggers() {
+        let mut map = ActionMap::new();
+        map.bind("empty_combo", Binding::Chord(vec![]));
+        let state = InputState::new();
+        let event = InputEvent::GamepadButton {
+            device: DeviceId(0),
+            button: 0,
+            pressure: 1.0,
+        };
+        assert!(map.evaluate_with_state(&event, &state).is_empty());
     }
 }

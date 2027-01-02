@@ -675,11 +675,35 @@ pub async fn handle_hmr_socket(mut ws: WebSocket, state: Arc<AppState>) {
     }
 }
 
+/// Normalize an HTTP request path to a bounded-cardinality Prometheus label.
+/// Prefers axum's `MatchedPath` template when available, otherwise buckets
+/// static prefixes and collapses arbitrary unmatched paths.
+fn normalize_metrics_path(req: &Request) -> String {
+    if let Some(matched) = req.extensions().get::<axum::extract::MatchedPath>() {
+        return matched.as_str().to_string();
+    }
+    normalize_path_bucket(req.uri().path()).to_string()
+}
+
+fn normalize_path_bucket(path: &str) -> &'static str {
+    if path == "/" {
+        "/"
+    } else if path.starts_with("/pkg/") {
+        "/pkg/*"
+    } else if path.starts_with("/static/") {
+        "/static/*"
+    } else if path.starts_with("/assets/") {
+        "/assets/*"
+    } else {
+        "<unmatched>"
+    }
+}
+
 /// Custom metrics middleware to record request counts and latencies.
 pub async fn metrics_middleware(req: Request, next: Next) -> Response {
     let start = Instant::now();
     let method = req.method().to_string();
-    let path = req.uri().path().to_string();
+    let path = normalize_metrics_path(&req);
 
     let response = next.run(req).await;
 
@@ -732,54 +756,77 @@ pub async fn shutdown_signal() {
     }
 }
 
+/// Recursively scan a directory for regular files without following symlinks.
+fn scan_dir_no_symlinks(
+    dir: &std::path::Path,
+    files: &mut std::collections::HashMap<std::path::PathBuf, std::time::SystemTime>,
+) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_symlink() {
+                continue;
+            }
+            let p = entry.path();
+            if ft.is_dir() {
+                scan_dir_no_symlinks(&p, files);
+            } else if ft.is_file()
+                && let Ok(metadata) = entry.metadata()
+                && let Ok(modified) = metadata.modified()
+            {
+                files.insert(p, modified);
+            }
+        }
+    }
+}
+
+fn scan_dirs_snapshot(
+    dirs: &[String],
+) -> std::collections::HashMap<std::path::PathBuf, std::time::SystemTime> {
+    let mut files = std::collections::HashMap::new();
+    for dir in dirs {
+        let path = std::path::Path::new(dir);
+        if path.exists() {
+            scan_dir_no_symlinks(path, &mut files);
+        }
+    }
+    files
+}
+
 /// Spawn the background file watcher task
 pub fn spawn_file_watcher(state: Arc<AppState>) {
-    let pkg_dir = state.config.pkg_dir.clone();
-    let static_dir = state.config.static_dir.clone();
-    let assets_dir = state.config.assets_dir.clone();
+    let dirs = vec![
+        state.config.pkg_dir.clone(),
+        state.config.static_dir.clone(),
+        state.config.assets_dir.clone(),
+    ];
     let hmr_tx = state.hmr_tx.clone();
 
     tokio::spawn(async move {
-        use std::collections::HashMap;
-        use std::path::PathBuf;
-
-        let mut file_times: HashMap<PathBuf, std::time::SystemTime> = HashMap::new();
-
-        fn scan_dir(dir: &str, files: &mut HashMap<PathBuf, std::time::SystemTime>) {
-            let path = std::path::Path::new(dir);
-            if !path.exists() {
-                return;
-            }
-            if let Ok(entries) = std::fs::read_dir(path) {
-                for entry in entries.flatten() {
-                    let p = entry.path();
-                    if p.is_dir() {
-                        scan_dir(&p.to_string_lossy(), files);
-                    } else if let Ok(metadata) = entry.metadata()
-                        && let Ok(modified) = metadata.modified()
-                    {
-                        files.insert(p, modified);
-                    }
-                }
-            }
-        }
-
-        scan_dir(&pkg_dir, &mut file_times);
-        scan_dir(&static_dir, &mut file_times);
-        scan_dir(&assets_dir, &mut file_times);
+        let dirs_init = dirs.clone();
+        let mut file_times = tokio::task::spawn_blocking(move || scan_dirs_snapshot(&dirs_init))
+            .await
+            .unwrap_or_default();
 
         info!(
             "[HMR Watcher] Initialized watcher for {}, {} and {}",
-            pkg_dir, static_dir, assets_dir
+            dirs[0], dirs[1], dirs[2]
         );
 
         loop {
             tokio::time::sleep(Duration::from_millis(500)).await;
 
-            let mut current_files = HashMap::new();
-            scan_dir(&pkg_dir, &mut current_files);
-            scan_dir(&static_dir, &mut current_files);
-            scan_dir(&assets_dir, &mut current_files);
+            let dirs_poll = dirs.clone();
+            let current_files =
+                match tokio::task::spawn_blocking(move || scan_dirs_snapshot(&dirs_poll)).await {
+                    Ok(files) => files,
+                    Err(e) => {
+                        warn!("[HMR Watcher] Blocking directory scan failed: {}", e);
+                        continue;
+                    }
+                };
 
             let mut changed = false;
 
@@ -863,5 +910,39 @@ mod tests {
         assert!(is_ws_origin_allowed("http://localhost:3000", addr, false));
         assert!(is_ws_origin_allowed("http://127.0.0.1:3000", addr, false));
         assert!(!is_ws_origin_allowed("https://evil.example", addr, false));
+    }
+
+    #[test]
+    fn metrics_path_bucket_bounds_cardinality() {
+        assert_eq!(normalize_path_bucket("/"), "/");
+        assert_eq!(normalize_path_bucket("/pkg/app_bg.wasm"), "/pkg/*");
+        assert_eq!(normalize_path_bucket("/static/a/b/c.css"), "/static/*");
+        assert_eq!(normalize_path_bucket("/assets/img.png"), "/assets/*");
+        assert_eq!(
+            normalize_path_bucket("/random/unbounded/path/12345"),
+            "<unmatched>"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_dir_no_symlinks_ignores_symlink_cycles() {
+        let dir = std::env::temp_dir().join(format!(
+            "cvkg_webkit_symlink_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("hello.txt");
+        std::fs::write(&file, "hi").unwrap();
+        let loop_link = dir.join("loop");
+        std::os::unix::fs::symlink(&dir, &loop_link).unwrap();
+
+        let mut files = std::collections::HashMap::new();
+        scan_dir_no_symlinks(&dir, &mut files);
+        assert_eq!(files.len(), 1);
+        assert!(files.contains_key(&file));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

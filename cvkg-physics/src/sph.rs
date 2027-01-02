@@ -191,8 +191,14 @@ impl SphFluid {
         self.particles.iter().filter(|p| p.active).count()
     }
 
-    /// Step the simulation forward by dt.
+    /// Step the simulation forward by `dt` seconds.
+    /// Non-finite or non-positive `dt` is ignored; large hitches are clamped.
     pub fn step(&mut self, dt: f32, world: &PhysicsWorld) {
+        if !dt.is_finite() || dt <= 0.0 {
+            return;
+        }
+        const MAX_SPH_DT: f32 = 0.05;
+        let dt = dt.min(MAX_SPH_DT);
         self.build_spatial_hash();
         self.compute_density_pressure();
         self.compute_forces(world);
@@ -465,5 +471,20 @@ mod tests {
 
         fluid.clear();
         assert_eq!(fluid.active_count(), 0);
+    }
+
+    #[test]
+    fn sph_step_guards_invalid_and_huge_dt() {
+        let mut fluid = SphFluid::new(SphConfig::default());
+        fluid.add_particle(Vec3::new(0.0, 5.0, 0.0));
+        let world = PhysicsWorld::new(crate::WorldConfig::default());
+
+        fluid.step(f32::NAN, &world);
+        fluid.step(-0.1, &world);
+        fluid.step(0.0, &world);
+        assert_eq!(fluid.particles()[0].position, Vec3::new(0.0, 5.0, 0.0));
+
+        fluid.step(1000.0, &world);
+        assert!(fluid.particles()[0].position.is_finite());
     }
 }

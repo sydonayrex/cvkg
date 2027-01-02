@@ -132,6 +132,9 @@ impl TelemetryEvent {
 
 // --- Telemetry Collector ---
 
+/// Maximum number of telemetry events retained in the in-memory ring buffer.
+pub const MAX_TELEMETRY_EVENTS: usize = 4096;
+
 /// Collects and logs telemetry events. All logging is local (stderr).
 /// No data is transmitted externally.
 #[derive(Debug, Clone)]
@@ -163,7 +166,7 @@ impl Telemetry {
         }
     }
 
-    /// Records a telemetry event.
+    /// Records a telemetry event, evicting the oldest entry if the ring buffer is full.
     pub fn record(&mut self, event: TelemetryEvent) {
         match &event {
             TelemetryEvent::GlassElementRendered { .. } => self.glass_element_count += 1,
@@ -171,11 +174,19 @@ impl Telemetry {
             TelemetryEvent::FrameBudgetExceeded { .. } => self.budget_exceeded_count += 1,
             _ => {}
         }
+        if self.events.len() >= MAX_TELEMETRY_EVENTS {
+            let excess = self.events.len() + 1 - MAX_TELEMETRY_EVENTS;
+            self.events.drain(0..excess);
+        }
         self.events.push(event);
     }
 
     /// Records a frame completion with the given frame time in milliseconds.
+    /// Non-finite or negative frame times are ignored.
     pub fn record_frame(&mut self, frame_time_ms: f32) {
+        if !frame_time_ms.is_finite() || frame_time_ms < 0.0 {
+            return;
+        }
         self.frame_count += 1;
         if frame_time_ms > 16.0 {
             self.record(TelemetryEvent::FrameBudgetExceeded {
@@ -279,9 +290,10 @@ impl Telemetry {
         tracing::info!("=== End Telemetry Summary ===");
     }
 
-    /// Clears all recorded events and resets aggregate counters.
+    /// Clears all recorded events and resets aggregate counters and start time.
     pub fn clear(&mut self) {
         self.events.clear();
+        self.start_time = Instant::now();
         self.frame_count = 0;
         self.glass_element_count = 0;
         self.contrast_failure_count = 0;
@@ -551,5 +563,20 @@ mod smoke_tests {
         assert_eq!(tel.contrast_failure_count(), 0);
         assert_eq!(tel.glass_element_count(), 0);
         assert_eq!(tel.budget_exceeded_count(), 0);
+    }
+
+    #[test]
+    fn events_ring_buffer_is_bounded_and_record_frame_validates() {
+        let mut tel = Telemetry::new();
+        tel.record_frame(f32::NAN);
+        tel.record_frame(f32::INFINITY);
+        tel.record_frame(-5.0);
+        assert_eq!(tel.frame_count(), 0);
+        assert_eq!(tel.event_count(), 0);
+
+        for _ in 0..(MAX_TELEMETRY_EVENTS + 50) {
+            tel.record(TelemetryEvent::ReducedMotionEnabled);
+        }
+        assert_eq!(tel.event_count(), MAX_TELEMETRY_EVENTS);
     }
 }

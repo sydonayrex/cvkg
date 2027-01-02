@@ -314,8 +314,10 @@ impl PhysicsWorld {
                 self.accumulator = 0.0;
             }
         } else {
-            // Variable timestep (legacy)
-            let sub_dt = dt / substeps;
+            // Variable timestep (legacy): clamp dt to avoid numerical blow-up on frame hitches.
+            const MAX_VARIABLE_DT: f32 = 0.1;
+            let clamped_dt = dt.min(MAX_VARIABLE_DT);
+            let sub_dt = clamped_dt / substeps;
             for _ in 0..self.config.substeps {
                 self.step_substep(sub_dt, &mut result);
             }
@@ -1729,5 +1731,27 @@ mod audit_regression_tests {
         }
         let new_id = world.add_body(RigidBody::new(1.0, &shape));
         assert!(new_id != id, "restored world must advance next_body_id");
+    }
+
+    #[test]
+    fn variable_timestep_clamps_extreme_dt() {
+        let cfg = WorldConfig {
+            fixed_timestep: None,
+            ..WorldConfig::default()
+        };
+        let mut world = PhysicsWorld::new(cfg);
+        let shape = Shape::circle(1.0);
+        let mut body = RigidBody::new(1.0, &shape);
+        body.velocity = Vec2::new(10.0, 0.0);
+        let id = world.add_body(body);
+
+        world.step(1000.0);
+        let b = world.body(id).expect("body exists");
+        assert!(b.position.x.is_finite());
+        assert!(
+            b.position.x <= 1.5,
+            "variable dt should be clamped; got x={}",
+            b.position.x
+        );
     }
 }
