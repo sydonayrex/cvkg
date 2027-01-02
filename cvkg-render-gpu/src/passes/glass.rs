@@ -174,7 +174,7 @@ impl KvasirNode for BackdropBlurNode {
         };
 
         // Reuse persistent uniform buffer (avoids per-frame GPU allocation)
-        let kawase_uniform = &ctx.renderer.kawase_uniform;
+        let kawase_uniforms = &ctx.renderer.kawase_uniform_buffers;
 
         // Derive mip count from the actual texture, not hardcoded
         let num_mips = blur_tex.mip_level_count();
@@ -231,8 +231,11 @@ impl KvasirNode for BackdropBlurNode {
                 0.0,
                 0.0,
             ];
+            // Distinct uniform buffer per mip pass (glass downsample uses slots 0..5)
+            // so queue.write_buffer calls within one CommandEncoder do not overwrite each other.
+            let kawase_buf = &kawase_uniforms[(mip - 1).min(kawase_uniforms.len() - 1)];
             ctx.queue
-                .write_buffer(kawase_uniform, 0, bytemuck::cast_slice(&uniform_data[..8]));
+                .write_buffer(kawase_buf, 0, bytemuck::cast_slice(&uniform_data[..8]));
 
             let w = mip_scales[mip].0.max(1.0) as u32;
             let h = mip_scales[mip].1.max(1.0) as u32;
@@ -245,7 +248,7 @@ impl KvasirNode for BackdropBlurNode {
                     wgpu::BindGroupEntry {
                         binding: 0,
                         resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: kawase_uniform,
+                            buffer: kawase_buf,
                             offset: 0,
                             size: wgpu::BufferSize::new(32),
                         }),
@@ -298,8 +301,10 @@ impl KvasirNode for BackdropBlurNode {
                 0.0,
                 0.0,
             ];
+            // Distinct uniform buffer per mip pass (glass upsample uses slots 5..10)
+            let kawase_buf = &kawase_uniforms[(5 + (mip - 1)).min(kawase_uniforms.len() - 1)];
             ctx.queue
-                .write_buffer(kawase_uniform, 0, bytemuck::cast_slice(&uniform_data[..8]));
+                .write_buffer(kawase_buf, 0, bytemuck::cast_slice(&uniform_data[..8]));
 
             let w = mip_scales[(mip - 1)].0.max(1.0) as u32;
             let h = mip_scales[(mip - 1)].1.max(1.0) as u32;
@@ -312,7 +317,7 @@ impl KvasirNode for BackdropBlurNode {
                     wgpu::BindGroupEntry {
                         binding: 0,
                         resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: kawase_uniform,
+                            buffer: kawase_buf,
                             offset: 0,
                             size: wgpu::BufferSize::new(32),
                         }),

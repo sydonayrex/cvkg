@@ -69,14 +69,10 @@ impl KvasirNode for ShadowNode {
             }
         };
 
-        // Upload light VP to the renderer's scene uniforms at the field's real
-        // offset (the previous hardcoded 144 corrupted an unrelated field).
-        let light_vp_offset = std::mem::offset_of!(cvkg_core::SceneUniforms, light_vp) as u64;
-        ctx.queue.write_buffer(
-            ctx.renderer.scene_buffer(),
-            light_vp_offset,
-            bytemuck::bytes_of(&light_vp),
-        );
+        // Upload light VP into cascade 0 of the renderer's CSM uniform buffer
+        // so `vs_shadow` reads `csm.cascade_vps[0]` without colliding with `scene_buffer`.
+        ctx.queue
+            .write_buffer(ctx.renderer.csm_buffer(), 0, bytemuck::bytes_of(&light_vp));
 
         let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Shadow Pass (Depth-Only)"),
@@ -94,8 +90,9 @@ impl KvasirNode for ShadowNode {
             multiview_mask: None,
         });
 
-        // Bind the shadow pipeline and the scene uniform group (group 2).
+        // Bind the shadow pipeline, cascade 0 index (group 0), and scene/csm uniforms (group 2).
         pass.set_pipeline(ctx.renderer.shadow_pipeline());
+        pass.set_bind_group(0, ctx.renderer.shadow_cascade_bind_group(0), &[]);
         pass.set_bind_group(2, ctx.renderer.berserker_bind_group(), &[]);
         if let Some(inst_buffer) = ctx.renderer.instance_buffer_3d() {
             pass.set_vertex_buffer(1, inst_buffer.slice(..));

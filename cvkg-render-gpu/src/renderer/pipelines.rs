@@ -40,6 +40,7 @@ pub(crate) struct CompiledPipelines {
     pub(crate) pbr_pipeline: wgpu::RenderPipeline,
     pub(crate) transparent_pipeline: wgpu::RenderPipeline,
     pub(crate) shadow_pipeline: wgpu::RenderPipeline,
+    pub(crate) shadow_cascade_bind_groups: [wgpu::BindGroup; 4],
     pub(crate) skinning_compute_pipeline: wgpu::ComputePipeline,
     pub(crate) skinning_bgl0: wgpu::BindGroupLayout,
     pub(crate) skinning_bgl1: wgpu::BindGroupLayout,
@@ -321,10 +322,53 @@ pub(crate) fn compile_render_pipelines(
         ],
         immediate_size: 0,
     });
+    // Group 0 layout for per-cascade index uniform in shadow pass so each CSM
+    // cascade reads its own VP from `csm.cascade_vps[cascade_idx]` without
+    // overwriting `scene_buffer.light_vp` across cascades in one CommandEncoder.
+    let shadow_cascade_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Surtr Shadow Cascade Bind Group Layout"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: wgpu::BufferSize::new(16),
+            },
+            count: None,
+        }],
+    });
+    let shadow_cascade_bind_groups: [wgpu::BindGroup; 4] = std::array::from_fn(|i| {
+        let data: [u32; 4] = [i as u32, 0, 0, 0];
+        let buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(&format!("Surtr Shadow Cascade Index {}", i)),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: true,
+        });
+        buf.slice(..)
+            .get_mapped_range_mut()
+            .expect("mapped_at_creation shadow cascade buffer must be mappable")
+            .copy_from_slice(bytemuck::bytes_of(&data));
+        buf.unmap();
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(&format!("Surtr Shadow Cascade Bind Group {}", i)),
+            layout: &shadow_cascade_bgl,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buf.as_entire_binding(),
+            }],
+        })
+    });
     let shadow_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Surtr Shadow Pipeline Layout"),
-        // material_shadow.wgsl only reads SceneUniforms at group(2).
-        bind_group_layouts: &[None, None, Some(berserker_bind_group_layout), None],
+        // material_shadow.wgsl reads shadow_cascade at group(0) and CsmUniforms/SceneUniforms at group(2).
+        bind_group_layouts: &[
+            Some(&shadow_cascade_bgl),
+            None,
+            Some(berserker_bind_group_layout),
+            None,
+        ],
         immediate_size: 0,
     });
     let gbuffer_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1041,7 +1085,7 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         mapped_at_creation: false,
     });
 
-    let kawase_uniform_buffers: Vec<wgpu::Buffer> = (0..16)
+    let kawase_uniform_buffers: Vec<wgpu::Buffer> = (0..32)
         .map(|i| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(&format!("Kawase Persistent Uniform {}", i)),
@@ -1495,6 +1539,7 @@ fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
         pbr_pipeline,
         transparent_pipeline,
         shadow_pipeline,
+        shadow_cascade_bind_groups,
         skinning_compute_pipeline,
         skinning_bgl0,
         skinning_bgl1,

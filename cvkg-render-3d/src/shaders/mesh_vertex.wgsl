@@ -17,12 +17,14 @@ struct VertexOutput3D {
 fn vs_main_3d(in: VertexInput3D) -> VertexOutput3D {
     var out: VertexOutput3D;
 
-    let model = mat4x4<f32>(
+    // Rust uploads model_matrix rows 0..2; WGSL mat4x4 constructor takes columns,
+    // so transpose to restore the column-major model matrix.
+    let model = transpose(mat4x4<f32>(
         in.model_row0,
         in.model_row1,
         in.model_row2,
         vec4<f32>(0.0, 0.0, 0.0, 1.0)
-    );
+    ));
 
     let world_pos = model * vec4<f32>(in.position, 1.0);
     let view_proj = scene.proj * scene.view;

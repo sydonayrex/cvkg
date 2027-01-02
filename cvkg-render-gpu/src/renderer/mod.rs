@@ -262,6 +262,7 @@ pub struct GpuRenderer {
     pub(crate) transparent_pipeline: wgpu::RenderPipeline,
     /// Shadow map rendering pipeline (depth-only for cascaded shadows).
     pub(crate) shadow_pipeline: wgpu::RenderPipeline,
+    pub(crate) shadow_cascade_bind_groups: [wgpu::BindGroup; 4],
     /// G-Buffer rendering pipeline for deferred shading.
     pub(crate) gbuffer_pipeline: wgpu::RenderPipeline,
     /// Deferred lighting resolve pipeline.
@@ -765,6 +766,16 @@ impl GpuRenderer {
         &self.shadow_pipeline
     }
 
+    /// Access the per-cascade index bind group (group 0) for `shadow_pipeline`.
+    pub fn shadow_cascade_bind_group(&self, cascade_index: usize) -> &wgpu::BindGroup {
+        &self.shadow_cascade_bind_groups[cascade_index.min(3)]
+    }
+
+    /// Access the cascaded shadow map uniform buffer.
+    pub fn csm_buffer(&self) -> &wgpu::Buffer {
+        &self.csm_buffer
+    }
+
     /// Access the scene uniform buffer.
     /// Shared scene-uniform bind group (group 2) for external pass nodes.
     pub fn berserker_bind_group(&self) -> &wgpu::BindGroup {
@@ -1143,6 +1154,78 @@ impl GpuRenderer {
                 lifetime: crate::kvasir::resource::ResourceLifetime::Persistent,
             };
             ctx.bloom_tex_b = self.registry.allocate_image(&self.device, &bloom_desc_b);
+
+            // Rebuild env bind groups for the newly allocated blur and bloom textures
+            // so post-resize passes sample the new views instead of dangling old ones.
+            let Some(blur_view_a) = self.registry.get_texture_view(ctx.blur_tex_a) else {
+                panic!("resize: blur_tex_a view must exist after allocation");
+            };
+            let Some(blur_view_b) = self.registry.get_texture_view(ctx.blur_tex_b) else {
+                panic!("resize: blur_tex_b view must exist after allocation");
+            };
+            let Some(bloom_view_a) = self.registry.get_texture_view(ctx.bloom_tex_a) else {
+                panic!("resize: bloom_tex_a view must exist after allocation");
+            };
+            let Some(bloom_view_b) = self.registry.get_texture_view(ctx.bloom_tex_b) else {
+                panic!("resize: bloom_tex_b view must exist after allocation");
+            };
+
+            ctx.blur_env_bind_group_a = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Blur A Bind Group Resize"),
+                layout: &self.env_bind_group_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&blur_view_a),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&ctx.sampler),
+                    },
+                ],
+            });
+            ctx.blur_env_bind_group_b = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Blur B Bind Group Resize"),
+                layout: &self.env_bind_group_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&blur_view_b),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&ctx.sampler),
+                    },
+                ],
+            });
+            ctx.bloom_env_bind_group_a = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Bloom A Bind Group Resize"),
+                layout: &self.env_bind_group_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&bloom_view_a),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&ctx.sampler),
+                    },
+                ],
+            });
+            ctx.bloom_env_bind_group_b = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Bloom B Bind Group Resize"),
+                layout: &self.env_bind_group_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&bloom_view_b),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&ctx.sampler),
+                    },
+                ],
+            });
 
             // Recreate G-Buffer textures on resize for deferred rendering
             self.registry.remove_image(ctx.gbuffer_albedo);

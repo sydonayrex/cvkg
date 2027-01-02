@@ -155,7 +155,7 @@ impl KvasirNode for BackdropRegionNode {
         let mip_count = blur_tex.mip_level_count().min(4);
         if mip_count >= 2 {
             // Reuse persistent uniform buffer (avoids per-frame GPU allocation)
-            let kawase_uniform = &ctx.renderer.kawase_uniform;
+            let kawase_uniforms = &ctx.renderer.kawase_uniform_buffers;
 
             for mip in 1..mip_count {
                 let src_view = {
@@ -205,8 +205,11 @@ impl KvasirNode for BackdropRegionNode {
                     0.0,
                     0.0,
                 ];
+                // Distinct uniform buffer per mip pass (backdrop_region downsample uses slots 20..25)
+                let kawase_buf =
+                    &kawase_uniforms[(20 + (mip as usize - 1)).min(kawase_uniforms.len() - 1)];
                 ctx.queue
-                    .write_buffer(kawase_uniform, 0, bytemuck::cast_slice(&uniform_data));
+                    .write_buffer(kawase_buf, 0, bytemuck::cast_slice(&uniform_data));
 
                 let src_bg = ctx.get_or_create_bind_group(
                     (self.output_id, mip, false),
@@ -215,7 +218,7 @@ impl KvasirNode for BackdropRegionNode {
                         wgpu::BindGroupEntry {
                             binding: 0,
                             resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                                buffer: kawase_uniform,
+                                buffer: kawase_buf,
                                 offset: 0,
                                 size: wgpu::BufferSize::new(32),
                             }),
@@ -300,8 +303,11 @@ impl KvasirNode for BackdropRegionNode {
                     0.0,
                     0.0,
                 ];
+                // Distinct uniform buffer per mip pass (backdrop_region upsample uses slots 25..30)
+                let kawase_buf =
+                    &kawase_uniforms[(25 + (mip as usize - 1)).min(kawase_uniforms.len() - 1)];
                 ctx.queue
-                    .write_buffer(kawase_uniform, 0, bytemuck::cast_slice(&uniform_data));
+                    .write_buffer(kawase_buf, 0, bytemuck::cast_slice(&uniform_data));
 
                 let src_bg = ctx.get_or_create_bind_group(
                     (self.output_id, mip, true),
@@ -310,7 +316,7 @@ impl KvasirNode for BackdropRegionNode {
                         wgpu::BindGroupEntry {
                             binding: 0,
                             resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                                buffer: kawase_uniform,
+                                buffer: kawase_buf,
                                 offset: 0,
                                 size: wgpu::BufferSize::new(32),
                             }),

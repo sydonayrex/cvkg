@@ -1224,6 +1224,7 @@ usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BIN
             pbr_pipeline: pipes.pbr_pipeline,
             transparent_pipeline: pipes.transparent_pipeline,
             shadow_pipeline: pipes.shadow_pipeline,
+            shadow_cascade_bind_groups: pipes.shadow_cascade_bind_groups,
             gbuffer_pipeline: pipes.gbuffer_pipeline,
             deferred_lighting_pipeline: pipes.deferred_lighting_pipeline,
             ssao_pipeline: pipes.ssao_pipeline,

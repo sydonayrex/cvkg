@@ -234,18 +234,11 @@ impl KvasirNode for ShadowNode {
         let atlas_size = 1024.0f32; // Matches the shadow map texture dimensions
         let half_size = atlas_size * 0.5;
 
-        // Render each cascade into its viewport quadrant in the atlas
-        for (i, vp) in cascade_vps.iter().enumerate() {
-            // Write cascade_vps[i] into scene_buffer's light_vp field.
-            // Use offset_of! instead of a hardcoded byte offset so the write
-            // stays aligned with the Rust/WGSL SceneUniforms layout.
-            let light_vp_offset = std::mem::offset_of!(cvkg_core::SceneUniforms, light_vp) as u64;
-            ctx.queue.write_buffer(
-                &ctx.renderer.scene_buffer,
-                light_vp_offset,
-                bytemuck::bytes_of(vp),
-            );
-
+        // Render each cascade into its viewport quadrant in the atlas.
+        // All 4 cascade VPs were uploaded once into `csm_buffer` above; each
+        // cascade binds its own `@group(0)` index uniform so `vs_shadow` reads
+        // `csm.cascade_vps[cascade_idx]` without clobbering `scene_buffer`.
+        for i in 0..cascade_vps.len() {
             let col = (i % 2) as f32;
             let row = (i / 2) as f32;
 
@@ -258,10 +251,11 @@ impl KvasirNode for ShadowNode {
                 1.0,
             );
 
-            // Bind the shadow pipeline and scene uniforms.
+            // Bind the shadow pipeline, cascade index (group 0), and scene/csm uniforms (group 2).
             // berserker_bind_group provides: theme@binding(0), scene@binding(1), csm@binding(2)
             // These are at group(2) in the shader (via common.wgsl includes)
             pass.set_pipeline(&ctx.renderer.shadow_pipeline);
+            pass.set_bind_group(0, &ctx.renderer.shadow_cascade_bind_groups[i], &[]);
             pass.set_bind_group(2, &ctx.renderer.berserker_bind_group, &[]);
 
             // The shadow pipeline uses InstanceData3D (locations 5-10) for the

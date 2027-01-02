@@ -163,7 +163,7 @@ impl KvasirNode for BloomBlurNode {
         }
 
         // Reuse persistent uniform buffer (avoids per-frame GPU allocation)
-        let kawase_uniform = &ctx.renderer.kawase_uniform;
+        let kawase_uniforms = &ctx.renderer.kawase_uniform_buffers;
 
         // Create per-mip views based on actual mip count
         let effective_mips = (num_mips as usize).min(5);
@@ -205,8 +205,10 @@ impl KvasirNode for BloomBlurNode {
                 0.0,
                 0.0,
             ];
+            // Distinct uniform buffer per mip pass (bloom downsample uses slots 10..15)
+            let kawase_buf = &kawase_uniforms[(10 + (mip - 1)).min(kawase_uniforms.len() - 1)];
             ctx.queue
-                .write_buffer(kawase_uniform, 0, bytemuck::cast_slice(&uniform_data));
+                .write_buffer(kawase_buf, 0, bytemuck::cast_slice(&uniform_data));
 
             let w = mip_scales[mip].0.max(1.0) as u32;
             let h = mip_scales[mip].1.max(1.0) as u32;
@@ -219,7 +221,7 @@ impl KvasirNode for BloomBlurNode {
                     wgpu::BindGroupEntry {
                         binding: 0,
                         resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: kawase_uniform,
+                            buffer: kawase_buf,
                             offset: 0,
                             size: wgpu::BufferSize::new(32),
                         }),
@@ -273,8 +275,10 @@ impl KvasirNode for BloomBlurNode {
                 0.0,
                 0.0,
             ];
+            // Distinct uniform buffer per mip pass (bloom upsample uses slots 15..20)
+            let kawase_buf = &kawase_uniforms[(15 + (mip - 1)).min(kawase_uniforms.len() - 1)];
             ctx.queue
-                .write_buffer(kawase_uniform, 0, bytemuck::cast_slice(&uniform_data));
+                .write_buffer(kawase_buf, 0, bytemuck::cast_slice(&uniform_data));
 
             let w = mip_scales[(mip - 1)].0.max(1.0) as u32;
             let h = mip_scales[(mip - 1)].1.max(1.0) as u32;
@@ -287,7 +291,7 @@ impl KvasirNode for BloomBlurNode {
                     wgpu::BindGroupEntry {
                         binding: 0,
                         resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: kawase_uniform,
+                            buffer: kawase_buf,
                             offset: 0,
                             size: wgpu::BufferSize::new(32),
                         }),
