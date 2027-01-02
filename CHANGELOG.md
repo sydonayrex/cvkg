@@ -2,6 +2,11 @@
 
 ## v0.6.12 - 2026-12-31
 
+- **GPU logging cleanup:** Collapsed startup GPU adapter/backend/driver/vendor/tier
+  reporting into a single `INFO` line for both windowed and headless init paths,
+  and demoted per-frame/per-draw diagnostics (`Frame presented`,
+  `AURORA: binding background_pipeline`, surface/present-mode messages, `DRAW_SVG`)
+  to `DEBUG`/`TRACE` so logs no longer fill with repetitive output.
 - **Text rasterization fidelity fixes:** Fixed reduced text fidelity at high DPI and after fullscreen/monitor changes. Root causes: (1) `fill_rect_with_full_params_and_slice` pixel-snapped `x/y` and `width/height` separately, then snapped the edges again, shifting glyph quads up to one physical pixel against their atlas cells — snapping now happens once, on the edges, with `logical`/`size` derived from the snapped edges; (2) `resize()` early-returned when pixel dimensions matched, leaving `ctx.scale_factor` stale on DPI-only changes — scale-only changes now reconfigure the surface and clear the shaped cache; (3) `draw_shaped_text_aligned` centered physical-pixel glyph advances against a logical-width rect, drifting centered/right-aligned text by `(sf − 1) × text_w` — shaped metrics are now converted to logical units and vertical placement uses the real layout-box height; (4) `draw_text_impl` shaped with no max width, so long labels overflowed and clipped at rect edges — labels now shape with `Some(rect.width)` + `WordWrap`. The shaped-text cache key now includes the scale factor, and `measure_text_impl` returns logical (not physical) measurements.
 - **Present-mode selection honors surface capabilities:** `select_present_mode()` previously forced `Immediate` unconditionally, which makes `Surface::configure` fail on surfaces that do not advertise it. It now picks `Immediate` > `Mailbox` > `Fifo` from the advertised modes, with `Fifo` as the guaranteed fallback.
 - **Build fixes:** Synced all workspace and internal dependency versions to 0.6.12 (previously stuck at 0.6.10/0.6.11 skew, which broke `cargo build`); replaced the removed `LruCache::retain` (lru 0.18) with collect-then-pop eviction in `SvgSubsystem::mark_source_dirty`; fixed a stray profiling variable and a format-string/borrow error introduced by the input-lag profiling instrumentation in `main_loop.rs`.
