@@ -675,7 +675,19 @@ impl FilterEngine {
                 width, height
             )));
         }
-        if data.len() != (width as usize * height as usize * 4) {
+        let expected_len = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|px| px.checked_mul(4))
+            .ok_or_else(|| {
+                FilterError::TextureError(format!(
+                    "image dimensions {}x{}x4 overflow",
+                    width, height
+                ))
+            })?;
+        let bytes_per_row = width.checked_mul(4).ok_or_else(|| {
+            FilterError::TextureError(format!("image width {} bytes_per_row overflow", width))
+        })?;
+        if data.len() != expected_len {
             return Err(FilterError::TextureError(format!(
                 "image data size {} does not match {}x{}x4",
                 data.len(),
@@ -710,7 +722,7 @@ impl FilterEngine {
             data,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(width * 4),
+                bytes_per_row: Some(bytes_per_row),
                 rows_per_image: Some(height),
             },
             wgpu::Extent3d {

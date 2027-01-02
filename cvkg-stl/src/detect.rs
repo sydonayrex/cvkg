@@ -6,12 +6,24 @@ use std::io::{Read, Seek, SeekFrom};
 
 pub fn parse<R: Read + Seek>(mut reader: R) -> Result<StlMesh, StlError> {
     let mut header = [0u8; 80];
-    let n = std::io::Read::read(&mut reader, &mut header)?;
-    if n < 80 {
-        return Err(StlError::Truncated);
+    let mut total = 0;
+    while total < header.len() {
+        match reader.read(&mut header[total..]) {
+            Ok(0) => break,
+            Ok(n) => total += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(StlError::Io(e.to_string())),
+        }
     }
 
-    let format = detect_format(&header).unwrap_or(StlFormat::Binary);
+    let format = if total < 80 {
+        match detect_format(&header[..total]) {
+            Some(StlFormat::Ascii) => StlFormat::Ascii,
+            _ => return Err(StlError::Truncated),
+        }
+    } else {
+        detect_format(&header).unwrap_or(StlFormat::Binary)
+    };
 
     // Reset to beginning for full parse
     reader.seek(SeekFrom::Start(0))?;

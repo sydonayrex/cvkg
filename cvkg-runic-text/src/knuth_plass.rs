@@ -367,7 +367,7 @@ pub fn break_text_simple(
         } else if line_px > line_width && line_start < pos {
             // Exceeds width -- break at last known break point
             let break_pos = last_break.unwrap_or(pos);
-            let break_chars = char_count - (char_end - break_pos) as f32;
+            let break_chars = text[line_start..break_pos].chars().count() as f32;
             let break_px = break_chars.max(1.0) * char_width;
             lines.push(KnuthPlassLine {
                 start: line_start,
@@ -390,7 +390,7 @@ pub fn break_text_simple(
 
     // Remaining text as final line
     if line_start < pos {
-        let line_px = (pos - line_start) as f32 * char_width;
+        let line_px = text[line_start..pos].chars().count() as f32 * char_width;
         lines.push(KnuthPlassLine {
             start: line_start,
             end: pos,
@@ -504,5 +504,15 @@ mod knuth_plass_tests {
         // Total text should be covered
         let total_chars: usize = lines.iter().map(|l| l.end - l.start).sum();
         assert!(total_chars >= text.len(), "All text should be covered");
+    }
+
+    #[test]
+    fn break_text_simple_multibyte_uses_char_count() {
+        // 3 multibyte chars (9 UTF-8 bytes) at 10px each = 30px, fits in 40px line
+        let text = "日本語";
+        let lines = break_text_simple(text, 10.0, 40.0, 1.0);
+        assert_eq!(lines.len(), 1);
+        // Stretch should be 40.0 - 30.0 = 10.0 (not 0.0 from 9 bytes * 10px = 90px)
+        assert!((lines[0].stretch - 10.0).abs() < 1e-3);
     }
 }

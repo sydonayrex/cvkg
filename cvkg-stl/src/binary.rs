@@ -3,9 +3,9 @@ use crate::error::{StlError, StlMesh};
 use std::collections::HashMap;
 use std::io::Read;
 
-/// Maximum number of triangles allowed in a binary STL file.
+/// Maximum number of triangles allowed in an STL file.
 /// Prevents OOM from malicious files with huge triangle counts.
-const MAX_STL_TRIANGLES: u32 = 10_000_000;
+pub(crate) const MAX_STL_TRIANGLES: u32 = 10_000_000;
 
 /// Validate that an f32 is finite (not NaN or ±Inf).
 fn validate_f32(value: f32, context: &str) -> Result<f32, StlError> {

@@ -113,10 +113,33 @@ pub fn load_gltf_with_limits<P: AsRef<Path>>(path: P, limits: Limits) -> Result<
     let materials: Vec<Material3D> = document.materials().map(convert_material).collect();
 
     // ── 2. Convert textures ─────────────────────────────────────────────
+    let mut linear_images = std::collections::HashSet::new();
+    let mut srgb_images = std::collections::HashSet::new();
+    for mat in document.materials() {
+        let pbr = mat.pbr_metallic_roughness();
+        if let Some(info) = pbr.base_color_texture() {
+            srgb_images.insert(info.texture().source().index());
+        }
+        if let Some(info) = mat.emissive_texture() {
+            srgb_images.insert(info.texture().source().index());
+        }
+        if let Some(info) = mat.normal_texture() {
+            linear_images.insert(info.texture().source().index());
+        }
+        if let Some(info) = pbr.metallic_roughness_texture() {
+            linear_images.insert(info.texture().source().index());
+        }
+        if let Some(info) = mat.occlusion_texture() {
+            linear_images.insert(info.texture().source().index());
+        }
+    }
     let textures: Vec<LoadedTexture> = images
         .iter()
         .enumerate()
-        .map(|(i, img)| convert_image(i, img))
+        .map(|(i, img)| {
+            let is_linear = linear_images.contains(&i) && !srgb_images.contains(&i);
+            convert_image(i, img, is_linear)
+        })
         .collect::<Result<_>>()?;
 
     // ── 3. Convert cameras ──────────────────────────────────────────────
@@ -263,7 +286,12 @@ fn convert_material(gltf_mat: gltf::Material<'_>) -> Material3D {
 
 // ── Texture conversion ──────────────────────────────────────────────────────
 
-fn convert_image(index: usize, img: &gltf::image::Data) -> Result<LoadedTexture> {
+fn convert_image(index: usize, img: &gltf::image::Data, is_linear: bool) -> Result<LoadedTexture> {
+    let target_format = if is_linear {
+        TextureFormat::Rgba8Unorm
+    } else {
+        TextureFormat::Rgba8Srgb
+    };
     let (data, format) = match img.format {
         gltf::image::Format::R8G8B8 => {
             let rgba_len = (img.width as usize)
@@ -279,9 +307,9 @@ fn convert_image(index: usize, img: &gltf::image::Data) -> Result<LoadedTexture>
             for chunk in img.pixels.as_chunks::<3>().0 {
                 rgba.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
             }
-            (rgba, TextureFormat::Rgba8Srgb)
+            (rgba, target_format)
         }
-        gltf::image::Format::R8G8B8A8 => (img.pixels.clone(), TextureFormat::Rgba8Srgb),
+        gltf::image::Format::R8G8B8A8 => (img.pixels.clone(), target_format),
         other => {
             anyhow::bail!("Unsupported glTF image format: {other:?} (index {index})");
         }
@@ -541,6 +569,17 @@ mod security_tests {
             width: u32::MAX,
             height: u32::MAX,
         };
-        assert!(convert_image(0, &img).is_err());
+        assert!(convert_image(0, &img, false).is_err());
+
+        let rgb_img = gltf::image::Data {
+            pixels: vec![128, 128, 255],
+            format: gltf::image::Format::R8G8B8,
+            width: 1,
+            height: 1,
+        };
+        let linear = convert_image(0, &rgb_img, true).expect("linear convert");
+        assert_eq!(linear.format, TextureFormat::Rgba8Unorm);
+        let srgb = convert_image(1, &rgb_img, false).expect("srgb convert");
+        assert_eq!(srgb.format, TextureFormat::Rgba8Srgb);
     }
 }

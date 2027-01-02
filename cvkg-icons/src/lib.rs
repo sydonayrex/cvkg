@@ -469,9 +469,10 @@ impl<'a> View for Icon<'a> {
                 let g = (self.color[1].clamp(0.0, 1.0) * 255.0).round() as u8;
                 let b = (self.color[2].clamp(0.0, 1.0) * 255.0).round() as u8;
                 let a = self.color[3].clamp(0.0, 1.0);
+                let escaped_path = escape_xml_attr(path_data);
                 let svg = format!(
                     r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="{}" height="{}"><path d="{}" fill="none" stroke="#{:02x}{:02x}{:02x}" stroke-opacity="{}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"##,
-                    rect.width, rect.height, path_data, r, g, b, a,
+                    rect.width, rect.height, escaped_path, r, g, b, a,
                 );
                 renderer.draw_svg_with_offset(&svg, rect, 0.0);
             }
@@ -629,6 +630,35 @@ mod smoke_tests {
         let data = IconData::Glyph(65);
         assert_eq!(data.svg_path(), None);
     }
+
+    #[test]
+    fn escape_xml_attr_escapes_special_chars() {
+        let malicious = r#"M0 0" onload="alert(1)" <script>&'</script>"#;
+        let escaped = escape_xml_attr(malicious);
+        assert!(!escaped.contains('"'));
+        assert!(!escaped.contains('<'));
+        assert!(!escaped.contains('>'));
+        assert!(escaped.contains("&quot;"));
+        assert!(escaped.contains("&lt;script&gt;"));
+        assert!(escaped.contains("&amp;&apos;"));
+    }
+}
+
+/// Escape XML attribute special characters so untrusted path strings
+/// cannot break out of `<path d="...">`.
+fn escape_xml_attr(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 impl IconData {

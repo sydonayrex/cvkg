@@ -204,8 +204,10 @@ pub fn render_emoji(codepoint: u32, size: u32) -> Option<Vec<u8>> {
         return None;
     }
 
-    let total_pixels = (size * size) as usize;
-    let mut rgba = vec![0u8; total_pixels * 4];
+    let total_bytes = (size as usize)
+        .checked_mul(size as usize)
+        .and_then(|px| px.checked_mul(4))?;
+    let mut rgba = vec![0u8; total_bytes];
 
     // Generate a deterministic color from the codepoint
     let r = ((codepoint >> 16) & 0xFF) as u8;
@@ -491,5 +493,10 @@ mod emoji_tests {
         // Actually they fit on separate shelves: shelf 1 at y=0, shelf 2 at y=64
         // But atlas height is only 64, so shelf 2 overflows
         assert!(atlas.pack().is_err());
+    }
+
+    #[test]
+    fn render_emoji_overflow_size_returns_none() {
+        assert!(render_emoji(0x1F600, u32::MAX).is_none());
     }
 }

@@ -1,4 +1,5 @@
 // ASCII STL parser
+use crate::binary::MAX_STL_TRIANGLES;
 use crate::error::{StlError, StlMesh};
 use std::io::{BufRead, Read};
 
@@ -13,6 +14,7 @@ pub fn parse<R: Read>(reader: R) -> Result<StlMesh, StlError> {
     let mut found_facet = false;
 
     let mut found_endsolid = false;
+    let mut triangle_count: u32 = 0;
 
     for (line_num, line_result) in reader.lines().enumerate() {
         let line = match line_result {
@@ -88,6 +90,13 @@ pub fn parse<R: Read>(reader: R) -> Result<StlMesh, StlError> {
                 if current_vertices.len() != 3 {
                     return Err(StlError::NonTriangleFace);
                 }
+                triangle_count = triangle_count.saturating_add(1);
+                if triangle_count > MAX_STL_TRIANGLES {
+                    return Err(StlError::TooManyTriangles {
+                        count: triangle_count,
+                        max: MAX_STL_TRIANGLES,
+                    });
+                }
                 let normal = current_normal.unwrap_or([0.0, 0.0, 0.0]);
                 for &v in &current_vertices {
                     mesh.vertices.push(v);
@@ -154,5 +163,73 @@ fn parse_f33_triple(tokens: &[&str], line_num: usize) -> Result<[f32; 3], StlErr
             tokens[2]
         ))
     })?;
+    for (axis, val) in [("x", x), ("y", y), ("z", z)] {
+        if !val.is_finite() {
+            return Err(StlError::InvalidFloat {
+                value: val,
+                context: format!("line {} {}", line_num + 1, axis),
+            });
+        }
+    }
     Ok([x, y, z])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ascii_rejects_nan_and_inf() {
+        let stl_nan = "solid s\nfacet normal 0 0 1\nouter loop\nvertex NaN 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid s\n";
+        assert!(matches!(
+            parse(stl_nan.as_bytes()),
+            Err(StlError::InvalidFloat { .. })
+        ));
+
+        let stl_inf = "solid s\nfacet normal inf 0 0\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid s\n";
+        assert!(matches!(
+            parse(stl_inf.as_bytes()),
+            Err(StlError::InvalidFloat { .. })
+        ));
+    }
+
+    #[test]
+    fn detect_allows_short_valid_ascii_stl() {
+        // Minimal valid ASCII STL shorter than 80 bytes (e.g. 77 bytes)
+        let short_stl = b"solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n";
+        // Even if < 80 bytes, detect::parse should accept valid ASCII STL
+        let compact = b"solid\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid";
+        assert!(crate::parse_bytes(short_stl).is_ok());
+        assert!(crate::parse_bytes(compact).is_ok());
+
+        // Short-read reader (yields 1 byte at a time)
+        struct OneByteReader<'a> {
+            data: &'a [u8],
+            pos: usize,
+        }
+        impl<'a> Read for OneByteReader<'a> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if self.pos >= self.data.len() || buf.is_empty() {
+                    return Ok(0);
+                }
+                buf[0] = self.data[self.pos];
+                self.pos += 1;
+                Ok(1)
+            }
+        }
+        impl<'a> std::io::Seek for OneByteReader<'a> {
+            fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+                let new_pos = match pos {
+                    std::io::SeekFrom::Start(n) => n as usize,
+                    std::io::SeekFrom::End(n) => (self.data.len() as i64 + n) as usize,
+                    std::io::SeekFrom::Current(n) => (self.pos as i64 + n) as usize,
+                };
+                self.pos = new_pos;
+                Ok(self.pos as u64)
+            }
+        }
+        let r = OneByteReader { data: short_stl, pos: 0 };
+        let mesh = crate::parse(r).expect("short-read ASCII STL should succeed");
+        assert_eq!(mesh.vertices.len(), 3);
+    }
 }

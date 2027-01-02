@@ -383,10 +383,10 @@ fn component_transfer(in: VertexOutput) -> vec4<f32> {
 
 fn convolve(in: VertexOutput) -> vec4<f32> {
     let texel = 1.0 / params.src_size.xy;
-    let k = array<vec4<f32>, 3>(
-        params.kernel,
-        params.kernel2,
-        vec4<f32>(params.kernel3, 0.0, 0.0, 0.0)
+    let k = array<f32, 9>(
+        params.kernel.x, params.kernel.y, params.kernel.z,
+        params.kernel.w, params.kernel2.x, params.kernel2.y,
+        params.kernel2.z, params.kernel2.w, params.kernel3
     );
     let divisor = select(params.kernel_divisor, 1.0, params.kernel_divisor == 0.0);
     let bias = params.kernel_bias;
@@ -396,7 +396,7 @@ fn convolve(in: VertexOutput) -> vec4<f32> {
         for (var x: i32 = -1; x <= 1; x++) {
             let uv = in.texcoord + vec2<f32>(f32(x) * texel.x, f32(y) * texel.y);
             let sample = textureSample(t_src, s_src, uv);
-            let ki = k[u32(y + 1)][u32(x + 1)];
+            let ki = k[u32((y + 1) * 3 + (x + 1))];
             color += sample * ki;
         }
     }

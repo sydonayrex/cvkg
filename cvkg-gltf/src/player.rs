@@ -153,7 +153,13 @@ impl AnimationPlayer {
 
     /// Advance time by `dt` seconds and recompute joint matrices.
     pub fn update(&mut self, dt: f32, scene: &Scene3D) {
+        if !dt.is_finite() {
+            return;
+        }
         self.time += dt;
+        if !self.time.is_finite() {
+            self.time = 0.0;
+        }
 
         // Reset node transforms to rest pose
         let needed = scene
@@ -182,12 +188,15 @@ impl AnimationPlayer {
         for (i, anim) in self.active.iter_mut().enumerate() {
             if let Some(animation) = scene.animations.get(anim.anim_index) {
                 let duration = animation_duration(animation);
-                if duration <= 0.0 {
+                if !duration.is_finite() || duration <= 0.0 {
                     to_remove.push(i);
                     continue;
                 }
 
                 let local_time = self.time * anim.speed;
+                if !local_time.is_finite() {
+                    continue;
+                }
                 let t = if anim.looping {
                     // Euclidean modulo for correct behavior with negative speed (reverse playback)
                     let d = duration;
@@ -240,10 +249,16 @@ impl AnimationPlayer {
     /// (uniform scaling or shallow hierarchies), the error is negligible.
     fn propagate_hierarchy(&mut self, scene: &Scene3D) {
         for node in &scene.nodes {
+            if node.index >= self.node_transforms.len() {
+                continue;
+            }
             let local = self.node_transforms[node.index].to_matrix();
             let world = if let Some(parent_idx) = node.parent {
-                let parent_world = self.node_transforms[parent_idx].to_matrix();
-                parent_world * local
+                if let Some(parent_tf) = self.node_transforms.get(parent_idx) {
+                    parent_tf.to_matrix() * local
+                } else {
+                    local
+                }
             } else {
                 local
             };
@@ -280,8 +295,8 @@ impl AnimationPlayer {
 fn animation_duration(anim: &Animation3D) -> f32 {
     anim.channels
         .iter()
-        .filter(|ch| !ch.keyframes.is_empty())
-        .map(|ch| *ch.keyframes.last().unwrap_or(&0.0))
+        .filter_map(|ch| ch.keyframes.last().copied())
+        .filter(|t| t.is_finite())
         .fold(0.0f32, f32::max)
 }
 
@@ -333,7 +348,7 @@ fn sample_animation(anim: &Animation3D, t: f32, weight: f32, transforms: &mut [N
 fn sample_channel(channel: &AnimationChannel3D, t: f32) -> Option<[f32; 4]> {
     let kf = &channel.keyframes;
     let vals = &channel.values;
-    if kf.is_empty() {
+    if kf.is_empty() || !t.is_finite() || kf.iter().any(|k| !k.is_finite()) {
         return None;
     }
 
@@ -405,4 +420,48 @@ fn read_value(vals: &[f32], keyframe_index: usize, stride: usize) -> Option<[f32
     let mut out = [0.0f32; 4];
     out[..stride].copy_from_slice(&vals[start..start + stride]);
     Some(out)
+}
+
+#[cfg(test)]
+mod regression_tests {
+    use super::*;
+    use crate::types::{Animation3D, AnimationChannel3D, AnimationProperty, Node3D, Scene3D};
+    use cvkg_core::mesh::Transform3D;
+
+    #[test]
+    fn update_guards_non_finite_dt_and_oob_parent() {
+        let scene = Scene3D {
+            nodes: vec![Node3D {
+                index: 0,
+                name: "root".into(),
+                transform: Transform3D::default(),
+                mesh_index: None,
+                camera_index: None,
+                skin_index: None,
+                parent: Some(999), // out-of-bounds parent index
+                children: vec![],
+            }],
+            meshes: vec![],
+            materials: vec![],
+            textures: vec![],
+            cameras: vec![],
+            animations: vec![Animation3D {
+                name: "nan_anim".into(),
+                channels: vec![AnimationChannel3D {
+                    target_node: 0,
+                    property: AnimationProperty::Translation,
+                    keyframes: vec![0.0, f32::NAN, 1.0],
+                    values: vec![0.0; 9],
+                }],
+            }],
+            skins: vec![],
+        };
+        let mut player = AnimationPlayer::new(&scene);
+        player.play(0, true);
+        // Must not panic or poison time on NaN/Inf dt
+        player.update(f32::NAN, &scene);
+        player.update(f32::INFINITY, &scene);
+        player.update(0.5, &scene);
+        assert!(sample_channel(&scene.animations[0].channels[0], 0.5).is_none());
+    }
 }

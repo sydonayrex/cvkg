@@ -433,7 +433,7 @@ pub fn format_svg_float(value: f32, decimal_places: usize) -> String {
     const SMALL_THRESHOLD: f32 = 1e-6;
     const LARGE_THRESHOLD: f32 = 1e6;
 
-    if value == 0.0 {
+    if !value.is_finite() || value == 0.0 {
         return "0".to_string();
     }
 
@@ -675,7 +675,7 @@ impl SerializableNode for usvg::Node {
                 if !g.id().is_empty() {
                     attrs.push(("id", g.id().to_string()));
                 }
-                let transform = g.abs_transform();
+                let transform = g.transform();
                 if !transform.is_identity() {
                     attrs.push(("transform", format_svg_transform(&transform)));
                 }
@@ -1179,5 +1179,37 @@ mod smoke_tests {
     fn svg_serialize_error_display() {
         let err = SvgSerializeError::WriteError("fail".into());
         assert!(err.to_string().contains("fail"));
+    }
+
+    #[test]
+    fn format_svg_float_non_finite_emits_zero() {
+        assert_eq!(format_svg_float(f32::NAN, 3), "0");
+        assert_eq!(format_svg_float(f32::INFINITY, 3), "0");
+        assert_eq!(format_svg_float(f32::NEG_INFINITY, 3), "0");
+        assert_eq!(format_svg_float(-0.0, 3), "0");
+    }
+
+    #[test]
+    fn nested_groups_emit_local_transform_not_accumulated() {
+        let svg_input = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+            <g id="outer" transform="translate(10, 0)">
+                <g id="inner" transform="translate(20, 0)">
+                    <rect width="5" height="5"/>
+                </g>
+            </g>
+        </svg>"#;
+        let tree =
+            usvg::Tree::from_str(svg_input, &usvg::Options::default(), &usvg::Resolvers::default())
+                .expect("parse failed");
+        let out = serialize_svg(&tree).expect("serialize failed");
+        // Inner group should emit translate(20, 0) (tx=20), NOT accumulated tx=30.
+        assert!(
+            out.contains(r#"<g id="inner" transform="matrix(1 0 0 1 20 0)">"#),
+            "expected local transform tx=20 on inner group, got: {out}"
+        );
+        assert!(
+            !out.contains(r#"<g id="inner" transform="matrix(1 0 0 1 30 0)">"#),
+            "inner group must not double-apply parent transform (tx=30): {out}"
+        );
     }
 }
