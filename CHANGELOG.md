@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.14 - 2027-01-01
+
+- **Software renderer visual parity (`911389db`, `b41e62f3`):** Implemented `SoftwareRenderer` overrides for previously silent no-op `Renderer` trait defaults: `bifrost` (translucent frosted-glass fallback + cyan rim stroke), `draw_radial_gradient`, `draw_drop_shadow`, `stroke_polygon`, and `fill_polygon` (even-odd scanline fill with non-finite guards).
+- **Headless `berserker_fire_demo`:** Extracted `render_scene(renderer: &mut dyn Renderer, ...)`, switched `draw_triangle_fuse` to `&mut dyn Renderer`, fixed telemetry header text baseline (`y: 42.0` → `16.0`), updated stale `"CVKG v0.2.8 GPU"` label, and added `--headless` `SoftwareSession` PNG output.
+
 ## v0.6.13 - 2027-01-01
 
 - **Real software text measurement:** `SoftwareRenderer::measure_text()` now shapes via `cvkg_runic_text` when `feature = "text"` is enabled (matching `GpuRenderer::measure_text_impl`), falling back to `chars * size * 0.6` only when text shaping is disabled or unavailable.
