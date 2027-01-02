@@ -69,20 +69,20 @@ impl GpuRenderer {
             .create_surface(window.clone())
             .expect("Failed to create surface");
 
-        tracing::info!("[Surtr] Renderer backend: GpuRenderer (wgpu)");
+        tracing::debug!("[Surtr] Renderer backend: GpuRenderer (wgpu)");
 
         // Request adapter with robust multi-stage fallback for Bumblebee/Optimus compatibility
-        tracing::info!("[GPU] Requesting HighPerformance adapter...");
+        tracing::debug!("[GPU] Requesting HighPerformance adapter...");
 
         let mut adapter = None;
 
         #[cfg(not(target_arch = "wasm32"))]
         if let Ok(filter) = std::env::var("WGPU_ADAPTER_NAME") {
             let adapters = instance.enumerate_adapters(wgpu::Backends::all()).await;
-            tracing::info!("[GPU] Available adapters:");
+            tracing::debug!("[GPU] Available adapters:");
             for a in &adapters {
                 let info = a.get_info();
-                tracing::info!(
+                tracing::debug!(
                     "  - Name: '{}' | Driver: '{}' | Backend: {:?}",
                     info.name,
                     info.driver,
@@ -95,7 +95,7 @@ impl GpuRenderer {
                 let match_found = info.name.to_lowercase().contains(&filter.to_lowercase())
                     || info.driver.to_lowercase().contains(&filter.to_lowercase());
                 if match_found {
-                    tracing::info!(
+                    tracing::debug!(
                         "[GPU] Manual selection match: {} | Driver: {}",
                         info.name,
                         info.driver
@@ -105,12 +105,12 @@ impl GpuRenderer {
             });
 
             if adapter.is_some() {
-                tracing::info!(
+                tracing::debug!(
                     "[GPU] Forced adapter selection via WGPU_ADAPTER_NAME='{}'",
                     filter
                 );
             } else {
-                tracing::warn!(
+                tracing::debug!(
                     "[GPU] WGPU_ADAPTER_NAME='{}' provided but no matching adapter found. Falling back...",
                     filter
                 );
@@ -164,13 +164,14 @@ impl GpuRenderer {
         let caps =
             crate::subsystems::GpuCapabilities::detect(&info.name, format!("{:?}", info.backend));
         tracing::info!(
-            "[GPU] Selected adapter: {} ({:?}) on backend: {:?} -- detected as {}",
+            "[GPU] {} | backend={:?} | driver={} {} | vendor={} | tier={:?}",
             info.name,
-            info.device_type,
             info.backend,
-            caps.vendor
+            info.driver,
+            info.driver_info,
+            caps.vendor,
+            crate::renderer::GpuCapabilityTier::detect(&adapter)
         );
-        tracing::info!("[GPU] Driver info: {} - {}", info.driver, info.driver_info);
         let supports_timestamps = adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY);
         let supports_pipeline_cache = adapter.features().contains(wgpu::Features::PIPELINE_CACHE);
         #[cfg(not(target_arch = "wasm32"))]
@@ -189,7 +190,7 @@ impl GpuRenderer {
         // Enable validation layer in debug builds for better error reporting
         #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
         {
-            tracing::info!("[GPU] Validation layer enabled (debug build)");
+            tracing::debug!("[GPU] Validation layer enabled (debug build)");
         }
 
         let tier = crate::renderer::GpuCapabilityTier::detect(&adapter);
@@ -237,17 +238,12 @@ memory_hints: wgpu::MemoryHints::default(),
         // the config-driven choice is applied in register_window/resize.
         let surface_format = Self::select_best_surface_format(&surface_caps.formats, false);
 
-        tracing::info!(
+        tracing::debug!(
             "[GPU] Available present modes: {:?}",
             surface_caps.present_modes
         );
-        tracing::info!(
-            "[GPU] Adapter: {} ({:?})",
-            adapter.get_info().name,
-            adapter.get_info().backend
-        );
         let present_mode = Self::select_present_mode(&surface_caps.present_modes);
-        tracing::info!("[GPU] Selected present mode: {present_mode:?}");
+        tracing::debug!("[GPU] Selected present mode: {present_mode:?}");
 
         let alpha_mode = if surface_caps
             .alpha_modes
@@ -263,7 +259,7 @@ memory_hints: wgpu::MemoryHints::default(),
             surface_caps.alpha_modes[0]
         };
 
-        tracing::info!(
+        tracing::debug!(
             "[GPU] Configuring surface: {}x{} | {:?} | {:?}",
             width,
             height,
@@ -283,7 +279,7 @@ memory_hints: wgpu::MemoryHints::default(),
             desired_maximum_frame_latency: 1,
         };
         surface.configure(&device, &config);
-        tracing::info!("[GPU] Surface configuration successful.");
+        tracing::debug!("[GPU] Surface configuration successful.");
 
         let renderer = Self::forge_internal(
             instance,
@@ -295,7 +291,7 @@ memory_hints: wgpu::MemoryHints::default(),
             None,
         )
         .await;
-        tracing::info!("[GPU] Forge internal complete.");
+        tracing::debug!("[GPU] Forge internal complete.");
         renderer
     }
 
@@ -675,7 +671,7 @@ memory_hints: wgpu::MemoryHints::default(),
             });
 
         let msaa_sample_count = QualityLevel::default().msaa_sample_count();
-        tracing::info!(
+        tracing::debug!(
             "[GPU] Forge internal: quality_level={:?}, msaa_sample_count={}, surface_size={}x{}",
             QualityLevel::default(),
             msaa_sample_count,
@@ -1030,7 +1026,7 @@ usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BIN
             contents: bytemuck::cast_slice(&gi_defaults.probe_coefficients[..probe_init_len]),
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });
-        tracing::info!(
+        tracing::debug!(
             "[GPU] gi_probe_buffer created: {} bytes ({} probes, tier.gi_probe_count={})",
             probe_byte_len,
             tier.gi_probe_count,

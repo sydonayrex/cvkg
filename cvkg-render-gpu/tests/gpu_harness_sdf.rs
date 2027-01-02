@@ -153,7 +153,7 @@ fn march(harness: &Harness, rays: &[Ray], params: Params) -> Vec<[f32; 4]> {
     });
 
     let raw = harness.read_storage(&hbuf, (rays.len() * 16) as u64);
-    raw.chunks_exact(16)
+    raw.as_chunks::<16>().0.iter()
         .map(|c| {
             [
                 f32::from_le_bytes([c[0], c[1], c[2], c[3]]),

@@ -15,7 +15,7 @@ struct Vtx {
 };
 
 struct Params {
-    factor: u32,
+    _factor: u32,
     origin_x: f32,
     origin_z: f32,
     extent: f32,
@@ -89,7 +89,7 @@ struct Params {
 struct Patch {
     verts: Vec<Vtx>,
     tris: Vec<u32>,
-    factor: u32,
+    _factor: u32,
 }
 
 fn subdivide(harness: &Harness, factor: u32, origin_x: f32, origin_z: f32, amplitude: f32) -> Patch {
@@ -191,16 +191,16 @@ fn subdivide(harness: &Harness, factor: u32, origin_x: f32, origin_z: f32, ampli
 
     let verts = harness
         .read_storage(&vbuf, vert_bytes as u64)
-        .chunks_exact(std::mem::size_of::<Vtx>())
+        .as_chunks::<{ std::mem::size_of::<Vtx>() }>().0.iter()
         .map(|c| *bytemuck::from_bytes::<Vtx>(c))
         .collect();
     let tris = harness
         .read_storage(&tbuf, tri_bytes as u64)
-        .chunks_exact(4)
+        .as_chunks::<4>().0.iter()
         .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect();
     harness.poll();
-    Patch { verts, tris, factor }
+    Patch { verts, tris, _factor: factor }
 }
 
 #[test]

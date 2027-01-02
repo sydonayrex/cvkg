@@ -154,7 +154,7 @@ async fn svg_fixtures_render_on_gpu() {
         renderer.end_frame(encoder);
         let pixels = renderer.capture_frame().await.expect("capture");
         let non_bg = pixels
-            .chunks_exact(4)
+            .as_chunks::<4>().0.iter()
             .filter(|p| {
                 let b = bg_u8(BG);
                 (p[0] as i16 - b[0] as i16).unsigned_abs() > 8
@@ -369,7 +369,7 @@ async fn volumetric_raymarching_renders_on_gpu() {
     let pixels = renderer.capture_frame().await.expect("capture");
     let b = bg_u8(BG);
     let non_bg = pixels
-        .chunks_exact(4)
+        .as_chunks::<4>().0.iter()
         .filter(|p| {
             (p[0] as i16 - b[0] as i16).unsigned_abs() > 8
                 || (p[1] as i16 - b[1] as i16).unsigned_abs() > 8
@@ -411,7 +411,7 @@ async fn glyph_rendering_on_gpu() {
     renderer.end_frame(encoder);
     let pixels = renderer.capture_frame().await.expect("capture");
     let bright = pixels
-        .chunks_exact(4)
+        .as_chunks::<4>().0.iter()
         .filter(|p| p[0] > 40 || p[1] > 40 || p[2] > 40)
         .count();
     assert!(bright > 10, "GPU glyph rendering should paint pixels, got {bright}");
@@ -475,8 +475,7 @@ fn highlight_roles_have_distinct_colors() {
     // is fully opaque and covers a broad palette (>= 10 distinct colors).
     let dark = highlight::HighlightTheme::for_test_dark();
     let mut distinct_colors: Vec<[f32; 4]> = Vec::new();
-    for i in 0..15 {
-        let c = dark.roles[i];
+    for (i, &c) in dark.roles.iter().enumerate() {
         assert!(c[3] > 0.0, "dark role #{i} must be opaque");
         if !distinct_colors.contains(&c) {
             distinct_colors.push(c);

@@ -203,7 +203,7 @@ impl GpuRenderer {
         // see `select_present_mode` in init.rs. Immediate/Mailbox are often
         // unavailable on Wayland, so this degrades to Fifo only when needed.
         let present_mode = Self::select_present_mode(&caps.present_modes);
-        tracing::info!("[GPU] Selected present mode: {present_mode:?}");
+        tracing::debug!("[GPU] Selected present mode: {present_mode:?}");
 
         let alpha_mode = if caps
             .alpha_modes
@@ -1164,7 +1164,7 @@ impl GpuRenderer {
                     // Present the frame with whatever was rendered (stale scene or blank).
                     if let Some(surface_texture) = res.surface_texture {
                         self.queue.present(surface_texture);
-                        tracing::info!("[Surtr] Frame presented (graph compilation fallback)");
+                        tracing::debug!("[Surtr] Frame presented (graph compilation fallback)");
                     }
                     return;
                 }
@@ -1474,7 +1474,7 @@ impl GpuRenderer {
 
         if let Some(f) = res.surface_texture {
             self.queue.present(f);
-            tracing::info!("[Surtr] Frame presented");
+            tracing::debug!("[Surtr] Frame presented");
         }
 
         self.frame_counter = self.frame_counter.wrapping_add(1);

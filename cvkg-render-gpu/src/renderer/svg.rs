@@ -104,8 +104,10 @@ impl GpuRenderer {
     fn build_svg_model(&self, data: &[u8]) -> Option<(SvgModel, usvg::Tree)> {
         let opt = usvg::Options::default();
         let font_resolver = usvg::FontdbResolver::system();
-        let mut resolvers = usvg::Resolvers::default();
-        resolvers.font = &font_resolver;
+        let resolvers = usvg::Resolvers {
+            font: &font_resolver,
+            ..Default::default()
+        };
         // Give id-less animation parents synthetic ids first so the parser
         // and the XML rewriter can target them (see synthesize_animation_ids).
         let xml = cvkg_core::svg_animation::synthesize_animation_ids(
@@ -698,7 +700,7 @@ impl GpuRenderer {
             return;
         }
 
-        tracing::info!(
+        tracing::trace!(
             "DRAW_SVG '{}' called with rect: {:?}, model_view_box: {:?}",
             name,
             rect,

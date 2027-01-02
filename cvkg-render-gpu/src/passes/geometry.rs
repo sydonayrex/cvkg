@@ -113,7 +113,7 @@ impl KvasirNode for GeometryNode {
                 submission_index: None,
                 timeout: None,
             });
-            tracing::info!(
+            tracing::debug!(
                 "[Geometry] AURORA: binding background_pipeline; msaa_pass_color_format=Rgba16Float, msaa_resolved_to_scene_view"
             );
             p.set_pipeline(&ctx.renderer.background_pipeline);

@@ -739,14 +739,12 @@ pub fn synthesize_animation_ids(xml: &str) -> String {
             tag.starts_with(a)
                 && tag[a.len()..].starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>')
         });
-        if is_animation {
-            if let Some((_, pstart, pend)) = stack.last() {
-                if !xml[*pstart..*pend].contains(" id=\"")
-                    && !edits.iter().any(|(s, _)| *s == *pstart)
-                {
-                    edits.push((*pstart, *pend));
-                }
-            }
+        if is_animation
+            && let Some((_, pstart, pend)) = stack.last()
+            && !xml[*pstart..*pend].contains(" id=\"")
+            && !edits.iter().any(|(s, _)| *s == *pstart)
+        {
+            edits.push((*pstart, *pend));
         }
         if !self_closing {
             stack.push((name.to_string(), start, end));

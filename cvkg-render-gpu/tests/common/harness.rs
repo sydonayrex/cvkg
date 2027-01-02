@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! Headless analytic GPU harness support (folded in from the standalone crate).
 //!
 //! Renders offscreen, reads pixels back, and asserts against analytic
@@ -160,7 +161,7 @@ impl Harness {
     pub fn decode_rgba16f(&self, bytes: &[u8]) -> Vec<[f32; 4]> {
         assert_eq!(bytes.len() % 8, 0, "rgba16f must be 8 bytes per texel");
         let mut out = Vec::with_capacity(bytes.len() / 8);
-        for chunk in bytes.chunks_exact(8) {
+        for chunk in bytes.as_chunks::<8>().0 {
             let px = [
                 f16_to_f32(u16::from_le_bytes([chunk[0], chunk[1]])),
                 f16_to_f32(u16::from_le_bytes([chunk[2], chunk[3]])),

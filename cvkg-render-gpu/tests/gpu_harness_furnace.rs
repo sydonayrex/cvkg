@@ -178,8 +178,8 @@ fn run_furnace(harness: &Harness, roughness: f32, metallic: f32, samples: u32) -
             mean[c] += px[c] as f64;
         }
     }
-    for c in 0..3 {
-        mean[c] /= pixels.len() as f64;
+    for v in &mut mean {
+        *v /= pixels.len() as f64;
     }
     mean
 }

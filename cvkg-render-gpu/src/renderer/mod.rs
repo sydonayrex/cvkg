@@ -1020,7 +1020,7 @@ impl GpuRenderer {
             // every scale-dependent cache are keyed off the scale factor.
             // The old early-return left `ctx.scale_factor` stale, so all
             // subsequent snapping and text shaping used the previous DPI.
-            tracing::info!(
+            tracing::debug!(
                 "[GPU] Reconfiguring surface: {}x{} (scale {})",
                 width,
                 height,
@@ -1555,7 +1555,7 @@ impl GpuRenderer {
         });
 
         // Request adapter with robust multi-stage fallback for Bumblebee/Optimus compatibility
-        tracing::info!("[GPU] Requesting HighPerformance adapter (headless)...");
+        tracing::debug!("[GPU] Requesting HighPerformance adapter (headless)...");
         let mut adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
@@ -1599,14 +1599,16 @@ impl GpuRenderer {
         let info = adapter.get_info();
         let caps =
             crate::subsystems::GpuCapabilities::detect(&info.name, format!("{:?}", info.backend));
+        let tier = GpuCapabilityTier::detect(&adapter);
         tracing::info!(
-            "[GPU] Selected adapter: {} ({:?}) on backend: {:?} -- detected as {}",
+            "[GPU] {} | backend={:?} | driver={} {} | vendor={} | tier={:?}",
             info.name,
-            info.device_type,
             info.backend,
-            caps.vendor
+            info.driver,
+            info.driver_info,
+            caps.vendor,
+            tier
         );
-        tracing::info!("[GPU] Driver info: {} - {}", info.driver, info.driver_info);
         // P1-4: WebGPU (Dawn/Chromium) does not expose the BINDING_INDEXING
         // extension that these array-indexing features map to. Mirror the
         // windowed `forge` path and request only universally supported
@@ -1619,7 +1621,6 @@ impl GpuRenderer {
         #[cfg(target_arch = "wasm32")]
         let required_features = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
 
-        let tier = GpuCapabilityTier::detect(&adapter);
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
